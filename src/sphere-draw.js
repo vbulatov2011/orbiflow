@@ -10,8 +10,8 @@ import {
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R } from './marks.js';
 import { sphereMarkAxes, rotatedAxes, appendSphereMark } from './sphere-marks.js';
 import { sphereDashBucket, sphereDashSpec, traceSphereProjectedDashes, sliceLiftedPeirceDashes, stampPeirceDashes } from './sphere-dashes.js';
-import { mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
-import { apply3, norm3 } from './gl-math.js';
+import { mixHex, drawNamePill, createCopyLabelChooser, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
+import { apply3, norm3, transpose3 } from './gl-math.js';
 import { filterMarksForOmit } from './gen-omit.js';
 
 // (no file of src/ takes xform3 from here since Mon 14 Dec 2026: euclid-draw.js calls gl-math.js's apply3. Only
@@ -26,6 +26,127 @@ export const edgeOf = (col, isEdge, edge) => (isEdge ? mixHex(col, edge, 0.62) :
 const TAU = 2 * Math.PI;
 const K0_PEIRCE = Math.SQRT1_2;
 const _projTmp = [0, 0, 0];
+const _peircePq = [0, 0];
+const clamp01 = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u);
+const calmMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/**
+ * Collect candidates, select/track one copy per feature with hysteresis and smooth fade handoff,
+ * and paint feature name pills for any spherical chart (globe, stereo, projdisc, lambert, peirce).
+ */
+export function paintSphereNamePills(ctx, chooser, labelTracker, {
+  chart, G, W, H, cx, cy, Rpx, viewS, o, nS, selCS, dark, ink,
+  byFS = null, cones = null, useViewOnRef = false, peirceCones = null, markTiles = null,
+}) {
+  const names = o.names;
+  if (!names || !names.some(Boolean)) { chooser.clear(); return; }
+  const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
+  ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+
+  const rest = o.rest === undefined ? true : !!o.rest;
+  const calm = calmMotion();
+  const scKey = (o.scene && o.scene.key) || (o.sphereCanonScene && o.sphereCanonScene.key) || '';
+  const sessionKey = `${chart}|${scKey}|${names.join('\0')}`;
+  const ox = G ? G.ox : 0, oy = G ? G.oy : 0;
+  chooser.beginFrame(sessionKey, [
+    viewS[0], viewS[1], viewS[2], viewS[3], viewS[4], viewS[5], viewS[6], viewS[7], viewS[8],
+    ox, oy, Rpx,
+  ], calm);
+
+  const invV = useViewOnRef ? null : transpose3(viewS);
+  const candsByF = Array.from({ length: nS }, () => []);
+  const refR = Math.max(100, 0.5 * Math.min(W || 2 * cx, H || 2 * cy));
+  const hasBox = W > 0 && H > 0;
+  let maxMatchPx = 0;
+
+  if (chart === 'globe') {
+    for (let f = 0; f < nS; f++) {
+      if (!names[f]) continue;
+      const list = byFS ? byFS[f] : cones;
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (!c || c.f !== f || !c.p) continue;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
+        if (p[2] <= 0.15) continue;
+        const px = cx + Rpx * p[0], py = cy - Rpx * p[1] - 14;
+        if (hasBox && (px < 8 || px > W - 8 || py < 8 || py > H - 8)) continue;
+        labelTracker?.candidate(f, px, py);
+        const viewMargin = hasBox ? Math.min(px - 16, W - 16 - px, py - 18, H - 18 - py) : 100;
+        const viewHealth = hasBox ? clamp01(viewMargin / 24) : 1;
+        const zHealth = clamp01((p[2] - 0.15) / 0.15);
+        const obj = useViewOnRef ? c.p : apply3(invV, c.p);
+        candsByF[f].push({ px, py, score: p[2] * (0.2 + 0.8 * viewHealth), health: Math.min(zHealth, viewHealth), obj });
+      }
+    }
+  } else if (chart === 'peirce') {
+    maxMatchPx = Math.max(84, 0.25 * Math.min(W, H));
+    const tiles = markTiles || peirceVisibleTiles(G, 1.2 * PEIRCE_K);
+    const list = peirceCones || cones || [];
+    for (let ci = 0; ci < list.length; ci++) {
+      const c = list[ci];
+      const f = c.f;
+      if (f < 0 || f >= nS || !names[f]) continue;
+      let u0 = c.u, v0 = c.v, obj = c.obj;
+      if (u0 === undefined || v0 === undefined) {
+        if (!c.p) continue;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
+        s2ToPeirce(p, _peircePq);
+        u0 = _peircePq[0]; v0 = _peircePq[1];
+        obj = useViewOnRef ? c.p : apply3(invV, c.p);
+      }
+      for (let ti = 0; ti < tiles.length; ti++) {
+        const tile = tiles[ti], s = tile.even ? 1 : -1;
+        const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox);
+        const py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
+        if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+        const pillY = py - 14;
+        labelTracker?.candidate(f, px, pillY);
+        const viewMargin = Math.min(px - 24, W - 24 - px, py - 28, H - 20 - py);
+        const health = clamp01(viewMargin / 32);
+        const score = 1 / (1 + Math.hypot(px - cx, py - cy) / refR);
+        candsByF[f].push({ px, py: pillY, score, health, obj });
+      }
+    }
+  } else {
+    const zLim = chart === 'projdisc' ? -0.02 : (chart === 'lambert' ? -0.995 : G.zCut);
+    const discClip = chart === 'projdisc' || chart === 'lambert';
+    for (let f = 0; f < nS; f++) {
+      if (!names[f]) continue;
+      const list = byFS ? byFS[f] : cones;
+      if (!list) continue;
+      for (let i = 0; i < list.length; i++) {
+        const c = list[i];
+        if (!c || c.f !== f || !c.p) continue;
+        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
+        if (p[2] < zLim) continue;
+        projectSphereCompat(G, p, _projTmp);
+        const px = _projTmp[0], py = _projTmp[1];
+        if (discClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
+        if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+        const pillY = py - 14;
+        labelTracker?.candidate(f, px, pillY);
+        const viewMargin = Math.min(px - 24, W - 24 - px, py - 28, H - 20 - py);
+        const viewHealth = clamp01(viewMargin / 32);
+        const discHealth = discClip ? clamp01((1 - Math.hypot(px - cx, py - cy) / Math.max(1, Rpx)) / 0.16) : 1;
+        const zHealth = clamp01((p[2] - zLim) / 0.15);
+        const obj = useViewOnRef ? c.p : apply3(invV, c.p);
+        const score = 1 / (1 + Math.hypot(px - cx, py - cy) / refR);
+        candsByF[f].push({ px, py: pillY, score, health: Math.min(viewHealth, discHealth, zHealth), obj });
+      }
+    }
+  }
+
+  for (let f = 0; f < nS; f++) {
+    const text = names[f];
+    if (!text) continue;
+    const picked = chooser.pick(f, candsByF[f], { maxMatchPx, rest, calm });
+    if (!picked) continue;
+    drawNamePill(ctx, text, picked.cand.px, picked.cand.py, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f, picked.alpha);
+  }
+}
 
 /**
  * Stroke the crisp spherical disc rim and, for the Projective disc (`projdisc`),
@@ -569,7 +690,7 @@ function paintSphereRibbonTier(ctx, { edge, dark, hiP, hasHi, buckets }) {
   for (const [col, b] of buckets) if (b.hasPlain) { ctx.fillStyle = col; ctx.fill(b.plainP); }
 }
 
-function drawStereo(ctx, G, o, helpers, labelTracker) {
+function drawStereo(ctx, G, o, helpers, labelTracker, labelChooser) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
   const { W, H, cx, cy, Rpx } = G;
   const isDiscClip = G.chartId === 3 || G.chartId === 4;
@@ -760,28 +881,11 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
   paintSphereMarksFlush(ctx, { hasDots: hasDotsS, ringBadges: ringBadgesS, ink, ground, alpha: isFluid ? 0.78 : MARK_FADE, colors: isFluid ? o.colors : null });
   o.onGeneratorDraw?.(stroked || hasDotsS || ringBadgesS.length > 0);
 
-  // 6. Feature name pills when decomposing (copy nearest viewport center)
-  if (o.names && o.names.some(Boolean)) {
-    const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    for (let f = 0; f < nS; f++) {
-      const text = o.names[f];
-      if (!text) continue;
-      let best = null, bestD2 = Infinity;
-      for (const c of byFS[f]) {
-        if (!c.p || c.p[2] < zCut) continue;
-        projectSphereCompat(G, c.p, _projTmp);
-        const px = _projTmp[0], py = _projTmp[1];
-        if (isDiscClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
-        if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
-        labelTracker?.candidate(f, px, py - 14);
-        const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-        if (d2 < bestD2) { bestD2 = d2; best = { px, py }; }
-      }
-      if (best) drawNamePill(ctx, text, best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-    }
-  }
+  // 6. Feature name pills when decomposing (smooth copy tracking & handoff)
+  const chartName = G.chartId === 3 ? 'projdisc' : (G.chartId === 4 ? 'lambert' : 'stereo');
+  paintSphereNamePills(ctx, labelChooser, labelTracker, {
+    chart: chartName, G, W, H, cx, cy, Rpx, viewS, o, nS, selCS, dark, ink, byFS,
+  });
   ctx.restore();
   if (isDiscClip) {
     if (!isFluid) drawSphereDiscRim(ctx, cx, cy, Rpx, dark, G.chartId === 3);
@@ -943,6 +1047,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
   const dummyG = { chartId: 2 };
   const cones = [];
   const keepConeSet = !marksOff && markScS && markScS !== scS ? new Set(markScS.cones || []) : null;
+  const invV = transpose3(viewS);
   if (scS && scS.cones) {
     for (const c of scS.cones) {
       if (!c.p) continue;
@@ -950,7 +1055,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
       const kScale = peirceConformalScale(c.p);
       const onBranch = (c.p[1] * c.p[1] + c.p[2] * c.p[2]) * (c.p[0] * c.p[0] + c.p[2] * c.p[2]) < 1e-4;
       const ang = !marksOff ? markAngleSphere(dummyG, c.T, c.p) : 0;
-      cones.push({ f: c.f, order: c.order || 0, corner: !!c.corner, u: Z[0], v: Z[1], kScale, ang, onBranch, omitMark: keepConeSet ? !keepConeSet.has(c) : false });
+      cones.push({ f: c.f, order: c.order || 0, corner: !!c.corner, u: Z[0], v: Z[1], obj: apply3(invV, c.p), kScale, ang, onBranch, omitMark: keepConeSet ? !keepConeSet.has(c) : false });
     }
   }
 
@@ -1029,7 +1134,7 @@ function stampPeirceFill(path, lifted, tiles, G, roundOutline, wantRound = false
   return drew;
 }
 
-function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
+function drawPeirce(ctx, G, o, helpers, cache, labelTracker, labelChooser) {
   const { ground, edge, ink, dark, isFluid, marksOff, roundOutline, commaStats, markStats } = helpers;
   const { W, H, cx, cy, S, ox, oy } = G;
   const scS = o.scene;
@@ -1255,40 +1360,22 @@ function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
     o.onGeneratorDraw?.(stroked || !!drewCones);
   }
 
-  // 6. Feature name pills (copy nearest viewport center across all visible tiles)
-  if (o.names && o.names.some(Boolean)) {
-    const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    const bestPerF = new Array(nS).fill(null);
-    const bestD2 = new Float64Array(nS).fill(Infinity);
-    for (let ti = 0; ti < markTiles.length; ti++) {
-      const tile = markTiles[ti], mu = tile.m * PEIRCE_TILE, nv = tile.n * PEIRCE_TILE, s = tile.even ? 1 : -1;
-      for (let ci = 0; ci < C.cones.length; ci++) {
-        const c = C.cones[ci];
-        if (c.f < 0 || c.f >= nS || !o.names[c.f]) continue;
-        const px = cx + S * (mu + s * c.u + ox), py = cy - S * (nv + s * c.v + oy);
-        if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
-        labelTracker?.candidate(c.f, px, py - 14);
-        const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-        if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = { px, py }; }
-      }
-    }
-    for (let f = 0; f < nS; f++) {
-      const best = bestPerF[f];
-      if (best) drawNamePill(ctx, o.names[f], best.px, best.py - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-    }
-  }
+  // 6. Feature name pills (smooth copy tracking & handoff across visible tiles)
+  paintSphereNamePills(ctx, labelChooser, labelTracker, {
+    chart: 'peirce', G, W, H, cx, cy, Rpx: G.Rpx, viewS, o, nS, selCS, dark, ink,
+    peirceCones: C.cones, markTiles,
+  });
   ctx.restore();
 }
 
 /**
  * Create a stateful projected-sphere drawer (keeps a lightweight lifted-geometry cache for Peirce Quincuncial).
  */
-export function createSphereDrawer(labelTracker) {
+export function createSphereDrawer(labelTracker, sharedChooser = null) {
   const peirceCache = { key: '', collar: null, commas: null, weave: null, data: null };
+  const labelChooser = sharedChooser || createCopyLabelChooser();
   return function drawSphereProjected(ctx, G, o, helpers) {
-    if (G.chartId === 1 || G.chartId === 3 || G.chartId === 4) return drawStereo(ctx, G, o, helpers, labelTracker);
-    if (G.chartId === 2) return drawPeirce(ctx, G, o, helpers, peirceCache, labelTracker);
+    if (G.chartId === 1 || G.chartId === 3 || G.chartId === 4) return drawStereo(ctx, G, o, helpers, labelTracker, labelChooser);
+    if (G.chartId === 2) return drawPeirce(ctx, G, o, helpers, peirceCache, labelTracker, labelChooser);
   };
 }

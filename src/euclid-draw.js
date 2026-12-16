@@ -9,7 +9,7 @@ import { BAND } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk, transInk, traceArrowHeadsOnPolyline } from './marks.js';
 import { clipS2Runs } from './sphere-draw.js';
 import { apply3 } from './gl-math.js';
-import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR, strokeRim } from './disc-paint-2d.js';
+import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, createCopyLabelChooser, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR, strokeRim } from './disc-paint-2d.js';
 import { subdivideE2 } from './smooth.js';
 
 const TAU = 2 * Math.PI;
@@ -17,6 +17,8 @@ const PROJ_MAX_R = 18;
 const RING_HALF = 8; // Math.PI * (8 / Math.PI)
 const NAME_LEAST = 40;      // a feature's name stands only where a unit of the plane is drawn this many css pixels long or longer
 const NONE = Object.freeze([]);
+const clamp01 = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u);
+const calmMotion = () => typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Reusable scratch buffers
 let scX = new Float64Array(256), scY = new Float64Array(256), scK = new Float64Array(256);
@@ -269,6 +271,8 @@ export function createEuclidDrawer(labelTracker) {
   const subE2Cache = new WeakMap();
   const subE2RadCache = new WeakMap();
   const textWidths = new Map();
+  const labelChooser = createCopyLabelChooser();
+  let lastPlaneView = null;
   const _proj = [0, 0, 0];
 
   // On the ring a horizontal step of the frieze rotates the entire outline.
@@ -1491,17 +1495,42 @@ export function createEuclidDrawer(labelTracker) {
       ctx.font = '600 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      const rest = o.rest === undefined ? true : !!o.rest;
+      const calm = calmMotion();
+      const rv = G.riemannView, pv = o.view;
+      let planeViewChanged = false;
+      if (pv) {
+        if (!lastPlaneView || lastPlaneView.length !== pv.length) planeViewChanged = true;
+        else {
+          for (let i = 0; i < pv.length; i++) {
+            if (Math.abs(pv[i] - lastPlaneView[i]) > 1e-9) { planeViewChanged = true; break; }
+          }
+        }
+        lastPlaneView = pv.slice();
+      } else {
+        planeViewChanged = lastPlaneView !== null;
+        lastPlaneView = null;
+      }
+      const viewNums = [
+        G.scaleE || 0, G.S || 0, Rpx || 0, G.stereoR || 0,
+        rv ? rv[0] : 1, rv ? rv[1] : 0, rv ? rv[2] : 0, rv ? rv[3] : 0, rv ? rv[4] : 1, rv ? rv[5] : 0, rv ? rv[6] : 0, rv ? rv[7] : 0, rv ? rv[8] : 1,
+        pv ? pv[0] : 1, pv ? pv[1] : 0, pv ? pv[2] : 0, pv ? pv[3] : 0, pv ? pv[4] : 1, pv ? pv[5] : 0,
+      ];
+      labelChooser.beginFrame(`${chartId}|${sc.key || ''}|${o.names.join('\0')}`, viewNums, calm);
+      const refR = Math.max(100, 0.5 * Math.min(W, H));
+      const maxMatchPx = Math.max(72, 0.22 * Math.min(W, H));
       const placed = [];
       for (let f = 0; f < n; f++) {
         const text = o.names[f];
         if (!text) continue;
         const ringOff = ords && isRingOrder(ords[f]) ? 22 : (over ? 19 : 14), wide = (textWidths.get(text) ?? ctx.measureText(text).width) + 8;
-        let best = null, bestD2 = Infinity;
-        // (the copy nearest the middle, of those where the name lies on no other name)
-        const take = (px, py) => {
-          labelTracker?.candidate(f, px, py - ringOff);
-          const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-          if (d2 < bestD2 && !placed.some((q) => Math.abs(q.x - px) < 0.5 * (q.wide + wide) + 2 && Math.abs(q.y - (py - ringOff)) < 20)) { bestD2 = d2; best = [px, py]; }
+        const cands = [];
+        const take = (px, py, p, health) => {
+          const pillY = py - ringOff;
+          labelTracker?.candidate(f, px, pillY);
+          const overlap = placed.some((q) => Math.abs(q.x - px) < 0.5 * (q.wide + wide) + 2 && Math.abs(q.y - pillY) < 20);
+          const score = 1 / (1 + Math.hypot(px - cx, py - cy) / refR);
+          cands.push({ px, py: pillY, score, health, p: [p[0], p[1]], overlap });
         };
         for (const c of byF[f] || NONE) {
           if (!c || c.cusp || !c.p) continue;
@@ -1514,22 +1543,30 @@ export function createEuclidDrawer(labelTracker) {
             // (round the plane's infinity the features are small and crowd together: a name there points at nothing)
             projectEuclidInto(G, c.p, _proj);
             if (_proj[2] < NAME_LEAST) continue;
-            take(px, py);
+            const viewMargin = Math.min(px - 24, W - 24 - px, py - 28, H - 20 - py);
+            const health = Math.min(clamp01((s2[2] - 0.15) / 0.15), clamp01((_proj[2] - NAME_LEAST) / 20), clamp01(viewMargin / 28));
+            take(px, py, c.p, health);
             continue;
           }
           projectEuclidInto(G, c.p, _proj);
           const px = _proj[0], py = _proj[1];
           if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
+          let health = clamp01(Math.min(px - 24, W - 24 - px, py - 28, H - 20 - py) / 28);
           if (chartId === 1) {
             const r2 = ((px - cx) * (px - cx) + (py - cy) * (py - cy)) / (Rpx * Rpx);
             if (r2 > 0.88) continue;
+            health = Math.min(health, clamp01((0.88 - r2) / 0.20));
           }
-          take(px, py);
+          take(px, py, c.p, health);
         }
-        if (!best) continue;
-        placed.push({ x: best[0], y: best[1] - ringOff, wide });
-        drawNamePill(ctx, text, best[0], best[1] - ringOff, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths, labelTracker, f);
+        const picked = labelChooser.pick(f, cands, { maxMatchPx, rest, calm, allowOverlap: false, matchPoint: chartId === 2 && !planeViewChanged });
+        if (!picked) continue;
+        placed.push({ x: picked.cand.px, y: picked.cand.py, wide });
+        drawNamePill(ctx, text, picked.cand.px, picked.cand.py, plate, selC.has(f) ? ink : (colors[f] || ink), textWidths, labelTracker, f, picked.alpha);
       }
+    } else {
+      labelChooser.clear();
+      lastPlaneView = null;
     }
 
     ctx.restore();

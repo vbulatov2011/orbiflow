@@ -1,15 +1,17 @@
 // Cut label class (n-1214-131724): every chart that chooses a fresh copy
 // of a name on each draw. Five spherical charts, both rendering paths,
-// and all four projected Euclidean charts. The plane and H carry tags
+// and all projected Euclidean charts. The plane and H carry tags
 // with the camera instead. Exercise marks off, as in the laptop report.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createFeatureLabelTracker } from '../src/feature-label-jump.js';
+import { createCopyLabelChooser } from '../src/disc-paint-2d.js';
 import { createSpherePainter } from '../src/disc-paint-sphere.js';
 import { createEuclidDrawer } from '../src/euclid-draw.js';
 import { computeCameraFidelityMotion } from '../src/fidelity-math.js';
 import { makeModel, parseSignature, applyView } from '../src/model.js';
 import { sceneSphere } from '../src/sphere.js';
+import { sceneFlat } from '../src/flat.js';
 import { I3, mul } from '../src/vendor/sym/geom.js';
 import { SPHERE_CHARTS, sphereChartGeom } from '../src/sphere-chart.js';
 import { EUCLID_CHARTS, euclidChartGeom } from '../src/euclid-chart.js';
@@ -28,7 +30,7 @@ function canvas() {
   return { ctx, painted };
 }
 
-test('432 slow turn from the reported pose: the meter sees the jump in the actual text coordinates', () => {
+test('432 slow turn from the reported pose: smooth tracking and handoff produce zero jumps across all sphere charts', () => {
   const model = makeModel(parseSignature('432'));
   assert.ok(applyView(model, '0.599012_0.0165432_0.3628138_0.7136365'));
   const names = ['A', 'B', 'C'], colors = ['#123', '#456', '#789'];
@@ -37,7 +39,8 @@ test('432 slow turn from the reported pose: the meter sees the jump in the actua
     const tracker = createFeatureLabelTracker(), painter = createSpherePainter(tracker);
     const G = sphereChartGeom(chart, W, H);
     const { ctx, painted } = canvas();
-    let before = new Map(), prev = model.st.view, count = 0;
+    let before = new Map(), prev = model.st.view;
+    const seenCounts = new Map(names.map((n) => [n, 0]));
     for (let i = 0; i <= 80; i++) {
       const s = Math.sin(i * 0.02), c = Math.cos(i * 0.02);
       const view = mul([c, 0, s, 0, 1, 0, -s, 0, c], model.st.view);
@@ -51,25 +54,25 @@ test('432 slow turn from the reported pose: the meter sees the jump in the actua
       else painter.paintSphereProjected(ctx, G, o, opts);
       const { speedPx } = computeCameraFidelityMotion({ kind: 'S', chart, W, H, sphereView: view, prevSphereView: prev });
       const event = tracker.take(speedPx);
-      let max = 0;
+      assert.equal(event, null, chart + ' / ' + (gl ? 'GL' : '2D') + ' / ' + i);
       for (const [name, [x, y]] of painted) {
+        seenCounts.set(name, seenCounts.get(name) + 1);
         const old = before.get(name);
-        if (old) max = Math.max(max, Math.hypot(x - old[0], y - old[1]));
+        if (old) {
+          const d = Math.hypot(x - old[0], y - old[1]);
+          assert.ok(d < 60, `${chart} / ${gl ? 'GL' : '2D'} / ${i} ${name} moved ${d}`);
+        }
       }
-      if (max > 100) {
-        assert.ok(event, chart + ' / ' + (gl ? 'GL' : '2D') + ' / ' + i + ' moved ' + max);
-        assert.equal(event.px, max);
-        assert.ok(event.meanStepPx < 30);
-        count++;
-      } else assert.equal(event, null);
       prev = view;
       before = new Map(painted);
     }
-    assert.ok(count > 0, chart + ' / ' + (gl ? 'GL' : '2D'));
+    for (const n of names) {
+      assert.ok(seenCounts.get(n) >= 70, `${chart} / ${gl ? 'GL' : '2D'} label ${n} visible ${seenCounts.get(n)}/81 frames`);
+    }
   }
 });
 
-test('all projected Euclidean charts expose a switch between nearly tied copies', t => {
+test('all projected Euclidean charts hold their copy across nearly tied switches without jumping', t => {
   if (!globalThis.Path2D) {
     globalThis.Path2D = class {};
     t.after(() => { delete globalThis.Path2D; });
@@ -90,13 +93,103 @@ test('all projected Euclidean charts expose a switch between nearly tied copies'
       const now = painted.get('A');
       assert.ok(now, chart);
       const event = tracker.take(6);
+      assert.equal(event, null, chart);
       if (before) {
-        assert.ok(event, chart);
-        assert.equal(event.px, Math.hypot(now[0] - before[0], now[1] - before[1]));
-      } else assert.equal(event, null);
+        assert.ok(Math.hypot(now[0] - before[0], now[1] - before[1]) < 20, chart);
+      }
       before = now;
     }
   }
+});
+
+test('2222 Riemann sphere rotation keeps labels smooth with zero jumps', t => {
+  if (!globalThis.Path2D) {
+    globalThis.Path2D = class {};
+    t.after(() => { delete globalThis.Path2D; });
+  }
+  const model = makeModel(parseSignature('2222'));
+  const scene = sceneFlat(model.st, 4);
+  const tracker = createFeatureLabelTracker(), draw = createEuclidDrawer(tracker);
+  const { ctx, painted } = canvas();
+  const names = ['A', 'B', 'C', 'D'], colors = ['#123', '#456', '#789', '#abc'];
+  let prev = I3;
+  for (let i = 0; i <= 60; i++) {
+    const s = Math.sin(i * 0.025), c = Math.cos(i * 0.025);
+    const rv = [c, 0, s, 0, 1, 0, -s, 0, c];
+    const G = euclidChartGeom('riemann', W, H, { subtype: 'wallpaper', riemannView: rv });
+    tracker.begin('E', 'riemann', W, H);
+    painted.clear();
+    draw(ctx, { euclidGeom: G, view: model.st.view, marksOff: true, isFluid: true, scene, names, colors, rest: false });
+    const { speedPx } = computeCameraFidelityMotion({ kind: 'E', chart: 'riemann', W, H, riemannView: rv, prevRiemannView: prev });
+    assert.equal(tracker.take(speedPx), null, 'riemann step ' + i);
+    assert.ok(painted.size >= 2, 'riemann step ' + i + ' labels visible');
+    prev = rv;
+  }
+});
+
+test('createCopyLabelChooser handles hysteresis, fade handoff, single-copy retention, and rest settling', () => {
+  const chooser = createCopyLabelChooser();
+  const tracker = createFeatureLabelTracker();
+  const objA = [0, 0, 1], objB = [0, 1, 0];
+
+  // Step 0: picks A at alpha 1
+  chooser.beginFrame('k', [0], false);
+  tracker.begin('S', 'globe', W, H);
+  let res = chooser.pick(0, [
+    { px: 400, py: 500, score: 0.7, health: 1, obj: objA },
+    { px: 900, py: 500, score: 0.65, health: 1, obj: objB },
+  ], { rest: false });
+  assert.equal(res.cand.obj, objA);
+  assert.equal(res.alpha, 1);
+  tracker.place(0, 'A', res.cand.px, res.cand.py);
+  assert.equal(tracker.take(8), null);
+
+  // Step 1: B overtakes score while A is still healthy -> holds A (hysteresis)
+  chooser.beginFrame('k', [1], false);
+  tracker.begin('S', 'globe', W, H);
+  res = chooser.pick(0, [
+    { px: 407, py: 500, score: 0.60, health: 0.9, obj: objA },
+    { px: 907, py: 500, score: 0.80, health: 1.0, obj: objB },
+  ], { rest: false });
+  assert.equal(res.cand.obj, objA);
+  assert.equal(res.alpha, 1);
+  tracker.candidate(0, 407, 500);
+  tracker.candidate(0, 907, 500);
+  tracker.place(0, 'A', res.cand.px, res.cand.py);
+  assert.equal(tracker.take(8), null);
+
+  // Steps 2..10: A approaches exit edge (health < 0.72) while B is healthy -> A fades out, 1-frame break, B fades in, 0 jumps
+  let sawFadeOut = false, sawGap = false, sawFadeIn = false, xA = 407;
+  for (let i = 2; i <= 15; i++) {
+    xA += 8;
+    const hA = Math.max(0.05, 0.70 - (i - 2) * 0.14);
+    chooser.beginFrame('k', [i], false);
+    tracker.begin('S', 'globe', W, H);
+    tracker.candidate(0, xA, 500);
+    tracker.candidate(0, 900 + i * 5, 500);
+    res = chooser.pick(0, [
+      { px: xA, py: 500, score: 0.2, health: hA, obj: objA },
+      { px: 900 + i * 5, py: 500, score: 0.9, health: 1.0, obj: objB },
+    ], { rest: false });
+    if (!res) { sawGap = true; }
+    else {
+      if (res.cand.obj === objA && res.alpha < 1) sawFadeOut = true;
+      if (res.cand.obj === objB && res.alpha < 1) sawFadeIn = true;
+      tracker.place(0, 'A', res.cand.px, res.cand.py);
+    }
+    assert.equal(tracker.take(8), null, 'step ' + i);
+  }
+  assert.ok(sawFadeOut && sawGap && sawFadeIn, `fadeOut=${sawFadeOut} gap=${sawGap} fadeIn=${sawFadeIn}`);
+
+  // Single-copy retention: when no better copy exists, keep showing near edge
+  chooser.beginFrame('solo', [0], false);
+  res = chooser.pick(0, [{ px: 100, py: 500, score: 0.2, health: 0.1, obj: objA }], { rest: false });
+  assert.ok(res && res.alpha === 1);
+
+  // Rest settle: stationary rest settles mid-fade to alpha = 1
+  chooser.beginFrame('solo', [0], false);
+  res = chooser.pick(0, [{ px: 100, py: 500, score: 0.2, health: 0.1, obj: objA }], { rest: true });
+  assert.ok(res && res.alpha === 1);
 });
 
 test('consecutive visible placements only, one event for the largest jump, no raw names', () => {

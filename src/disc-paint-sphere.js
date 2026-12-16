@@ -2,11 +2,11 @@
 // globe / stereographic / Peirce 2D canvas painting extracted from disc.js.
 
 import { s2ToPeirce, peirceVisibleTiles, peirceConformalScale, PEIRCE_K, PEIRCE_TILE } from './sphere-chart.js';
-import { createSphereDrawer, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
+import { createSphereDrawer, paintSphereNamePills, sampleArcS2, forEachSphereKagomePatch, paintSphereMarksFlush, drawSphereDiscRim, projectSphereCompat } from './sphere-draw.js';
 import { markRadius, marked, isRingOrder, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
 import { sphereMarkAxes, appendSphereMark, globeMarkRadius } from './sphere-marks.js';
 import { sphereDashSpec, traceSphereGlobeDashes } from './sphere-dashes.js';
-import { roundOutline, mixHex, drawNamePill, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
+import { roundOutline, mixHex, drawNamePill, createCopyLabelChooser, recordMarkStat, EDGE_MIN, strokeRim } from './disc-paint-2d.js';
 import { apply3, mul3 } from './gl-math.js';
 import { filterMarksForOmit } from './gen-omit.js';
 
@@ -171,7 +171,8 @@ function paintBadOrbifold(ctx, { o, W, H, cx, cy, Rpx, dark, ground, ink }) {
  * and the stereographic/Peirce drawer instance.
  */
 export function createSpherePainter(labelTracker) {
-  const drawSphereProjected = createSphereDrawer(labelTracker);
+  const labelChooser = createCopyLabelChooser();
+  const drawSphereProjected = createSphereDrawer(labelTracker, labelChooser);
   let s2x = new Float64Array(64), s2y = new Float64Array(64);
   const _outP = [0, 0, 0], _pq = [0, 0];
 
@@ -319,70 +320,12 @@ export function createSpherePainter(labelTracker) {
     if (skipMarksDraw && (sphereChart === 'projdisc' || sphereChart === 'lambert')) {
       drawSphereDiscRim(ctx, cx, cy, Rpx, dark, sphereChart === 'projdisc');
     }
-    if (!hasNamesS) return;
+    if (!hasNamesS) { labelChooser.clear(); return; }
     const selCS = (o.sel && o.sel.cones) || new Set();
-    const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    if (sphereChart === 'globe') {
-      for (let f = 0; f < nS; f++) {
-        const text = o.names[f];
-        if (!text) continue;
-        let bestP = null;
-        for (const c of refSc.cones || []) {
-          if (c.f !== f || !c.p) continue;
-          const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
-          if (p[2] > 0.15) {
-            labelTracker?.candidate(f, cx + Rpx * p[0], cy - Rpx * p[1] - 14);
-            if (!bestP || p[2] > bestP[2]) bestP = p;
-          }
-        }
-        if (bestP) drawNamePill(ctx, text, cx + Rpx * bestP[0], cy - Rpx * bestP[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-      }
-    } else if (sphereChart === 'stereo' || sphereChart === 'projdisc' || sphereChart === 'lambert') {
-      const zLim = sphereChart === 'projdisc' ? -0.02 : (sphereChart === 'lambert' ? -0.995 : G.zCut);
-      const discClip = sphereChart === 'projdisc' || sphereChart === 'lambert';
-      for (let f = 0; f < nS; f++) {
-        const text = o.names[f];
-        if (!text) continue;
-        let best = null, bestD2 = Infinity;
-        for (const c of refSc.cones || []) {
-          if (c.f !== f || !c.p) continue;
-          const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
-          if (p[2] < zLim) continue;
-          projectSphereCompat(G, p, _outP);
-          const px = _outP[0], py = _outP[1];
-          if (discClip && (px - cx) * (px - cx) + (py - cy) * (py - cy) > (Rpx + 1) * (Rpx + 1)) continue;
-          if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
-          labelTracker?.candidate(f, px, py - 14);
-          const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-          if (d2 < bestD2) { bestD2 = d2; best = [px, py]; }
-        }
-        if (best) drawNamePill(ctx, text, best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-      }
-    } else {
-      const markTiles = peirceVisibleTiles(G, 1.2 * PEIRCE_K);
-      const bestPerF = new Array(nS).fill(null);
-      const bestD2 = new Float64Array(nS).fill(Infinity);
-      for (const c of refSc.cones || []) {
-        if (c.f < 0 || c.f >= nS || !o.names[c.f] || !c.p) continue;
-        const p = useViewOnRef ? apply3(viewS, c.p) : c.p;
-        s2ToPeirce(p, _pq);
-        const u0 = _pq[0], v0 = _pq[1];
-        for (let ti = 0; ti < markTiles.length; ti++) {
-          const tile = markTiles[ti], s = tile.even ? 1 : -1;
-          const px = G.cx + G.S * (tile.m * PEIRCE_TILE + s * u0 + G.ox), py = G.cy - G.S * (tile.n * PEIRCE_TILE + s * v0 + G.oy);
-          if (px < 24 || px > W - 24 || py < 28 || py > H - 20) continue;
-          labelTracker?.candidate(c.f, px, py - 14);
-          const d2 = (px - cx) * (px - cx) + (py - cy) * (py - cy);
-          if (d2 < bestD2[c.f]) { bestD2[c.f] = d2; bestPerF[c.f] = [px, py]; }
-        }
-      }
-      for (let f = 0; f < nS; f++) {
-        const best = bestPerF[f];
-        if (best) drawNamePill(ctx, o.names[f], best[0], best[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-      }
-    }
+    paintSphereNamePills(ctx, labelChooser, labelTracker, {
+      chart: sphereChart, G, W, H, cx, cy, Rpx, viewS, o, nS, selCS, dark, ink,
+      cones: refSc.cones || [], useViewOnRef,
+    });
   }
 
   /**
@@ -660,21 +603,9 @@ export function createSpherePainter(labelTracker) {
     o.onGeneratorDraw?.(stroked || hasDotsS || ringBadgesS.length > 0);
 
     // Selected cones & feature name pills on front hemisphere when decomposing
-    if (o.names && o.names.some(Boolean)) {
-      const plateS = dark ? 'rgba(23,34,32,0.86)' : 'rgba(255,255,255,0.88)';
-      ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-      for (let f = 0; f < nS; f++) {
-        const text = o.names[f];
-        if (!text) continue;
-        let best = null;
-        for (const c of byFS[f]) if (c.p && c.p[2] > 0.15) {
-          labelTracker?.candidate(f, cx + Rpx * c.p[0], cy - Rpx * c.p[1] - 14);
-          if (!best || c.p[2] > best.p[2]) best = c;
-        }
-        if (best) drawNamePill(ctx, text, cx + Rpx * best.p[0], cy - Rpx * best.p[1] - 14, plateS, selCS.has(f) ? ink : (o.colors[f] || ink), null, labelTracker, f);
-      }
-    }
+    paintSphereNamePills(ctx, labelChooser, labelTracker, {
+      chart: 'globe', G: null, W, H, cx, cy, Rpx, viewS, o, nS, selCS, dark, ink, byFS,
+    });
 
     // 6. Subtle 3D rim shading overlay (skipped in fluid mode so WebGL2 shows through cleanly)
     if (!isFluid) {
