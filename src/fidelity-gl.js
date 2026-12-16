@@ -410,7 +410,7 @@ export function createFidelityGL({
     const sparse = tcPoints !== undefined;
     if (sparse) {
       if (sequence || !(tcPoints instanceof Float32Array) || tcPoints.length !== TC_ROWS * BLK_SIZE * 2
-        || typeof request.receive !== 'function' || !(wPx > 0 && hPx > 0) || dyePending.length >= 2) return false;
+        || typeof request.receive !== 'function' || !(wPx > 0 && hPx > 0)) return false;
       if (tcInk === undefined) tcInk = makeTcInk(g);
       if (!tcInk) return false;
     }
@@ -423,12 +423,18 @@ export function createFidelityGL({
     }
     let s;
     if (read) {
-      if (dyePending.length >= 2) return false;
-      s = dyeSlots.find(x => !x.sync);
+      // A pending dye pair or delayed Time + Color sample must not
+      // evict the ninth frame of a scene burst. Reserve a single PBO
+      // for bursts and two small ones per paired measurement. Poll all
+      // fences in submission order and drop work if its own pool is full.
+      const kind = sequence ? 'scene' : sparse ? 'tc' : 'dye';
+      s = dyeSlots.find(x => x.kind === kind && !x.sync);
       if (!s) {
-        const pbo = allocPbo(g, SAMPLE_BYTES);
+        if (dyeSlots.filter(x => x.kind === kind).length >= (sequence ? 1 : 2)) return false;
+        const bytes = sequence ? SAMPLE_BYTES : sparse ? TC_ROWS * BLK_SIZE * 4 : LOOK_BYTES;
+        const pbo = allocPbo(g, bytes);
         if (!pbo) return false;
-        dyeSlots.push(s = { pbo });
+        dyeSlots.push(s = { pbo, kind });
       }
     }
     const start = sequence ? BLK_SIZE + DYE_ROWS : BLK_SIZE;

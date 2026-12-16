@@ -917,6 +917,45 @@ test('a wide contour sample shares one asynchronous read and cannot leak into la
   pipe.detachGL();
 });
 
+test('fixed dye and delayed colour samples cannot starve the completed Jets burst, or vice versa', () => {
+  for (const order of ['dts', 'dst', 'tds', 'tsd', 'sdt', 'std']) {
+    const gl = createMockWebGL2(), got = [], expected = [];
+    gl.uniform4fv = () => {};
+    const pipe = createFidelityGL({ useSpatialStats: true });
+    assert.ok(pipe.attachGL(gl, {}));
+    gl.setSyncStatus(gl.TIMEOUT_EXPIRED);
+    function submit(kind) {
+      const receive = bytes => got.push([kind, bytes.length]);
+      const run = request => pipe.sampleDye({}, 640, 960, { ...request, receive });
+      if (kind === 'd') return run({ w: 320, h: 480, pitch: 2 });
+      if (kind === 't') return run({ tcPoints: new Float32Array(256) });
+      const sequence = {};
+      for (let i = 0; i < PICTURE_COUNT - 1; i++) run({ sequence, index: i });
+      return run({ sequence, index: PICTURE_COUNT - 1, bandLength: 640 });
+    }
+    assert.equal(submit('t'), false, 'first request starts the shader link');
+    const sizes = { s: PICTURE_COUNT * PICTURE_BYTES + bandBytes(640), d: 4096, t: 512 };
+    for (let round = 0; round < 2; round++) {
+      for (const kind of order) {
+        for (let n = 0; n < (kind === 's' ? 1 : 2); ++n) {
+          assert.ok(submit(kind), order + ' starved ' + kind);
+          expected.push([kind, sizes[kind]]);
+        }
+        assert.equal(submit(kind), false);
+      }
+      pipe.pollReadback(20);
+      assert.equal(got.length, round * 5);
+      gl.setSyncStatus(gl.CONDITION_SATISFIED);
+      pipe.pollReadback(40);
+      assert.deepEqual(got, expected);
+      gl.setSyncStatus(gl.TIMEOUT_EXPIRED);
+    }
+    pipe.detachGL();
+    assert.equal(gl.stats.buffersCreated, gl.stats.buffersDeleted);
+    assert.equal(gl.stats.syncsCreated, gl.stats.syncsDeleted);
+  }
+});
+
 test('the oldest fence controls delivery, with each spatial reading next to its own comparison', () => {
   const { gl, pipe, samples, frame } = delayedReadbacks();
   frame(20, 31);
@@ -4136,7 +4175,7 @@ test('Ripples/waves self-animation drifts suppress steady rim/luma/thickness pop
   assert.ok(pops.some((p) => p.kind === 'blank-pop'), 'blank frame on waves must still emit blank-pop');
 });
 
-test('Time + Color sparsely samples after link, shares two slots, and retains independent bytes', () => {
+test('Time + Color sparsely samples after link, uses two slots, and retains independent bytes', () => {
   const gl = createMockWebGL2(), got = [];
   gl.uniform4fv = (_, data) => assert.equal(data.length, 256);
   const pipe = createFidelityGL({ useSpatialStats: true });
