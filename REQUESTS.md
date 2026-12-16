@@ -20124,3 +20124,41 @@ Class. The two-pixel probe cannot cover broad bands. See the typed report n-1215
 - Principle 5. URL and view state unchanged (`eye`, `tab`, `unf`, `print`, and `theme` reopen identically).
 - Principle 8. Outline budget capped (`2200` edges) with coarser sampling (`every = 1/2/4`) on shorter arcs; no GPU timing run on physical devices.
 - Principle 11. Checked 213 focused units (0 failures, 1 WebKit skipped), 44 of 44 targeted `ratchet.mjs` unfold checks across 6 sections, and 40 contact-sheet stills in Chromium. Physical macOS Chrome, iPad, Pixel, Safari, and full `npm run gate` not tried. **Waiting for his look** on macOS Chrome, [∞∞∞ Jets unfolded](https://yaroslavvb.github.io/orbiflow/#k=iii&p=012&c=&print=jets&eye=-0.234_0.127_1_0.014&tab=surface&unf=1).
+
+## Sun 13 Dec – Tue 15 Dec 2026 · n-1213-101559, n-1214-130740, n-1214-164724, n-1215-172547 · Hub #257 · Directional arrows on translation, cusp-rotation, and glide generators
+
+<!-- orbiflow-report visual 2026-12-13T10:15:59-08:00 14330 0bb4a9c -->
+> They should be drawn with little arrows, not just a line.
+> I'm modifying a color along translation ... arrows to indicate that it's a translation.
+> Rotation around the CASP generator also needs arrows, like a translation.
+> When I highlight a generator, it should give an arrow showing what it's actually doing.
+
+Reported in macOS Chrome (build `0bb4a9c`, episode `14330`, `o` scrolls/plane) and iPad M4 Chrome (build `79b71dc`, episode `23046`, `o` jets/plane). Hovering a translation (`slide`), cusp rotation (`limit`), or glide in Time + Color drew a plain line (or plain horocycle / translation step) without directional arrowheads, and picture generator lines under `G` (`l.trans`, `l.cross`, `glides`, funnel cuffs, and rim cusps) likewise lacked directional arrows.
+
+Added shared arrow & geodesic sampling helpers (`arrowHeadPath`, `polylineArrowPlacements`, `traceArrowHeadsOnPolyline`, `cuspArcParams`, `traceCuspArrow`, `clipSegmentRect`, `hypLineScreenRuns`, `transInk`, `transInk4`) in `src/marks.js`, propagated oriented direction (`lineDir`, `lineDirs`, `dir` reversal with signed `dt = Math.abs(tb - ta)` in `traceCurve`) across `src/tc-copies.js` and `src/tc-over.js` (`slide`, `limit`, `glide`), and drew directional darts and compact cusp-rotation horocyclic arcs across `src/disc-paint-2d.js`, `src/euclid-draw.js`, `src/chain-gl-shaders.js` (`CONE_FS` SDFs `n = -1`, `n = -2`), and `src/chain-gl-layers.js`.
+
+- Principle 0. Swept `slide`, `limit`, and `glide` across E wallpapers/friezes (`o`, `ii`, `ix`, `22x`, `xx`) and H (`o2`, `oo`, `of`, `oof`, `off`, `ox`, `ffx`, `if*x`, `iii`, `23i`, `*23i`, `3*i`, `222x`) across plane, Disc, UHP, Klein, proj, Riemann, ring, and logpolar charts.
+- Principle 1. Verified generator labels in Time + Color (`tc-ui.js`) match their oriented overlays without adding new UI rows.
+- Principle 3. Picture generator arrows and cusp arcs pass through the shared Canvas 2D / WebGL2 pattern and shutter pipeline; Time + Color remains a pointer UI highlight overlay.
+- Principle 4. Inspected full-window 1705×1082 dark before/after screenshots for `o` Scrolls/TC, `iii` TC cusp, `o` Jets `marks=1`, and `23∞` Jets `marks=1`, plus 80 `contact-sheet.mjs` stills across 5 viewports × 2 themes (`tmp/contact-sheet`).
+- Principle 5. URLs and card state unchanged (`tc=` and `marks=` preserve existing format).
+- Principle 6. Checked hover/hide clearing in Time + Color (`over.state().arrows === 0` after `hide()`) and `G` toggle hiding/restoring all picture marks.
+- Principle 10. Verified `test/marks.test.js` + `test/tc-copies.test.js` + 8 browser ratchet sections (0 fresh failures); cusp arrows leave `markStats.n` unchanged (`the marks` passes).
+- Principle 11. No physical iPad, Pixel, or Safari run. **Waiting for his look** at [`o` Scrolls TC](https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&print=scrolls&marks=0&tc=c2.1.0&eye=-0.102_0.26_1_0.017) and [`∞∞∞` Scrolls TC](https://yaroslavvb.github.io/orbiflow/#k=iii&print=scrolls&marks=0).
+
+## Mon 14 Dec 2026 · n-1214-215115 · Hub #258 · Draw every generator with G on across handles, funnels, cross-caps, and cusps
+
+<!-- orbiflow-report visual 2026-12-14T21:51:15-08:00 18445 2bf2075 -->
+> Nothing there but O … make sure the generators are rendered properly.
+
+Recorded on M5 Max Chrome (build `2bf2075`, episode `18445`, `off` jets/disc, `marks=1`): toggling `G` on showed only the simulation with zero generator lines or arrows drawn. Four independent gaps hid them: (1) `pattern.js` emitted unflagged handle waist lines without handle loop translations (`geo.glueOf[y + ':' + i0]`) or orientation (`det(Ma)` sign); (2) `euclidean.js` emitted only one unoriented `waistLines` axis on `o` and omitted the central translation axis on `ii`; (3) `disc-paint-2d.js` skipped `g.cuff` on fluid prints (`!usedGL && !isFluid`) and ignored `l.trans`; (4) `page-loop.js` `modelHasDrawableMarks` omitted `c.o !== undefined`, routing handle-only surfaces (`oo`) through `draw2BareFluid` (`emptySc`) even when `G` was on.
+
+Updated `src/pattern.js` (handle waists + loop translations via `describeIso('H', G)` + signed `orient` on `trans`/`cross`/`funnels` across all cached/uncached paths and elementary `ff`/`fx`), `src/euclidean.js` (`o` two-generator lattice translations and `ii` central translation with `preserveSign`), `src/page-loop.js` (`modelHasDrawableMarks`), `src/page-scene.js` + `src/domain-gl.js` (`orient` + `marksOff` + `noFunnelFill`), `src/disc.js` (`D.marksShown().trans`), `src/disc-paint-2d.js`, `src/euclid-draw.js`, `src/chain-gl.js`, `src/chain-gl-shaders.js`, and `src/chain-gl-layers.js`.
+
+- Principle 0. Swept `o`, `oo`, `of`, `oof`, `off`, `o×`, `ff×`, `∞f∗×`, `23∞`, `∗23∞`, `×`, `xx`, `22×`, `∞∞`, `fx`, and `ff` across scene generation, Canvas 2D, Domain GL, and Chain GL renderers.
+- Principle 1. Checked `D.marksShown().trans` and `test/euclidean.test.js` (preserving `waist: true` alongside `trans: true` on `o`).
+- Principle 3. Confirmed `layMarks` in `domain-gl.js` draws funnel/translation/cusp arrows before the blur pass; `n-1212-195231` bounded overlay ratchet passes.
+- Principle 4. Inspected full-window 1705×1082 dark before/after screenshots for `off`, `o`, `oo`, `o×`, and `23∞` under `print=jets&marks=1`.
+- Principle 6. Checked `G` toggle on/off hides and restores all generator marks (`shown and hidden by the letter G` passes with 0 fresh failures; `G` off leaves `marksShown().lines === 0`).
+- Principle 10. Verified handle translation + funnel + cross-cap + cusp assertions in `test/marks.test.js` (`paintPlane` `onGeneratorDraw(true)`) and browser checks; live `marksShown()` confirmed non-zero `trans` across `oo` (`205`), `of` (`91`), and `oof` (`102`).
+- Principle 11. No physical hardware or Safari run. **Waiting for his look** at [`off` Jets (`18445`)](https://yaroslavvb.github.io/orbiflow/#k=off&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=jets&marks=1&v=0_2.4026022378_0.5145503787_-2.9709963132&eye=0_0.405_1_0.037) and [`oo` Jets](https://yaroslavvb.github.io/orbiflow/#k=oo&print=jets&marks=1).

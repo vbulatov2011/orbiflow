@@ -849,6 +849,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       drawGround: true,
       drawCones: opts.marks !== false,
       drawLines: opts.marks !== false,
+      marksOff: opts.marks === false,
       commas,
       weave: null,
       woven: false,
@@ -904,7 +905,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
   if (raw.funnels && raw.funnels.length) {
     for (let i = 0; i < raw.funnels.length; i++) {
       const l = raw.funnels[i], x = funnelFeat(l, i);
-      if (x) funnelsOut.push({ c: l.c, n: l.n, f: x.i });
+      if (x) funnelsOut.push({ c: l.c, orient: l.orient || 1, n: l.n, f: x.i });
     }
   }
   const rimsOut = [];
@@ -1013,6 +1014,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
     drawGround: true,
     drawCones: conesShown.length > 0,
     drawLines: !marksOff || linesShown.length > 0,
+    marksOff,
     commas,
     weave: null,
     woven: false,
@@ -1655,11 +1657,11 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
    */
   function layMarks(opts, domain, G, fbo, w, h, linear) {
     if (domain.kind !== 'H' || G.chartId !== 1 || opts.marks === false || !chainGL || typeof chainGL.renderToFbo !== 'function') return false;
-    if (![opts.cones, opts.lines, opts.segs, opts.ideal].some((list) => list && list.length)) return false;
+    if (![opts.cones, opts.lines, opts.segs, opts.ideal, opts.funnels].some((list) => list && list.length)) return false;
     return !!chainGL.renderToFbo(fbo, w, h, {
-      ...opts, clear: false, drawGround: false, srgb: linear, drawCones: true,
+      ...opts, clear: false, drawGround: false, srgb: linear, drawCones: true, marksOff: opts.marks === false, noFunnelFill: true,
       frames: opts.frames || (opts.commas && opts.commas.frames) || null,
-      collar: [], byF: null, scene: null, rims: null, commas: null, weave: null, funnels: null, selC: null, selK: null, mark: null,
+      collar: [], byF: null, scene: null, rims: null, commas: null, weave: null, selC: null, selK: null, mark: null,
     });
   }
 

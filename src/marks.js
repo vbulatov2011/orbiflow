@@ -211,3 +211,238 @@ export const MIRROR_INK = {
 export const mirrorInk = (dark, fluid = false) => { const c = MIRROR_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; };
 /** The ink as four numbers from 0 to 1, as the WebGL renderer takes a colour. */
 export const mirrorInk4 = (dark) => { const c = MIRROR_INK[dark ? 'night' : 'day']; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
+
+// Translation-generator RGBA inks (cool teal/cyan, distinct from neutral mirrors and warm dashed glides).
+export const TRANS_INK = {
+  night: [128, 214, 210, 0.74],
+  day: [20, 114, 118, 0.72],
+  nightFluid: [148, 228, 224, 0.68],
+  dayFluid: [16, 102, 108, 0.66],
+};
+/** Translation-generator ink as CSS. */
+export const transInk = (dark, fluid = false) => { const c = TRANS_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; };
+/** Translation-generator ink as four numbers from 0 to 1 for WebGL. */
+export const transInk4 = (dark) => { const c = TRANS_INK[dark ? 'night' : 'day']; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
+
+/** Default screen size (CSS px) and minimum curve length (CSS px) for directional generator arrowheads. */
+export const ARROW_SIZE = 7.2;
+export const ARROW_MIN_LEN = 14;
+
+/**
+ * Append a crisp filled directional dart arrowhead at screen position (x, y) pointing along unit vector (ux, uy).
+ * Proportions match the GLSL arrowhead SDF in CONE_FS (`n = -1`).
+ */
+export function arrowHeadPath(path, x, y, ux, uy, size = ARROW_SIZE) {
+  const tip = 0.58 * size, back = -0.46 * size, notch = -0.20 * size, halfW = 0.44 * size;
+  const nx = -uy, ny = ux;
+  path.moveTo(x + tip * ux, y + tip * uy);
+  path.lineTo(x + back * ux + halfW * nx, y + back * uy + halfW * ny);
+  path.lineTo(x + notch * ux, y + notch * uy);
+  path.lineTo(x + back * ux - halfW * nx, y + back * uy - halfW * ny);
+  path.closePath();
+}
+
+/**
+ * Compute evenly spaced directional arrowhead placements `[{ x, y, ux, uy, ang }]` along a screen polyline
+ * `pts = [[x, y], ...]`, respecting `forward` orientation and `minLen` / `spacing` / `edgeMargin` in CSS px.
+ */
+export function polylineArrowPlacements(pts, { spacing = 78, minLen = ARROW_MIN_LEN, edgeMargin = 14, forward = true, midOnly = false } = {}) {
+  if (!pts || pts.length < 2) return [];
+  const cum = new Float64Array(pts.length);
+  for (let i = 1; i < pts.length; i++) {
+    cum[i] = cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  }
+  const total = cum[pts.length - 1];
+  if (!(total >= minLen)) return [];
+  const targets = [];
+  if (midOnly || total < Math.max(spacing * 1.35, 2 * edgeMargin + 12)) {
+    targets.push(0.5 * total);
+  } else {
+    const usable = total - 2 * edgeMargin;
+    const count = Math.max(2, Math.floor(usable / spacing) + 1);
+    const step = usable / (count - 1);
+    for (let k = 0; k < count; k++) targets.push(edgeMargin + k * step);
+  }
+  const dirSign = forward ? 1 : -1;
+  const out = [];
+  let seg = 0;
+  for (const s of targets) {
+    while (seg + 1 < cum.length - 1 && cum[seg + 1] < s) seg++;
+    const s0 = cum[seg], s1 = cum[seg + 1], dl = s1 - s0;
+    if (!(dl > 1e-6)) continue;
+    const t = Math.max(0, Math.min(1, (s - s0) / dl));
+    const ax = pts[seg][0], ay = pts[seg][1], bx = pts[seg + 1][0], by = pts[seg + 1][1];
+    const ux = dirSign * ((bx - ax) / dl), uy = dirSign * ((by - ay) / dl);
+    out.push({ x: ax + t * (bx - ax), y: ay + t * (by - ay), ux, uy, ang: Math.atan2(uy, ux) });
+  }
+  return out;
+}
+
+/** Append arrowheads along a screen polyline `pts` into `path`. Returns number of arrowheads placed. */
+export function traceArrowHeadsOnPolyline(path, pts, opts = {}) {
+  const size = opts.size !== undefined ? opts.size : ARROW_SIZE;
+  const list = polylineArrowPlacements(pts, opts);
+  for (let i = 0; i < list.length; i++) arrowHeadPath(path, list[i].x, list[i].y, list[i].ux, list[i].uy, size);
+  return list.length;
+}
+
+/**
+ * Compact horocyclic arc parameters for a cusp dot at screen `(x, y)` with inward normal `(ix, iy)` and
+ * standard horocycle screen radius `rad`. Returns null if the cusp is too small to draw an arc cleanly.
+ */
+export function cuspArcParams(x, y, ix, iy, rad, cw = false) {
+  if (!(rad >= 5)) return null;
+  const hR = Math.max(5.5, Math.min(13.5, 0.42 * rad));
+  const cx = x + hR * ix, cy = y + hR * iy;
+  const base = Math.atan2(-iy, -ix), span = 0.78;
+  const a0 = base - span, a1 = base + span;
+  const tipAng = cw ? a0 : a1;
+  // Screen y is down, so angle increasing is clockwise? Let's keep tangent exact: d/da (cos a, sin a) = (-sin a, cos a).
+  const tx = (cw ? 1 : -1) * Math.sin(tipAng), ty = (cw ? -1 : 1) * Math.cos(tipAng);
+  return {
+    cx, cy, hR, a0, a1, anticlockwise: cw,
+    tipX: cx + hR * Math.cos(tipAng), tipY: cy + hR * Math.sin(tipAng),
+    ux: tx, uy: ty, tipAng: Math.atan2(ty, tx),
+  };
+}
+
+/** Append a compact cusp-rotation horocyclic arc + directional arrowhead into `arcPath` and `headPath`. */
+export function traceCuspArrow(arcPath, headPath, x, y, ix, iy, rad, { size = 5.4, cw = false } = {}) {
+  const p = cuspArcParams(x, y, ix, iy, rad, cw);
+  if (!p) return false;
+  if (cw) {
+    arcPath.moveTo(p.cx + p.hR * Math.cos(p.a1), p.cy + p.hR * Math.sin(p.a1));
+    arcPath.arc(p.cx, p.cy, p.hR, p.a1, p.a0, true);
+  } else {
+    arcPath.moveTo(p.cx + p.hR * Math.cos(p.a0), p.cy + p.hR * Math.sin(p.a0));
+    arcPath.arc(p.cx, p.cy, p.hR, p.a0, p.a1, false);
+  }
+  arrowHeadPath(headPath, p.tipX, p.tipY, p.ux, p.uy, size);
+  return true;
+}
+
+/**
+ * Liang-Barsky clip of directed segment `(ax, ay) -> (bx, by)` against axis-aligned rectangle `[x0, y0, x1, y1]`.
+ * Returns `[[cx0, cy0], [cx1, cy1]]` or `null` if outside.
+ */
+export function clipSegmentRect(ax, ay, bx, by, x0, y0, x1, y1) {
+  const dx = bx - ax, dy = by - ay;
+  let t0 = 0, t1 = 1;
+  const checks = [[-dx, ax - x0], [dx, x1 - ax], [-dy, ay - y0], [dy, y1 - ay]];
+  for (let i = 0; i < 4; i++) {
+    const p = checks[i][0], q = checks[i][1];
+    if (Math.abs(p) < 1e-12) { if (q < 0) return null; }
+    else {
+      const r = q / p;
+      if (p < 0) { if (r > t1) return null; if (r > t0) t0 = r; }
+      else { if (r < t0) return null; if (r < t1) t1 = r; }
+    }
+  }
+  return [[ax + t0 * dx, ay + t0 * dy], [ax + t1 * dx, ay + t1 * dy]];
+}
+
+/**
+ * Sample visible directed screen runs `[[[x, y], ...], ...]` along a hyperbolic geodesic `n` (MDOT normal)
+ * oriented by `orient` (+1/-1) in Disc, UHP, or Klein chart coordinates.
+ */
+export function hypLineScreenRuns(G, W, H, cx, cy, Rpx, isUhp, isKlein, n, orient = 1) {
+  let n0 = n[0], n1 = n[1], n2 = n[2];
+  const nn = n0 * n0 + n1 * n1 - n2 * n2;
+  if (!(nn > 1e-12)) return [];
+  if (Math.abs(nn - 1) > 1e-9) { const k = 1 / Math.sqrt(nn); n0 *= k; n1 *= k; n2 *= k; }
+  const sgn = orient < 0 ? -1 : 1;
+  const d2 = 1 + n2 * n2, d = Math.sqrt(d2);
+  const splitRuns = (pts) => {
+    const runs = [];
+    let cur = null;
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i];
+      const inB = p[0] >= -24 && p[0] <= W + 24 && p[1] >= -24 && p[1] <= H + 24;
+      if (inB) {
+        if (!cur) cur = [];
+        cur.push(p);
+      } else if (cur) {
+        if (cur.length >= 2) runs.push(cur);
+        cur = null;
+      }
+    }
+    if (cur && cur.length >= 2) runs.push(cur);
+    return runs;
+  };
+  if (isUhp) {
+    const nx = G.cosA * n0 - G.sinA * n1, ny = G.sinA * n0 + G.cosA * n1, nz = n2;
+    const a = nz - ny, b = nz + ny;
+    if (Math.abs(a) < 1e-3) {
+      if (Math.abs(nx) < 1e-6) return [];
+      const vTop = (G.y0 + 12) / G.S, N = 16, pts = [];
+      const up = sgn * nx < 0;
+      const lineX = (v) => G.cx + G.S * ((b + a * v * v) / (nx + (nx >= 0 ? 1 : -1) * Math.sqrt(Math.max(0, 1 - a * a * v * v))));
+      for (let i = 0; i <= N; i++) {
+        const v = up ? (vTop * i) / N : (vTop * (N - i)) / N;
+        pts.push([lineX(v), G.y0 - G.S * v]);
+      }
+      return splitRuns(pts);
+    }
+    const sx = G.cx + G.S * (nx / a), rPx = G.S / Math.abs(a);
+    if (sx + rPx < -12 || sx - rPx > W + 12 || rPx < 8) return [];
+    const lr = sgn * a < 0; // true => left-to-right (th: PI -> 0), false => right-to-left (0 -> PI)
+    let tMin = 0, tMax = Math.PI;
+    if (rPx > Math.max(W, H)) {
+      const dx = W * 0.5 - sx, dy = G.y0 - H * 0.5, D = Math.hypot(dx, dy);
+      const Rv = 0.65 * Math.hypot(W, H) + 32;
+      if (Math.abs(D - rPx) > Rv) return [];
+      const thC = Math.atan2(dy, -dx); // wait: on screen y = G.y0 - r*sin(th), x = sx + r*cos(th)
+      const thScreen = Math.atan2(G.y0 - H * 0.5, W * 0.5 - sx);
+      const cVal = (D * D + rPx * rPx - Rv * Rv) / (2 * Math.max(1e-9, D * rPx));
+      if (cVal > -1) {
+        const sp = Math.acos(Math.max(-1, Math.min(1, cVal)));
+        tMin = Math.max(0, thScreen - sp);
+        tMax = Math.min(Math.PI, thScreen + sp);
+        if (!(tMax > tMin)) return [];
+      }
+      void thC;
+    }
+    const N = Math.max(6, Math.min(72, Math.ceil((rPx * (tMax - tMin)) / 14)));
+    const pts = [];
+    for (let i = 0; i <= N; i++) {
+      const th = lr ? (tMax - ((tMax - tMin) * i) / N) : (tMin + ((tMax - tMin) * i) / N);
+      pts.push([sx + rPx * Math.cos(th), G.y0 - rPx * Math.sin(th)]);
+    }
+    return splitRuns(pts);
+  }
+  const ax = cx + (Rpx * (n2 * n0 - sgn * n1)) / d2, ay = cy - (Rpx * (n2 * n1 + sgn * n0)) / d2;
+  const bx = cx + (Rpx * (n2 * n0 + sgn * n1)) / d2, by = cy - (Rpx * (n2 * n1 - sgn * n0)) / d2;
+  if (isKlein || Math.abs(n2) < 1e-4) {
+    const seg = clipSegmentRect(ax, ay, bx, by, -16, -16, W + 16, H + 16);
+    return seg ? [seg] : [];
+  }
+  const ox = cx + (Rpx * n0) / n2, oy = cy - (Rpx * n1) / n2, r = Rpx / Math.abs(n2);
+  const angA = Math.atan2(ay - oy, ax - ox), angB = Math.atan2(by - oy, bx - ox);
+  const dAng = Math.atan2(Math.sin(angB - angA), Math.cos(angB - angA));
+  if (r * Math.abs(dAng) < 14) return [];
+  let u0 = 0, u1 = 1;
+  if (r * Math.abs(dAng) > 600) {
+    const dx = W * 0.5 - ox, dy = H * 0.5 - oy, D = Math.hypot(dx, dy);
+    const Rv = 0.65 * Math.hypot(W, H) + 32;
+    if (Math.abs(D - r) > Rv) return [];
+    const thScreen = Math.atan2(dy, dx);
+    const cVal = (D * D + r * r - Rv * Rv) / (2 * Math.max(1e-9, D * r));
+    if (cVal > -1) {
+      const sp = Math.acos(Math.max(-1, Math.min(1, cVal)));
+      const midA = angA + 0.5 * dAng;
+      const rel = Math.atan2(Math.sin(thScreen - midA), Math.cos(thScreen - midA));
+      const aStart = 0.5 + (rel - sp) / dAng, aEnd = 0.5 + (rel + sp) / dAng;
+      u0 = Math.max(0, Math.min(aStart, aEnd));
+      u1 = Math.min(1, Math.max(aStart, aEnd));
+      if (!(u1 > u0)) return [];
+    }
+  }
+  const arcLen = r * Math.abs(dAng) * (u1 - u0);
+  const N = Math.max(6, Math.min(72, Math.ceil(arcLen / 14)));
+  const pts = [];
+  for (let i = 0; i <= N; i++) {
+    const th = angA + (u0 + ((u1 - u0) * i) / N) * dAng;
+    pts.push([ox + r * Math.cos(th), oy + r * Math.sin(th)]);
+  }
+  return splitRuns(pts);
+}

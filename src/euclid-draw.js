@@ -6,7 +6,7 @@
 
 import { projectEuclidInto, euclidScaleAt, euclidMarkAngle } from './euclid-chart.js';
 import { BAND, ROSETTE_VIEW } from './euclidean.js';
-import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
+import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk, transInk, traceArrowHeadsOnPolyline } from './marks.js';
 import { clipS2Runs } from './sphere-draw.js';
 import { apply3 } from './gl-math.js';
 import { mixHex, roundKeep, roundOutline, COMMA_ROUND_PX, drawNamePill, recordMarkStat, bucketInMap, paintCollarTierPaths, EDGE_FLOOR, strokeRim } from './disc-paint-2d.js';
@@ -1149,8 +1149,27 @@ export function createEuclidDrawer(labelTracker) {
       ctx.fillRect(cx - Rpx, cy - Rpx, 2 * Rpx, 2 * Rpx);
     }
 
-    // ---- 6. Mirrors, Crosscaps, Open-band dashed lines, Segs, and Glides ----
-    const traceLineInto = (path, p, t) => {
+    // ---- 6. Mirrors, Crosscaps, Translations, Open-band dashed lines, Segs, and Glides ----
+    const arrowOptsE = { size: 6.2, spacing: 85, minLen: 20, edgeMargin: 16 };
+    const stampRuns = (headPath, pts) => {
+      if (!headPath || pts.length < 2) return;
+      const inB = (x, y) => x >= -24 && x <= W + 24 && y >= -24 && y <= H + 24;
+      let cur = null;
+      for (let i = 0; i < pts.length; i++) {
+        const pt = pts[i];
+        const ok = inB(pt[0], pt[1]);
+        const jump = cur && cur.length && Math.hypot(pt[0] - cur[cur.length - 1][0], pt[1] - cur[cur.length - 1][1]) > 70;
+        if (ok && !jump) {
+          if (!cur) cur = [];
+          cur.push(pt);
+        } else {
+          if (cur && cur.length >= 2) traceArrowHeadsOnPolyline(headPath, cur, arrowOptsE);
+          cur = ok ? [pt] : null;
+        }
+      }
+      if (cur && cur.length >= 2) traceArrowHeadsOnPolyline(headPath, cur, arrowOptsE);
+    };
+    const traceLineInto = (path, p, t, headPath = null) => {
       const tl = Math.hypot(t[0], t[1]) || 1;
       const ux = t[0] / tl, uy = t[1] / tl;
       if (chartId === 3) {
@@ -1159,41 +1178,68 @@ export function createEuclidDrawer(labelTracker) {
           path.moveTo(cx + r, cy);
           path.arc(cx, cy, r, 0, TAU, false);
           path.closePath();
+          if (headPath) {
+            const pts = [];
+            const span = Math.PI * G.ringKappa, N = 40;
+            for (let i = 0; i <= N; i++) {
+              const s = -span + (2 * span * i) / N;
+              projectEuclidInto(G, [p[0] + ux * s, p[1], 1], _proj);
+              pts.push([_proj[0], _proj[1]]);
+            }
+            stampRuns(headPath, pts);
+          }
           return;
         }
-        const N = 64, big = 10;
+        const N = 64, big = 10, pts = headPath ? [] : null;
         for (let i = 0; i <= N; i++) {
           const s = -big + (2 * big * i) / N;
           projectEuclidInto(G, [p[0] + ux * s, p[1] + uy * s, 1], _proj);
           if (i === 0) path.moveTo(_proj[0], _proj[1]); else path.lineTo(_proj[0], _proj[1]);
+          if (pts) pts.push([_proj[0], _proj[1]]);
         }
+        if (pts) stampRuns(headPath, pts);
         return;
       }
       if (chartId === 2) {
-        traceS2Runs(path, clipS2Runs(sampleLineRiemannS2(p, [ux, uy], G, 56), true, 0), cx, cy, Rpx, true);
+        const runs = clipS2Runs(sampleLineRiemannS2(p, [ux, uy], G, 56), true, 0);
+        traceS2Runs(path, runs, cx, cy, Rpx, true);
+        if (headPath) {
+          for (let r = 0; r < runs.length; r++) {
+            const run = runs[r].pts;
+            if (!run || run.length < 2) continue;
+            const sPts = new Array(run.length);
+            for (let i = 0; i < run.length; i++) sPts[i] = [cx + Rpx * run[i][0], cy - Rpx * run[i][1]];
+            traceArrowHeadsOnPolyline(headPath, sPts, arrowOptsE);
+          }
+        }
         return;
       }
       if (chartId === 1) {
         const dot = p[0] * ux + p[1] * uy;
         const px0 = p[0] - dot * ux, py0 = p[1] - dot * uy;
         const sScale = Math.max(2.0, G.projR);
-        const N = 44, uMax = 0.47 * Math.PI;
+        const N = 44, uMax = 0.47 * Math.PI, pts = headPath ? [] : null;
         for (let i = 0; i <= N; i++) {
           const u = -uMax + (2 * uMax * i) / N;
           const s = sScale * Math.tan(u);
           projectEuclidInto(G, [px0 + ux * s, py0 + uy * s, 1], _proj);
           if (i === 0) path.moveTo(_proj[0], _proj[1]); else path.lineTo(_proj[0], _proj[1]);
+          if (pts) pts.push([_proj[0], _proj[1]]);
         }
+        if (pts) stampRuns(headPath, pts);
         return;
       }
       // logpolar: off-center general line (radial lines handled below as vertical lines)
       const N = 48, big = 5.5;
-      const pts = [];
+      const pts = [], sPts = headPath ? [] : null;
       for (let i = 0; i <= N; i++) {
         const s = -big + (2 * big * i) / N;
-        pts.push([p[0] + ux * s, p[1] + uy * s, 1]);
+        const wp = [p[0] + ux * s, p[1] + uy * s, 1];
+        pts.push(wp);
+        if (sPts) { projectEuclidInto(G, wp, _proj); sPts.push([_proj[0], _proj[1]]); }
       }
       traceE2BandPoly(path, pts, false, false);
+      if (sPts) stampRuns(headPath, sPts);
     };
 
     const traceSegInto = (path, a, b) => {
@@ -1229,10 +1275,15 @@ export function createEuclidDrawer(labelTracker) {
 
     if (!glDrewLines && !over) {
       const mInkE = o.mirrorInk || mirrorInk(dark, isFluid);
+      const tInkE = transInk(dark, isFluid);
+      const cInkE = isFluid
+        ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)')
+        : (dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)');
       const mW = isFluid ? 1.1 : 1.3;
-      const mirP = new Path2D(), crossP = new Path2D();
+      const mirP = new Path2D(), crossP = new Path2D(), crossHeads = new Path2D();
+      const transP = new Path2D(), transHeads = new Path2D();
       const selMirrors = [];
-      let hasMir = false, hasCr = false;
+      let hasMir = false, hasCr = false, hasTr = false;
       // (an open edge of a frieze's band is no line of the group and is not drawn, on the ring no more than on the
       //  strip: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator". Until then it was dashed.
       //  The tint beyond the band, above, is what shows where the band ends.)
@@ -1265,8 +1316,12 @@ export function createEuclidDrawer(labelTracker) {
           if (target === mirP) hasMir = true; else selMirrors.push(target);
         } else if (l.cross) {
           const target = selK.has(l.c) ? new Path2D() : crossP;
-          traceLineInto(target, l.p, l.t);
+          traceLineInto(target, l.p, l.t, crossHeads);
           if (target === crossP) hasCr = true; else selMirrors.push(target);
+        } else if (l.trans) {
+          const target = selK.has(l.c) ? new Path2D() : transP;
+          traceLineInto(target, l.p, l.t, transHeads);
+          if (target === transP) hasTr = true; else selMirrors.push(target);
         }
       }
 
@@ -1287,21 +1342,28 @@ export function createEuclidDrawer(labelTracker) {
         ctx.stroke(mirP);
         ctx.restore();
       }
+      if (hasTr) {
+        ctx.lineWidth = isFluid ? 1.1 : 1.25;
+        ctx.strokeStyle = tInkE;
+        ctx.stroke(transP);
+        ctx.fillStyle = tInkE;
+        ctx.fill(transHeads);
+      }
       if (hasCr || (glidesShown && glidesShown.length)) {
         for (const g of glidesShown || NONE) {
           if (!g || !g.p || !g.t) continue;
-          traceLineInto(crossP, g.p, g.t);
+          traceLineInto(crossP, g.p, g.t, crossHeads);
           hasCr = true;
         }
         if (hasCr) {
           ctx.save();
           ctx.setLineDash([7, 5]);
           ctx.lineWidth = isFluid ? 1.1 : 1.25;
-          ctx.strokeStyle = isFluid
-            ? (dark ? 'rgba(232,200,140,0.46)' : 'rgba(120,76,40,0.42)')
-            : (dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)');
+          ctx.strokeStyle = cInkE;
           ctx.stroke(crossP);
           ctx.restore();
+          ctx.fillStyle = cInkE;
+          ctx.fill(crossHeads);
         }
       }
       for (const p of selMirrors) {

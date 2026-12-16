@@ -10,7 +10,10 @@
 import { mcross, mdot, unitPt } from './hyp.js';
 import { arcOn, traceDiscLine } from './arcs.js';
 import { projectInto, scaleMax, projectIdeal, markAngleChart, uhpReachSeen, funnelView } from './chart.js';
-import { markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk } from './marks.js';
+import {
+  markShape, markRadius, markAngle, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R,
+  mirrorInk, transInk, clipSegmentRect, hypLineScreenRuns, traceArrowHeadsOnPolyline, traceCuspArrow,
+} from './marks.js';
 import { subdivideH2, subdivideE2 } from './smooth.js';
 import { createKagomeCells } from './kagome-geom.js';
 
@@ -415,16 +418,19 @@ export function createDiscPaint2D() {
       let g = funnelArt.get(l.f);
       if (!g) funnelArt.set(l.f, (g = usedGL ? { best: null, cuff: null } : { area: new Path2D(), cuff: new Path2D(), levels: FUNNEL_LEVELS.map(() => new Path2D()), has: FUNNEL_LEVELS.map(() => false), best: null }));
       const p0 = unitPt([n[2] * n[0], n[2] * n[1], 1 + n[2] * n[2]]);
-      if (!usedGL && !isFluid) {
+      if (!usedGL) {
         if (isUhp) {
-          addUhpFunnel(g, n, rho, showLevels);
+          if (!isFluid) addUhpFunnel(g, n, rho, showLevels);
+          else traceUhpGeodesic(g.cuff, G, W, n, true);
         } else {
           const fn = isKlein ? curveKlein : curveDisc;
-          const [phi, al] = fn(g.area, n, 0, false);
-          g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
-          g.area.closePath();
+          if (!isFluid) {
+            const [phi, al] = fn(g.area, n, 0, false);
+            g.area.arc(cx, cy, Rpx + 2, -(phi - al), -(phi + al) + TAU, false);
+            g.area.closePath();
+            if (showLevels) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { fn(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
+          }
           fn(g.cuff, n, 0, false);
-          if (showLevels) for (let j = 0; j < FUNNEL_LEVELS.length; j++) { fn(g.levels[j], n, Math.sinh(FUNNEL_LEVELS[j]), false); g.has[j] = true; }
         }
       } else if (usedGL && p.isDomainGL && selC.has(l.f)) {
         if (!g.cuff) g.cuff = new Path2D();
@@ -1235,7 +1241,7 @@ export function createDiscPaint2D() {
 
   // ---- the cuffs of the open funnels: where the pattern ends, a line in the funnel's colour (lit when it is chosen)
   function paintFunnelCuffs(ctx, p, funnelArt) {
-    const { o, dark, isFluid, usedGL, isDomainGL, selC } = p;
+    const { o, G, W, H, cx, cy, Rpx, isUhp, isKlein, dark, isFluid, usedGL, isDomainGL, selC, funnels, marksOff, over } = p;
     if (usedGL) {
       if (isDomainGL && selC.size) {
         for (const [f, g] of funnelArt) {
@@ -1247,10 +1253,30 @@ export function createDiscPaint2D() {
       return;
     }
     for (const [f, g] of funnelArt) {
+      if (isFluid && marksOff && !selC.has(f)) continue;
       if (selC.has(f)) { ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(g.cuff); }
-      if (isFluid) ctx.globalAlpha = 0.55;
+      if (isFluid) ctx.globalAlpha = 0.65;
       ctx.lineWidth = isFluid ? 1.25 : 1.6; ctx.strokeStyle = o.colors[f]; ctx.stroke(g.cuff);
       if (isFluid) ctx.globalAlpha = 1;
+    }
+    if (!marksOff && !over && funnels && funnels.length) {
+      const headByF = new Map();
+      const arrowOpts = { size: 6.2, spacing: 85, minLen: 20, edgeMargin: 16 };
+      for (const l of funnels) {
+        funnelView(G, l.n, Rpx, funnelSeen);
+        if (funnelSeen[0]) continue;
+        const runs = hypLineScreenRuns(G, W, H, cx, cy, Rpx, isUhp, isKlein, l.n, l.orient || 1);
+        if (!runs.length) continue;
+        let hp = headByF.get(l.f);
+        if (!hp) { hp = new Path2D(); headByF.set(l.f, hp); }
+        for (let i = 0; i < runs.length; i++) traceArrowHeadsOnPolyline(hp, runs[i], arrowOpts);
+      }
+      if (headByF.size) {
+        p.generatorStroke = true;
+        ctx.globalAlpha = isFluid ? 0.85 : 0.92;
+        for (const [f, hp] of headByF) { ctx.fillStyle = o.colors[f]; ctx.fill(hp); }
+        ctx.globalAlpha = 1;
+      }
     }
   }
 
@@ -1272,7 +1298,7 @@ export function createDiscPaint2D() {
       const sp = new Path2D();
       let hasSelL = false;
       for (const l of linesShown) {
-        if ((l.mirror || l.cross) && selK.has(l.c)) { traceHypLine(sp, l.n, p); hasSelL = true; }
+        if ((l.mirror || l.cross || l.trans) && selK.has(l.c)) { traceHypLine(sp, l.n, p); hasSelL = true; }
       }
       if (hasSelL) {
         ctx.lineWidth = 6; ctx.strokeStyle = hiStroke; ctx.stroke(sp);
@@ -1280,9 +1306,11 @@ export function createDiscPaint2D() {
       }
     }
     if (!glDrewLines && o.kind === 'H' && !over) {
-      const mirrorPath = new Path2D(), crossPath = new Path2D(), arcPath = new Path2D();
+      const mirrorPath = new Path2D(), crossPath = new Path2D(), crossHeads = new Path2D();
+      const transPath = new Path2D(), transHeads = new Path2D(), arcPath = new Path2D();
       const selMirrors = [];
-      let hasMirrors = false, hasCross = false, hasArcs = false;
+      let hasMirrors = false, hasCross = false, hasTrans = false, hasArcs = false;
+      const arrowOpts = { size: 6.2, spacing: 85, minLen: 20, edgeMargin: 16 };
       for (const l of linesShown || []) {
         if (l.mirror) {
           const target = selK.has(l.c) ? new Path2D() : mirrorPath;
@@ -1292,26 +1320,41 @@ export function createDiscPaint2D() {
           const target = selK.has(l.c) ? new Path2D() : crossPath;
           traceHypLine(target, l.n, p);
           if (target === crossPath) hasCross = true; else selMirrors.push(target);
+          const runs = hypLineScreenRuns(G, W, H, cx, cy, Rpx, isUhp, isKlein, l.n, l.orient || 1);
+          for (let i = 0; i < runs.length; i++) if (traceArrowHeadsOnPolyline(crossHeads, runs[i], arrowOpts)) hasCross = true;
+        } else if (l.trans) {
+          const target = selK.has(l.c) ? new Path2D() : transPath;
+          traceHypLine(target, l.n, p);
+          if (target === transPath) hasTrans = true; else selMirrors.push(target);
+          const runs = hypLineScreenRuns(G, W, H, cx, cy, Rpx, isUhp, isKlein, l.n, l.orient || 1);
+          for (let i = 0; i < runs.length; i++) if (traceArrowHeadsOnPolyline(transHeads, runs[i], arrowOpts)) hasTrans = true;
         } else if (l.arc) {
           traceHypLine(arcPath, l.n, p);
           hasArcs = true;
         }
       }
       const mInk = o.mirrorInk || mirrorInk(dark, isFluid);
+      const tInk = transInk(dark, isFluid);
+      const cInk = dark ? 'rgba(235,196,136,0.78)' : 'rgba(130,78,38,0.70)';
       const mW = isFluid ? 1.1 : 1.3;
-      if (hasMirrors || hasCross || hasArcs || selMirrors.length) p.generatorStroke = true;
+      if (hasMirrors || hasCross || hasTrans || hasArcs || selMirrors.length) p.generatorStroke = true;
       if (hasMirrors) { ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(mirrorPath); }
+      if (hasTrans) {
+        ctx.lineWidth = mW; ctx.strokeStyle = tInk; ctx.stroke(transPath);
+        ctx.fillStyle = tInk; ctx.fill(transHeads);
+      }
       if (hasCross) {
         ctx.setLineDash([7, 5]); ctx.lineWidth = mW;
-        ctx.strokeStyle = dark ? 'rgba(235,196,136,0.78)' : 'rgba(130,78,38,0.70)';
-        ctx.stroke(crossPath);
+        ctx.strokeStyle = cInk; ctx.stroke(crossPath);
+        ctx.setLineDash([]);
+        ctx.fillStyle = cInk; ctx.fill(crossHeads);
       }
       if (hasArcs) {
         ctx.setLineDash([3, 5]); ctx.lineWidth = 1.05;
         ctx.strokeStyle = dark ? 'rgba(190,206,214,0.48)' : 'rgba(60,76,92,0.42)';
         ctx.stroke(arcPath);
+        ctx.setLineDash([]);
       }
-      if (hasCross || hasArcs) ctx.setLineDash([]);
       for (const sp of selMirrors) {
         ctx.lineWidth = 6; ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)'; ctx.stroke(sp);
         ctx.lineWidth = mW; ctx.strokeStyle = mInk; ctx.stroke(sp);
@@ -1327,18 +1370,30 @@ export function createDiscPaint2D() {
       ctx.lineWidth = 1.1; ctx.strokeStyle = dark ? 'rgba(210,222,232,0.52)' : 'rgba(60,74,90,0.48)';
       ctx.stroke(rp);
     }
-    // ---- Euclidean mirror lines, vertical frieze mirror segments, and dashed glide axes
+    // ---- Euclidean mirror lines, vertical frieze mirror segments, translation axes, and dashed glide axes
     if (!glDrewLines && o.kind === 'E' && !over) {
       const mInkE = o.mirrorInk || mirrorInk(dark);
+      const tInkE = transInk(dark, isFluid);
+      const cInkE = dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)';
       const big = Math.hypot(W, H) / scaleE + 2;
-      const mirP = new Path2D(), crossP = new Path2D();
-      let hasMir = false, hasCr = false;
+      const mirP = new Path2D(), crossP = new Path2D(), crossHeads = new Path2D();
+      const transP = new Path2D(), transHeads = new Path2D();
+      const arrowOptsE = { size: 6.2, spacing: 85, minLen: 20, edgeMargin: 16 };
+      let hasMir = false, hasCr = false, hasTr = false;
       for (const l of linesShown || []) {
         if (!l.p || !l.t) continue;
         const ax = cx + scaleE * (l.p[0] - l.t[0] * big), ay = cy - scaleE * (l.p[1] - l.t[1] * big);
         const bx = cx + scaleE * (l.p[0] + l.t[0] * big), by = cy - scaleE * (l.p[1] + l.t[1] * big);
         if (l.mirror) { mirP.moveTo(ax, ay); mirP.lineTo(bx, by); hasMir = true; }
-        else if (l.cross) { crossP.moveTo(ax, ay); crossP.lineTo(bx, by); hasCr = true; }
+        else if (l.cross) {
+          crossP.moveTo(ax, ay); crossP.lineTo(bx, by); hasCr = true;
+          const seg = clipSegmentRect(ax, ay, bx, by, -12, -12, W + 12, H + 12);
+          if (seg) traceArrowHeadsOnPolyline(crossHeads, seg, arrowOptsE);
+        } else if (l.trans) {
+          transP.moveTo(ax, ay); transP.lineTo(bx, by); hasTr = true;
+          const seg = clipSegmentRect(ax, ay, bx, by, -12, -12, W + 12, H + 12);
+          if (seg) traceArrowHeadsOnPolyline(transHeads, seg, arrowOptsE);
+        }
         // (an open edge of a frieze's band is no line of the group and is not drawn: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator".
         //  Until then it was dashed. The tint beyond the band, above, is what shows where the band ends.)
       }
@@ -1349,24 +1404,31 @@ export function createDiscPaint2D() {
           hasMir = true;
         }
       }
-      if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); }
-      if (hasMir) p.generatorStroke = true;
+      if (hasMir) { ctx.lineWidth = 1.3; ctx.strokeStyle = mInkE; ctx.stroke(mirP); p.generatorStroke = true; }
+      if (hasTr) {
+        p.generatorStroke = true;
+        ctx.lineWidth = isFluid ? 1.15 : 1.3; ctx.strokeStyle = tInkE; ctx.stroke(transP);
+        ctx.fillStyle = tInkE; ctx.fill(transHeads);
+      }
       if (hasCr || (glidesShown && glidesShown.length)) {
         const gp = crossP;
         for (const g of glidesShown || []) {
           if (!g.p || !g.t) continue;
-          gp.moveTo(cx + scaleE * (g.p[0] - g.t[0] * big), cy - scaleE * (g.p[1] - g.t[1] * big));
-          gp.lineTo(cx + scaleE * (g.p[0] + g.t[0] * big), cy - scaleE * (g.p[1] + g.t[1] * big));
+          const ax = cx + scaleE * (g.p[0] - g.t[0] * big), ay = cy - scaleE * (g.p[1] - g.t[1] * big);
+          const bx = cx + scaleE * (g.p[0] + g.t[0] * big), by = cy - scaleE * (g.p[1] + g.t[1] * big);
+          gp.moveTo(ax, ay); gp.lineTo(bx, by);
+          const seg = clipSegmentRect(ax, ay, bx, by, -12, -12, W + 12, H + 12);
+          if (seg) traceArrowHeadsOnPolyline(crossHeads, seg, arrowOptsE);
           hasCr = true;
         }
         if (hasCr) {
           p.generatorStroke = true;
           ctx.setLineDash([7, 5]); ctx.lineWidth = 1.25;
-          ctx.strokeStyle = dark ? 'rgba(235,196,136,0.72)' : 'rgba(130,78,38,0.62)';
-          ctx.stroke(gp);
+          ctx.strokeStyle = cInkE; ctx.stroke(gp);
+          ctx.setLineDash([]);
+          ctx.fillStyle = cInkE; ctx.fill(crossHeads);
         }
       }
-      if (hasCr) ctx.setLineDash([]);
     }
     // (the mirror of a crown: stretches of line from corner to corner)
     if (!glDrewSegs && o.kind === 'H' && !over && segsShown && segsShown.length) {
@@ -1621,8 +1683,8 @@ export function createDiscPaint2D() {
     // (and the cusps themselves: a dot on the rim for each whose horocycle is a few pixels across, in its colour when chosen)
     if ((!glDrewIdeal || (p.isDomainGL && selC.size > 0)) && ideal.length) {
       const selOnly = glDrewIdeal && p.isDomainGL;
-      let hasCuspHi = false, hasCuspInk = false;
-      const cuspHi = new Path2D(), cuspInk = new Path2D();
+      let hasCuspHi = false, hasCuspInk = false, hasCuspArrows = false;
+      const cuspHi = new Path2D(), cuspInk = new Path2D(), cuspArcs = new Path2D(), cuspHeads = new Path2D();
       for (const c of ideal) {
         const on = selC.has(c.f);
         if (selOnly && !on) continue;
@@ -1633,10 +1695,22 @@ export function createDiscPaint2D() {
         if (marksOff && !on) continue;
         if (on) { cuspHi.moveTo(x + r + 2.6, y); cuspHi.arc(x, y, r + 2.6, 0, TAU); hasCuspHi = true; }
         cuspInk.moveTo(x + r, y); cuspInk.arc(x, y, r, 0, TAU); hasCuspInk = true;
+        if (!marksOff && !over && pt.rad >= 5) {
+          let ix = 0, iy = -1;
+          if (!isUhp) {
+            const dx = cx - x, dy = cy - y, d = Math.hypot(dx, dy);
+            if (d > 1e-3) { ix = dx / d; iy = dy / d; }
+          }
+          if (traceCuspArrow(cuspArcs, cuspHeads, x, y, ix, iy, pt.rad, { size: 5.2 })) hasCuspArrows = true;
+        }
       }
       if (hasCuspHi) { ctx.fillStyle = dark ? 'rgba(255,214,64,0.95)' : 'rgba(255,196,0,0.98)'; ctx.fill(cuspHi); }
       if (hasCuspInk) {
         ctx.fillStyle = ink; ctx.fill(cuspInk);
+        if (hasCuspArrows) {
+          ctx.lineWidth = 1.15; ctx.strokeStyle = ink; ctx.globalAlpha = 0.82; ctx.stroke(cuspArcs);
+          ctx.fillStyle = ink; ctx.fill(cuspHeads); ctx.globalAlpha = 1;
+        }
         // Cusp dots are added after the shutter on the stationary rim.
         // Keep a mixed pass in the sharp count while any escape it.
         p.generatorStroke = true;

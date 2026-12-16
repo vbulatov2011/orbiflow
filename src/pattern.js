@@ -15,7 +15,8 @@
 //
 // A model is { kind: 'H', st, geo } or { kind: 'E', st } (model.js builds them).
 
-import { I3, mul, apply, inv, det, mdot, dist, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
+import { I3, mul, apply, inv, det, mdot, mcross, unitPt, dist, neg, tangentToward, frameAt, frameToward, pointOn, ROT_PI, horo, ORIGIN } from './hyp.js';
+import { describeIso } from './tc-group.js';
 import { tilesNear, tilesAroundPoint, tileHere, TileSet, createIncrementalTiler, elementaryTiles } from './tree.js';
 import { flag } from './flags.js';
 import { sceneFlat, neighboursFlat, modelOf } from './flat.js';
@@ -298,6 +299,7 @@ function getSceneMeta(geo, st) {
       const isMir = !!(cut && cut.mir !== undefined);
       const isCr = !!(cut && cut.cross !== undefined);
       const isArcCut = !!(cut && cut.arc !== undefined);
+      const isTr = !!(cut && cut.o !== undefined);
       const edgeOk = !collar || st.mirrorDouble === 'half-funnel' || (st.mirrorDouble === 'two-border' && (isMir || isCr));
       const isRow = e.s !== undefined;
       const isEdge = !isRow && e.c !== undefined && edgeOk && (isMir || cut.crown !== undefined || isCr);
@@ -390,6 +392,10 @@ function getSceneMeta(geo, st) {
         else if (isVis) kind3 = 6;
       }
 
+      const baseOrient = (kind3 === 6 && K0 && end && end.n)
+        ? (mdot([K0[0], K0[3], K0[6]], mcross(end.n, Kp0)) >= 0 ? 1 : -1)
+        : 1;
+
       const endObj = {
         e,
         f: e.f,
@@ -413,6 +419,8 @@ function getSceneMeta(geo, st) {
         isMirror: isMir,
         isCross: isCr,
         isArc: isArcCut,
+        isTrans: isTr,
+        baseOrient,
         K0, K1, Kp0, Kp1,
         P0, P1, X0, X1,
         twinT0, twinT1, twinK0, twinK1, twinKp0, twinKp1,
@@ -420,6 +428,21 @@ function getSceneMeta(geo, st) {
         kind3,
       };
       activeEnds.push(endObj);
+      if (isTr && e.s === 0 && geo.glueOf) {
+        const G = geo.glueOf[y + ':' + i];
+        const gd = G ? describeIso('H', G) : null;
+        if (gd && gd.axis && (gd.type === 'slide' || gd.type === 'glide')) {
+          const ax = gd.axis;
+          const q = unitPt([ax[2] * ax[0], ax[2] * ax[1], 1 + ax[2] * ax[2]]);
+          const loopOrient = mdot(apply(G, q), mcross(ax, q)) >= 0 ? 1 : -1;
+          activeEnds.push({
+            e, f: undefined, k: undefined, c: e.c, cNum: Number(e.c) + 10000, cInt: (Number(e.c) | 0) + 10000, s: undefined,
+            isCorner: false, isRow: false, isEdge: false, isHalfFunnelOpen: false,
+            isMirror: false, isCross: false, isArc: false, isTrans: true, isLoop: true,
+            baseOrient: loopOrient, n: ax, kind3: 6,
+          });
+        }
+      }
     }
     let lineEnds = null;
     for (let i = 0; i < activeEnds.length; i++) {
@@ -526,10 +549,12 @@ export function extractTileFeats(geo, st, t) {
       const idi = { f: em.f, X: apply3(Ma, par === 0 ? em.X0 : em.X1) };
       if (ideal) ideal.push(idi); else ideal = [idi];
     } else if (k3 === 6) {
-      const li = { c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, n: apply3(Ma, em.n) };
+      const maFlip = det(Ma) < 0 ? -1 : 1;
+      const li = { c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, orient: maFlip * (em.baseOrient || 1), n: apply3(Ma, em.n) };
       if (lines) lines.push(li); else lines = [li];
     } else if (k3 === 5) {
-      const fi = { c: em.c, n: apply3(Ma, em.n) };
+      const maFlip = det(Ma) < 0 ? -1 : 1;
+      const fi = { c: em.c, orient: maFlip, n: apply3(Ma, em.n) };
       if (funnels) funnels.push(fi); else funnels = [fi];
     }
   }
@@ -773,16 +798,17 @@ function emitCachedFunnelsAndLines(
     const fn = srcFunnels[k], na = fn.n;
     const n2 = rvIsId ? na[2] : (rv6 * na[0] + rv7 * na[1] + rv8 * na[2]);
     if (Math.abs(n2) > shmax) continue;
-    funnels.push({ c: fn.c, n: rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2] });
+    funnels.push({ c: fn.c, orient: fn.orient || 1, n: rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2] });
   }
   for (let k = 0; k < srcLines.length; k++) {
     const ln = srcLines[k], na = ln.n;
     const n2 = rvIsId ? na[2] : (rv6 * na[0] + rv7 * na[1] + rv8 * na[2]);
     if (Math.abs(n2) > shmax) continue;
-    const entry = { c: ln.c, n: rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2] };
+    const entry = { c: ln.c, orient: ln.orient || 1, n: rvIsId ? na : [rv0 * na[0] + rv1 * na[1] + rv2 * na[2], rv3 * na[0] + rv4 * na[1] + rv5 * na[2], n2] };
     if (ln.mirror) entry.mirror = true;
     if (ln.cross) entry.cross = true;
     if (ln.arc) entry.arc = true;
+    if (ln.trans) entry.trans = true;
     lines.push(entry);
   }
 }
@@ -793,6 +819,7 @@ function ingestTileLinesIntoCache(lc, meta, t) {
   const lEnds = meta[t.y].lineEnds;
   if (!lEnds) return;
   const Ma = t.Ma || t.M;
+  const maFlip = det(Ma) < 0 ? -1 : 1;
   const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
   const seenL = lc.seenL, seenF = lc.seenF, outL = lc.lines, outF = lc.funnels;
   for (let i = 0; i < lEnds.length; i++) {
@@ -802,10 +829,10 @@ function ingestTileLinesIntoCache(lc, meta, t) {
     const n2 = m6 * na[0] + m7 * na[1] + m8 * na[2];
     if (em.kind3 === 6) {
       if (addCanonicalLine(seenL, em.cInt, n0, n1, n2)) {
-        outL.push({ c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, n: [n0, n1, n2] });
+        outL.push({ c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, orient: maFlip * (em.baseOrient || 1), n: [n0, n1, n2] });
       }
     } else if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) {
-      outF.push({ c: em.c, n: [n0, n1, n2] });
+      outF.push({ c: em.c, orient: maFlip, n: [n0, n1, n2] });
     }
   }
 }
@@ -928,6 +955,7 @@ function sceneOnlyLinesH(
         if (!lEnds) continue;
         if (hasUhp && !tileFrustum && !tileInUhpFrustum(t, uTileCoreZ, uCos, uSin, uTileMaxDen, uXMin, uXMax, uTileSh)) continue;
         const Ma = t.Ma || t.M;
+        const maFlip = det(Ma) < 0 ? -1 : 1;
         const m0 = Ma[0], m1 = Ma[1], m2 = Ma[2], m3 = Ma[3], m4 = Ma[4], m5 = Ma[5], m6 = Ma[6], m7 = Ma[7], m8 = Ma[8];
         for (let i = 0; i < lEnds.length; i++) {
           const em = lEnds[i], na = em.n;
@@ -938,13 +966,14 @@ function sceneOnlyLinesH(
           if (em.kind3 === 6) {
             const sgn = addCanonicalLine(seenL, em.cInt, n0, n1, n2);
             if (!sgn) continue;
-            const entry = { c: em.c, n: [sgn * n0, sgn * n1, sgn * n2] };
+            const entry = { c: em.c, orient: sgn * maFlip * (em.baseOrient || 1), n: [sgn * n0, sgn * n1, sgn * n2] };
             if (em.isMirror) entry.mirror = true;
             if (em.isCross) entry.cross = true;
             if (em.isArc) entry.arc = true;
+            if (em.isTrans) entry.trans = true;
             lines.push(entry);
           } else if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) {
-            funnels.push({ c: em.c, n: [n0, n1, n2] });
+            funnels.push({ c: em.c, orient: maFlip, n: [n0, n1, n2] });
           }
         }
       }
@@ -995,10 +1024,10 @@ export function scene(model, R, opts = null) {
     const st = model.st, geo = model.geo, elem = st.elementary, L = st.cuts[1].len, V = st.view;
     const nWaist = apply(V, [0, 1, 0]), nOpp = neg(nWaist);
     const tiles = elementaryTiles(geo, R);
-    const lines = [elem === 'f*' ? { c: 1, n: nWaist, mirror: true } : elem === 'fx' ? { c: 1, n: nWaist, cross: true } : { c: 1, n: nWaist }];
+    const lines = [elem === 'f*' ? { c: 1, n: nWaist, mirror: true } : elem === 'fx' ? { c: 1, n: nWaist, cross: true, orient: 1 } : { c: 1, n: nWaist, trans: true, orient: 1 }];
     const funnels = elem === 'ff'
-      ? [{ c: 1, s: 0, n: nOpp }, { c: 1, s: 1, n: nWaist }]
-      : [{ c: 1, n: nOpp }, { c: 1, n: nWaist }];
+      ? [{ c: 1, s: 0, orient: 1, n: nOpp }, { c: 1, s: 1, orient: 1, n: nWaist }]
+      : [{ c: 1, orient: 1, n: nOpp }, { c: 1, orient: 1, n: nWaist }];
     if (onlyLines) {
       return { kind: 'H', cones: [], rows: [], lines, corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], tiles, funnels, rungs: [] };
     }
@@ -1442,10 +1471,12 @@ export function scene(model, R, opts = null) {
             const n1 = m3 * na[0] + m4 * na[1] + m5 * na[2];
             const sgn = addCanonicalLine(seenL, em.cInt, n0, n1, n2);
             if (!sgn) continue;
-            const entry = { c: em.c, n: [sgn * n0, sgn * n1, sgn * n2] };
+            const maFlip = det(Ma) < 0 ? -1 : 1;
+            const entry = { c: em.c, orient: sgn * maFlip * (em.baseOrient || 1), n: [sgn * n0, sgn * n1, sgn * n2] };
             if (em.isMirror) entry.mirror = true;
             if (em.isCross) entry.cross = true;
             if (em.isArc) entry.arc = true;
+            if (em.isTrans) entry.trans = true;
             lines.push(entry);
           } else if (k3 === 5) {
             const na = em.n;
@@ -1453,7 +1484,8 @@ export function scene(model, R, opts = null) {
             if (Math.abs(n2) > shmax) continue;
             const n0 = m0 * na[0] + m1 * na[1] + m2 * na[2];
             const n1 = m3 * na[0] + m4 * na[1] + m5 * na[2];
-            if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) funnels.push({ c: em.c, n: [n0, n1, n2] });
+            const maFlip = det(Ma) < 0 ? -1 : 1;
+            if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) funnels.push({ c: em.c, orient: maFlip, n: [n0, n1, n2] });
           }
         }
       }

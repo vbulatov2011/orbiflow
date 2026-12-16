@@ -339,8 +339,27 @@ ${CHART_RIM_UNIFORMS}uniform float uClipRim;
 uniform vec2 uFadeZ;
 out vec4 o;
 ${CHART_RIM_COV_GLSL}${HYP_EDGE_FADE_GLSL}
+float sdSeg(vec2 p, vec2 a, vec2 b) {
+  vec2 pa = p - a, ba = b - a;
+  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-9), 0.0, 1.0);
+  return length(pa - ba * h);
+}
 float outside(vec2 p) {
   float n = vShape.x;
+  if (n < -1.5) {
+    float da = mod(atan(p.y, p.x) - vShape.y + 3.14159265359, 6.28318530718) - 3.14159265359;
+    return abs(da) <= 0.78
+      ? abs(length(p) - vRad) - 0.65
+      : length(p - vRad * vec2(cos(vShape.y + sign(da) * 0.78), sin(vShape.y + sign(da) * 0.78))) - 0.65;
+  }
+  if (n < -0.5) {
+    vec2 u = vec2(cos(vShape.y), sin(vShape.y)), lp = vec2(dot(p, u), abs(dot(p, vec2(-u.y, u.x))));
+    vec2 a = vec2(0.58 * vRad, 0.0), b = vec2(-0.46 * vRad, 0.44 * vRad), c = vec2(-0.20 * vRad, 0.0);
+    float d = min(sdSeg(lp, a, b), sdSeg(lp, b, c));
+    vec2 ba = b - a, cb = c - b, pa = lp - a, pb = lp - b;
+    bool inside = (ba.x * pa.y - ba.y * pa.x) > 0.0 && (cb.x * pb.y - cb.y * pb.x) > 0.0;
+    return inside ? -d : d;
+  }
   if (n < 1.5) return length(p) - vRad;
   if (n < 2.5) {
     vec2 u = vec2(cos(vShape.y), sin(vShape.y));

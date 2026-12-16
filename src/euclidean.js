@@ -281,7 +281,7 @@ export function modelOfEuclid(st) {
   const rosette = meta.rosette ? rosetteOfKey(key) : null;
 
   let v1 = null, v2 = null, pgOrder = meta.pg || 1;
-  let features = [], pointSites = [], bandSites = [], mirrorLines = [], glideLines = [], waistLines = [], openLines = [];
+  let features = [], pointSites = [], bandSites = [], mirrorLines = [], glideLines = [], waistLines = [], transLines = [], openLines = [];
   let center = [0, 0];
 
   const bandPair = (f, x, y, ang, span, bounded, kind) => [
@@ -317,7 +317,8 @@ export function modelOfEuclid(st) {
       { key: 'c1+', end: { c: 1, s: 1 }, kind: 'port', o: 0, cut: 1, name: 'o⁺', siteKind: 'none' },
     ]);
     pointSites = [{ f: 0, x: 0, y: 0, ang: 0, flip: false, corner: false, port: true, order: 0 }];
-    waistLines = [{ x: 0, y: 0.5 * h, tx: 1, ty: 0, c: 1 }];
+    waistLines = [{ x: 0.5 * L, y: 0.5 * h, tx: v1[0], ty: v1[1], c: 1 }];
+    transLines = [{ x: 0.5 * L, y: 0.5 * h, tx: v2[0], ty: v2[1], c: 1 }];
   } else if (key === '**') {
     const h = AREA / L;
     v1 = [L, 0]; v2 = [0, 2 * h];
@@ -531,6 +532,7 @@ export function modelOfEuclid(st) {
     if (key === 'ii') {
       features = featList([{ key: 'e0', end: { f: 0 }, kind: 'end', order: Infinity, name: '∞₁', siteKind: 'band' }, { key: 'e1', end: { f: 1 }, kind: 'end', order: Infinity, name: '∞₂', siteKind: 'band' }]);
       bandSites = [{ f: 0, x: 0, y: h, ang: 0, flip: true, span: L, bounded: false, kind: 'end' }, { f: 1, x: 0, y: -h, ang: 0, flip: false, span: L, bounded: false, kind: 'end' }];
+      transLines = [{ x: 0, y: 0, tx: L, ty: 0 }];
     } else if (key === 'ix') {
       features = featList([{ key: 'c1', end: { c: 1 }, kind: 'cross', name: '×', siteKind: 'band' }, { key: 'e0', end: { f: 0 }, kind: 'end', order: Infinity, name: '∞', siteKind: 'band' }]);
       bandSites = [
@@ -599,7 +601,7 @@ export function modelOfEuclid(st) {
   return {
     key, frieze, iuc: meta.iuc, dim: meta.dim,
     L, tw, v1, v2, det, area, pgOrder,
-    features, pointSites, bandSites, mirrorLines, glideLines, waistLines, openLines, center,
+    features, pointSites, bandSites, mirrorLines, glideLines, waistLines, transLines, openLines, center,
     ...(rosette ? { rosette: { n: rosette.n, mirror: rosette.mirror, cell: ROSETTE_CELL } } : {}),
   };
 }
@@ -811,13 +813,13 @@ export function sceneEuclid(st, R = 4) {
   }
 
   // Deduplicate infinite lines by (direction, signed offset) in picture space
-  const addLineFamily = (specs, target, flags) => {
+  const addLineFamily = (specs, target, flags, preserveSign = false) => {
     const seen = new Set();
     const Vdir = (tx, ty) => {
       let dx = V[0] * tx + V[1] * ty, dy = V[3] * tx + V[4] * ty;
       const dl = Math.hypot(dx, dy) || 1;
       dx /= dl; dy /= dl;
-      if (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0)) { dx = -dx; dy = -dy; }
+      if (!preserveSign && (dx < -1e-9 || (Math.abs(dx) <= 1e-9 && dy < 0))) { dx = -dx; dy = -dy; }
       return [dx, dy];
     };
     for (const ln of specs) {
@@ -872,9 +874,10 @@ export function sceneEuclid(st, R = 4) {
   };
 
   addLineFamily(m.mirrorLines, lines, { mirror: true });
-  addLineFamily(m.waistLines,  lines, { waist: true });
+  addLineFamily(m.waistLines,  lines, { waist: true, trans: true }, true);
+  addLineFamily(m.transLines || [], lines, { trans: true }, true);
   addLineFamily(m.openLines,   lines, { open: true });
-  addLineFamily(m.glideLines,  glides, { glide: true });
+  addLineFamily(m.glideLines,  glides, { glide: true }, true);
 
   if (m.rosette && !cones.length && m.pointSites.length) {
     for (const s of m.pointSites) pushPointSite(s, null);

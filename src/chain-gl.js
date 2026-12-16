@@ -1256,7 +1256,7 @@ export function createChainGL(overlayCanvas) {
     const {
       W, H, dpr, cx, cy, Rpx, scaleE = 1, kind = 'H', ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK = null, n,
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
-      lines = null, segs = null, glides = null, ideal = null,
+      lines = null, segs = null, glides = null, ideal = null, marksOff = false,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
       chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0,
     } = args;
@@ -1319,7 +1319,7 @@ export function createChainGL(overlayCanvas) {
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
       lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
       scaleE, zoom, magnify, lod, sceneR, useBlur, travel,
-      drawGround: true, drawCones: true, drawLines: true, useCull: true, wholeBands: false, bandField: null, lineField: null, noLines: false,
+      drawGround: true, drawCones: true, drawLines: true, useCull: true, wholeBands: false, bandField: null, lineField: null, noLines: false, marksOff: !!marksOff,
     });
     const sceneRes = renderSceneContent(layerCtx, sceneParams);
     lastDrewCones = sceneRes.drewCones; lastDrewLines = sceneRes.drewLines;
@@ -1439,7 +1439,7 @@ export function createChainGL(overlayCanvas) {
       lod: opts.lod || 0, sceneR: opts.sceneR || 0, useBlur: false, travel: 0,
       drawGround: opts.drawGround !== false, drawCones: !!opts.drawCones,
       drawLines: opts.drawLines !== false, useCull: opts.useCull !== false,
-      wholeBands: !!opts.wholeBands, bandField: field, lineField: lines, noLines: !!opts.noLines,
+      wholeBands: !!opts.wholeBands, bandField: field, lineField: lines, noLines: !!opts.noLines, marksOff: !!opts.marksOff, noFunnelFill: !!opts.noFunnelFill,
     });
     renderSceneContent(layerCtx, sceneParams);
 

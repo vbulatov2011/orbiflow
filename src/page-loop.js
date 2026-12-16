@@ -482,7 +482,7 @@ export function createPageLoop(deps) {
   function modelHasDrawableMarks(m, feats) {
     if (!m || m.kind !== 'H') return true;
     if (m.st && (m.st.mirrorDouble || (m.st.corners && m.st.corners.length > 0))) return true;
-    if (cutsOf(m).some((c) => c.mir !== undefined || c.cross !== undefined || c.arc !== undefined || c.crown !== undefined || c.halfFunnel !== undefined)) return true;
+    if (cutsOf(m).some((c) => c.o !== undefined || c.mir !== undefined || c.cross !== undefined || c.arc !== undefined || c.crown !== undefined || c.halfFunnel !== undefined)) return true;
     return feats.some((f) => f && f.kind !== 'port');
   }
 

@@ -106,9 +106,10 @@ export function copiesInView(grp, at, W, H, from = null, most = 900) {
  * `shapes`: tcGenShapes' account of it (tc-over.js).
  */
 export function figureOf(kind, p0, M, shapes) {
-  const what = shapes.what, out = { kind, type: what.type, order: what.order || 0, line: null, dashed: !!shapes.dashed, centre: null, near: null, way: null, horo: null };
+  const what = shapes.what, out = { kind, type: what.type, order: what.order || 0, line: null, lineDir: null, dashed: !!shapes.dashed, centre: null, near: null, way: null, horo: null };
   if (kind === 'E' && what.type === 'slide') { out.way = [Array.from(p0), fixOf('E')(apply3(M, p0))]; return out; }
   if (shapes.axis) out.line = kind === 'E' ? flatLine(shapes.axis.at, shapes.axis.dir) : upright(shapes.axis);
+  if (shapes.axisDir) out.lineDir = shapes.axisDir.map((x) => Array.from(x));
   if (shapes.centre) { out.centre = shapes.centre.slice(); out.near = shapes.near ? shapes.near.map((x) => x.slice()) : null; }
   if (kind === 'H' && what.type === 'limit') {
     // (M is unipotent: its logarithm ends with the second term)
@@ -152,7 +153,7 @@ function commonStep(list, tol) {
  * On the plane, every copy of the line within `reach` of the point `o`: [{ n, c, gap }…], gap the distance to the
  * next parallel one that the surface's slides give (0: they give none).
  */
-export function flatCopies(grp, line, o, reach) {
+export function flatCopies(grp, line, o, reach, lineDir = null) {
   const scale = grp.scale || 1, tol = 1e-6 * scale, slides = grp.els.filter(isSlide), out = [], seen = new Set();
   for (const C of grp.els) {
     const n0 = line.n, at = [n0[0] * line.c, n0[1] * line.c, 1], p = apply3(C, at), d = [-n0[1], n0[0]];
@@ -163,20 +164,21 @@ export function flatCopies(grp, line, o, reach) {
     const key = lineKey('E', { n: l.n, c }, scale);
     if (seen.has(key)) continue;
     seen.add(key);
+    const dir = lineDir ? [apply3(C, lineDir[0]), apply3(C, lineDir[1])] : null;
     const mid = l.n[0] * o[0] + l.n[1] * o[1];
-    if (!(gap > 0)) { if (Math.abs(c - mid) <= reach) out.push({ n: l.n, c, gap: 0 }); continue; }
+    if (!(gap > 0)) { if (Math.abs(c - mid) <= reach) out.push({ n: l.n, c, gap: 0, ...(dir ? { dir } : null) }); continue; }
     const k0 = Math.ceil((mid - reach - c) / gap), k1 = Math.floor((mid + reach - c) / gap);
-    for (let k = k0; k <= k1 && out.length < 2000; k++) out.push({ n: l.n, c: c + k * gap, gap });
+    for (let k = k0; k <= k1 && out.length < 2000; k++) out.push({ n: l.n, c: c + k * gap, gap, ...(dir ? { dir } : null) });
   }
   return out;
 }
 
 /**
- * The generator's copies in the copies of the piece `list` ([{ M }…]): { lines, marks: [{ centre, near }…], ways, horos },
+ * The generator's copies in the copies of the piece `list` ([{ M }…]): { lines, lineDirs, marks: [{ centre, near }…], ways, horos },
  * the generator itself left out, each once. The lines of the plane are flatCopies' own.
  */
 export function figureCopies(grp, fig, list) {
-  const kind = grp.kind, fix = fixOf(kind), scale = grp.scale || 1, out = { lines: [], marks: [], ways: [], horos: [] };
+  const kind = grp.kind, fix = fixOf(kind), scale = grp.scale || 1, out = { lines: [], lineDirs: [], marks: [], ways: [], horos: [] };
   const seen = new Set(), unit = kind === 'E' ? GRID * scale : GRID;
   const once = (tag, key) => { const k = tag + key; if (seen.has(k)) return false; seen.add(k); return true; };
   if (fig.line) once('l', lineKey(kind, fig.line, scale));
@@ -184,7 +186,13 @@ export function figureCopies(grp, fig, list) {
   if (fig.way) once('w', keyOf(fig.way[0], unit));
   if (fig.horo) once('h', keyOf(fig.horo.n));
   for (const { M: C } of list) {
-    if (fig.line && kind !== 'E') { const n = upright(apply3(C, fig.line)); if (once('l', lineKey(kind, n, scale))) out.lines.push(n); }
+    if (fig.line && kind !== 'E') {
+      const n = upright(apply3(C, fig.line));
+      if (once('l', lineKey(kind, n, scale))) {
+        out.lines.push(n);
+        out.lineDirs.push(fig.lineDir ? fig.lineDir.map((x) => fix(apply3(C, x))) : null);
+      }
+    }
     if (fig.centre) {
       const c = fix(apply3(C, fig.centre));
       if (once('c', keyOf(c, unit))) out.marks.push({ centre: c, near: fig.near ? fig.near.map((x) => fix(apply3(C, x))) : null });
@@ -209,7 +217,7 @@ export function figureCopies(grp, fig, list) {
  * (a rosette's wedge, a frieze's strip) that corner is the edge of a square of two thousand: of a mirror of ∗3• one
  * point fell in the picture, and nothing was drawn.
  */
-export function lineCurve(kind, line, o, reach, long = false) {
+export function lineCurve(kind, line, o, reach, long = false, dir = null) {
   if (kind === 'E') {
     const n = line.n, u = [-n[1], n[0]], off = n[0] * o[0] + n[1] * o[1] - line.c, s0 = u[0] * o[0] + u[1] * o[1];
     if (!(Math.abs(off) < reach)) return null;
@@ -217,6 +225,7 @@ export function lineCurve(kind, line, o, reach, long = false) {
     const half = Math.sqrt(reach * reach - off * off), ts = [];
     if (long) { const N = 24, top = Math.atan(60); for (let k = 0; k <= N; k++) ts.push(s0 + 0.3 * reach * Math.tan(top * (2 * k / N - 1))); }
     else for (let k = 0; k <= 12; k++) ts.push(s0 + half * (k / 6 - 1));
+    if (dir && ((dir[1][0] - dir[0][0]) * u[0] + (dir[1][1] - dir[0][1]) * u[1]) < 0) ts.reverse();
     return { f, ts };
   }
   if (kind === 'S') {
@@ -231,6 +240,7 @@ export function lineCurve(kind, line, o, reach, long = false) {
   if (!(away < reach)) return null;
   const top = Math.acosh(Math.max(1.05, Math.cosh(reach) / Math.cosh(away))), N = Math.max(3, Math.ceil(top / 1.1)), ts = [];
   for (let i = -N; i <= N; i++) { if (i) ts.push((top * i) / N); else ts.push(-0.05, 0.05); }
+  if (dir && mink(dir[1], d) < mink(dir[0], d)) ts.reverse();
   return { f: (t) => { const ch = Math.cosh(t), sh = Math.sinh(t); return onH([ch * c0[0] + sh * d[0], ch * c0[1] + sh * d[1]]); }, ts };
 }
 
@@ -278,8 +288,8 @@ export function traceCurve({ f, ts }, at, W, H) {
   };
   let ta = ts[0], a = at(f(ta));
   for (let i = 1; i < ts.length; i++) {
-    const tb = ts[i], b = at(f(tb));
-    if (a && b && tb > ta && (inside(a) || inside(b))) size = Math.max(size, Math.hypot(b[0] - a[0], b[1] - a[1]) / (tb - ta));
+    const tb = ts[i], b = at(f(tb)), dt = Math.abs(tb - ta);
+    if (a && b && dt > 1e-12 && (inside(a) || inside(b))) size = Math.max(size, Math.hypot(b[0] - a[0], b[1] - a[1]) / dt);
     seg(ta, a, tb, b, 0);
     ta = tb; a = b;
   }

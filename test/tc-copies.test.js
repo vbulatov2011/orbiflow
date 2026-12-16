@@ -343,3 +343,40 @@ test('a turn says which way it goes: a point near its centre and where a quarter
     assert.ok(Math.sign(z) === sees, `the sphere: seen from outside at the ${sees > 0 ? 'north' : 'south'} centre, the turn goes ${sees > 0 ? 'counter-clockwise' : 'clockwise'}`);
   }
 });
+
+test('Time + Color highlights draw directional arrowheads on translations, glides, and cusp rotations across E and H', () => {
+  const SWEEP = ['o', 'ii', 'ix', '22x', 'xx', 'o2', 'oo', '23i', '*23i', 'iii', '3*i', '222x'];
+  let slideArrows = 0, limitArrows = 0, glideArrows = 0;
+  for (const s of surfaces(SWEEP)) {
+    const pane = paneOf(s.kind, { scale: scaleFor(s.grp) });
+    const { over, frame } = overlayOf(s.m, s.base, pane);
+    for (const g of s.gens) {
+      over.show(g.M); frame();
+      const st = over.state(), label = `${s.sig}, ${g.name}, a ${g.what.type}`;
+      if (g.what.type === 'slide' || g.what.type === 'limit' || g.what.type === 'glide') {
+        assert.ok(st.arrows >= 1, `${label}: expected >= 1 arrowhead, got ${st.arrows}`);
+        if (g.what.type === 'slide') slideArrows += st.arrows;
+        else if (g.what.type === 'limit') limitArrows += st.arrows;
+        else glideArrows += st.arrows;
+      } else if (g.what.type === 'turn' || g.what.type === 'mirror') {
+        assert.equal(st.arrows, 0, `${label}: expected 0 line arrowheads, got ${st.arrows}`);
+      }
+      over.hide();
+      assert.equal(over.state().arrows, 0, `${label}: hide clears arrowheads`);
+    }
+  }
+  assert.ok(slideArrows > 0 && limitArrows > 0 && glideArrows > 0, `slides=${slideArrows}, limits=${limitArrows}, glides=${glideArrows}`);
+  // Reversed ts on a reversed line copy must still compute positive size & long (catching *x / xx glide copy bug)
+  const gx = surfaces(['*x', 'xx']);
+  for (const s of gx) {
+    const pane = paneOf(s.kind, { scale: scaleFor(s.grp) });
+    const { over, frame } = overlayOf(s.m, s.base, pane);
+    for (const g of s.gens) {
+      if (g.what.type !== 'glide') continue;
+      over.show(g.M); frame();
+      const st = over.state();
+      assert.ok(st.copies.lines >= 1, `${s.sig} ${g.name} glide keeps >=1 line copies (got ${st.copies.lines})`);
+      over.hide();
+    }
+  }
+});

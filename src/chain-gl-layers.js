@@ -1,7 +1,10 @@
 // chain-gl-layers.js — Focused WebGL2 scene-layer render helpers for chain-gl.
 
 import { isOutlineOnlyCollar } from './prints.js';
-import { markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4 } from './marks.js';
+import {
+  markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4, transInk4,
+  clipSegmentRect, hypLineScreenRuns, polylineArrowPlacements, cuspArcParams,
+} from './marks.js';
 import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen, funnelView } from './chart.js';
 import { discLine } from './arcs.js';
 import {
@@ -907,23 +910,41 @@ function drawLinesAndIdealLayer(ctx, frame) {
   };
 
   const mirrorCol = toColor4Over(parseCssColor(mirrorInk, mirrorInk4(dark)), sharpLinear, gRgb, gCol);
+  const transColBase = transInk4(dark);
+  const transCol = toColor4Over([transColBase[0], transColBase[1], transColBase[2], transColBase[3]], sharpLinear, gRgb, gCol);
+  const arrowInsts = [];
+  const pushArrowRuns = (runs, size, col) => {
+    const arrowOpts = { spacing: 85, minLen: 20, edgeMargin: 16 };
+    for (let r = 0; r < runs.length; r++) {
+      const placed = polylineArrowPlacements(runs[r], arrowOpts);
+      for (let k = 0; k < placed.length; k++) {
+        arrowInsts.push({ x: placed[k].x, y: placed[k].y, r: size, ang: placed[k].ang, col });
+      }
+    }
+  };
 
   if (isEuclid) {
     const big = Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2;
     const halfDiag = 0.5 * Math.hypot(W, H) + 20, midX = 0.5 * W, midY = 0.5 * H;
     const crossColE = toColor4Over(dark ? CROSS_COL_E_DARK : CROSS_COL_E_LIGHT, sharpLinear, gRgb, gCol);
-    const pushInfE = (l, halfW, col, dashOn, dashOff) => {
+    const pushInfE = (l, halfW, col, dashOn, dashOff, withArrows = false) => {
       const px0 = G.cx + scaleE * l.p[0], py0 = G.cy - scaleE * l.p[1];
       const tl = Math.hypot(l.t[0], l.t[1]) || 1, tx = l.t[0] / tl, ty = -l.t[1] / tl;
       if (Math.abs((px0 - midX) * (-ty) + (py0 - midY) * tx) > halfDiag) return;
       const dx = scaleE * l.t[0] * big, dy = -scaleE * l.t[1] * big;
-      pushLineInst(0, 0, 0, halfW, px0 - dx, py0 - dy, px0 + dx, py0 + dy, col, dashOn, dashOff, 1, 0);
+      const ax = px0 - dx, ay = py0 - dy, bx = px0 + dx, by = py0 + dy;
+      pushLineInst(0, 0, 0, halfW, ax, ay, bx, by, col, dashOn, dashOff, 1, 0);
+      if (withArrows) {
+        const seg = clipSegmentRect(ax, ay, bx, by, -12, -12, W + 12, H + 12);
+        if (seg) pushArrowRuns([seg], 6.2 * pen, col);
+      }
     };
     if (lines) for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
       if (!l.p || !l.t) continue;
       if (l.mirror) pushInfE(l, 0.65 * pen, mirrorCol, 0, 0);
-      else if (l.cross) pushInfE(l, 0.625 * pen, crossColE, 7 * pen, 5 * pen);
+      else if (l.cross) pushInfE(l, 0.625 * pen, crossColE, 7 * pen, 5 * pen, true);
+      else if (l.trans) pushInfE(l, 0.65 * pen, transCol, 0, 0, true);
     }
     if (segs) for (let i = 0; i < segs.length; i++) {
       const seg = segs[i];
@@ -933,7 +954,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
     }
     if (glides) for (let i = 0; i < glides.length; i++) {
       const g = glides[i];
-      if (g && g.p && g.t) pushInfE(g, 0.625 * pen, crossColE, 7 * pen, 5 * pen);
+      if (g && g.p && g.t) pushInfE(g, 0.625 * pen, crossColE, 7 * pen, 5 * pen, true);
     }
   } else {
     const crossColH = toColor4Over(dark ? CROSS_COL_H_DARK : CROSS_COL_H_LIGHT, sharpLinear, gRgb, gCol);
@@ -979,15 +1000,35 @@ function drawLinesAndIdealLayer(ctx, frame) {
           if (selK && selK.has(l.c)) selList.push(l);
           else emitHypLine(l.n, 0.65, mirrorCol, 0, 0);
         } else if (l.cross) {
-          if (selK && selK.has(l.c)) selList.push(l);
+          const sel = !!(selK && selK.has(l.c));
+          if (sel) selList.push(l);
           else emitHypLine(l.n, 0.65, crossColH, 7, 5);
+          pushArrowRuns(hypLineScreenRuns(G, W, H, G.cx, G.cy, G.Rpx, isUhp, isKlein, l.n, l.orient || 1), 6.0, sel ? hiCol : crossColH);
+        } else if (l.trans) {
+          const sel = !!(selK && selK.has(l.c));
+          if (sel) selList.push(l);
+          else emitHypLine(l.n, 0.65, transCol, 0, 0);
+          pushArrowRuns(hypLineScreenRuns(G, W, H, G.cx, G.cy, G.Rpx, isUhp, isKlein, l.n, l.orient || 1), 6.2, sel ? hiCol : transCol);
         } else if (l.arc) {
           emitHypLine(l.n, 0.525, arcColH, 3, 5);
         }
       }
       for (let i = 0; i < selList.length; i++) {
         emitHypLine(selList[i].n, 3.0, hiCol, 0, 0);
-        emitHypLine(selList[i].n, 0.65, mirrorCol, 0, 0);
+        emitHypLine(selList[i].n, 0.65, selList[i].trans ? transCol : mirrorCol, 0, 0);
+      }
+    }
+    if (!frame.marksOff && frame.funnels && frame.funnels.length) {
+      const fColors = frame.colors;
+      for (let i = 0; i < frame.funnels.length; i++) {
+        const fn = frame.funnels[i];
+        funnelView(G, fn.n, G.Rpx, funnelSeen);
+        if (funnelSeen[0]) continue;
+        const runs = hypLineScreenRuns(G, W, H, G.cx, G.cy, G.Rpx, isUhp, isKlein, fn.n, fn.orient || 1);
+        if (!runs.length) continue;
+        const fcRgb = safeHexRgb(fColors && fColors[fn.f], gRgb);
+        const fCol = toColor4Over([fcRgb[0], fcRgb[1], fcRgb[2], 0.9], sharpLinear, gRgb, gCol);
+        pushArrowRuns(runs, 6.2, fCol);
       }
     }
 
@@ -1045,18 +1086,40 @@ function drawLinesAndIdealLayer(ctx, frame) {
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, useArcStrip ? LINE_STRIP_VERTS : 4, lineCount);
   }
 
+  if (arrowInsts.length > 0) {
+    ctx.ensureConeCap(arrowInsts.length);
+    const coneBuf = ctx.coneBuf;
+    for (let i = 0; i < arrowInsts.length; i++) {
+      const a = arrowInsts[i];
+      writeConeInst(coneBuf, i, a.x, a.y, a.r, 0, a.col, ZERO4, -1, a.ang);
+    }
+    uploadSubBuf(gl, coneVbo, coneBuf, arrowInsts.length * CONE_FLOATS);
+    bindChartProgram(ctx, frame, coneP, coneVao, false);
+    if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
+    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, arrowInsts.length);
+  }
+
   if (!isEuclid && ideal && ideal.length) {
     const hiCuspCol = toColor4Over(dark ? HI_CUSP_DARK : HI_CUSP_LIGHT, sharpLinear, gRgb, gCol);
     let hiCount = 0;
-    const inkItems = [];
+    const inkItems = [], cuspArrows = [];
     for (let i = 0; i < ideal.length; i++) {
       const c = ideal[i], pt = projectIdeal(G, c.X);
       if (pt.atInf || pt.rad < 2.5 || (isUhp && (pt.x < -10 || pt.x > W + 10))) continue;
       const on = selC.has(c.f);
       if (on) hiCount++;
       inkItems.push(pt.x, pt.y, Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on ? 1 : 0);
+      if (!frame.marksOff && pt.rad >= 5) {
+        let ix = 0, iy = -1;
+        if (!isUhp) {
+          const dx = G.cx - pt.x, dy = G.cy - pt.y, d = Math.hypot(dx, dy);
+          if (d > 1e-3) { ix = dx / d; iy = dy / d; }
+        }
+        const ca = cuspArcParams(pt.x, pt.y, ix, iy, pt.rad, false);
+        if (ca) cuspArrows.push(ca, Math.atan2(-iy, -ix));
+      }
     }
-    const totalDots = hiCount + (inkItems.length >> 2);
+    const totalDots = hiCount + (inkItems.length >> 2) + cuspArrows.length;
     if (totalDots > 0) {
       ctx.ensureConeCap(totalDots);
       const coneBuf = ctx.coneBuf;
@@ -1067,8 +1130,14 @@ function drawLinesAndIdealLayer(ctx, frame) {
         }
       }
       const ink4 = [inkLin[0], inkLin[1], inkLin[2], 1];
+      const cuspArrow4 = [inkLin[0], inkLin[1], inkLin[2], 0.82];
       for (let i = 0; i < inkItems.length; i += 4) {
         writeConeInst(coneBuf, cnt++, inkItems[i], inkItems[i + 1], inkItems[i + 2], 0, ink4, ZERO4);
+      }
+      for (let i = 0; i < cuspArrows.length; i += 2) {
+        const ca = cuspArrows[i], base = cuspArrows[i + 1];
+        writeConeInst(coneBuf, cnt++, ca.cx, ca.cy, ca.hR, 0, cuspArrow4, ZERO4, -2, base);
+        writeConeInst(coneBuf, cnt++, ca.tipX, ca.tipY, 5.2, 0, cuspArrow4, ZERO4, -1, ca.tipAng);
       }
       uploadSubBuf(gl, coneVbo, coneBuf, cnt * CONE_FLOATS);
       bindChartProgram(ctx, frame, coneP, coneVao, false);
@@ -1174,7 +1243,7 @@ export function renderSceneContent(ctx, params) {
     scaleE, lod: params.lod || 0, sceneR: params.sceneR || 0,
     useBlur: !!params.useBlur, travel: params.travel || 0,
     drawGround: params.drawGround !== false, drawCones: !!params.drawCones,
-    drawLines, useCull: params.useCull !== false, noLines: !!params.noLines,
+    drawLines, useCull: params.useCull !== false, noLines: !!params.noLines, marksOff: !!params.marksOff,
   });
 
   gl.disable(gl.DEPTH_TEST);
@@ -1187,12 +1256,12 @@ export function renderSceneContent(ctx, params) {
 
   const outlineFirst = isOutlineOnlyCollar(frame.collar);
   drawEuclidOpenTintLayer(ctx, frame);
-  const funnelCount = drawFunnelTintLayer(ctx, frame);
+  const funnelCount = params.noFunnelFill ? 0 : drawFunnelTintLayer(ctx, frame);
   if (outlineFirst) drawRibbonsLayer(ctx, frame);
   drawCommasLayer(ctx, frame);
   drawWeaveLayer(ctx, frame);
   if (!outlineFirst) drawRibbonsLayer(ctx, frame);
-  drawFunnelCuffsLayer(ctx, frame, funnelCount);
+  if (funnelCount > 0) drawFunnelCuffsLayer(ctx, frame, funnelCount);
   drawLinesAndIdealLayer(ctx, frame);
   const drewCones = drawConesLayer(ctx, frame);
 

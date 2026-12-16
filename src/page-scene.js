@@ -427,7 +427,7 @@ export function createSceneHelper(deps) {
       if (rawFunnels && rawFunnels.length) {
         for (let idx = 0; idx < rawFunnels.length; idx++) {
           const l = rawFunnels[idx], x = funnelFeat(l, idx);
-          if (x) funnelsOut.push({ c: l.c, n: l.n, f: x.i });
+          if (x) funnelsOut.push({ c: l.c, orient: l.orient || 1, n: l.n, f: x.i });
         }
       }
       const rawEdges = raw.edges;

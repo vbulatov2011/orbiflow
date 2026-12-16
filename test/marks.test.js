@@ -2,7 +2,16 @@
 // https://spacesheep.dev/@yaroslavvb/classification-of-surfaces to mark the location of those features".
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { MARK_MAX, MARK_UNIT, MARK_UNIT_MIN, MARK_ROOM, MARK_FADE, markRadius, markUnits, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE, turnTails, tailLong, TAIL_WIDE } from '../src/marks.js';
+import {
+  MARK_MAX, MARK_UNIT, MARK_UNIT_MIN, MARK_ROOM, MARK_FADE, markRadius, markUnits, marked, cornerRadius, markShape, markAngle, markPath, LENS_LONG, LENS_WIDE, turnTails, tailLong, TAIL_WIDE,
+  ARROW_SIZE, ARROW_MIN_LEN, arrowHeadPath, polylineArrowPlacements, traceArrowHeadsOnPolyline, cuspArcParams, traceCuspArrow, clipSegmentRect, hypLineScreenRuns, transInk, transInk4,
+} from '../src/marks.js';
+import { makeModel, featuresOf } from '../src/model.js';
+import { scene } from '../src/pattern.js';
+import { chartGeomAt } from '../src/chart.js';
+import { euclidChartGeom } from '../src/euclid-chart.js';
+import { createDiscPaint2D } from '../src/disc-paint-2d.js';
+import { createEuclidDrawer } from '../src/euclid-draw.js';
 import { mul, tx, rot, apply, ORIGIN } from '../src/hyp.js';
 
 /** A path that writes down what is drawn into it. */
@@ -173,5 +182,195 @@ test('a turn\'s mark has tails that point the way it turns: at every corner a ba
   const ring = turnTails(12, x, y, r, ang, 1);
   assert.equal(ring.length, 6);
   for (const q of ring) { const v = q[0], dx = q[1][0] - q[0][0], dy = q[1][1] - q[0][1]; assert.ok((v[0] - x) * dy - (v[1] - y) * dx < 0, 'a ring\'s tails go the way of the turn too'); }
+});
+
+test('arrow helpers: dart arrowhead, polyline spacing, cusp horocycle arc, and chart geodesic runs', () => {
+  const heads = pen();
+  const placed = polylineArrowPlacements([[0, 0], [200, 0]], { spacing: 80, minLen: 20, edgeMargin: 16 });
+  assert.ok(placed.length >= 2);
+  for (const p of placed) { assert.ok(Math.abs(p.ux - 1) < 1e-12 && Math.abs(p.uy) < 1e-12); }
+  const rev = polylineArrowPlacements([[200, 0], [0, 0]], { spacing: 80, minLen: 20, edgeMargin: 16 });
+  for (const p of rev) { assert.ok(Math.abs(p.ux + 1) < 1e-12); }
+  assert.equal(polylineArrowPlacements([[0, 0], [10, 0]], { minLen: 20 }).length, 0);
+  assert.equal(traceArrowHeadsOnPolyline(heads, [[0, 0], [40, 0]], { spacing: 80, minLen: 20 }), 1);
+  assert.ok(heads.ops.some((o) => o[0] === 'Z'));
+  arrowHeadPath(pen(), 50, 50, 1, 0, ARROW_SIZE);
+  assert.ok(ARROW_MIN_LEN > 0 && transInk(true, true).startsWith('rgba(') && transInk4(false).length === 4);
+
+  const cuspP = cuspArcParams(300, 500, 0, -1, 24, false);
+  assert.ok(cuspP && cuspP.hR > 5 && cuspP.tipY < 500);
+  const arcP = pen(); arcP.arc = (...a) => arcP.ops.push(['A', ...a]);
+  const headP = pen();
+  assert.equal(traceCuspArrow(arcP, headP, 300, 500, 0, -1, 24), true);
+  assert.ok(arcP.ops.some((o) => o[0] === 'A') && headP.ops.some((o) => o[0] === 'Z'));
+  assert.equal(traceCuspArrow(arcP, headP, 300, 500, 0, -1, 3), false);
+
+  assert.deepEqual(clipSegmentRect(-50, 50, 150, 50, 0, 0, 100, 100), [[0, 50], [100, 50]]);
+  assert.equal(clipSegmentRect(-50, -50, -10, -50, 0, 0, 100, 100), null);
+
+  for (const chart of ['disc', 'klein', 'uhp']) {
+    const G = chartGeomAt(chart, 800, 640, 0);
+    const fwd = hypLineScreenRuns(G, 800, 640, G.cx, G.cy, G.Rpx, chart === 'uhp', chart === 'klein', [0, 1, 0.3], 1);
+    const bwd = hypLineScreenRuns(G, 800, 640, G.cx, G.cy, G.Rpx, chart === 'uhp', chart === 'klein', [0, 1, 0.3], -1);
+    assert.ok(fwd.length >= 1 && bwd.length >= 1, `${chart} produces runs`);
+    const fPts = polylineArrowPlacements(fwd[0], { spacing: 80, minLen: 14 });
+    const bPts = polylineArrowPlacements(bwd[0], { spacing: 80, minLen: 14 });
+    assert.ok(fPts.length >= 1 && bPts.length >= 1, `${chart} arrowheads`);
+    const bLast = bPts[bPts.length - 1];
+    assert.ok(fPts[0].ux * bLast.ux + fPts[0].uy * bLast.uy < -0.5, `${chart}: orient +1 vs -1 flips direction`);
+  }
+});
+
+test('Principle 0 sweep: handles, funnels, cross-caps, and Euclidean translations emit oriented scene features and draw marks under G', () => {
+  // 1. Scene emissions across full surface class sweep
+  const mO = makeModel('o');
+  const scO = scene(mO, 6);
+  const transO = scO.lines.filter((l) => l.trans);
+  assert.ok(transO.some((l) => l.waist), 'torus o keeps waist:true alongside trans:true');
+  assert.ok(new Set(transO.map((l) => `${Math.round(Math.abs(l.t[0]) * 1e3)},${Math.round(Math.abs(l.t[1]) * 1e3)}`)).size >= 2, 'torus o emits both lattice translation directions');
+
+  const mII = makeModel('ii');
+  const scII = scene(mII, 6);
+  assert.ok(scII.lines.some((l) => l.open) && scII.lines.some((l) => l.trans), 'frieze ii emits central translation axis alongside open bands');
+
+  for (const sig of ['oo', 'of', 'oof', 'off', 'ox']) {
+    const sc = scene(makeModel(sig), 3.6);
+    const tr = sc.lines.filter((l) => l.trans);
+    assert.ok(tr.length >= 2, `${sig}: emits handle waist and handle loop translation lines (got ${tr.length})`);
+    for (const l of tr) assert.ok(l.orient === 1 || l.orient === -1, `${sig}: trans orient must be +-1`);
+  }
+  for (const sig of ['ox', 'ffx', 'if*x', 'fx']) {
+    const scCached = scene(makeModel(sig), 3.6);
+    const scUncached = scene(makeModel(sig), 3.6, { cache: false });
+    const scOnly = scene(makeModel(sig), 3.6, { onlyLines: true });
+    for (const [label, sc] of [['cached', scCached], ['uncached', scUncached], ['onlyLines', scOnly]]) {
+      const cr = sc.lines.filter((l) => l.cross);
+      assert.ok(cr.length >= 1, `${sig} (${label}): emits cross-cap glide lines`);
+      for (const l of cr) assert.ok(l.orient === 1 || l.orient === -1, `${sig} (${label}): cross orient +-1`);
+    }
+  }
+  for (const sig of ['of', 'oof', 'off', 'ffx', 'if*x', 'ff']) {
+    const sc = scene(makeModel(sig), 3.6);
+    assert.ok(sc.funnels && sc.funnels.length >= 1, `${sig}: emits funnels`);
+    for (const f of sc.funnels) assert.ok(f.orient === 1 || f.orient === -1, `${sig}: funnel orient +-1`);
+  }
+
+  // 2. Painter sweep (disc-paint-2d + euclid-draw) with lightweight mock Path2D/Canvas
+  const prevPath2D = globalThis.Path2D;
+  class MockPath2D {
+    constructor() { this.ops = []; }
+    moveTo(x, y) { this.ops.push(['M', x, y]); }
+    lineTo(x, y) { this.ops.push(['L', x, y]); }
+    quadraticCurveTo(a, b, x, y) { this.ops.push(['Q', a, b, x, y]); }
+    arc(x, y, r, a0, a1, ccw) { this.ops.push(['A', x, y, r, a0, a1, !!ccw]); }
+    closePath() { this.ops.push(['Z']); }
+  }
+  const makeCtx = () => {
+    const fills = [], strokes = [];
+    const target = {
+      fills, strokes,
+      measureText: () => ({ width: 20 }),
+      createRadialGradient: () => ({ addColorStop() {} }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      fill(p) { fills.push({ style: proxy.fillStyle, alpha: proxy.globalAlpha, ops: p?.ops || [] }); },
+      stroke(p) { strokes.push({ style: proxy.strokeStyle, alpha: proxy.globalAlpha, ops: p?.ops || [] }); },
+    };
+    const proxy = new Proxy(target, {
+      get: (t, k) => (k in t ? t[k] : () => {}),
+      set: (t, k, v) => { t[k] = v; return true; },
+    });
+    return proxy;
+  };
+  globalThis.Path2D = MockPath2D;
+  try {
+    const paint2d = createDiscPaint2D();
+    const paintPlane = (sig, { chart = 'disc', marksOff = false, isFluid = true } = {}) => {
+      const m = makeModel(sig), feats = featuresOf(m), colors = feats.map((f) => f.color || '#0072B2');
+      const W = 800, H = 640, G = chartGeomAt(chart, W, H, 0);
+      const sc = scene(m, m.kind === 'E' ? 8 : 3.8);
+      if (sc.funnels) for (let i = 0; i < sc.funnels.length; i++) if (sc.funnels[i].f === undefined) sc.funnels[i].f = Math.min(feats.length - 1, sc.funnels[i].c ? sc.funnels[i].c - 1 : i);
+      const rawIdeal = (sc.ideal || []).concat(sc.tips || []);
+      sc.ideal = rawIdeal;
+      const linesShown = marksOff ? [] : (sc.lines || []);
+      const glidesShown = marksOff ? [] : (sc.glides || []);
+      const idealShown = marksOff ? [] : rawIdeal;
+      const conesShown = marksOff ? [] : (sc.cones || []);
+      let genDrawn = false;
+      const markStats = { n: {}, big: {}, dots: 0 };
+      const ctx = makeCtx();
+      const o = {
+        kind: m.kind, colors, orders: feats.map((f) => f.order || 0), names: null,
+        onGeneratorDraw: (d) => { genDrawn = !!d; },
+      };
+      const p = {
+        o, G, W, H, cx: G.cx, cy: G.cy, Rpx: G.Rpx, scaleE: 120, chart, isUhp: chart === 'uhp', isKlein: chart === 'klein', isDisc: chart === 'disc',
+        chartScale: chart === 'uhp' ? G.S : G.Rpx, dark: true, ground: '#111', edge: '#000', ink: '#e8e8ed',
+        isFluid, usedGL: false, isDomainGL: false, over: false, fastLod: false, marksOff, marksExposed: !marksOff,
+        sc, n: feats.length, selC: new Set(), selK: new Set(), byF: new Array(feats.length).fill([]), chosen: null, tags: { at: 0, list: [] },
+        funnels: m.kind === 'H' ? (sc.funnels || []) : [],
+        conesShown, linesShown, segsShown: marksOff ? [] : (sc.segs || []), glidesShown, idealShown,
+        showRungs: false, glDrewLines: false, glDrewSegs: false, glDrewIdeal: false, glDrewCones: false, glDrewCommas: false,
+        RIB: 0.08, markStats, generatorStroke: false,
+      };
+      const art = paint2d.paintPattern(ctx, p);
+      paint2d.paintOverlay(ctx, p, art);
+      return { ctx, genDrawn, markStats };
+    };
+
+    // off Jets: with G on draws funnel cuffs, funnel arrows, and handle translation lines + arrowheads; G off draws none
+    const offOn = paintPlane('off', { marksOff: false, isFluid: true });
+    assert.equal(offOn.genDrawn, true, 'off Jets with G on reports generatorStroke/onGeneratorDraw');
+    const tInk = transInk(true, true);
+    assert.ok(offOn.ctx.strokes.some((s) => s.style === tInk && s.ops.length > 0), 'off draws handle translation lines');
+    assert.ok(offOn.ctx.fills.some((f) => f.style === tInk && f.ops.some((op) => op[0] === 'Z')), 'off draws handle translation arrowheads');
+    const offColors = new Set(featuresOf(makeModel('off')).map((f) => f.color || '#0072B2'));
+    assert.ok(offOn.ctx.fills.some((f) => offColors.has(f.style) && f.ops.some((op) => op[0] === 'Z')), 'off draws funnel cuff arrowheads');
+    const offOff = paintPlane('off', { marksOff: true, isFluid: true });
+    assert.equal(offOff.ctx.fills.filter((f) => f.ops.some((op) => op[0] === 'Z')).length, 0, 'off with G off draws no arrows');
+
+    // oo, of, oof, ox, ffx, if*x
+    for (const sig of ['oo', 'of', 'oof', 'ox']) {
+      const r = paintPlane(sig, { marksOff: false, isFluid: true });
+      assert.equal(r.genDrawn, true, `${sig} draws generator marks`);
+      assert.ok(r.ctx.fills.some((f) => f.style === tInk && f.ops.some((op) => op[0] === 'Z')), `${sig} fills handle translation arrowheads`);
+    }
+    for (const sig of ['ox', 'ffx', 'if*x']) {
+      const r = paintPlane(sig, { marksOff: false, isFluid: true });
+      assert.ok(r.ctx.fills.some((f) => f.style === 'rgba(235,196,136,0.78)' && f.ops.some((op) => op[0] === 'Z')), `${sig} fills crosscap glide arrowheads`);
+    }
+
+    // 23i & *23i cusp rotation arrows (Disc + UHP) without mutating markStats.n
+    for (const sig of ['23i', '*23i']) {
+      for (const chart of ['disc', 'uhp']) {
+        const r = paintPlane(sig, { chart, marksOff: false, isFluid: false });
+        assert.equal(r.genDrawn, true, `${sig} ${chart}: genDrawn true`);
+        assert.ok(r.ctx.strokes.some((s) => s.style === '#e8e8ed' && s.ops.some((op) => op[0] === 'A')), `${sig} ${chart}: draws cusp horocyclic arcs`);
+        assert.ok(r.ctx.fills.some((f) => f.style === '#e8e8ed' && f.ops.some((op) => op[0] === 'Z')), `${sig} ${chart}: fills cusp arrowheads`);
+        assert.equal(r.markStats.n[Infinity], undefined, `${sig} ${chart}: cusp arrows never pollute markStats.n`);
+      }
+    }
+
+    // Euclidean o & ii on plane and projected Euclidean o on proj/riemann
+    for (const sig of ['o', 'ii', '22x', 'xx']) {
+      const r = paintPlane(sig, { marksOff: false, isFluid: true });
+      assert.equal(r.genDrawn, true, `${sig} draws Euclidean generator marks`);
+      assert.ok(r.ctx.fills.some((f) => f.ops.some((op) => op[0] === 'Z')), `${sig} draws directional arrowheads`);
+    }
+    const drawE = createEuclidDrawer();
+    for (const chart of ['proj', 'riemann']) {
+      const mO2 = makeModel('o'), feats = featuresOf(mO2), colors = feats.map((f) => f.color || '#0072B2');
+      const sc2 = scene(mO2, 6), ctx = makeCtx();
+      const G = euclidChartGeom(chart, 800, 640, { scaleE: 120, subtype: 'wallpaper' });
+      drawE(ctx, {
+        euclidGeom: G, W: 800, H: 640, cx: G.cx, cy: G.cy, Rpx: G.Rpx, scaleE: 120,
+        dark: true, ground: '#111', edge: '#000', ink: '#e8e8ed', isFluid: true,
+        colors, n: feats.length, orders: [0, 0], byF: [[], []], names: [],
+        scene: sc2,
+      });
+      assert.ok(ctx.fills.some((f) => f.style === tInk && f.ops.some((op) => op[0] === 'Z')), `o ${chart}: draws translation arrowheads`);
+    }
+  } finally {
+    globalThis.Path2D = prevPath2D;
+  }
 });
 
