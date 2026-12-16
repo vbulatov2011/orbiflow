@@ -791,8 +791,8 @@ test('buildFluidDomain produces discrete exact walls across modified lengths and
   verifyCase('fff', [5.0, 5.0, 5.0], undefined);
 });
 
-test('FAMOUS 147 geometric orbifolds: 145 build fluid domains (rosettes with >12 symmetries return null) and the 4 bad orbifolds return null', () => {
-  assert.equal(FAMOUS.entries.length, 147);
+test('FAMOUS 148 geometric orbifolds: 146 build fluid domains (rosettes with >12 symmetries return null) and the 4 bad orbifolds return null', () => {
+  assert.equal(FAMOUS.entries.length, 148);
   let geomCount = 0, flowCount = 0;
   for (const entry of FAMOUS.entries) {
     const m = makeModel(parseSignature(entry.sig));
@@ -832,8 +832,8 @@ test('FAMOUS 147 geometric orbifolds: 145 build fluid domains (rosettes with >12
       : strokeSplats(m, dom, { p: [0.02, 0.03, 1] }, { p: [0.14, 0.09, 1] }, [0.2, 0.7, 0.9], { scale: 200 });
     assert.ok(Array.isArray(stPkt) && stPkt.length >= 1 && stPkt[0].kind === m.kind, `${entry.sig}: strokeSplats failed`);
   }
-  assert.equal(geomCount, 147);
-  assert.equal(flowCount, 145);
+  assert.equal(geomCount, 148);
+  assert.equal(flowCount, 146);
   let badCount = 0;
   for (const sig of ['3', '23', '*3', '*23']) {
     const m = makeModel(parseSignature(sig));
@@ -1170,19 +1170,19 @@ test('fluidSubstepsForQueue and buildSubstepSplatQueue: substep fast narrow corn
     assert.equal(fluidSubstepsForQueue(q, d, 1 / 60), 2, `${sig}: fast narrow jets trigger 2 substeps at 60 Hz`);
     assert.equal(fluidSubstepsForQueue(q, d, 1 / 120), 1, `${sig}: 120 Hz step stays single-step`);
 
-    const sub0 = buildSubstepSplatQueue(q, 0.5, true);
-    const sub1 = buildSubstepSplatQueue(q, 0.5, false);
-    assert.equal(sub0.length, q.length, `${sig}: first substep retains wells and jets`);
+    const first = buildSubstepSplatQueue(q, 0.5, false);
+    const last = buildSubstepSplatQueue(q, 0.5, true);
+    assert.equal(last.length, q.length, `${sig}: final substep retains wells and jets`);
     const wells = q.filter((p) => p.inkOnly).length;
-    assert.equal(sub1.length, q.length - wells, `${sig}: second substep omits inkOnly wells`);
+    assert.equal(first.length, q.length - wells, `${sig}: first substep omits inkOnly wells`);
     for (let i = 0; i < q.length; i++) {
       if (q[i].inkOnly) continue;
       const origCp = q[i].copies[0];
-      const scaledCp = sub0[i].copies[0];
+      const scaledCp = last[i].copies[0];
       assert.ok(Math.abs(scaledCp.v[0] - origCp.v[0] * 0.5) < 1e-12);
       assert.ok(Math.abs(scaledCp.v[1] - origCp.v[1] * 0.5) < 1e-12);
     }
-    for (const p of sub1) assert.ok(!p.sparks, `${sig}: second substep does not re-spawn sparks`);
+    for (const p of first) assert.ok(!p.sparks, `${sig}: first substep does not spawn sparks`);
   }
 
   for (const sig of ['336', '23∞', '24∞', '33∞', '3333', '2222', '333']) {

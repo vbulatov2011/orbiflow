@@ -595,13 +595,20 @@ export function createFidelityTracker({
 
       // (the Clocks under their shutter are thin outlines that a blur makes thinner or thicker with its length, which
       // is the picture's speed: from one blurred look to the next that is the shutter, and no change of thickness)
-      const blurToBlur = usesScrollLayout(srcName) && prevRenderPath === '2d-blur' && curRenderPath === '2d-blur';
+      const clocksBall = prevRenderPath === 'clocks-ball-gl' && curRenderPath === 'clocks-ball-gl';
+      const blurToBlur = usesScrollLayout(srcName) && ((prevRenderPath === '2d-blur' && curRenderPath === '2d-blur') || clocksBall);
       if (blurToBlur && bgGroundPop) { emitBgGroundPop(); prevApp2 = prevApp; prevApp = curApp; return; }
       // Spaced-out probes (>= 50 ms, >= 120 CSS px travel) during continuous blurred Clocks/Scrolls motion look at a
       // different part of the orbifold rather than a single-frame pop (e.g. rotating ×'s two giant scrolls, n-1213-090452,
       // or fast Play x16 in 3333 UHP). Ground shifts (bgGroundPop above), blank frames, path/LOD snaps, and adjacent frames
       // still fire normally.
       if (blurToBlur && !pathOrSnap && dtMs >= 50 && speedVal * (dtMs / 16.67) >= 120) {
+        prevApp2 = prevApp; prevApp = curApp; return;
+      }
+      // On Riemann's sphere/ball (clocks-ball-gl), a late frame during continuous motion turns the ball further
+      // between probes and shifts pixel turnover without any pop (n-1213-091017). Forced quality steps
+      // (pathOrSnap), blank frames, and ground shifts still fire cleanly.
+      if (clocksBall && !pathOrSnap && (meta?.moving || meta?.sliding || speedVal > 0) && (dtMs >= 40 || meta?.lateFrame)) {
         prevApp2 = prevApp; prevApp = curApp; return;
       }
       if (!isFluid && !blurToBlur && allowScalePop && (hasFg || hasInk)) {
@@ -881,7 +888,8 @@ export function createFidelityTracker({
     // Repeated-frame strobing needs two steps. Distinct samples within
     // one exposure can leave copies on the very first frame (15764).
     // Require known spacing, and retain the existing score threshold.
-    const sparse = opts.blurActive && Number.isFinite(opts.blurTaps) && opts.blurTaps >= 2
+    const minDensity = opts.blurBox && opts.blurSteps > 0 ? 2 / opts.blurSteps : 2;
+    const sparse = opts.blurActive && Number.isFinite(opts.blurTaps) && opts.blurTaps >= minDensity
       && step > GAP_SEEN_PX * opts.blurTaps;
     const register = (step >= 1.5 && prevGhostStep >= 1.5) || ((!opts.blurActive || !!opts.unblurredMarks || sparse) && step >= 18);
     const activeGhost = register && ghostT >= suppressUntil;
@@ -1395,12 +1403,14 @@ export function createFidelityTracker({
     resetGhostState();
   }
 
+  const episodeWorstPpt = () => reportWorstPpt ?? curWorstPpt;
+
   function get(options) {
     const reportRegions = options?.episode && Object.keys(peakRegionPpt).length > 0;
     return {
       generation, ghostGeneration, ghostSerial,
       pops, grade: effectiveGrade(), ppt, pptEma,
-      worstPpt: options?.episode ? reportWorstPpt ?? curWorstPpt : worstPpt, simPpt, exposurePx, motionSoft,
+      worstPpt: options?.episode ? episodeWorstPpt() : worstPpt, simPpt, exposurePx, motionSoft,
       ...(dyeFootprintCssPx !== null && { dyeFootprintCssPx }),
       ...(options?.episode && peakDyeFootprintCssPx !== null && { peakDyeFootprintCssPx }),
       ...(regionPpt && (!options?.episode || reportRegions) && { regionPpt: { ...regionPpt } }),
@@ -1445,6 +1455,7 @@ export function createFidelityTracker({
       hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
       pboKicks: () => glPipe.getKickCount(),
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.
+      readFidelityGrade: note => note(effectiveGrade(), episodeWorstPpt() ?? ppt),
       grade: effectiveGrade, pops: () => pops, ppt: () => ppt, drsScale: () => drsScale, hasValidSpatial: () => spatial.valid,
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),

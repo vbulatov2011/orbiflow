@@ -12,7 +12,7 @@ import { weave, linesOf } from './weave.js';
 import { afterTap, dismissOutside, onKey } from './float-place.js';
 
 /** A view's name in the middle of a sentence ("The pattern, in the upper half-plane"); the flat ones': euclidChartNext. */
-export const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc' };
+export const CHART_NEXT = { disc: 'Poincaré disc', uhp: 'upper half-plane', klein: 'Klein disc', band: 'band' };
 export const SPHERE_CHART_NEXT = {
   globe: '3D globe',
   stereo: 'stereographic projection',
@@ -344,7 +344,7 @@ export function createViewsUI(deps) {
 export const AIM = { TOL: 1e-5, EVERY: 1.5, SEEK: 4, FINE: 1e-12, LOOK: 5.5, WIDE: 7, RAIL: 0.27, RAIL_IN: 0.7, NEAR: 0.25, HELD: 1e-9 };
 const wrapTurn = (a) => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));
 /** Is this a surface that is aimed: hyperbolic, with an open funnel, no cusp, and more to it than a tube? */
-const isAimedModel = (model) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
+export const isAimedModel = (model) => !!model && model.kind === 'H' && !!model.geo && !model.st.elementary && funnelled(model.st) && !cusped(model.st);
 /** A point of the plane in the half-plane whose point at infinity is the disc's point straight up turned by -A (A = 0: straight up; pi: straight down): [u, v]; null at that point. */
 const uvAt = (A, p) => { const c = Math.cos(A), sn = Math.sin(A), den = p[2] - (sn * p[0] + c * p[1]); return den > 1e-12 ? [(c * p[0] - sn * p[1]) / den, 1 / den] : null; };
 /** The motion that keeps that point of the rim and takes a to b (points of the plane), as a step for moveStep; null if there is none. */
@@ -366,7 +366,8 @@ export function createFunnelAim(deps) {
   const aim = { top: false, bot: false, loose: false, travel: 0, turns: 0 };
   const uhpAngleCache = new Map();
 
-  const aims = (model = deps.getModel()) => isAimedModel(model);
+  // (the band is upright by its own line: band-line.js, and bandMotion in chart.js)
+  const aims = (model = deps.getModel()) => deps.getChartKind() !== 'band' && isAimedModel(model);
   /** By how much the point the chart aims at is off the disc's straight up: the half-plane's own angle; a disc's is none. */
   const aimTilt = () => (deps.getChartKind() === 'uhp' ? deps.getUhpAngle() : 0);
 
@@ -479,7 +480,7 @@ export function createFunnelAim(deps) {
    * an open funnel cuff after a few hundred pixels.
    */
   function uhpAngleFor(model, kind = deps.getChartKind()) {
-    if (!model || model.kind !== 'H') return 0;
+    if (!model || model.kind !== 'H' || kind === 'band') return 0;
     const base = defaultUhpAngle(model);
     if (kind !== 'uhp' || !model.geo || cusped(model.st) || !funnelled(model.st)) return base;
     // (the end of a closed geodesic that stands nearest to straight up in the disc is the half-plane's point at

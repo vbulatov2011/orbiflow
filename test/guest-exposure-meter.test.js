@@ -1,4 +1,4 @@
-// The ghost meter and the exposure of the guest 3D panes (Unfold #unfc, Zip #zipc).
+// The ghost meter and the exposure of the 3D panes (Surface #c3, Unfold #unfc, Zip #zipc).
 //
 // His words, Fri 11 Dec 2026, 20:31: "I'm looking at the [folding] view of 532, and when I spin, I see significant
 // ghosting, but it's not showing up in the telemetry." The spin has been counted since that night
@@ -7,7 +7,7 @@
 // drawn sharp, for the page's shutter turned off, or for a cap that left the moments too far apart.
 //
 // The list the case belongs to, and what of it is swept below: the panes (Unfold by its own eye, Unfold led by the
-// Surface's eye, Zip; the Surface itself keeps its own shutter's word, test/fidelity.test.js); the renderer's words
+// Surface's eye, Zip, the Surface with and without its motion hull); the renderer's words
 // (nothing said, drawn sharp, shutter off, one moment, moments 1 px apart, a cap binding at 2 to 6 px); the speeds
 // (3 to 120 css px a frame); the size of the pane (his: 921 x 876 css px, drawn 1588 x 1511).
 //
@@ -34,8 +34,8 @@ const softOf = (moments, gap, extra = {}) => blurOf(2 * moments, gap, { steps: 2
 const SHARP = { ok: true, on: true, blurActive: false, moments: 0, gap: 0, travel: 45.5, capped: false, why: 'cut' };
 const OFF = { ok: true, on: false, blurActive: false, moments: 0, gap: 0, travel: 45.5, capped: false, why: 'off' };
 
-/** A page with one guest pane open, whose view turns by `stepPx` css px a frame and says `info` of each frame. */
-function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = false } = {}) {
+/** A page with one pane open, whose view turns by `stepPx` css px a frame and says `info` of each frame. */
+function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = false, gpu = null } = {}) {
   let q = [0, 0, 0, 1];
   const unfOpen = pane === 'unf', zipOpen = pane === 'zip';
   const canvas = { width: PANE.bw, height: PANE.bh, clientWidth: PANE.cw, clientHeight: PANE.ch };
@@ -43,6 +43,8 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     isOpen: () => open,
     canvas: () => canvas,
     state,
+    onTorus: () => pane === 'unf' && gpu?.printed,
+    getGpuMetrics: () => gpu?.guest && { source: `gl3-${pane}`, ...gpu.guest },
     ...(info === undefined ? {} : { blurInfo: () => (typeof info === 'function' ? info() : info) }),
   });
   const guestHost = {
@@ -68,15 +70,17 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
       lodState: () => ({ scale: 1, ppt: 2, simPpt: 2, renderPath: 'sphere-gl', reduced: true, source: 'sphere-tex' }),
       renderPath: () => 'sphere-gl', marksShown: () => ({ off: true }),
     }),
-    getFluid: () => ({ hasDomain: () => false, isActive: () => false }),
+    getFluid: () => ({ hasDomain: () => !!gpu, isActive: () => !!gpu,
+      getGpuMetrics: () => ({ source: 'fluid-gl', fboPasses: 28 }) }),
     getChainGl: () => null,
     getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
     getStage: () => ({
+      getGpuMetrics: () => ({ source: 'gl3', fboPasses: 3 }),
       loopState: () => ({ animating: true }),
       veiled: () => ({ on: false, frames: 0 }),
       camera: () => ({ q, zoom: 1, margin: 1.02 }),          // (the eye that leads the Unfold view when it is led)
       rect: () => ({ width: PANE.cw, height: PANE.ch }),
-      blurInfo: () => ({ blurActive: false, taps: 0 }),
+      blurInfo: () => pane === 'gl3' ? info : { blurActive: false, taps: 0 },
     }),
     getPaneBridge: () => ({ on: false, getGl: () => null }),
     getPane: () => null,
@@ -87,14 +91,15 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
     getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {},
     getFrameDrawCount: () => 20, getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9,
-    isInTick: () => false, isShown2: () => false, isShown3: () => true, isGuestOpaque3: () => false,
+    isInTick: () => false, isShown2: () => !!gpu?.split, isShown3: () => true, isGuestOpaque3: () => false,
     getUnfView: () => viewOf(unfOpen, () => ({ open: unfOpen, view: { q: led ? [0, 0, 0, 1] : q, zoom: 1 } })),
     getZipView: () => viewOf(zipOpen, () => ({ open: zipOpen, q, zoom: 1 })),
-    fluidy: () => false, activeChart: () => 'peirce', isRosette: () => false,
+    fluidy: () => !!gpu, activeChart: () => 'peirce', isRosette: () => false,
     getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
     fitMain: () => {}, request: () => {},
   });
+  if (gpu) return pf.activeGpuMetrics();
   let t = performance.now() + 5000;                                       // (ahead of the meter's own clock, however long the process has run)
   const half = 0.5 * stepPx / RADIUS;       // half the turn of one frame, rad
   for (let i = 0; i <= frames; i++) {
@@ -138,8 +143,52 @@ test('what the renderer says of a frame: exposed only with two moments or more a
   assert.equal(f.blurSteps, 1);
   assert.equal(ghostExposureFields({ blurActive: true, blurGap: 0.99, blurMoments: 92, blurTaps: 92, blurSteps: 2 }, 41).blurSteps, 2, 'the exposure\'s length goes on to the model');
   assert.deepEqual(ghostExposureFields({ blurActive: false, blurGap: 0 }, 41), { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 });
-  // the Surface's own shutter says its taps: one jittered pass, as before
+  // A renderer that only reports gather taps keeps its original interpretation.
   assert.deepEqual(ghostExposureFields({ blurActive: true, blurTaps: 8 }, 41), { blurActive: true, blurTaps: 8, blurPasses: 1, blurJitter: false, blurSteps: 1 });
+});
+
+test('Surface reports the density of its actual box exposure, including short turns', () => {
+  const snap = { paneKey: 'gl3', blurActive: true, blurTaps: 12 };
+  const fields = patch => ghostExposureFields({ ...snap, ...patch }, 24);
+  for (const steps of [0.25, 0.75, 1, 1.25, 2]) {
+    for (const samples of [2, 6, 72]) {
+      const f = fields({ blurSamples: samples, blurSteps: steps });
+      assert.equal(f.blurBox, true);
+      assert.equal(f.blurTaps, samples / steps);
+      assert.equal(f.blurSteps, steps);
+      assert.equal(f.blurPasses, 1);
+    }
+  }
+  const legacy = fields({});
+  assert.equal(legacy.blurTaps, 12);
+  assert.equal(legacy.blurSteps, 1);
+  assert.deepEqual(fields({ blurSteps: 2 }), legacy);
+  assert.deepEqual(fields({ blurSamples: 72 }), legacy);
+  const sharp = fields({ blurActive: false });
+  for (const bad of [0, -1, Infinity, NaN, null, '2', Number.MIN_VALUE]) {
+    assert.deepEqual(fields({ blurSteps: bad, blurSamples: 72 }), sharp);
+    assert.deepEqual(fields({ blurSteps: 1, blurSamples: bad }), sharp);
+  }
+  assert.deepEqual(fields({ blurSteps: 0.5, blurSamples: 1 }), sharp);
+  assert.deepEqual(fields({ blurSteps: 1, blurSamples: 1.5 }), sharp);
+});
+
+test('a turning Surface counts the camera samples that contributed, including the no-hull fallback', () => {
+  const info = { blurActive: true, moments: 6, taps: 12, steps: 2 };
+  const turn = samples => spin({ pane: 'gl3', stepPx: 24, info: { ...info, samples } });
+  const dense = turn(72);
+  assert.equal(dense.shutterCoveredPct, 100);
+  assert.equal(dense.ghostFrames, 0, 'six pictures with a twelve-tap gather each cover this step');
+  const sparse = turn(6);
+  assert.equal(sparse.shutterCoveredPct, 100);
+  assert.ok(sparse.ghostFrames >= 8, 'without hull motion only the six pictures contribute');
+  const pair = spin({ pane: 'gl3', stepPx: 24, frames: 1, info: { ...info, moments: 2, samples: 2 } });
+  assert.equal(pair.ghostFrames, 1, 'two separate pictures in the first exposure are already visible');
+  const single = spin({ pane: 'gl3', stepPx: 24, info: { ...info, moments: 1, samples: 1 } });
+  assert.equal(single.shutterCoveredPct, 0);
+  assert.ok(single.ghostFrames >= 8);
+  const fast = spin({ pane: 'gl3', stepPx: 359, info: { ...info, steps: 1.18, taps: 32, samples: 192 } });
+  assert.ok(fast.ghostFrames >= 8, 'even six full gathers can leave gaps on a fast capped turn');
 });
 
 test('his case, 532 with Unfold open and a spin of 41 css px a frame: ghosting unless the frame was exposed', () => {
@@ -238,4 +287,20 @@ test('Unfold led by the Surface\'s eye: the picture in the pane is still the Unf
   assert.equal(full.shutterCoveredPct, 100);
   const even = spin({ led: true, info: blurOf(46, 0.99) });
   assert.ok(even.ghostFrames >= 8 && even.maxScore < 0.5 * before.maxScore, `led, an even step: its ends counted, under half the sharp score (${even.maxScore})`);
+});
+
+
+test('a live but hidden Jets simulation cannot supply the GPU counters for a surface turn', () => {
+  // M5 *532 with Unfold at .9, both guest renderers, their stage fallback and a visible split.
+  const guest = { renderW: PANE.bw, renderH: PANE.bh, fboPasses: 17, drawCalls: 66, shutTaps: 16, gpuFrameSeq: 42 };
+  for (const pane of ['unf', 'zip']) {
+    const m = spin({ pane, gpu: { guest } });
+    assert.equal(m.source, `gl3-${pane}`);
+    for (const [k, v] of Object.entries(guest)) assert.equal(m[k], v);
+    assert.equal(spin({ pane, gpu: {} }).fboPasses, 0);
+    assert.equal(spin({ pane, gpu: { guest, split: true } }).source, 'fluid-gl');
+  }
+  for (const pane of ['unf', 'gl3']) {
+    assert.equal(spin({ pane, gpu: { guest, printed: true } }).source, 'gl3');
+  }
 });

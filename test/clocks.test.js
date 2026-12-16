@@ -949,10 +949,10 @@ test('an upper half-plane swipe keeps the approaching edge inside the previous C
 // out in one frame, and came in likewise: it was left out by the size things have at its middle, which lay outside, and
 // the hyperbolic charts show things larger towards the picture's middle.
 test('a scroll is drawn while any part of it may stand in the picture, in every chart that draws it whole', async () => {
-  const { carrier } = await import('../src/clocks-view.js'), { chartGeom } = await import('../src/chart.js'), { euclidChartGeom } = await import('../src/euclid-chart.js');
+  const { carrier } = await import('../src/clocks-view.js'), { CHARTS, chartGeom, straightRim } = await import('../src/chart.js'), { euclidChartGeom } = await import('../src/euclid-chart.js');
   const one = [1, 0, 0, 0, 1, 0, 0, 0, 1], W = 421, H = 421, o = [0, 0, 0, 0], q = [0, 0, 0, 0];
   const charts = [
-    ...['disc', 'uhp', 'klein'].map((chart) => ['H', chart, carrier({ hypGeom: () => chartGeom(chart, W, H, 0, 2) }, 'H')]),
+    ...CHARTS.map((chart) => ['H', chart, carrier({ hypGeom: () => chartGeom(chart, W, H, 0, 2) }, 'H')]),
     ...[['proj', 'wallpaper'], ['ring', 'frieze']].map(([chart, subtype]) => ['E', chart, carrier({ euclidChart: chart, euclidGeom: () => euclidChartGeom(chart, W, H, { subtype, zoom: 2 }) }, 'E')]),
   ];
   for (const [kind, chart, C] of charts) {
@@ -964,7 +964,7 @@ test('a scroll is drawn while any part of it may stand in the picture, in every 
       for (let k = 0; k < 24; k++) {
         if (C.put(one, outFrom(kind, p, fr, r * Math.cos(k * Math.PI / 12), r * Math.sin(k * Math.PI / 12)), q) !== 1) continue;
         // (away from the middle of a round picture it leaves the picture the more)
-        if (chart !== 'uhp' && Math.hypot(q[0] - W / 2, q[1] - H / 2) > out) continue;
+        if (!straightRim(chart) && Math.hypot(q[0] - W / 2, q[1] - H / 2) > out) continue;
         const goes = Math.hypot(q[0] - o[0], q[1] - o[1]);
         looked++;
         if (goes > r * o[2] + 0.5) short++;

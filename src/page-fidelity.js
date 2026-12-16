@@ -115,16 +115,29 @@ export function guestExposure(view) {
 }
 
 /**
- * The ghost model's fields for a frame of a 3D pane. The Surface's own shutter (`blur3.js`) gives its
- * taps: one jittered pass. A guest pane's renderer gives the distance between its moments, so the taps
+ * The Surface averages a row of camera pictures with equal weights. Its renderer reports how many
+ * samples contributed across the entire exposure, including any gather along the motion hull.
+ * A guest pane's renderer gives the distance between its moments, so the taps
  * are the meter's step over that distance and the model's gap is the renderer's own: close moments
  * (1 CSS px) cover the step, and a cap that left them further apart is counted as the comb it leaves.
  * Its moments are whole pictures, evenly spaced and never jittered along the step: the model's
  * two-pass case.
  */
 export function ghostExposureFields(snap, stepPx) {
-  if (!snap || !snap.blurActive) return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 };
-  const blurSteps = snap.blurSteps > 0 ? snap.blurSteps : 1;
+  const surface = snap?.paneKey === 'gl3';
+  const box = surface && snap.blurSamples !== undefined && snap.blurSteps !== undefined;
+  // A single picture without a motion hull is sharp. Reject invalid lengths and densities
+  // outside the telemetry contract before dividing, even if the renderer flagged a smear.
+  if (!snap?.blurActive || (box && (!Number.isSafeInteger(snap.blurSamples) || snap.blurSamples < 2 ||
+      !Number.isFinite(snap.blurSteps) || snap.blurSteps < snap.blurSamples / 1e7 || snap.blurSteps > 3))) {
+    return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 };
+  }
+  if (box) {
+    // One step can be longer or shorter than the shutter, especially after a missed frame or a capped turn.
+    const blurTaps = snap.blurSamples / snap.blurSteps;
+    return { blurActive: true, blurTaps, blurPasses: 1, blurJitter: false, blurSteps: snap.blurSteps, blurBox: true };
+  }
+  const blurSteps = !surface && snap.blurSteps > 0 ? snap.blurSteps : 1;
   if (snap.blurGap > 0) {
     const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
     return { blurActive: true, blurTaps: Math.max(2, step / snap.blurGap), blurPasses: 2, blurJitter: false, blurSteps };
@@ -142,6 +155,7 @@ export function createPageFidelity(deps) {
     getPatZoom, getUhpAngle, getRiemannView, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
   } = deps;
   // (a drag paints: the Fluid, the Jets and the Clocks with their pencil on, and Draw with any tool but the hand: draw-ui.js)
+  const fluidMotion = (fluid) => fluid?.gl?.getMotionStats?.() ?? fluid?.stats?.();
   const paintMode = () => !!(((fluidy() || getFluid()?.hasOverlay?.()) && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
 
   let skipLog = null, idleSleepCtrl = null, lastActiveAt = 0, idleTicks = 0;
@@ -155,6 +169,9 @@ export function createPageFidelity(deps) {
   let prev3dView = null, prevFidGrade = 'sharp';
   let prevCanvasDimsKey = '', lastWavesProbeFrame = -1, lastWavesProbeAt = -1e9;
   let wavesProbeCtx = null;
+
+  const isClocksBallActive = (printKind) => printKind === 'clocks' && getClocksView?.()?.getGpuMetrics?.()?.source === 'clocks-ball-gl';
+  const activeRenderPath = (disc, printKind) => (isClocksBallActive(printKind) ? 'clocks-ball-gl' : (disc?.renderPath?.() || ''));
 
   const isPageHiddenNow = () => (typeof document !== 'undefined' && !!document.hidden) || !!idleSleepCtrl?.isSleeping();
 
@@ -366,9 +383,13 @@ export function createPageFidelity(deps) {
     const w = rectFallback?.width > 0 ? rectFallback.width : dimsOf(c3El).w;
     const h = rectFallback?.height > 0 ? rectFallback.height : dimsOf(c3El).h;
     const b3 = stage?.blurInfo?.();
+    // A saved eye can turn behind flat printed tiles. Drop both ends of
+    // that camera interval, including the first frame on the way back.
+    if (b3?.screenFixed) return null;
     return {
       paneKey: 'gl3', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02,
       w, h, blurActive: !!b3?.blurActive, blurTaps: Number(b3?.taps) || 0,
+      blurSteps: b3?.steps, blurSamples: b3?.samples,
     };
   }
 
@@ -471,7 +492,10 @@ export function createPageFidelity(deps) {
 
   function activeGpuMetrics() {
     const fluid = getFluid(), disc = getDisc();
-    if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
+    // A hidden pattern may still own a live simulation. Its last GPU counts
+    // tell us nothing about a turn in the surface-only tab.
+    const pattern = isShown2();
+    if (pattern && fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
       if (fluid.isWaves?.()) {
         const { wGl, wStats } = readWavesGl(fluid);
         const wGm = wGl && typeof wGl.getGpuMetrics === 'function' ? wGl.getGpuMetrics() : null;
@@ -498,7 +522,7 @@ export function createPageFidelity(deps) {
       const fGm = fluid.getGpuMetrics?.() || null;
       if (fGm) return fGm;
     }
-    if (isShown2()) {
+    if (pattern) {
       const clocksGm = typeof getClocksView === 'function' ? (getClocksView()?.getGpuMetrics?.() || null) : null;
       if (clocksGm) return clocksGm;
       const dGm = disc?.getGpuMetrics?.() || null;
@@ -507,9 +531,13 @@ export function createPageFidelity(deps) {
     if (isShown3()) {
       const surf = activeSurfaceCanvasNow();
       const surfEl = surf.canvas || c3El;
-      const stageGm = !surf.guest ? (getStage()?.getGpuMetrics?.() || null) : null;
+      const guest = surf.guest === 'unf' ? deps.getUnfView?.() : surf.guest === 'zip' ? deps.getZipView?.() : null;
+      // Printed Unfold lives on the ordinary stage, even with the guest controls up.
+      const stageGm = !surf.guest || guest?.onTorus?.() ? getStage()?.getGpuMetrics?.() : null;
       if (stageGm) return stageGm;
-      if (!isShown2()) {
+      if (!pattern) {
+        const metrics = guest?.getGpuMetrics?.();
+        if (metrics) return metrics;
         return {
           source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
           totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
@@ -518,7 +546,7 @@ export function createPageFidelity(deps) {
         };
       }
     }
-    if (isShown2() && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
+    if (pattern && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
       return {
         source: disc?.renderPath?.() || '2d', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
         totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
@@ -597,7 +625,7 @@ export function createPageFidelity(deps) {
     const sc = Number.isFinite(ls?.scale) && ls.scale > 0
       ? Math.max(0.25, ls.scale)
       : Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
-    const pKind = print ? print.kind : 'chain', pathNow = ls?.renderPath || disc?.renderPath?.() || '';
+    const pKind = print ? print.kind : 'chain', pathNow = isClocksBallActive(pKind) ? 'clocks-ball-gl' : (ls?.renderPath || disc?.renderPath?.() || '');
     const bInfo = disc?.blurInfo?.() || null;
     const faceSize = bInfo?.sphereFaceSize;
     const faceSz = Number.isFinite(faceSize) ? faceSize : 0;
@@ -743,7 +771,7 @@ export function createPageFidelity(deps) {
         const isWavesFrame = !!(isFluidNow && fluid.isWaves?.());
         const { wStats, wBlur } = isWavesFrame ? readWavesGl(fluid) : { wStats: null, wBlur: null };
         const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
-        const flStats = (!isWavesFrame && fstate.fluidShutNow && fluid.stats) ? fluid.stats() : null;
+        const flStats = (!isWavesFrame && fstate.fluidShutNow) ? fluidMotion(fluid) : null;
         // Only the renderer of this picture can vouch for its shutter.
         // The disc overlay can still report a previous non-fluid exposure.
         const flow = flStats?.flowTaps;
@@ -762,7 +790,7 @@ export function createPageFidelity(deps) {
         const marksVisibleNow = mShown
           ? (!mShown.off && ((mShown.cones || 0) + (mShown.lines || 0) + (mShown.segs || 0) + (mShown.glides || 0) + (mShown.ideal || 0) > 0))
           : Boolean(uiSnap?.marksOn);
-        const pathForGhost = disc.renderPath?.() || '';
+        const pathForGhost = activeRenderPath(disc, print?.kind);
         // Submitted geometry can be culled or come from a cached frame.
         // On fluid prints use the current overlay painter's report. Unknown
         // keeps the existing scene-based estimate, without attributing an
@@ -1051,7 +1079,7 @@ export function createPageFidelity(deps) {
         if (cStats && Number.isFinite(cStats.maxSpanFrac) && cStats.maxSpanFrac > 0.85) {
           fidelity.recordAnomaly('comma-screen-fill', { maxSpanFrac: +cStats.maxSpanFrac.toFixed(3), severity: 'high', source: print ? print.kind : '' });
         }
-        const renderPathNow = disc.renderPath?.() || '2d', bInfoNow = disc.blurInfo?.();
+        const renderPathNow = activeRenderPath(disc, print?.kind) || '2d', bInfoNow = disc.blurInfo?.();
         if (renderPathNow === 'domain-gl') {
           if (Number.isFinite(bInfoNow?.atlasPpt) && bInfoNow.atlasPpt > 0) prevDomainAtlasPpt = bInfoNow.atlasPpt;
         } else if (prevProbeRenderPath === 'domain-gl' && (renderPathNow === 'chain-gl' || renderPathNow === '2d')) {
@@ -1086,7 +1114,8 @@ export function createPageFidelity(deps) {
             discMask, isHyperbolicDisc, isUhPlane,
             isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow)) || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
             stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
-            zooming: fidZoomingNow, sliding: slidingNow, t,
+            zooming: fidZoomingNow, sliding: slidingNow,
+            lateFrame: Boolean((ctx.handoverMs || 0) >= 4 || (ctx.dtSec || 0) > 0.025), t,
           });
         }
       }
@@ -1139,12 +1168,14 @@ export function createPageFidelity(deps) {
       },
       getPerfStages: () => perf.summary(180).stages,
       getFidelity: () => fidelity.get({ episode: true }),
+      readFidelityGrade: fidelity.readFidelityGrade,
       resetImageWindow: fidelity.resetImageWindow,
       resetFidelityWindow() { fidelity.resetReportWindow(); viewportWatch?.check(); },
       getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
       getSkipMeter: meter.getSkipMeter, resetSkipMeterWindow: meter.resetSkipMeterWindow,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
+      getFluidMotion: () => fluidMotion(getFluid()),
       getZoom: () => getPatZoom(), getWheelKind: () => getDisc()?.wheelKind?.() || '',
       getPlaySummary: () => getPlayCtrl()?.playSummary?.() || null, getPaintState: () => getFluid()?.painted?.() || null,
       getUiState: () => {

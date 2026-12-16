@@ -1447,7 +1447,7 @@ export function installPageInputListeners(deps) {
     if (!d) { centre(); return; }
     const r = Math.tanh(0.35 / 2);
     clearGlide(); handOnPlay(); unslide(); disc.stop();
-    movePattern([0, 0], [d[0] * r, d[1] * r]);
+    movePattern([0, 0], [d[0] * r, d[1] * r]);   // (on the band's strip the same number is as far: 2 atan(tanh(d / 2)) up, d along)
     settleAll(); panePush(false);
     refreshPreview(); address();
   }, { capture: true });

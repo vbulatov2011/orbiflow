@@ -23,6 +23,7 @@ import {
   createFluidCuspGL,
 } from '../src/fluid-cusp-gl.js';
 import { TUNE, buildJets, jetPackets } from '../src/jets.js';
+import { CHARTS } from '../src/chart.js';
 import { TIP_INK, veilAt, veilMap } from '../src/fluid-veil.js';
 import { createMockGl, mountCanvas } from './_gl-mock.js';
 
@@ -173,7 +174,7 @@ test('createFluidGL lazily initializes cusp solver on cusped domains and handles
     const jets = buildJets(m25i, d25i);
     for (const pkt of jetPackets(jets, 0.5, 1 / 60)) f.queueSplat(pkt);
     assert.equal(f.step(1 / 60), true);
-    for (const chart of ['disc', 'uhp', 'klein']) {
+    for (const chart of CHARTS) {
       assert.equal(f.render({ W: 400, H: 400, dpr: 2, chart, picToDom: { kind: 'H', M: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, dark: true }), true);
     }
 

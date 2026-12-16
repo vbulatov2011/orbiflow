@@ -11,6 +11,7 @@ import { fixedEuclidFigures, commasSphere, CORNER_SIZE, usesRimsFor } from './co
 import { pose, capOf, retarget, mix } from './figure.js';
 import { wrapPeirceDelta, isSphereDiscChart } from './sphere-chart.js';
 import { euclidSubtype } from './euclid-chart.js';
+import { straightRim } from './chart.js';
 import { I3 } from './hyp.js';
 import { keyOf, areaOfState } from './tree.js';
 import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIsId } from './vendor/motion/motion-60hz.js';
@@ -358,10 +359,10 @@ export function createPageLoop(deps) {
     return (p[8] * c[8] - p[6] * c[6] - p[7] * c[7]) > TILER_SYNC_COSH;
   }
   function scheduleTilerEpochSyncIfNeeded(chartNow) {
-    if (chartNow === 'uhp' || !tilerNeedsSync()) return;
+    if (straightRim(chartNow) || !tilerNeedsSync()) return;
     later('tiler.epochSync', () => {
       const m = getModel();
-      if (activeChart() === 'uhp' || !tilerNeedsSync()) return;
+      if (straightRim(activeChart()) || !tilerNeedsSync()) return;
       m._tiler.update(m.geo, tilerSync.r || Math.min(4.2, sceneCtrl.sceneRadius()), null, null, {
         needM: true,
         defer: (fn) => later('scene.ahead', fn, 1.4),
@@ -1433,8 +1434,8 @@ export function createPageLoop(deps) {
       const chartKind = getChartKind();
       const workloadKey = `${sigText(m)}|${activeChart()}|${getPrint().kind}`;
       const hardMotion = (
-        (m.kind === 'H' && chartKind === 'uhp' && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))
-        || (m.kind === 'H' && fluidy() && (chartKind === 'uhp' || chartKind === 'klein') && lodGov.velEma >= 0.28)
+        (m.kind === 'H' && straightRim(chartKind) && (lodGov.velEma >= 0.20 || (m.st && (m.st.B || 0) > 0 && lodGov.velEma >= 0.14)))
+        || (m.kind === 'H' && fluidy() && chartKind !== 'disc' && lodGov.velEma >= 0.28)
       );
       governor.noteMotion(t, { workloadKey, hardMotion, isFluid: fluidy() });
       scheduleGovRest();
@@ -1503,6 +1504,7 @@ export function createPageLoop(deps) {
       const stepOpts = {
         deltaH: camAcc.frame.H,
         deltaE: camAcc.frame.E,
+        ...(fstate.zoomChanged && { zoomLogDelta: fstate.zoomLogDelta }),
         prevView: camAcc.frame.prevSphereView,
         prevPeircePan: camAcc.frame.prevPeircePan,
         movingTouch: movingTouchNow,
@@ -1534,6 +1536,7 @@ export function createPageLoop(deps) {
       fluid.stepAndRender(ctx.dtSec, ctx.pace, {
         deltaH: camAcc.frame.H,
         deltaE: camAcc.frame.E,
+        ...(fstate.zoomChanged && { zoomLogDelta: fstate.zoomLogDelta }),
         prevView: camAcc.frame.prevSphereView,
         prevPeircePan: camAcc.frame.prevPeircePan,
         movingTouch: movingTouchNow,

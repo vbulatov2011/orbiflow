@@ -31,7 +31,7 @@ function makeRgba(w, h, fn) {
   return out;
 }
 
-test('getAuditOrbifolds covers FAMOUS + CHIPS and all 12 active chart names', () => {
+test('getAuditOrbifolds covers FAMOUS + CHIPS and every active chart name', () => {
   const orbs = getAuditOrbifolds();
   assert.ok(orbs.length >= 128, `expected >= 128 unique orbifolds, got ${orbs.length}`);
   const chartSet = new Set();

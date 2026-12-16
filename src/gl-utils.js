@@ -51,7 +51,7 @@ vec3 lightOut(vec3 l) {
 /** Smooth hyperbolic outer-boundary fade GLSL helper matching chain-gl-shaders.js. */
 export const HYP_EDGE_FADE_GLSL = `
 float hypEdgeFade() {
-  if (uChart == 1 || uChart == 3 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
+  if (uChart == 1 || uChart == 3 || uChart == 4 || !(uFadeZ.y > uFadeZ.x)) return 1.0;
   vec2 dd = (vCssPos - uCenter) / max(1.0, uRpx);
   float r2 = min(dot(dd, dd), 0.999999);
   float z = uChart == 2 ? inversesqrt(max(1e-6, 1.0 - r2)) : (1.0 + r2) / max(1e-6, 1.0 - r2);

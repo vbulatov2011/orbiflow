@@ -255,6 +255,7 @@ export function createPageMeter(deps) {
   }
 
   let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncDrew3T = 0, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, syncLostSeen = -Infinity, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+  let overlapTime = -1, priorDraw, priorDrain, frameDrawOverlap, frameDrainOverlap;
   let pendingLatencyForce = false;
   let hzPaint = 0;
 
@@ -372,13 +373,29 @@ export function createPageMeter(deps) {
     const c2El = deps.getC2El();
     const wavesEl = isWavesNow && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.waves-gl') : null;
     // (the Clocks have a canvas of their own under the marks, clocks-view.js: the probe looks at it as it looks at the Ripples')
-    const clocksEl = !wavesEl && usesScrollLayout(source) && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
-    // The spherical shutter owns the whole pane (alpha:false). Neither the
+    const clocksHost = !wavesEl && usesScrollLayout(source) ? c2El?.parentElement : null;
+    const clocksEl = clocksHost?.querySelector ? clocksHost.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
+    // The spherical shutter or WebGL ball owns the whole pane (alpha:false). Neither the
     // cleared Clocks canvas nor its CSS backdrop contributes pixels below it.
-    const shutter = clocksEl?.parentElement?.querySelector('canvas.clocks-gl:not([hidden])');
+    const shutter = clocksHost?.querySelector ? clocksHost.querySelector('canvas.clocks-gl:not([hidden])') : null;
     const underEl = wavesEl || shutter || clocksEl;
     const baseEl = (underEl && underEl.width >= 32 && underEl.height >= 32) ? underEl : c2El;
     if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
+      const drawLayer = (g, layerEl) => {
+        if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
+        if (layerEl.width > 256 || layerEl.height > 256) {
+          if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
+          if (probe2dMidCtx) {
+            probe2dMidCtx.clearRect(0, 0, 128, 128);
+            probe2dMidCtx.drawImage(layerEl, 0, 0, 128, 128);
+            g.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
+          } else {
+            g.drawImage(layerEl, 0, 0, 32, 32);
+          }
+        } else {
+          g.drawImage(layerEl, 0, 0, 32, 32);
+        }
+      };
       let rimGround;
       const paint = (g) => {
         g.clearRect(0, 0, 32, 32);
@@ -389,30 +406,19 @@ export function createPageMeter(deps) {
             if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { rimGround = b; g.fillStyle = b; g.fillRect(0, 0, 32, 32); break; }
           }
         }
-        const drawLayer = (layerEl) => {
-          if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
-          if (layerEl.width > 256 || layerEl.height > 256) {
-            if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
-            if (probe2dMidCtx) {
-              probe2dMidCtx.clearRect(0, 0, 128, 128);
-              probe2dMidCtx.drawImage(layerEl, 0, 0, 128, 128);
-              g.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
-            } else {
-              g.drawImage(layerEl, 0, 0, 32, 32);
-            }
-          } else {
-            g.drawImage(layerEl, 0, 0, 32, 32);
-          }
-        };
-        drawLayer(baseEl);
-        if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(c2El);
+        drawLayer(g, baseEl);
+        if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(g, c2El);
       };
       const meta = { source, isHyperbolicDisc: isHypDisc, flipY: false, ...ctx2d }, here = inTurn();
       const got = (pixels) => here(() => {
         if (deps.isShown2() && source === deps.getPrint()?.kind) sampleCanvasAndSyncMeter(pixels, 32, 32, meta);
       });
+      const glUnder = Boolean((shutter && baseEl === shutter) || (wavesEl && baseEl === wavesEl));
+      const over = (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32)
+        ? (g) => { g.clearRect(0, 0, 32, 32); drawLayer(g, c2El); }
+        : null;
       try {
-        if (looker.look(paint, got)) {
+        if ((glUnder && looker.lookAt(baseEl, null, got, over)) || looker.look(paint, got)) {
           if (rimGround && isHypDisc && !ctx2d.moving && !ctx2d.zooming && !ctx2d.sliding && clocksEl && !shutter) {
             // The initial, settled look has no camera movement metadata.
             // Recover its radius from the disc's cached geometry.
@@ -476,7 +482,7 @@ export function createPageMeter(deps) {
         discMask: ctx.discMask || null, isHyperbolicDisc: !!ctx.isHyperbolicDisc,
         isUhPlane: !!ctx.isUhPlane, isCircularOrRosette: !!ctx.isCircularOrRosette,
         stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
-        zooming: !!ctx.zooming, sliding: !!ctx.sliding,
+        zooming: !!ctx.zooming, sliding: !!ctx.sliding, lateFrame: !!ctx.lateFrame,
         flush: !loop.isActive(), t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
       };
       wantNonFluidProbe = false;
@@ -498,7 +504,7 @@ export function createPageMeter(deps) {
       } else {
         probeMeta.generation = fidelity.canvasGeneration();
         if (pending2dProbeCtx?.generation === probeMeta.generation && pending2dProbeCtx.source === probeMeta.source) {
-          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled']) {
+          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled', 'lateFrame']) {
             probeMeta[k] = probeMeta[k] || !!pending2dProbeCtx[k];
           }
           if (!probeMeta.causeHint && pending2dProbeCtx.causeHint) probeMeta.causeHint = pending2dProbeCtx.causeHint;
@@ -835,6 +841,9 @@ export function createPageMeter(deps) {
   /** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
   function frameNote() {
     const parts = [];
+    if (frameDrawOverlap !== undefined) {
+      parts.push(`overlap with prior draw ${frameDrawOverlap.toFixed(1)} ms, queue ${frameDrainOverlap.toFixed(1)} ms`);
+    }
     if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
     if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
     // Attribute top-2 perf.js stages for this frame (works for Fluid/Jets, sliders, both(), and steady crawls).
@@ -862,15 +871,18 @@ export function createPageMeter(deps) {
   // (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
   loop.configure({
     perf,
-    onHandoverEvent: (t, late, rafLagMs) => {
+    onHandoverEvent: (t, late, rafLagMs, drawMs, drainMs) => {
+      overlapTime = t;
+      priorDraw = drawMs;
+      priorDrain = drainMs;
       // ahead.js reports the next beat before running its draws. An older
       // beat cannot belong to the current serial, even if its callback is late.
       if (t > syncSerialT && late >= 0) noteFrameStage(syncSerial, t + late, HANDED);
       if (syncMon.handed(t, late, rafLagMs)) syncChanged();
     },
     onClockEvent: (t, restedMs) => { if (syncMon.clock(t, restedMs)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
-    onFrameEnd: (n, at) => {
-      if (syncMon.ended(n, at, frameNote)) syncChanged();
+    onFrameEnd: (n, at, drawT, start, end) => {
+      if (syncMon.ended(n, at, frameNote, drawT, start, end)) syncChanged();
       syncRebuildsSeen = sceneStats.fullRebuilds;
       // At 120 Hz the meter waits for a beat with no draw. During slow Play every
       // callback can need a draw, so that beat may never come. After timing the
@@ -1116,6 +1128,9 @@ export function createPageMeter(deps) {
     if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
       syncSerial = sn;
       syncSerialT = t;
+      // A paced callback may arrive before this draw's end is reported.
+      frameDrawOverlap = t === overlapTime ? priorDraw : undefined;
+      frameDrainOverlap = t === overlapTime ? priorDrain : undefined;
       syncDrawSerial[i] = sn;
       patternDrawPerf[i] = surfaceDrawPerf[i] = NaN;
       receipts[i] = 0;

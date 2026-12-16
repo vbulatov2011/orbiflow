@@ -15,6 +15,7 @@ import {
   movingScale,
   regionPpt,
 } from '../src/fluid-quality.js';
+import { CHARTS } from '../src/chart.js';
 import { SPHERE_CHARTS, sphereChartGeom, unprojectSphere } from '../src/sphere-chart.js';
 import { createFidelityTracker, fidelityTitle } from '../src/fidelity.js';
 import { quatToMat3 } from '../src/sphere.js';
@@ -172,7 +173,7 @@ test('wantAdaptiveDyeRes matches Wave 1 dye resolution rules and zoom hysteresis
 
 test('computeViewportPptGrid covers all H, S, and E charts and detects upper-viewport UHP & off-center magnification', () => {
   const hDom = { kind: 'H', domCenter: [0, 0], domHalf: [0.6, 0.6], walls: [] };
-  for (const chart of ['disc', 'uhp', 'klein']) {
+  for (const chart of CHARTS) {
     const res = computeViewportPptGrid(hDom, chart, { W: 640, H: 640, dyeRes: 512 });
     assert.ok(Number.isFinite(res.centerPpt) && res.centerPpt > 0, `${chart} centerPpt finite > 0`);
     assert.ok(Number.isFinite(res.worstPpt) && res.worstPpt >= res.centerPpt - 1e-9, `${chart} worstPpt >= centerPpt`);

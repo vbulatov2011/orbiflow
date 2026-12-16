@@ -681,8 +681,8 @@ export function buildFluidDomain(model) {
 const KERNEL_RMAX = 0.93;
 
 /**
- * The same for a piece with cusps, which the fluid's grid must hold up to the height at which the ink is gone
- * (fluid-veil.js). The surfaces with a cusp that the page has had in the Jets all along go as far (o∗∞ to 0.94).
+ * The limit for full-strength ink in a cusp. The fading tail must still
+ * fit the grid (rBox). The older o∗∞ surface already reaches 0.94.
  */
 const KERNEL_CORE_RMAX = 0.945;
 
@@ -812,15 +812,22 @@ function ownCuffs(walls) {
  * and FLARE_MIN beyond the cuffs, and the place there. Where it cannot, that is all (`holds` false).
  */
 function inkEnds(domain, sides, tips, cuffs, most) {
-  const gone = Math.exp(-TIP_INK[1]), end = Math.exp(-CORE_S_MAX), rMax = cuffs.length ? KERNEL_FLARE_RMAX : KERNEL_CORE_RMAX;
+  const full = Math.exp(-TIP_INK[0]), gone = Math.exp(-TIP_INK[1]), end = Math.exp(-CORE_S_MAX);
+  const rMax = cuffs.length ? KERNEL_FLARE_RMAX : KERNEL_CORE_RMAX;
+  const zBox = (1 + domain.rBox ** 2) / (1 - domain.rBox ** 2);
   const zMax = (1 + rMax * rMax) / (1 - rMax * rMax), far = (l, p) => Math.asinh(-rowAt(l, p)), seen = [];
   let flare = most, at = ORIGIN;
   const look = (p) => {
     let least = Infinity, out = -Infinity;
     for (const l of tips) least = Math.min(least, rowAt(l, p));
     for (const r of cuffs) out = Math.max(out, far(r, p));
-    if (least >= gone && out <= FLARE_MIN && p[2] > at[2]) at = p;
-    if (least >= gone && p[2] > zMax) flare = Math.min(flare, out);
+    // Raising the end of the fade must not make the whole piece fail
+    // the tighter core limit. Keep sizing the actual box to the far end.
+    const limit = least >= full ? zMax : zBox;
+    if (least >= gone && p[2] > limit) {
+      if (out <= FLARE_MIN && p[2] > at[2]) at = p;
+      flare = Math.min(flare, out);
+    }
     if (least >= end) seen.push([p, out]);
   };
   for (const sd of sides) {
@@ -1842,7 +1849,7 @@ function clampDomBox(x0, x1, y0, y1) {
 function tightenCuspedCoreBox(domainOut, finalPoly) {
   const cusps = domainOut.cusps;
   if (!cusps || !cusps.length) return;
-  // (CORE_S_MAX, above: coupling ends at s=0.56, display blends 0->1 over s in [0.60, 0.95])
+  // (CORE_S_MAX, above: coupling ends at s=0.56, display blends over TIP_INK)
   const bestCuspS = (pHyp) => {
     let best = -1e9;
     for (let k = 0; k < cusps.length; k++) {

@@ -126,6 +126,7 @@ export function warmProgramPso(ctx, kindKey = 'all') {
     const flowFluidHP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'flowFluidHP') ? ctx.peekFlowFluidHP : null;
     if (flowFluidHP && shutSharpFbo && shutTmpFbo) {
       gl.useProgram(flowFluidHP.prog);
+      gl.uniform1i(flowFluidHP.u.uMeshMode, 0); // Warm the whole target even after a disc draw.
       gl.viewport(0, 0, 2, 2);
       gl.uniform1i(flowFluidHP.u.uChart, 0);
       gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);
@@ -961,19 +962,19 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       perfHooks.addCount('fluidSplats', splatQueue.length);
     }
     try {
-      const skipParentDye = !!(stepOpts && stepOpts.velOnlySubstep);
+      const velOnly = !!(stepOpts && stepOpts.velOnlySubstep);
       if (useBatchSplat) {
-        applySplatBatch(ctx, splatQueue, useFuse, dyeOnly, skipParentDye);
+        applySplatBatch(ctx, splatQueue, useFuse, dyeOnly, velOnly);
         if (!useFuse) {
           if (!dyeOnly) runSyncVel(ctx);
-          if (!skipParentDye) runSyncDye(ctx);
+          if (!velOnly) runSyncDye(ctx);
         }
       } else {
         for (let i = 0; i < splatQueue.length; i++) {
-          applySplatPacket(ctx, splatQueue[i], dyeOnly, skipParentDye);
+          applySplatPacket(ctx, splatQueue[i], dyeOnly, velOnly);
         }
         if (!dyeOnly) runSyncVel(ctx);
-        if (!skipParentDye) runSyncDye(ctx);
+        if (!velOnly) runSyncDye(ctx);
       }
       if (hasActiveCusps) {
         if (useBatchSplat && typeof cuspGL.applySplatBatch === 'function') {
@@ -989,15 +990,18 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
           ctx.setLastWritten(cuspGL.lastWrittenFbo() || ctx.lastWrittenFbo, ctx.simIsFloat);
         }
       }
-      if (mode === 0 && hypZoomGL && hypZoomGL.isActive()) {
-        hypZoomGL.applySplatBatch(splatQueue, {
-          cusps: cuspGL && cuspGL.count() > 0 && Array.isArray(currentDomain.cusps) ? currentDomain.cusps : null,
+      // The child borrows parent velocity in one-scale mode. A velocity-only
+      // substep then needs no splat at all. Both steps still advect the dye.
+      const child = mode === 0 ? hypZoomGL : zoomGL;
+      if (child && child.isActive() && (!velOnly || ctx.multiscale)) {
+        child.applySplatBatch(splatQueue, {
+          cusps: mode === 0 && cuspGL && cuspGL.count() > 0 && Array.isArray(currentDomain.cusps) ? currentDomain.cusps : null,
           dyeOnly,
+          velOnly,
           ink: useBatchSplat && ctx.inkLaid ? ctx.ink : null,
         });
-      }
-      if (mode === 1 && zoomGL && zoomGL.isActive()) {
-        zoomGL.applySplatBatch(splatQueue, { ink: useBatchSplat && ctx.inkLaid ? ctx.ink : null });
+        // The child sets gl.viewport directly, outside the parent blit cache.
+        ctx.setVp(0, 0);
       }
       splatQueue.length = 0;
       ctx.wake(18);
@@ -1301,15 +1305,16 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
     const subScale = 1 / nSub;
     const baseIters = (stepOpts && Number.isFinite(stepOpts.pressureIters)) ? stepOpts.pressureIters : ctx.PRESSURE_ITERS;
     const subIters = Math.max(8, Math.ceil(baseIters * 0.6));
-    const subOpts0 = stepOpts ? { ...stepOpts, pressureIters: subIters, velOnlySubstep: true } : { pressureIters: subIters, velOnlySubstep: true };
-    const subOpts1 = stepOpts ? { ...stepOpts, pressureIters: subIters, velOnlySubstep: false } : { pressureIters: subIters, velOnlySubstep: false };
+    const velocityOpts = { ...stepOpts, pressureIters: subIters, velOnlySubstep: true };
+    const finalOpts = { ...stepOpts, pressureIters: subIters, velOnlySubstep: false };
     for (let sub = 0; sub < nSub; sub++) {
       ctx.simTime += subDt;
       ctx.splatQueue.length = 0;
-      const subQ = buildSubstepSplatQueue(origQueue, subScale, sub === nSub - 1);
+      const final = sub === nSub - 1;
+      const subQ = buildSubstepSplatQueue(origQueue, subScale, final);
       for (let i = 0; i < subQ.length; i++) ctx.splatQueue.push(subQ[i]);
       if (sub > 0) stepStateScratch.forceStep = true;
-      const stepped = stepTwoDFrame(ctx, subDt, sub === 0 ? subOpts0 : subOpts1, stepStateScratch);
+      const stepped = stepTwoDFrame(ctx, subDt, final ? finalOpts : velocityOpts, stepStateScratch);
       if (stepped) {
         ok = true;
       } else if (sub === 0) {

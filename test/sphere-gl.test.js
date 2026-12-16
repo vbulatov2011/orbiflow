@@ -772,3 +772,74 @@ test('sphere-gl: the projective (3) and equal-area (4) discs are drawn as discs 
   }
   assert.ok(card.fragment('chartRest').includes('sampleProjDiscAt(') && card.fragment('chartRest').includes('sampleLambertAt('));
 });
+
+test('sphere-gl: warmPipelines and z=1 render pre-allocate zoom and motion targets with zero mid-zoom allocations and no per-frame rebake under Play', () => {
+  const tape = createTape({ keep: true });
+  const gl = createTapeGL({ tape });
+  let createdTex = 0, createdFbo = 0, createdRb = 0, createdBuf = 0, createdProg = 0, drawZoomCalls = 0;
+  const count = (name, fn) => {
+    const orig = gl[name];
+    gl[name] = function (...a) { fn(a); return orig.apply(this, a); };
+  };
+  count('createTexture', () => { createdTex++; });
+  count('createFramebuffer', () => { createdFbo++; });
+  count('createRenderbuffer', () => { createdRb++; });
+  count('createBuffer', () => { createdBuf++; });
+  count('linkProgram', () => { createdProg++; });
+
+  const pass = createSphereCubemapPass(gl, gl.createVertexArray());
+  assert.equal(createdProg, 4, 'rest, pass1, pass2, zoomPatch compiled up front');
+  // Pre-warm pipelines & chart programs while idle before switching onto sphere
+  assert.equal(pass.warmPipelines({ ...LAPTOP }), true);
+  assert.equal(createdProg, 7, 'adds chartRest, chartBlur, and Peirce LUT compile at idle');
+
+  const at = (ms, fn) => {
+    performance.now = () => ms;
+    try { return fn(); } finally { delete performance.now; }
+  };
+  const args = (more) => ({ o: PRINT, canonScene: SCENE, viewS: VIEW, ...LAPTOP, ...more });
+
+  // Switch frame at z=1: 0 programs, builds bare cubemap without building zoomVbo yet
+  const progBeforeSwitch = createdProg;
+  at(1000, () => pass.render(args()));
+  assert.equal(createdProg, progBeforeSwitch, 'switch compiles 0 programs after warmPipelines');
+  assert.equal(pass.warmMarks(args()), true);
+
+  // Zoom 1 -> 6 after warm: 0 new textures, 0 FBOs, 0 renderbuffers, 0 buffers
+  const snapTex = createdTex, snapFbo = createdFbo, snapRb = createdRb, snapBuf = createdBuf;
+  for (let z = 1.5; z <= 6.0; z += 0.5) {
+    at(1050 + z * 16, () => pass.render(args({ zoom: z, Rpx: LAPTOP.Rpx * z })));
+  }
+  assert.deepEqual(
+    [createdTex - snapTex, createdFbo - snapFbo, createdRb - snapRb],
+    [0, 0, 0],
+    'zooming 1 -> 6 allocates zero textures, FBOs, or renderbuffers mid-gesture',
+  );
+  assert.equal(createdBuf - snapBuf, 0, 'zooming 1 -> 6 uses zoomVbo prepared in warmMarks without creating buffers mid-gesture');
+
+  // Deep-zoom stationary and small Play turns keep zoomPatch valid across frames instead of rebaking every frame
+  const origDrawArrays = gl.drawArrays;
+  gl.drawArrays = function (mode, first, cnt) {
+    if (cnt > 100) drawZoomCalls++;
+    return origDrawArrays.call(this, mode, first, cnt);
+  };
+  // Static redraws at z=4 must not rebake
+  drawZoomCalls = 0;
+  at(2000, () => pass.render(args({ zoom: 4, Rpx: LAPTOP.Rpx * 4 })));
+  at(2016, () => pass.render(args({ zoom: 4, Rpx: LAPTOP.Rpx * 4 })));
+  assert.equal(drawZoomCalls, 1, 'stationary deep zoom bakes zoomPatch once and reuses it across idle redraws');
+
+  // Small Play rotation at z=3.5: warmMarks pre-populates marksZoomVbo cleanly and small rotation steps do not rebake every frame
+  const turning = { kind: 'S', omega: turnOf(0, 0.35, 0), open: 1 / 60, step: 1 / 60, frameT: 1 / 60, shutter: 1 };
+  at(2100, () => pass.render(args({ zoom: 3.5, Rpx: LAPTOP.Rpx * 3.5 })));
+  at(2120, () => pass.warmMarks(args({ zoom: 3.5, Rpx: LAPTOP.Rpx * 3.5 })));
+  const bufBeforeTurn = createdBuf;
+  drawZoomCalls = 0;
+  let v = VIEW;
+  for (let k = 0; k < 4; k++) {
+    v = mulSO3(rodriguesSO3(0, 0.008, 0), v);
+    at(2200 + k * 16, () => pass.render(args({ viewS: v, zoom: 3.5, Rpx: LAPTOP.Rpx * 3.5, motion: turning })));
+  }
+  assert.equal(createdBuf - bufBeforeTurn, 0, 'deep-zoom Play reuses marksZoomVbo warmed by warmMarks');
+  assert.equal(drawZoomCalls, 2, 'deep-zoom Play rebakes only on first motion marks transition, not every rotating frame');
+});

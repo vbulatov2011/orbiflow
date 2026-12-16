@@ -12,6 +12,9 @@ section('the meter looks at a picture that moves and the page never waits for it
   const VIEWS = [
     ...['clocks', 'waves', 'weave', 'chain', 'scrolls', 'drops', 'pinwheels', 'pebbles', 'jets'].map((p) => [`${p}, the disc`, `k=23i&print=${p}&marks=0`, 'c2']),
     ['clocks, the plane', 'k=632&print=clocks&marks=0', 'c2'], ['clocks, the ball', 'k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&dec=0&ball=0.9985_0.02_0.03_0.04', 'c2'],
+    ['scrolls, the ball', 'k=*2222&e=1.41421&chart=riemann&print=scrolls&marks=0&dec=0&ball=0.9985_0.02_0.03_0.04', 'c2'],
+    ['clocks, the globe', 'k=532&print=clocks&marks=0', 'c2'],
+    ['clocks, the ball, with marks', 'k=*2222&e=1.41421&chart=riemann&print=clocks&marks=1&dec=0&ball=0.9985_0.02_0.03_0.04', 'c2'],
     ['waves, the plane, with marks', 'k=632&print=waves&marks=1', 'c2'], ['waves, the globe', 'k=532&print=waves&marks=0', 'c2'],
     ['the Surface of oo', 'k=oo&print=pebbles&tab=surface', 'c3'], ['the Surface of *532', 'k=*532&print=clocks&tab=surface', 'c3'], ['the Surface of 2223', 'k=2223&print=jets&tab=surface', 'c3'],
   ];
@@ -21,12 +24,13 @@ section('the meter looks at a picture that moves and the page never waits for it
     for (const [name, hash, id] of VIEWS) {
       const { ctx, page } = await onOwnScreen(device, hash, { hz: 60, vendor });
       const r = await page.evaluate(async ({ id, P, webkit }) => {
-        const S = window.__screen, F = window.orbiflow.fidelity, W = { frame: 0, here: 0, young: [], whole: [], from: F.get().readbacks };
+        const S = window.__screen, F = window.orbiflow.fidelity, W = { frame: 0, here: 0, gl2d: 0, young: [], whole: [], from: F.get().readbacks };
         const G = CanvasRenderingContext2D.prototype, GL = WebGL2RenderingContext.prototype, refresh = S.refresh, draw = G.drawImage, get = G.getImageData, read = GL.readPixels;
         // (which frame the picture on a small canvas is of: one small canvas drawn on another hands it on)
         const of = new WeakMap(), small = (c) => !!c && c.width <= 256 && c.height <= 256;
+        const isGlLayer = (c) => !!c && c.tagName === 'CANVAS' && (c.classList?.contains?.('clocks-gl') || c.classList?.contains?.('waves-gl'));
         S.refresh = (...a) => { W.frame++; return refresh(...a); };
-        G.drawImage = function (src, ...a) { if (small(this.canvas)) of.set(this.canvas, small(src) && of.has(src) ? of.get(src) : W.frame); return draw.call(this, src, ...a); };
+        G.drawImage = function (src, ...a) { if (isGlLayer(src) && a.length <= 4) W.gl2d++; if (small(this.canvas)) of.set(this.canvas, small(src) && of.has(src) ? of.get(src) : W.frame); return draw.call(this, src, ...a); };
         G.getImageData = function (...a) { if (of.has(this.canvas)) { W.here++; if (W.frame - of.get(this.canvas) < 3) W.young.push(W.frame - of.get(this.canvas)); } return get.apply(this, a); };
         GL.readPixels = function (x, y, w, h, f, t, to, ...a) { if (typeof to !== 'number' && w * h > 1) W.whole.push(`${w} by ${h}`); return read.call(this, x, y, w, h, f, t, to, ...a); };
         S.down(id);
@@ -42,13 +46,14 @@ section('the meter looks at a picture that moves and the page never waits for it
       said.push(`${name} ${looks}`);
       (seen[name] = seen[name] || []).push(looks);
       const ofItself = vendor ? r.young.length : r.here;
-      if (ofItself || r.whole.length || looks < 2 || r.pictures < 80 || r.errs.length) bad.push(`${name}: ${looks} looks over ${r.pictures} pictures${ofItself ? `, ${ofItself} read by the page itself${r.young.length ? `, ${Math.min(...r.young)} frames after it was drawn` : ''}` : ''}${r.whole.length ? `, ${r.whole.length} read off the card at once (${r.whole[0]})` : ''}${r.errs.length ? ` (${r.errs[0]})` : ''}`);
+      const gl2dBad = vendor ? r.gl2d : 0;
+      if (ofItself || gl2dBad || r.whole.length || looks < 2 || r.pictures < 80 || r.errs.length) bad.push(`${name}: ${looks} looks over ${r.pictures} pictures${ofItself ? `, ${ofItself} read by the page itself${r.young.length ? `, ${Math.min(...r.young)} frames after it was drawn` : ''}` : ''}${gl2dBad ? `, ${gl2dBad} WebGL->2D drawImage` : ''}${r.whole.length ? `, ${r.whole.length} read off the card at once (${r.whole[0]})` : ''}${r.errs.length ? ` (${r.errs[0]})` : ''}`);
       await ctx.close();
     }
-    ok(bad.length === 0, `${engine}: ${vendor ? 'no picture is read before the third frame after it' : 'the page itself reads no picture'}, and the meter has its looks`, bad.length ? `${bad.length} of ${VIEWS.length}: ${bad.join('; ')}` : `(looks in a second and a half: ${said.join(', ')})`);
+    ok(bad.length === 0, `${engine}: ${vendor ? 'no picture is read before the third frame after it, and no WebGL layer is copied to 2D' : 'the page itself reads no picture'}, and the meter has its looks`, bad.length ? `${bad.length} of ${VIEWS.length}: ${bad.join('; ')}` : `(looks in a second and a half: ${said.join(', ')})`);
   }
   // (the Clocks go through the shutter and out of it where the hand turns back: the look at that one picture came after the next one's, and was let go)
   const fewer = Object.entries(seen).filter(([, [one, two]]) => two < one - 1).map(([name, [one, two]]) => `${name}: ${two} for ${one}`);
   ok(fewer.length === 0, 'as WebKit the meter has as many looks as it has as Chromium, but for the last', fewer.join('; ') || `(${Object.keys(seen).length} views)`);
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
-}, 40);
+}, 60);

@@ -7,7 +7,7 @@ import { loop } from '../src/loop.js';
 // A split frame has just one tag, even when each pane draws at a different time.
 function frames(t, supportsTiming = true) {
   const tags = [], shown = [], handed = [];
-  let now = 1000, observer, handover, visibility;
+  let now = 1000, observer, handover, end, visibility;
   for (const key of ['document', 'PerformanceObserver']) {
     const old = Object.getOwnPropertyDescriptor(globalThis, key);
     t.after(() => { if (old) Object.defineProperty(globalThis, key, old); else delete globalThis[key]; });
@@ -27,7 +27,7 @@ function frames(t, supportsTiming = true) {
   };
   t.mock.method(performance, 'now', () => now);
   t.mock.method(globalThis, 'setTimeout', () => 0);
-  t.mock.method(loop, 'configure', cfg => { handover = cfg.onHandoverEvent; });
+  t.mock.method(loop, 'configure', cfg => { handover = cfg.onHandoverEvent; end = cfg.onFrameEnd; });
   t.mock.method(loop, 'armFrameEnd', () => {});
   t.mock.method(loop, 'later', () => {});
   const log = {
@@ -35,13 +35,13 @@ function frames(t, supportsTiming = true) {
     onSyncReset() {}, onSkipsChanged() {},
   };
   const meter = createPageMeter({
-    getPrint: () => null, getSkipLog: () => log, getMotionPacer: () => null, looker: {},
+    getPrint: () => null, getTimes: () => null, getSkipLog: () => log, getMotionPacer: () => null, looker: {},
   });
   t.after(() => meter.fidelity.dispose());
   const sync = meter.syncApi();
   sync.set({ probe: true });
   return {
-    shown, handed, tags, sync, handover, stats: meter.syncStats, hide: () => visibility(),
+    shown, handed, tags, sync, handover, end, syncMon: meter.syncMon, stats: meter.syncStats, hide: () => visibility(),
     draw(pane, beat, at = beat + 1) {
       now = at;
       meter.recordFrame(pane, beat, { hz: 60, div: 1 });
@@ -137,4 +137,19 @@ test('requesting timing cannot substitute for a browser without Element Timing',
   f.sync.set({ probe: true, trust: true });
   assert.equal(f.stats().stood.probe, 'unavailable');
   assert.equal(f.stats().shown, 0);
+});
+
+test('slow-frame note keeps the overlap for the drawn beat even if the next handover arrives first', t => {
+  const f = frames(t);
+  const notes = [];
+  t.mock.method(f.syncMon, 'ended', (n, at, note) => { notes.push(note()); return false; });
+  f.handover(1000, 15, 14, 3, 2);
+  f.draw('pattern', 1000, 1015);
+  f.handover(1008, 8, 7, 0, 1);
+  f.end(1, 1017);
+  f.handover(1033, 0.5, 0.1);
+  f.draw('surface', 1033);
+  f.end(2, 1035);
+  assert.match(notes[0], /overlap with prior draw 3.0 ms, queue 2.0 ms/);
+  assert.doesNotMatch(notes[1], /overlap/);
 });

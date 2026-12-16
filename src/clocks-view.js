@@ -142,6 +142,16 @@ export function carrier(disc, kind) {
         out[0] = ox; out[1] = oy; out[2] = (Rpx * invZ) / Math.sqrt(z > 1 ? z : 1); out[3] = 1;
         return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
       };
+    } else if (G.chartId === 4) {
+      const { cx, cy, S } = G;
+      put = (P, x, out) => {
+        const x0 = x[0], x1 = x[1], x2 = x[2];
+        const px = P[0] * x0 + P[1] * x1 + P[2] * x2, py = P[3] * x0 + P[4] * x1 + P[5] * x2;
+        const c = Math.hypot(1, py);
+        const ox = cx + S * Math.asinh(px / c), oy = cy - S * Math.atan(py), k = S / c;
+        out[0] = ox; out[1] = oy; out[2] = k; out[3] = 1;
+        return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
+      };
     } else {
       const { cx, cy, Rpx } = G;
       put = (P, x, out) => {
@@ -153,7 +163,7 @@ export function carrier(disc, kind) {
         return ox > -1e7 && ox < 1e7 && oy > -1e7 && oy < 1e7 ? 1 : 0;
       };
     }
-    return { ...base, uhp: G.chartId === 1, rim: G.chartId !== 1 ? { cx: G.cx, cy: G.cy, Rpx: G.Rpx, klein: G.chartId === 2 } : null, reach, put };
+    return { ...base, uhp: G.chartId === 1, rim: G.chartId !== 1 && G.chartId !== 4 ? { cx: G.cx, cy: G.cy, Rpx: G.Rpx, klein: G.chartId === 2 } : null, reach, put };
   }
   if (kind === 'S' && typeof disc.sphereGeom === 'function') {
     const G = disc.sphereGeom(), chart = disc.sphereChart;
@@ -711,12 +721,12 @@ export function createClocksView(deps) {
         // (on the plane as it lies every copy is one size, and a size to go by would leave out all of them at once: in a
         // picture under 370 px the finest wallpapers had no scroll at all at the least zoom. The walk stops at the farthest there)
         walked = { stand, set, ref, list, chartKey, cut: list.cut && !C.rigid ? CUT_ROOM * list.least : 0, toPic: Array.from(T), serial: cam ? cam.serial : 0 };
-        if (kind === 'H' && disc.chart === 'uhp') {
+        if (kind === 'H' && (disc.chart === 'uhp' || disc.chart === 'band')) {
           // The horizon itself has no finite inverse. Step just inside
-          // the chart, past the v = .004 numerical limit of unproject.
-          const G = disc.hypGeom(), bottom = Math.min(H, G.y0 - 0.005 * G.S);
+          // the chart, past the v = .004 numerical limit of unproject. (The band has one at its head as well.)
+          const G = disc.hypGeom(), bottom = Math.min(H, G.y0 - 0.005 * G.S), top = disc.chart === 'band' ? Math.max(0, G.yTop + 0.005 * G.S) : 0;
           walked.corners = was?.stand === stand && was.corners ? was.corners : [
-            disc.toPoint(0, 0).p, disc.toPoint(W, 0).p,
+            disc.toPoint(0, top).p, disc.toPoint(W, top).p,
             disc.toPoint(0, bottom).p, disc.toPoint(W, bottom).p,
           ];
         }

@@ -43,10 +43,25 @@ section('his note of Wed 9 Dec 2026, 11:32: a mouse\'s wheel zooms the disc and 
       ok(k1 === 6 && k2 === 12 && Math.abs(b.zoom - Math.exp(6 * 0.14)) < 0.01 && b.trip - a.trip > 0.3 && c.zoom < 1 && c.trip - b.trip > 0.3, `${name}: a mouse's wheel zooms it about the pointer, as before: the pattern is slid under the pointer so that the point there stays`, `(zoom ${a.zoom} to ${b.zoom.toFixed(3)} to ${c.zoom.toFixed(3)}; the pattern slid ${(b.trip - a.trip).toFixed(3)}, then ${(c.trip - b.trip).toFixed(3)})`);
     } else {
       ok(k1 === 6 && k2 === 12 && Math.abs(b.zoom - Math.exp(6 * 0.14)) < 0.01 && c.zoom < 1 && c.trip - a.trip < 1e-9 && b.v === a.v && c.v === a.v, `${name}, the pointer where his was: a mouse's wheel zooms in six notches and out twelve, past the least zoom, and the pattern is not slid at all ("The mouse is simultaneously zoom and turn")`, `(zoom ${a.zoom} to ${b.zoom.toFixed(3)} to ${c.zoom.toFixed(3)}; the pattern went ${(c.trip - a.trip).toExponential(1)}; its place in the address ${c.v === a.v ? 'as it was' : 'changed'})`);
-      // (fingers: a pinch on the trackpad keeps the point under the pointer, as it did)
-      await wheel(W, at, 6, -1, 6, true); await settled(W);
+      // Keep the recorded mouse location above. At 0.43×, after centering
+      // in the open area, it can be off the picture for the entire pinch.
+      // Exercise both sides of the rim. Six small pinches grow it by exp(0.36).
+      const point = radius => W.evaluate(r => {
+        const rect = document.getElementById('stage2').getBoundingClientRect();
+        const disc = window.orbiflow.disc, { cx, cy, Rpx } = disc.paintView();
+        const px = Math.round(cx), py = Math.round(cy + Rpx * r);
+        return { inside: !!disc.toPoint(px, py), x: rect.left + px, y: rect.top + py };
+      }, radius);
+      const margin = await point(1.6);
+      const kept = await wheel(W, margin, 6, -1, 6, true); await settled(W);
+      const before = await read(W);
+      ok(!margin.inside && kept === 6 && before.zoom > c.zoom * 1.2 && before.trip === c.trip,
+        `${name}: pinching over empty margin zooms without rolling`,
+        `(zoom ${before.zoom.toFixed(3)}, pattern slid ${(before.trip - c.trip).toFixed(3)})`);
+      const anchor = await point(0.6);
+      await wheel(W, anchor, 6, -1, 6, true); await settled(W);
       const d = await read(W);
-      ok(d.zoom > c.zoom * 1.2 && d.trip - c.trip > 0.05, `${name}: a pinch on the trackpad still zooms about the pointer, and slides the pattern to keep the point under it`, `(zoom ${c.zoom.toFixed(3)} to ${d.zoom.toFixed(3)}; the pattern slid ${(d.trip - c.trip).toFixed(3)})`);
+      ok(anchor.inside && d.zoom > before.zoom * 1.2 && d.trip - before.trip > 0.05, `${name}: a pinch on the trackpad still zooms about the pointer, and slides the pattern to keep the point under it`, `(zoom ${before.zoom.toFixed(3)} to ${d.zoom.toFixed(3)}; the pattern slid ${(d.trip - before.trip).toFixed(3)})`);
     }
     await ctx.close();
   }

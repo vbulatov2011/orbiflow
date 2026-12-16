@@ -281,17 +281,17 @@ export function createHoldGL(deps) {
 
   /**
    * The tables of a hyperbolic piece's generators, baked when the piece, the assignment or the grid is another:
-   * three passes over the fluid's grid, once.
+   * one pass per generator in the assignment. Keep spare targets in the grid's bank for later reuse.
    */
   function ensureLuts(ctx, hold, list, domain) {
     const SIM = ctx.SIM_RES, box = ctx.domainBox(domain), fmt = ctx.lutFmt, walls = Array.isArray(domain.walls) ? domain.walls.length : 0;
     if (!fmt || !box || !walls) return false;
     const fk = `${fmt.internal}|${fmt.format}|${fmt.type}`;
-    const key = [hold.key, SIM, fk, box.cx, box.cy, box.hx, box.hy, walls, ctx.inradiusCosh].join('|');
-    if (key === lutKey && luts.length === MAX_GENS) return true;
-    if (luts.length !== MAX_GENS || lutRes !== SIM || lutFmt !== fk) {
+    const key = [hold.key, list.length, SIM, fk, box.cx, box.cy, box.hx, box.hy, walls, ctx.inradiusCosh].join('|');
+    if (key === lutKey && luts.length >= list.length) return true;
+    if (luts.length < list.length || lutRes !== SIM || lutFmt !== fk) {
       luts = bankOf(lutPool, `${SIM}|${fk}`); lutKey = '';
-      try { while (luts.length < MAX_GENS) luts.push(deps.createFbo(SIM, SIM, fmt.internal, fmt.format, fmt.type, gl.NEAREST)); } catch { dropLuts(); return false; }
+      try { while (luts.length < list.length) luts.push(deps.createFbo(SIM, SIM, fmt.internal, fmt.format, fmt.type, gl.NEAREST)); } catch { dropLuts(); return false; }
       lutRes = SIM; lutFmt = fk;
     }
     const p = program('table');
@@ -304,8 +304,8 @@ export function createHoldGL(deps) {
     gl.uniform1i(u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS || 40);
     gl.uniform1f(u.uInradiusCosh, ctx.inradiusCosh);
     gl.uniform1i(u.uRes, SIM);
-    for (let i = 0; i < MAX_GENS; i++) {
-      const G = list[i] ? list[i].G : [1, 0, 0, 0, 1, 0, 0, 0, 1];
+    for (let i = 0; i < list.length; i++) {
+      const G = list[i].G;
       const det = G[0] * (G[4] * G[8] - G[5] * G[7]) - G[1] * (G[3] * G[8] - G[5] * G[6]) + G[2] * (G[3] * G[7] - G[4] * G[6]);
       gl.uniformMatrix3fv(u.uPreM, false, toColMajor3(G, mat3));
       gl.uniform1f(u.uPreDet, det < 0 ? -1 : 1);
@@ -392,7 +392,9 @@ export function createHoldGL(deps) {
     gl.useProgram(pu.prog);
     if (isH) {
       gl.uniform1i(pu.u.uFoldSim, ctx.foldSimFbo.attach(1));
-      for (let i = 0; i < MAX_GENS; i++) gl.uniform1i(pu.u['uLut' + i], luts[i].attach(2 + i));
+      // The unused samplers have zero weight. Point them at the first live table on every pull,
+      // including the first one after changing to a shorter list.
+      for (let i = 0; i < MAX_GENS; i++) gl.uniform1i(pu.u['uLut' + i], i < list.length ? luts[i].attach(2 + i) : 2);
     } else {
       gl.uniform1i(u.uRes, SIM);
       gl.uniform1i(u.uCopy, 0);

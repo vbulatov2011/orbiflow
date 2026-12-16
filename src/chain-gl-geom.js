@@ -375,6 +375,26 @@ export function fillPlaneTapMats(out, jitStep, X, tau0, tau1, taps, off, scalePx
   return pureTrans;
 }
 
+/**
+ * How far the fastest place of the band's picture goes while the shutter is open, CSS px: at its middle, at its sides and
+ * near its two edges. (The band is the half-plane whose point at infinity is its right end, through a logarithm: chart.js.)
+ */
+export function bandMaxTravelPx(G, gW, gH, X, open) {
+  const m = uhpMob4(X, open, 0, 1), xh = gW / (2 * G.S), yh = Math.min(Math.PI / 2 - 4 / G.S, gH / (2 * G.S));
+  let best = 0;
+  for (const fx of [-0.96, -0.5, 0, 0.5, 0.96]) {
+    for (const fy of [-0.9, -0.45, 0, 0.45, 0.9]) {
+      const x = fx * xh, y = fy * yh, e = Math.exp(x), u = -e * Math.sin(y), v = e * Math.cos(y);
+      const dr = m[2] * u + m[3], di = m[2] * v, den = dr * dr + di * di;
+      if (!(den > 1e-12)) continue;
+      const u2 = ((m[0] * u + m[1]) * dr + m[0] * v * di) / den, v2 = v / den;
+      const d = Math.hypot(Math.log(Math.hypot(u2, v2)) - x, Math.atan2(-u2, v2) - y) * G.S;
+      if (d > best && Number.isFinite(d)) best = d;
+    }
+  }
+  return best;
+}
+
 export function uhpMaxTravelPx(G, gW, gH, X, open) {
   const m = uhpMob4(X, open, G.cosA, G.sinA);
   const uSpan = gW / (2 * G.S), vTop = Math.max(0.2, (G.y0 - 4) / G.S);

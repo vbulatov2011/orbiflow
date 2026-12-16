@@ -11,6 +11,7 @@
 // samples DOMAIN_H_FS and DOMAIN_E_FS at a few points and compares.
 
 import { det } from '../../src/hyp.js';
+import { BAND_ID } from '../../src/chart.js';
 import { DOMAIN_MAX_FOLD_STEPS } from '../../src/domain-gl.js';
 
 /**
@@ -29,7 +30,7 @@ export function computeHypSampleAndJacobian(
 ) {
   const chartId = chartParams.chartId !== undefined
     ? chartParams.chartId
-    : (chartParams.chart === 'uhp' ? 1 : chartParams.chart === 'klein' ? 2 : 0);
+    : (chartParams.chart === 'uhp' ? 1 : chartParams.chart === 'klein' ? 2 : chartParams.chart === 'band' ? BAND_ID : 0);
   const cx = chartParams.cx;
   const cy = chartParams.cy;
   const Rpx = chartParams.Rpx;
@@ -60,6 +61,13 @@ export function computeHypSampleAndJacobian(
     const dqDv = [cosA * drxDv + sinA * dryDv, -sinA * drxDv + cosA * dryDv, dpzDv];
     dqDx = [dqDu[0] * invS, dqDu[1] * invS, dqDu[2] * invS];
     dqDy = [-dqDv[0] * invS, -dqDv[1] * invS, -dqDv[2] * invS];
+  } else if (chartId === BAND_ID) {
+    const invS = 1 / Math.max(1e-4, chartParams.S), x = (pos[0] - cx) * invS, y0 = (cy - pos[1]) * invS;
+    if (!(Math.abs(y0) < Math.PI / 2)) insideRim = false;
+    const y = Math.max(-1.5698, Math.min(1.5698, y0)), ic = 1 / Math.cos(y), t = Math.tan(y), sx = Math.sinh(x), chx = Math.cosh(x);
+    qPic = [sx * ic, t, chx * ic];
+    dqDx = [chx * ic * invS, 0, sx * ic * invS];
+    dqDy = [-sx * t * ic * invS, -ic * ic * invS, -chx * t * ic * invS];
   } else if (chartId === 2) {
     const invR = 1 / Math.max(1e-4, Rpx);
     let kx = (pos[0] - cx) * invR;

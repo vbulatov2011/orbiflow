@@ -7,7 +7,7 @@ import { createSphereDrawer, drawSphereDiscRim } from '../src/sphere-draw.js';
 import { createSpherePainter } from '../src/disc-paint-sphere.js';
 import { makeModel } from '../src/model.js';
 import { baseFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
-import { chartGeom, project, unproject } from '../src/chart.js';
+import { CHARTS, chartGeom, project, unproject } from '../src/chart.js';
 import { sphereChartGeom } from '../src/sphere-chart.js';
 import { sceneSphere } from '../src/sphere.js';
 import { pick } from '../tools/lib/devices.mjs';
@@ -106,7 +106,7 @@ function setup(t, sig, chart, profile = 'ipad-safari') {
   return { gl, sphere, ctx, lenses, disc, sg, ready, prepareMeshTarget, view, sync, run, width, height };
 }
 
-for (const chart of ['disc', 'klein', 'uhp', 'plane']) {
+for (const chart of [...CHARTS, 'plane']) {
   test(`Clocks ${chart} prepares the first drag offscreen without changing the sharp frame`, t => {
     const { gl, lenses, prepareMeshTarget, view, sync, run, width, height } = setup(t, chart === 'plane' ? '*442' : '222x', chart);
     sync();
@@ -125,7 +125,7 @@ for (const chart of ['disc', 'klein', 'uhp', 'plane']) {
   });
 }
 
-for (const chart of ['disc', 'klein', 'uhp']) {
+for (const chart of CHARTS) {
   test(`Clocks ${chart} also prepares the shutter beneath labels`, t => {
     const { gl, sync, run, view } = setup(t, '222x', chart);
     sync({ names: ['A'], marks: true }); run(); run();
@@ -137,7 +137,7 @@ for (const chart of ['disc', 'klein', 'uhp']) {
 
 // His note of Fri 11 Dec 2026, 11:24, from the iPad: "I rotated and there was some jitteriness in the beginning". The
 // first laying of the moving picture took 10 to 15 ms more than the next ones: it is made in an idle turn, unseen.
-for (const [sig, chart] of [['222x', 'disc'], ['222x', 'klein'], ['222x', 'uhp'], ['*442', 'plane'], ['532', 'globe'], ['532', 'stereo'], ['332', 'peirce']]) {
+for (const [sig, chart] of [...CHARTS.map((c) => ['222x', c]), ['*442', 'plane'], ['532', 'globe'], ['532', 'stereo'], ['332', 'peirce']]) {
   test(`Clocks ${sig} ${chart} rehearses its moving picture once, in a third idle turn, and nothing of what stands changes`, t => {
     const { gl, sphere, disc, view, sync, run } = setup(t, sig, chart), on = ['globe', 'stereo', 'peirce'].includes(chart) ? sphere : gl;
     sync();

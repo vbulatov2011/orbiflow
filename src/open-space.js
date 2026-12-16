@@ -8,7 +8,7 @@ export function isOpenCenteredView({ kind = 'H', chart = 'disc', sphereChart = '
   if (kind === 'B') return true;
   if (kind === 'S') return sphereChart !== 'stereo' && sphereChart !== 'peirce';
   if (kind === 'E') return euclidChart !== 'plane' || euclidSubtype === 'rosette' || whole > 0 || cover > 0;
-  return chart !== 'uhp';
+  return chart !== 'uhp' && chart !== 'band';
 }
 
 /**

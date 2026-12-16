@@ -1,16 +1,31 @@
-// chart.js — Poincaré disc, upper half-plane, and Beltrami-Klein disc projections and exact Borel motions.
+// chart.js — Poincaré disc, upper half-plane, Beltrami-Klein disc and band projections, and their exact motions.
 // Pure ES module with no DOM dependencies.
+//
+// THE BAND (his note of Sat 12 Dec 2026, 22:03, at `of`: "maybe add some extra interesting views for weird surfaces like
+// OF ... Maybe there is a surface uniquely suited for OF, symmetry"). The half-plane through a logarithm: the plane laid
+// conformally on an endless strip whose middle line is a geodesic. A point stands at x, how far along that line the foot
+// of its perpendicular is, and at y = atan(sinh d), d how far it is above the line; the strip is pi across. So a slide
+// along the line slides the whole sheet, and a surface with a funnel, its waist on the middle line, is a frieze: the going
+// round the funnel is the picture's period, the funnel's empty side above and the pattern below (band-line.js has which
+// line it is on every surface). In the coordinates of the picture the line is the x axis: it has no angle of its own, as
+// the half-plane has (uhpAngle); a picture that is to be seen on the band is turned so that its line lies level.
 
 import { mul, rot, ty, fromDisc, toDisc } from './hyp.js';
 import { makeModel, sigOf, sigText } from './model.js';
 import { scene } from './pattern.js';
 
-export const CHARTS = ['disc', 'uhp', 'klein'];
+const HALF_PI = Math.PI / 2;
+export const CHARTS = ['disc', 'uhp', 'klein', 'band'];
 export const CHART_NAMES = {
   disc: 'Poincaré disc',
   uhp: 'Upper half-plane',
   klein: 'Klein disc',
+  band: 'Band',
 };
+/** The chart's number in chartGeom and in the shaders (3 is the flat plane there). */
+export const BAND_ID = 4;
+/** Is the rim of this chart straight, and the picture full of the plane from side to side: the half-plane, the band? */
+export const straightRim = (chart) => chart === 'uhp' || chart === 'band';
 
 export const ZOOM_MIN = 0.35;
 export const ZOOM_MAX = 8.0;
@@ -19,7 +34,8 @@ export const clampZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN
 export const clampHypZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(HYP_ZOOM_MAX, z)) : 1);
 /** UHP minimum zoom = 1 keeps the real-axis boundary at the viewport floor (avoids blank region below the rim). */
 export const UHP_ZOOM_MIN = 1;
-export const chartZoomMin = (chart) => (normChart(chart) === 'uhp' ? UHP_ZOOM_MIN : ZOOM_MIN);
+/** (the band's too: at 1 its two edges are the picture's head and foot, and under 1 the ground would show beyond them) */
+export const chartZoomMin = (chart) => (straightRim(normChart(chart)) ? UHP_ZOOM_MIN : ZOOM_MIN);
 
 /**
  * Next UHP chart zoom so an optical zoom anchored at screen height `y` dilates screen pixels uniformly by `factor`
@@ -34,7 +50,8 @@ export function uhpAnchorZoom(G, zoom, factor, y) {
   return 1 + (zoom - 1) * factor + (factor - 1) * ((G.y0Base - y) / G.SBase);
 }
 
-const normChart = (chart) => (chart === 'uhp' || chart === 1 ? 'uhp' : chart === 'klein' || chart === 2 ? 'klein' : 'disc');
+/** One of CHARTS for a chart's name or number; the disc for anything else. */
+export const normChart = (chart) => (chart === 'uhp' || chart === 1 ? 'uhp' : chart === 'klein' || chart === 2 ? 'klein' : chart === 'band' || chart === BAND_ID ? 'band' : 'disc');
 
 /**
  * Parse `chart=...` from URL search/hash text, defaulting to `'disc'`.
@@ -48,7 +65,7 @@ export function chartOf(text) {
     let q;
     try { q = new URLSearchParams(parts[i]); } catch { continue; }
     const v = (q.get('chart') || '').toLowerCase();
-    if (v === 'uhp' || v === 'klein' || v === 'disc') return v;
+    if (CHARTS.includes(v)) return v;
   }
   return 'disc';
 }
@@ -87,6 +104,97 @@ export function uhpBorelMotion(uhpAngle, fromUV, toUV) {
   };
   return { S, beta, logLam, part };
 }
+
+/**
+ * A step of a drag on the band: the motion S that takes the point drawn at from = [x, y] to to = [x, y] (the strip's own
+ * measure: pi across, y up from the middle line), and that leaves the picture upright.
+ *
+ * Upright: the picture stands by a line, the one the band was opened on, and the perpendicular to that line through the
+ * middle of the picture is the picture's upright middle. `depth` is how far the middle now stands above the line (0: the
+ * line is the strip's own middle line; a minus: below it). There is one upright picture for every point of the plane in
+ * the middle, so how the picture stands depends on where it is and not on the way it came there ("the picture is never
+ * left turned", his asks of Tue 1 Dec 2026), and a slide along the line takes upright pictures to upright ones. With the
+ * line in the middle a drag along the strip slides the whole sheet.
+ *
+ * { S, depth: how far above the line the middle then is, along: how far the picture went along the line, part(f): the part
+ * f of it, depthAt(f) }, or null.
+ */
+export function bandMotion(depth, from, to) {
+  if (!from || !to) return null;
+  const x1 = from[0], y1 = from[1], x2 = to[0], y2 = to[1];
+  if (![depth, x1, y1, x2, y2].every(Number.isFinite) || !(Math.cos(y1) > 1e-3) || !(Math.cos(y2) > 1e-3) || Math.abs(y1) > 1.5708 || Math.abs(y2) > 1.5708) return null;
+  const p = bandPoint(x1, y1), q = bandPoint(x2, y2);
+  const c0 = Math.cosh(depth), s0 = Math.sinh(depth);
+  // (how far the point is above the line, and where along it; the line lies `depth` under the middle)
+  const high = p[1] * c0 + p[2] * s0, wide = Math.sqrt(1 + q[0] * q[0]);
+  const next = Math.asinh(high / wide) - Math.asinh(q[1] / wide);
+  const c1 = Math.cosh(next), s1 = Math.sinh(next);
+  const along = Math.atanh(q[0] / (q[2] * c1 + q[1] * s1)) - Math.atanh(p[0] / (p[2] * c0 + p[1] * s0));
+  if (!Number.isFinite(next) || !Number.isFinite(along)) return null;
+  const at = (d, t) => mul(ty(depth - d), alongLine(depth, t));
+  return { S: at(next, along), depth: next, along, part: (f) => at(depth + f * (next - depth), f * along), depthAt: (f) => depth + f * (next - depth) };
+}
+/** The slide by t along the line that lies `depth` under the middle, level there: closed form, so that a line far below, where t is small, keeps its digits. */
+export function alongLine(depth, t) {
+  const c = Math.cosh(depth), s = Math.sinh(depth), sh = Math.sinh(t), h = Math.sinh(t / 2), ch1 = 2 * h * h;
+  // (e = (1, 0, 0) along the line, F = (0, -s, c) its point under the middle: the two span the plane the slide acts in)
+  return [1 + ch1, sh * s, sh * c, -s * sh, 1 - s * s * ch1, -s * c * ch1, c * sh, c * s * ch1, 1 + c * c * ch1];
+}
+/** The plane's point at the band's place (x, y). */
+export const bandPoint = (x, y) => { const k = 1 / Math.cos(y); return [Math.sinh(x) * k, Math.sin(y) * k, Math.cosh(x) * k]; };
+/**
+ * A line of the plane as the band draws it, or a curve beside it: the places [x, y] in CSS px, from one end to the other,
+ * of the points at the distance `far` from the line with the unit normal n, on the side the normal shows (0: the line). As
+ * many as it takes to lie within a tenth of a pixel of the curve where it is in the picture. (On the disc and in the
+ * half-plane a line is a circle; here it is one through a logarithm, and has no name a canvas knows.)
+ */
+export function bandCurve(G, n, far = 0, pad = 60) {
+  const h = Math.hypot(n[0], n[1]), ch = Math.cosh(far), sh = Math.sinh(far);
+  const a0 = (ch * n[2] * n[0]) / h, a1 = (ch * n[2] * n[1]) / h, v0 = (ch * n[1]) / h, v1 = (-ch * n[0]) / h;
+  const at = (u) => {                                                // (u from -pi/2 to pi/2 runs the whole curve, its two ends on the rim)
+    const s = Math.sin(u), w = Math.max(1e-15, Math.cos(u)), p0 = a0 + v0 * s + sh * w * n[0], p1 = a1 + v1 * s + sh * w * n[1];
+    return [G.cx + G.S * Math.asinh(p0 / Math.max(1e-9, Math.hypot(w, p1))), G.cy - G.S * Math.atan2(p1, w)];
+  };
+  const out = [], N = 16, gone = (a, b) => (a[0] < -pad && b[0] < -pad) || (a[0] > G.W + pad && b[0] > G.W + pad) || (a[1] < -pad && b[1] < -pad) || (a[1] > G.H + pad && b[1] > G.H + pad);
+  const part = (ua, a, ub, b, deep) => {
+    const um = (ua + ub) / 2, m = at(um), dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy);
+    const off = l > 1e-9 ? Math.abs((m[0] - a[0]) * dy - (m[1] - a[1]) * dx) / l : Math.hypot(m[0] - a[0], m[1] - a[1]);
+    if (deep > 0 && (off > 0.1 || Math.hypot(m[0] - (a[0] + b[0]) / 2, m[1] - (a[1] + b[1]) / 2) > 0.3 * l + 0.1) && !(deep < 6 && gone(a, m) && gone(m, b))) {
+      part(ua, a, um, m, deep - 1);
+      part(um, m, ub, b, deep - 1);
+    } else out.push(b);
+  };
+  let ua = -HALF_PI, a = at(ua);
+  out.push(a);
+  for (let i = 1; i <= N; i++) { const ub = -HALF_PI + (Math.PI * i) / N, b = at(ub); part(ua, a, ub, b, 7); ua = ub; a = b; }
+  return out;
+}
+/** All of the band's picture on the far side of the line with the normal n (where its normal does not point), as the places of its outline, CSS px. */
+export function bandBeyond(G, n) {
+  const curve = bandCurve(G, n), e2 = curve[curve.length - 1], e1 = curve[0], top = G.yTop, foot = G.y0;
+  const L = Math.min(-80, e1[0], e2[0]) - 1, R = Math.max(G.W + 80, e1[0], e2[0]) + 1, near = (a, b) => Math.abs(a - b) < 0.01;
+  // (once round the edge of the strip, from its upper left corner with the clock: where is a place of it?)
+  const round = (p) => (near(p[1], top) ? (p[0] - L) / (R - L) : near(p[1], foot) ? 2 + (R - p[0]) / (R - L) : p[0] > G.cx ? 1 + (p[1] - top) / (foot - top) : 3 + (foot - p[1]) / (foot - top));
+  const corners = [[L, top], [R, top], [R, foot], [L, foot]], from = round(e2), to = round(e1), walk = [];
+  for (let k = Math.ceil(from + 1e-9), end = to > from ? to : to + 4; k < end; k++) walk.push(corners[k % 4]);
+  const back = [];
+  for (let k = Math.floor(from - 1e-9), end = to < from ? to : to - 4; k > end; k--) back.push(corners[((k % 4) + 4) % 4]);
+  const h = Math.hypot(n[0], n[1]), c = Math.cosh(0.02), s = Math.sinh(0.02);
+  const p = project(G, [(c * n[2] * n[0]) / h - s * n[0], (c * n[2] * n[1]) / h - s * n[1], c * h - s * n[2]]);
+  const holds = (poly) => { let inside = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a[1] > p[1]) !== (b[1] > p[1]) && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside; } return inside; };
+  const one = curve.concat(walk);
+  return holds(one) ? one : curve.concat(back);
+}
+/** How many CSS px the plane's unit has on the line with the normal n where it has the most of them in the band's picture; 0 where the line does not come into it. */
+export function bandLineScale(G, n, padPx = 20) {
+  const X = (G.W / 2 + padPx) / G.S, high = (x) => (n[2] * Math.cosh(x) - n[0] * Math.sinh(x)) / n[1];   // (the sine of y over x)
+  if (Math.abs(n[1]) < 1e-9) return Math.abs(Math.atanh(Math.max(-1 + 1e-15, Math.min(1 - 1e-15, n[2] / n[0])))) <= X ? G.S : 0;
+  const t = Math.abs(n[1]) < 1 ? n[2] / n[0] : n[0] / n[2], xc = Math.abs(t) < 1 ? Math.atanh(t) : Infinity;
+  const least = xc >= -X && xc <= X ? Math.abs(high(xc)) : Math.min(Math.abs(high(-X)), Math.abs(high(X)));
+  return least < 1 ? G.S * Math.sqrt(1 - least * least) : 0;
+}
+/** The band's place [x, y] of a point of the plane. */
+export const toBand = (p) => [Math.asinh(p[0] / Math.sqrt(1 + p[1] * p[1])), Math.atan(p[1])];
 
 const uhpAngleCache = new Map();
 
@@ -134,10 +242,10 @@ export function defaultUhpAngle(m) {
  */
 export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1, fitW = W, panX = 0, panY = 0) {
   const c = normChart(chart);
-  const chartId = c === 'uhp' ? 1 : c === 'klein' ? 2 : 0;
-  const fw = c !== 'uhp' && Number.isFinite(fitW) && fitW > 0 ? fitW : W;
-  const cx = fw / 2 + (c !== 'uhp' && Number.isFinite(panX) ? panX : 0);
-  const cy = H / 2 + (c !== 'uhp' && Number.isFinite(panY) ? panY : 0);
+  const chartId = c === 'uhp' ? 1 : c === 'klein' ? 2 : c === 'band' ? BAND_ID : 0;
+  const fw = !straightRim(c) && Number.isFinite(fitW) && fitW > 0 ? fitW : W;
+  const cx = fw / 2 + (!straightRim(c) && Number.isFinite(panX) ? panX : 0);
+  const cy = H / 2 + (!straightRim(c) && Number.isFinite(panY) ? panY : 0);
   const zm = clampHypZoom(zoom);
   const RpxBase = Math.max(10, (0.94 * Math.min(fw, H)) / 2);
   const Rpx = RpxBase * zm;
@@ -147,6 +255,14 @@ export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1, fitW = W, panX = 
   // The scale is as it was: what a unit takes is reckoned from where the rim stood, so nothing changes size.)
   const y0Base = H;
   const SBase = Math.max(10, 0.38 * Math.min(W, H - Math.max(10, Math.min(14, Math.round(H * 0.03))) - 8));
+  if (c === 'band') {
+    // (the strip is as high as the picture at zoom 1: nothing of the ground shows over it or under it, the same note. y0
+    // is its lower edge and yTop its upper one. cosA and sinA are those of the half-plane it is the logarithm of, the one
+    // whose point at infinity is the strip's right end: toUhp gives w = e^x (-sin y, cos y), and what the painters work
+    // out in a half-plane's own coordinates they work out there)
+    const base = Math.max(10, H) / Math.PI, Sb = base * zm;
+    return { chart: c, chartId, W, H, cx, cy, Rpx, RpxBase, y0: cy + (Sb * Math.PI) / 2, yTop: cy - (Sb * Math.PI) / 2, y0Base, S: Sb, SBase: base, uhpAngle: HALF_PI, cosA: 0, sinA: 1, originScale: Sb, zoom: zm };
+  }
   const cyUhp = y0Base - SBase;
   const S = SBase * zm;
   const y0 = Math.max(y0Base, cyUhp + S);
@@ -191,6 +307,13 @@ export function projectInto(G, p, out) {
     out[2] = (G.Rpx * invZ) / Math.sqrt(z);
     return out;
   }
+  if (G.chartId === BAND_ID) {
+    const c = 1 / Math.sqrt(1 + p[1] * p[1]);
+    out[0] = G.cx + G.S * Math.asinh(p[0] * c);
+    out[1] = G.cy - G.S * Math.atan(p[1]);
+    out[2] = G.S * c;
+    return out;
+  }
   const k = G.Rpx / (1 + p[2]);
   out[0] = G.cx + k * p[0];
   out[1] = G.cy - k * p[1];
@@ -215,6 +338,7 @@ export function scaleMax(G, p) {
   if (G.chartId === 2) {
     return G.Rpx / Math.max(1, p[2]);
   }
+  if (G.chartId === BAND_ID) return G.S / Math.sqrt(1 + p[1] * p[1]);
   return G.Rpx / (1 + p[2]);
 }
 
@@ -259,6 +383,12 @@ export function unproject(G, x, y) {
     const p = [kx * pz, ky * pz, pz];
     return { z: toDisc(p), p };
   }
+  if (G.chartId === BAND_ID) {
+    const bx = (x - G.cx) / G.S, by = (G.cy - y) / G.S;
+    if (!(Math.abs(by) < HALF_PI - 0.004) || !Number.isFinite(bx)) return null;
+    const p = bandPoint(bx, by);
+    return { z: toDisc(p), p };
+  }
   const u = (x - G.cx) / G.Rpx;
   const v = -(y - G.cy) / G.Rpx;
   if (!(u * u + v * v < 0.9985)) return null;
@@ -282,6 +412,14 @@ export function unprojectNearRim(G, x, y, padPx = 8) {
     const ry = (r2 - 1) / (2 * vc);
     const pz = (r2 + 1) / (2 * vc);
     const p = [G.cosA * rx + G.sinA * ry, -G.sinA * rx + G.cosA * ry, pz];
+    return { z: toDisc(p), p };
+  }
+  if (G.chartId === BAND_ID) {
+    if (!(G.S > 0) || x < -padPx || x > G.W + padPx) return null;
+    const bx = (x - G.cx) / G.S, by = (G.cy - y) / G.S;
+    const lim = HALF_PI + padPx / G.S;
+    if (Math.abs(by) < HALF_PI - 0.004 || Math.abs(by) > lim || !Number.isFinite(bx)) return null;
+    const p = bandPoint(bx, Math.sign(by || 1) * (HALF_PI - 0.005));
     return { z: toDisc(p), p };
   }
   if (!(G.Rpx > 0)) return null;
@@ -317,6 +455,12 @@ export function projectIdeal(G, X) {
     const u = rx / den;
     return { x: G.cx + G.S * u, y: G.y0, atInf: false, rad: G.S / den, u };
   }
+  if (G.chartId === BAND_ID) {
+    // (a point of the rim is on one of the two edges. The two ends of the strip are points of the rim as well: they are
+    // never in the picture, and are told as a place far off to that side)
+    const up = X[1] >= 0 ? 1 : -1, den = Math.max(Math.abs(X[1]), 1e-9 * X[2]);
+    return { x: G.cx + G.S * Math.asinh(X[0] / den), y: up > 0 ? G.yTop : G.y0, atInf: false, rad: G.S / den, up };
+  }
   const dl = Math.hypot(X[0], X[1]) || 1;
   const rad = G.chartId === 2 ? G.Rpx / (X[2] * X[2] + 1) : G.Rpx / (X[2] + 1);
   return {
@@ -350,6 +494,7 @@ export function markAngleChart(chart, uhpAngle, T, C, p) {
     const z = p[2];
     return Math.atan2(-(v1 * z - p[1] * v2), v0 * z - p[0] * v2);
   }
+  if (c === 'band') return Math.atan2(-v1, v0 * p[2] - p[0] * v2);
   const w = 1 + p[2];
   return Math.atan2(-(v1 * w - p[1] * v2), v0 * w - p[0] * v2);
 }
@@ -364,9 +509,22 @@ export function uhpReachSeen(G, x, k, r, pad = 0) {
   return x + side >= 0 && x - side <= G.W && G.y0 - k * Math.exp(-r) + pad >= 0;
 }
 
+/** The same on the band, of the place at (x, y) px: all that is r from it goes as far along the strip to either side, and from one height over the line to another. */
+export function bandReachSeen(G, x, y, k, r, pad = 0) {
+  const side = G.S * Math.asinh((k * Math.sinh(r)) / G.S) + pad;
+  if (x + side < 0 || x - side > G.W) return false;
+  if (G.yTop >= 0 && G.y0 <= G.H) return true;
+  const d = Math.asinh(Math.tan(Math.max(-1.5707, Math.min(1.5707, (G.cy - y) / G.S)))), at = (h) => G.cy - G.S * Math.atan(Math.sinh(h));
+  return at(d - r) + pad >= 0 && at(d + r) - pad <= G.H;
+}
+
 /** How far the picture's farthest corner lies from the middle, on the disc and on Klein's chart: Infinity where it lies outside them. */
 export function cornerRadius(G) {
   if (G.chartId === 1) return Infinity;
+  if (G.chartId === BAND_ID) {
+    const y = Math.max(G.cy, G.H - G.cy) / G.S, x = Math.max(G.cx, G.W - G.cx) / G.S;
+    return y < HALF_PI - 0.01 ? Math.acosh(Math.cosh(x) / Math.cos(y)) : Infinity;
+  }
   const r = Math.hypot(Math.max(G.cx, G.W - G.cx), Math.max(G.cy, G.H - G.cy)) / G.Rpx;
   return r < 0.99 ? (G.chartId === 2 ? 1 : 2) * Math.atanh(r) : Infinity;
 }
@@ -384,6 +542,11 @@ export function viewRadius(G) {
     const zBot = (1 + uMax * uMax) / vMin;
     const zTop = (1 + uMax * uMax + vMax * vMax) / (2 * vMax);
     return Math.min(6.6, Math.acosh(Math.max(1.5, zBot, zTop)));
+  }
+  if (G.chartId === BAND_ID) {
+    // (out to where a unit has 3.2 px, or to the picture's own corner where the edges are out of it)
+    const cMin = Math.max(3.2 / G.S, Math.cos(Math.min(HALF_PI, G.H / (2 * G.S))));
+    return Math.min(6.6, Math.acosh(Math.max(1.5, Math.cosh(G.W / (2 * G.S)) / Math.min(1, cMin))));
   }
   if (G.chartId === 2) {
     const zRes = Math.max(1.5, G.Rpx / 3.2);
@@ -412,6 +575,7 @@ export function sightOf(G, half, bandMin = 0.6) {
     const uMax = G.W / (2 * G.S);
     return Math.acosh(Math.max(1.01, ((1 + uMax * uMax) * half * G.S) / bandMin));
   }
+  if (G.chartId === BAND_ID) return Math.acosh(Math.max(1.01, (2 * Math.cosh(G.W / (2 * G.S)) * half * G.S) / bandMin));
   if (G.chartId === 2) {
     return Math.acosh(Math.max(1.01, (2 * half * G.Rpx) / bandMin));
   }
@@ -432,6 +596,11 @@ export function funnelView(G, n, Rpx, out) {
     const a = n[2] - (G.sinA * n[0] + G.cosA * n[1]), rho = G.S / Math.max(1e-9, Math.abs(a));
     out[0] = a < 0 && rho < 1.5 ? 1 : 0;
     out[1] = rho >= 30 || a >= 0 ? 1 : 0;
+    out[2] = rho;
+  } else if (G.chartId === BAND_ID) {
+    const rho = G.S / Math.max(1, Math.abs(n[1]));
+    out[0] = (rho < 1.5 && n[2] < 0) || (n[2] < 0 && !bandLineScale(G, n)) ? 1 : 0;
+    out[1] = rho >= 30 || n[2] >= 0 ? 1 : 0;
     out[2] = rho;
   } else {
     const rho = Rpx / Math.max(1e-9, G.chartId === 2 ? Math.hypot(n[0], n[1]) : Math.abs(n[2]));

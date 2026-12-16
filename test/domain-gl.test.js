@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 
 import { makeModel, parseSignature, pan, shift, featuresOf } from '../src/model.js';
 import { flag, setFlags, resetFlags } from '../src/flags.js';
-import { chartGeom } from '../src/chart.js';
+import { CHARTS, chartGeom } from '../src/chart.js';
 import { apply, det, inv, rot, mul, tx } from '../src/hyp.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint } from '../src/fluid-domain.js';
 import { EUCLID_WALLPAPERS } from '../src/euclidean.js';
@@ -189,9 +189,9 @@ test('domain-gl flags register with expected defaults and overrides', () => {
   resetFlags();
 });
 
-test('hyperbolic analytic 2x2 Jacobian matches central finite differences across Disc, UHP, Klein', () => {
+test('hyperbolic analytic 2x2 Jacobian matches central finite differences in every chart', () => {
   const sigs = ['*238', '237', '*23∞', '3333', 'f*'];
-  const charts = ['disc', 'uhp', 'klein'];
+  const charts = CHARTS;
   const W = 800, H = 800;
 
   for (const sig of sigs) {
@@ -207,6 +207,7 @@ test('hyperbolic analytic 2x2 Jacobian matches central finite differences across
       const G = chartGeom(chart, W, H, chart === 'uhp' ? 0.35 : 0, 1.35);
       const testPts = chart === 'uhp'
         ? [[W * 0.5, G.y0 - G.S * 0.85], [W * 0.38, G.y0 - G.S * 0.55], [W * 0.62, G.y0 - G.S * 1.15]]
+        : chart === 'band' ? [[W * 0.5, H * 0.5], [W * 0.31, H * 0.5 - G.S * 0.9], [W * 0.66, H * 0.5 + G.S * 1.1]]
         : [[W * 0.5, H * 0.5], [W * 0.5 + G.Rpx * 0.32, H * 0.5 - G.Rpx * 0.21], [W * 0.5 - G.Rpx * 0.52, H * 0.5 + G.Rpx * 0.41]];
 
       for (const pt of testPts) {

@@ -321,8 +321,8 @@ section('the Kagome weave: one band of each colour, over and under by the colour
     }
     // every chart
     let charts = '';
-    for (const ch of ['uhp', 'klein']) { r = await go(`k=3333&print=kagome&chart=${ch}`); const dc = drawnOf(r.k); if (!(dc.length === 3 && (await inked(L, 'c2')) > 6)) charts += ` ${ch}: ${dc.length} colours`; }
-    ok(!charts && !errors.length, 'Kagome in the half-plane and the Klein disc: the same three bands, and no error', charts);
+    for (const ch of ['uhp', 'klein', 'band']) { r = await go(`k=3333&print=kagome&chart=${ch}`); const dc = drawnOf(r.k); if (!(dc.length === 3 && (await inked(L, 'c2')) > 6)) charts += ` ${ch}: ${dc.length} colours`; }
+    ok(!charts && !errors.length, 'Kagome in the half-plane, the Klein disc and the band: the same three bands, and no error', charts);
     // SCG-Kagome zero triple/halo overlaps on 33333, 2345, 22222, 222222
     {
       let triBad = '', triSum = '';

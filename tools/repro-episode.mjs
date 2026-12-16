@@ -141,6 +141,19 @@ export function computeReplayTimeoutMs(ep, maxDurationMs = null) {
   return Math.max(45000, Math.round(targetMs + 30000));
 }
 
+// At 1× a 2× recording exercises only a quarter of the original pixels.
+// Bound untrusted fixture sizes, including the physical backing store.
+export function replayScreen(device) {
+  const vp = typeof device?.vp === 'string' && /^(\d+)x(\d+)$/.exec(device.vp);
+  const viewport = vp && +vp[1] >= 320 && +vp[2] >= 320
+    ? { width: Math.min(1920, +vp[1]), height: Math.min(1200, +vp[2]) }
+    : { width: 1280, height: 860 };
+  const dpr = device?.dpr;
+  const deviceScaleFactor = Number.isFinite(dpr) && dpr >= 0.5
+    ? Math.min(dpr, 4, 4096 / Math.max(viewport.width, viewport.height)) : 1;
+  return { viewport, deviceScaleFactor };
+}
+
 function formatSanitizedDevice(ep) {
   const d = ep?.device && typeof ep.device === 'object' ? ep.device : null;
   if (!d) return '';
@@ -271,6 +284,7 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   lines.push(`Action:   primary=${ep?.primaryAction || o.primaryAction || '?'} · expected=[${expected}] · executed=[${executed}]`);
   const devStr = formatSanitizedDevice(ep);
   if (devStr) lines.push(`Orig Dev: ${devStr}`);
+  if (res.screen) lines.push(`Replay viewport · ${res.screen.vp} CSS px @${res.screen.dpr}x`);
   const recorded = sanitizeLoadContext(ep?.diagnostics?.loadContext);
   if (recorded) lines.push(recordedLoadLine(recorded));
   if (ep?.chart === 'riemann') {
@@ -446,12 +460,7 @@ async function main() {
   const runResults = [];
   let hadGapOrError = false;
   try {
-    const vpParts = ep.device && typeof ep.device.vp === 'string' ? ep.device.vp.split('x').map(Number) : [];
-    const viewport = (vpParts[0] >= 320 && vpParts[1] >= 320)
-      ? { width: Math.min(1600, vpParts[0]), height: Math.min(1200, vpParts[1]) }
-      : { width: 1280, height: 860 };
-
-    const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+    const ctx = await browser.newContext({ ...replayScreen(ep.device), serviceWorkers: 'block' });
     // Intercept outbound telemetry posts so local/CI replays never pollute the collector store.
     await ctx.route('**/api/ingest*', (route) => route.fulfill({ status: 204, body: '' }));
     // The replay bar loads its metadata even with auto-play disabled.
@@ -489,6 +498,7 @@ async function main() {
         await page.goto('about:blank');
         await loadRecording();
       }
+      const screen = await page.evaluate(() => ({ vp: innerWidth + 'x' + innerHeight, dpr: +devicePixelRatio.toFixed(2) }));
       let deadline;
       const finishLoad = startHostLoad({ headless: !opts.headed });
       const res = await Promise.race([
@@ -497,7 +507,7 @@ async function main() {
           deadline = setTimeout(() => reject(new Error(`Replay timed out after ${timeoutMs} ms`)), timeoutMs);
         }),
       ]).finally(() => clearTimeout(deadline));
-      const annotated = recordingResult(ep, { ...res, replayBuildId, hostLoad: finishLoad() });
+      const annotated = recordingResult(ep, { ...res, replayBuildId, screen, hostLoad: finishLoad() });
       runResults.push(annotated);
       if (annotated.transportTrim || res?.status === 'unsupported' || res?.status === 'error') hadGapOrError = true;
       if (!opts.json) printResult(i, opts.runs, ep, annotated, { replayBuildId });

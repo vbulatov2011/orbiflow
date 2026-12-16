@@ -2,6 +2,9 @@
 // FBO helpers it once re-exported are gl-utils.js's, where every engine takes them.)
 
 import { toColMajor3 } from './gl-math.js';
+import { psuMaxTravel } from './vendor/motion/motion-60hz.js';
+import { bandMaxTravelPx } from './chain-gl-geom.js';
+import { BAND_ID } from './chart.js';
 import { detectDevice, POWERVR_D_RE } from './device-profile.js';
 export { toColMajor3 };
 // What device this is: device-profile.js since Sun 13 Dec 2026, where the fluid's detector stands word for word
@@ -184,4 +187,10 @@ export function uhpFlowTravelPx(G, W, H, X, open) {
     if (dist > best && Number.isFinite(dist)) best = dist;
   }
   return best;
+}
+
+/** How far the fastest place of a hyperbolic picture goes in the time `open`, CSS px, by its chart (the flow of the shutter). */
+export function hypFlowTravelPx(G, W, H, X, open, Rpx) {
+  if (G.chartId === BAND_ID) return bandMaxTravelPx(G, W, H, X, open);
+  return G.chartId === 1 ? uhpFlowTravelPx(G, W, H, X, open) : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(X, open) * Rpx;
 }

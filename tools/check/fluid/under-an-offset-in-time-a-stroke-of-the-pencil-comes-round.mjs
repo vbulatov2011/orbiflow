@@ -140,23 +140,35 @@ section('his notes of Fri 11 Dec 2026, 22:58 to 23:15, from the iPad: under an o
   // ---- 23:01: the pattern of oo, a colour of edge at a time: after the tile two copies (pink), two (the stretch
   // under the second handle), four (its cuffs), four (the rim); until then six and six. And o2, ooo by the rule.
   {
-    const { ctx: xc, page: P } = await open(ipad, 'k=oo&tab=surface', true, true);
+    const { ctx: xc, page: P } = await open(ipad, 'k=oo&tab=surface&sv=figure', true, true);
     const rows = [], said = [];
-    for (const [sig, want] of [['oo', [3, 5, 9, 13]], ['o2', [3, 7]], ['ooo', [3, 5, 7, 11, 15, 21]]]) {
-      await P.goto(baseFor() + '#k=' + sig + '&tab=surface'); await P.reload();
-      await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 30000 }).catch(() => null);
-      await rest(P);
-      await P.evaluate(() => window.orbiflow.unfold.open(0));
-      await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 60000 }).catch(() => null);
-      const a = await P.evaluate(() => window.orbiflow.unfold.state().a), seen = [];
-      // (through the pattern's first part in small steps: the copies in the picture, as their number grows)
-      for (let k = 0; k <= 90; k++) {
-        await P.evaluate((j) => window.orbiflow.unfold.to(j), a + ((1 - a) * 0.8 * k) / 90);
-        const shown = await P.evaluate(() => window.orbiflow.unfold.state().shown);
-        if (shown > 0 && shown !== seen[seen.length - 1]) seen.push(shown);
+    // The Figure has coloured edges. Printed oo inherits Jets and uses
+    // a different sheet. Read the phase boundaries on the Figure's ruler.
+    for (const [sig, want] of [['oo', [3, 5, 9, 13]], ['o2', [3, 7]], ['ooo', [5, 11, 21]]]) {
+      await P.goto(baseFor() + '#k=' + sig + '&tab=surface&sv=figure&unf=0'); await P.reload();
+      await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.drawn);
+      const { ends, seen } = await P.evaluate(count => {
+        const u = window.orbiflow.unfold, { a, ticks } = u.state();
+        const ends = [], seen = [];
+        let start = a;
+        for (const { at } of ticks.filter(t => t.at > a + 1e-5).slice(0, count)) {
+          // Since n-1214-160818 copies start in sequence within a colour.
+          // Stay just inside the boundary because the ruler rounds positions.
+          for (let k = 1; k <= 32; k++) {
+            u.to(start + (at - start) * k / 32 - 0.00002);
+            const n = u.state().shown;
+            if (n > 1 && n !== seen.at(-1)) seen.push(n);
+          }
+          ends.push(u.state().shown);
+          start = at;
+        }
+        return { ends, seen };
+      }, want.length);
+      said.push(`${sig} ${ends.join(' ')}`);
+      // Check every intermediate count, including 3, 5, 7, 11, 15 and 21 on ooo.
+      if (ends.join() !== want.join() || seen.length !== want.at(-1) - 1 || seen.some((n, i) => n !== i + 2)) {
+        rows.push(`${sig}: phases ${ends.join(', ')} expected ${want.join(', ')}, stagger ${seen.join(', ')}`);
       }
-      said.push(`${sig} ${seen.slice(0, want.length + 1).join(' ')}`);
-      if (seen.slice(0, want.length).join() !== want.join()) rows.push(`${sig}: the copies in the picture grew ${seen.slice(0, 9).join(', ')}; wanted ${want.join(', ')}`);
     }
     ok(rows.length === 0 && said.length === 3, 'the unfolding of oo makes its first copies a colour of edge at a time, the colour with the fewest edges first: two, two, four and four (the tile and they: 3, 5, 9, 13 in the picture), where six came at once; one handle and three by the same rule',
       rows.length ? rows.join('; ') : `(${said.join('; ')})`);

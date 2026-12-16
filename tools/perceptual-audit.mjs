@@ -26,7 +26,7 @@ import { CHIPS, ascii } from './jets-list.mjs';
 import { makeModel, parseSignature, sigText } from '../src/model.js';
 import { modelOfEuclid } from '../src/euclidean.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint, brushTargetPx, viewSplatRadius } from '../src/fluid-domain.js';
-import { chartGeom, defaultUhpAngle } from '../src/chart.js';
+import { BAND_ID, CHARTS, bandPoint, chartGeom, defaultUhpAngle } from '../src/chart.js';
 import * as SphereChart from '../src/sphere-chart.js';
 const { sphereChartGeom, peirceToS2, unprojectSphere } = SphereChart;
 import { EUCLID_CHARTS, euclidChartsFor, euclidChartGeom, euclidSubtype, defaultRiemannView, unprojectEuclid } from '../src/euclid-chart.js';
@@ -62,7 +62,7 @@ export const AUDIT_VIEWPORTS = Object.freeze([
 export const AUDIT_ZOOMS = Object.freeze([1, 4]);
 
 export const ALL_AUDIT_CHARTS = Object.freeze([
-  'disc', 'uhp', 'klein',
+  ...CHARTS,
   'globe', 'stereo', 'peirce', 'projdisc', 'lambert',
   ...EUCLID_CHARTS,
 ]);
@@ -174,7 +174,7 @@ export function getAuditOrbifolds() {
           ? (sphereSubtypeCompat(model) || 'spherical')
           : (euclidSubtype(model) || 'wallpaper');
       let charts;
-      if (domain.kind === 'H') charts = ['disc', 'uhp', 'klein'];
+      if (domain.kind === 'H') charts = CHARTS.slice();
       else if (domain.kind === 'S') charts = sphereChartsForCompat(subtype);
       else charts = euclidChartsFor(subtype);
       out.push({
@@ -204,6 +204,7 @@ function screenToQPic(G, x, y) {
     const pz = (r2 + 1) / (2 * v);
     return [G.cosA * rx + G.sinA * ry, -G.sinA * rx + G.cosA * ry, pz];
   }
+  if (G.chartId === BAND_ID) return bandPoint((x - G.cx) / G.S, Math.max(-1.5688, Math.min(1.5688, (G.cy - y) / G.S)));
   if (G.chartId === 2) {
     let kx = (x - G.cx) / G.Rpx;
     let ky = -(y - G.cy) / G.Rpx;
@@ -299,7 +300,7 @@ function adaptiveDyeRes(domain, chart, zoom, isPhone) {
   }
   const wantZoomHi = zoom >= 1.75;
   const wantWideChartHi = (chart === 'klein' && maxH >= 0.36)
-    || ((chart === 'uhp' || chart === 'disc') && maxH >= 0.85);
+    || ((chart === 'uhp' || chart === 'disc' || chart === 'band') && maxH >= 0.85);
   return (wantZoomHi || wantWideChartHi) ? 1024 : 512;
 }
 
@@ -428,6 +429,8 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
     if (domain.kind === 'H') {
       if (G.chartId === 1) {
         if (!((G.y0 - y) / G.S > 0.004)) return null;
+      } else if (G.chartId === BAND_ID) {
+        if (!(Math.abs(y - G.cy) / G.S < Math.PI / 2 - 0.004)) return null;
       } else {
         const ux = (x - G.cx) / G.Rpx;
         const vy = -(y - G.cy) / G.Rpx;

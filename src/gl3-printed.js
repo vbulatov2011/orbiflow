@@ -7,6 +7,55 @@ import { HOME_EYE } from './round-plate.js';
 import { mul as product } from './hyp.js';
 import { printFrame } from './printed-unfold.js';
 
+const home = viewOf(HOME_EYE.az + 0.16, HOME_EYE.el + 0.31);
+// Turn the band so the jet near its seam is visible from the start.
+const band = qmul([0, Math.sin(1.15), 0, Math.cos(1.15)], home);
+
+function printAxes(f, q) {
+  const start = f.disc ? home : band;
+  return axesOf(qmul(qpow(qmul(q, qconj(start)), f.align), start));
+}
+
+// The motion pass reads local vertices directly from the colour pass.
+// Fold its changing axes and its mix towards the flat sheet into a single
+// clip matrix, before the perspective divide, just as in PRINTED_VERTEX.
+export function printedHullCamera(f, c, out) {
+  const { r, u, e } = printAxes(f, c.q);
+  const P = c.VP, M = out.VP, k = 1 - f.face;
+  for (let i = 0; i < 3; i++) {
+    const v = i === 0 ? r : i === 1 ? u : e;
+    for (let j = 0; j < 4; j++) M[4*i+j] = k * (P[j]*v[0] + P[4+j]*v[1] + P[8+j]*v[2]);
+    out.r[i] = c.r[0]*v[0] + c.r[1]*v[1] + c.r[2]*v[2];
+    out.u[i] = c.u[0]*v[0] + c.u[1]*v[1] + c.u[2]*v[2];
+  }
+  M[0] += f.face * f.x;
+  M[5] += f.face * f.y;
+  M[12] = k * P[12] + f.face * f.shiftX;
+  M[13] = k * P[13];
+  M[14] = k * P[14];
+  M[15] = k * P[15] + f.face;
+  return out;
+}
+
+// The folded double torus and cylinder use a separate colour pass. Put the
+// same triangles into the stage's motion and silhouette mesh, once per shape.
+// At t=1 the vertex shader's axes are constant and its flat mix is zero.
+export function emitPrintedHull(G, shape) {
+  const { pos, norm, tri } = shape.mesh.at(1);
+  const { r, u, e } = axesOf(shape.id === 'double' ? home : band);
+  const p = [0, 0, 0], n = [0, 0, 0], unused = [0, 0, 0, 0];
+  const base = G.pn();
+  G.room(pos.length / 3, tri.length);
+  for (let j = 0; j < pos.length; j += 3) {
+    for (let i = 0; i < 3; ++i) {
+      p[i] = r[i] * pos[j] + u[i] * pos[j+1] + e[i] * pos[j+2];
+      n[i] = r[i] * norm[j] + u[i] * norm[j+1] + e[i] * norm[j+2];
+    }
+    G.put(p, n, unused, 0, 0);
+  }
+  for (let j = 0; j < tri.length; j += 3) G.tri(base + tri[j], base + tri[j+1], base + tri[j+2]);
+}
+
 export const PRINTED_VERTEX = `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
@@ -74,9 +123,6 @@ export function createPrintPass(gl, program, unit) {
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[3]);
   gl.bindVertexArray(null);
-  const home = viewOf(HOME_EYE.az + 0.16, HOME_EYE.el + 0.31);
-  // Turn the band so the jet near its seam is visible from the start.
-  const band = qmul([0, Math.sin(1.15), 0, Math.cos(1.15)], home);
   let last = null, time = -1;
   function upload(m, t) {
     if (last !== m) {
@@ -94,6 +140,16 @@ export function createPrintPass(gl, program, unit) {
     last = m; time = t;
   }
   const put = (slot, M) => gl.uniformMatrix3fv(slot, false, M);
+  // The VAO already has positions and normals at the hull shader's slots.
+  // Keep both camera endpoints alive until the segment has been submitted.
+  const slot = () => ({ VP: new Float32Array(16), r: new Float32Array(3), u: new Float32Array(3) });
+  const motion = {
+    frame: null, from: slot(), to: slot(),
+    draw() {
+      gl.bindVertexArray(vao);
+      gl.drawElements(gl.TRIANGLES, last.tri.length, gl.UNSIGNED_SHORT, 0);
+    },
+  };
   return function draw(frame, c, w, h, common, openW = w) {
     const { shape, t, tile } = frame, copy = tile > 0;
     const f = printFrame(frame, w, h, openW);
@@ -113,11 +169,13 @@ export function createPrintPass(gl, program, unit) {
     const m = copy ? shape.flat : shape.mesh.at(t);
     upload(m, t);
     if (!copy) {
-      const start = f.disc ? home : band;
-      const q = qmul(qpow(qmul(c.q, qconj(start)), f.align), start);
-      const { r, u: up, e } = axesOf(q);
+      const { r, u: up, e } = printAxes(f, c.q);
       put(u.uAxes, [...r,...up,...e]);
-      gl.drawElements(gl.TRIANGLES, m.tri.length, gl.UNSIGNED_SHORT, 0);
+      motion.draw();
+      if (t > 0 && t < 1) {
+        motion.frame = f;
+        return motion;
+      }
       return;
     }
     // Earlier rings stay in front while new tiles move out from under them.

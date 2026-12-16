@@ -4,6 +4,52 @@ import { createPageMeter } from '../src/page-meter.js';
 import { loop } from '../src/loop.js';
 import { formatSkipEventsBatch } from '../src/skip-log-format.js';
 import { createGpuFrameMonitor } from '../src/gpu-monitor.js';
+import { createSyncMonitor } from '../src/vsync.js';
+
+// Delayed callbacks, delayed end markers and genuine slow drawings with
+// identical total elapsed time. Handover is from the NEXT beat in all cases.
+for (const hz of [60, 120]) {
+  test(`surface skips at ${hz} Hz require same-frame evidence to clear the draw`, () => {
+    for (const [offset, start, end, wait] of [
+      [0, 27, 28, true], [0, 1, 2, true], [0, 15, 16, true], [0, 1, 29, false],
+      [1, 27, 28, false], [0, 28, 27, false], [0, 28, 31, false], [0, 10, 25, false],
+    ]) {
+      const m = createSyncMonitor({ targetHz: 60 });
+      let t = 0;
+      const frame = (dt = 1000 / 60) => m.frame('surface', t += dt, hz, hz / 60);
+      for (let i = 0; i < 24; i++) {
+        const s = frame();
+        m.ended(s, t + 2);
+        m.handed(t + 1000 / hz, 1, 0.4);
+      }
+      const s = frame();
+      m.ended(s, t + 29.6, null, t + offset, t + start, t + end);
+      m.handed(t + 1000 / hz, 28.6, 28.4);
+      const { events, skips, causeCounts } = m.stats();
+      const e = events[0];
+      assert.deepEqual([skips, events.length, e.refreshes, e.n], [2, 1, 3, 2]);
+      assert.equal(e.workMs.toFixed(1), '29.6');
+      const cause = wait ? 'clock' : 'work-overrun';
+      assert.equal(e.primaryCause, cause);
+      assert.equal(causeCounts[cause], 2);
+      const batch = formatSkipEventsBatch([{ ...e, jsMs: 0.5, gpuMs: 3.09 }], [], 'shown', 0, 0, () => {}, {});
+      assert.equal(batch.skipEvents[0].primaryCause, cause);
+      assert.equal(batch.skipBreakdown.cpuJs, wait ? 0 : 2);
+      assert.equal(batch.skipBreakdown.unknown, wait ? 2 : 0);
+      if (!wait) continue;
+      assert.match(batch.skipEvents[0].cause, /before draw .*draw 1.0 ms, after draw/);
+      // Merging a shorter elapsed frame with genuinely expensive drawing
+      // must restore the work witness without discarding the longest delay.
+      const next = frame(1000 / 30);
+      m.ended(next, t + 22, null, t, t, t + 21);
+      m.handed(t + 1000 / hz, 20, 18);
+      const merged = m.stats().events[0];
+      assert.equal(merged.primaryCause, 'work-overrun');
+      assert.match(merged.cause, /longest draw 21.0 ms/);
+      assert.equal(merged.workMs.toFixed(1), '29.6');
+    }
+  });
+}
 
 // A query and a fence have independent lifetimes on each painter. The
 // monitor's own cooldown can hide duplicates, so count what reaches it.

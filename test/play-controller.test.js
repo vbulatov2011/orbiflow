@@ -26,7 +26,7 @@ import { UPRIGHT } from '../src/play-line.js';
 import { createPlayMotion } from '../src/play-motion.js';
 import { stepSphere } from '../src/sphere.js';
 import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
-import { defaultUhpAngle } from '../src/chart.js';
+import { CHARTS, defaultUhpAngle } from '../src/chart.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { installPathPop } from '../src/page-ui-input.js';
 import { createSkipLogger } from '../src/skip-log.js';
@@ -699,7 +699,7 @@ test('every Play slide, spin and turn eases from the current picture to the requ
   for (const entry of FAMOUS.entries) {
     const sig = entry.ascii || entry.id || entry.sig, m = makeModel(parseSignature(sig));
     if (m.kind === 'B') continue;
-    for (const chartKind of m.kind === 'H' ? ['disc', 'klein', 'uhp'] : ['disc']) {
+    for (const chartKind of m.kind === 'H' ? CHARTS : ['disc']) {
       const { ctrl } = makePageRig(sig, { chartKind, angle: defaultUhpAngle(m) });
       ctrl.goOn(true);
       const q = ctrl.getPlay(), msg = sig + ' ' + chartKind;
@@ -1421,4 +1421,73 @@ test('horizon generator clicks complete full symmetry turns without reversing ac
       if (Number.isFinite(fd0)) assert.ok(Math.abs(funnelDepth(r2.m) - fd0) < 1e-4, `${sig} funnelDepth returned to start`);
     }
   }
+});
+
+test('mr-09: stopping Play by hand updates control state immediately while deferring settle, fenceFlat, panePush, preview, and URL sync to next frame', () => {
+  const m = makeModel(parseSignature('442'));
+  let inTick = false, dirty = 0, reqs = 0, settled = 0, fenced = 0, pushed = 0, previewed = 0, addrs = 0, deferAddrs = 0;
+  let gone = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  const goBtn = { classList: { toggle() {} }, setAttribute() {}, title: '' };
+  const ps = playState(() => m, {
+    getChartKind: () => 'disc',
+    isDecomposing: () => false,
+    getGone: () => gone,
+  });
+  ps.hand = { slideUntil: 0, get inTick() { return inTick; } };
+  const ctrl = createPlayController({
+    ...ps,
+    page: { ...ps.page, hand: ps.hand },
+    deferStop: true,
+    deferAddress: () => { deferAddrs++; },
+    getSphereChart: () => 'globe', getUhpAngle: () => 0,
+    getWeave: () => null, getWeaveOpts: () => WEAVE,
+    isFluidy: () => false, isRosette: () => false, isFrieze: () => false, isShown2: () => true,
+    isStill: () => false,
+    getDisc: () => ({ stop() {}, moving: () => false, hasHand: () => false, scaleE: 1, Rpx: () => 200 }),
+    getPaneState: () => ({ paneOn: false, paneB: null, setPaneB() {} }),
+    resetGone: () => { gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; }, resetHome() {},
+    getGoBtn: () => goBtn,
+    getSkipLog: () => null,
+    orderAt: () => 2, playable: () => null,
+    moveStep() { gone = gone.slice(); }, movePattern() {}, turnPattern() {},
+    fenceFlat: () => { fenced++; }, settleAll: () => { settled++; }, panePush: () => { pushed++; },
+    refreshPreview: () => { previewed++; }, fluidMarkDirty() {}, markDirty2: () => { dirty++; },
+    request: () => { reqs++; }, address: () => { addrs++; }, clearGlide() {}, unslide() {}, finishMoves() {}, looseWeave() {},
+  });
+
+  assert.equal(ctrl.goOn(true), true);
+  inTick = true;
+  ctrl.stepPlay(1000, 16.67);
+  ctrl.stepPlay(1016.67, 16.67);
+  inTick = false;
+  const baseline = { settled, fenced, pushed, previewed, addrs, deferAddrs };
+
+  // User presses Space / #go2 (`inTick === false`) -> Play stops and retiles immediately; heavy panePush, preview, and URL sync are deferred
+  ctrl.pausePattern();
+  assert.equal(ctrl.getPlay(), null);
+  assert.equal(ctrl.isOn(), false);
+  assert.equal(settled, baseline.settled + 1, 'settleAll keeps root/view settled immediately on stop');
+  assert.equal(fenced, baseline.fenced + 1, 'fenceFlat keeps flat cell fenced immediately on stop');
+  assert.equal(pushed, baseline.pushed, 'panePush deferred off input handler');
+  assert.equal(previewed, baseline.previewed, 'refreshPreview deferred off input handler');
+  assert.equal(addrs, baseline.addrs, 'sync address deferred off input handler');
+  assert.equal(deferAddrs, baseline.deferAddrs, 'deferAddress waits until frame turn');
+  assert.ok(dirty > 0 && reqs > 0, 'schedules next frame to finish stop');
+
+  // Next loop frame (`inTick === true`) runs stepPlay -> flushes pending panePush, preview & queues deferred URL update
+  inTick = true;
+  assert.equal(ctrl.stepPlay(1033.34, 16.67), false);
+  inTick = false;
+  assert.equal(pushed, baseline.pushed + 1, 'panePush(false) flushed on frame turn');
+  assert.equal(previewed, baseline.previewed + 1);
+  assert.equal(deferAddrs, baseline.deferAddrs + 1);
+
+  // Restarting Play BEFORE stepPlay fires -> flushPendingStop runs synchronously before goOn starts
+  assert.equal(ctrl.goOn(true), true);
+  inTick = true; ctrl.stepPlay(1050, 16.67); inTick = false;
+  const pBefore = pushed;
+  ctrl.toggleByHand();
+  assert.equal(pushed, pBefore);
+  assert.equal(ctrl.goOn(true), true);
+  assert.equal(pushed, pBefore + 1, 'restarting Play immediately flushes pending stop');
 });

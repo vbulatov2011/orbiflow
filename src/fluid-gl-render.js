@@ -2,7 +2,7 @@
 // spherical cubemap branch, Euclidean display branch, hyperbolic display / static-UV /
 // Lie-group shutter composite (the even average along the step), and render telemetry.
 
-import { unproject as unprojectHyp } from './chart.js';
+import { unproject as unprojectHyp, BAND_ID } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
 import { defaultRiemannView, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
@@ -28,7 +28,7 @@ import {
   toColMajor3,
   invO21Mul,
   fillFlowTapMatsH,
-  uhpFlowTravelPx,
+  hypFlowTravelPx,
 } from './fluid-gl-programs.js';
 import {
   updateCuspVisibility,
@@ -178,13 +178,19 @@ const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
     for (int j = 0; j < 72; j++) {
       if (j >= taps) break;
       float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
+      vec3 qJ;
+      float scaleJ = dyeScale;
+      if (uZoomLogDelta != 0.0) {
+        if (!zoomTap(pScreen, j, tFrac, qJ, scaleJ)) break;
+      } else {
+        qJ = useSlerp
+          ? ((sin((1.0 - tFrac) * om) * qRiem + sin(tFrac * om) * qPrev) * invS)
+          : normalize(mix(qRiem, qPrev, tFrac));
+      }
       wSum += wJ;
-      vec3 qJ = useSlerp
-        ? ((sin((1.0 - tFrac) * om) * qRiem + sin(tFrac * om) * qPrev) * invS)
-        : normalize(mix(qRiem, qPrev, tFrac));
       float denomJ = riemannDenom(qJ);
       vec2 wpJ = uEuclidParam.x * riemannPlane(qJ, denomJ);
-      float lodJ = riemannLod(dyeScale / denomJ);
+      float lodJ = riemannLod(scaleJ / denomJ);
       vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
       float fadeJ = uFrieze != 0 ? smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf) : 1.0;
       vec4 dJ = evalTapEShut(xmJ, uFrieze, lodJ) * fadeJ;
@@ -259,10 +265,16 @@ vec4 sheetAt(vec3 s, float zPix) {
   }
   return sheetLight(s, zPix);
 }
-// (a turn of the screen's sphere about the frame's axis)
+// The sheet follows a rotation or a pure zoom. In the latter case a step
+// is a log-radius interval. Both compose, even for a two-pass exposure.
 vec3 turnBy(vec3 p, float a) {
+  if (uZoomLogDelta != 0.0) return radialPoint(p.xy * exp(a));
   float c = cos(a), s = sin(a);
   return p * c + cross(uSheetAxis, p) * s + uSheetAxis * (dot(uSheetAxis, p) * (1.0 - c));
+}
+vec3 advanceSheet(vec3 p, mat3 stepMat) {
+  vec3 q = stepMat * p;
+  return uZoomLogDelta == 0.0 ? q : radialPoint(q.xy);
 }
 // (the point of the screen's sphere a texel of a sheet is: the sheet begins a margin before the picture's corner)
 vec2 sheetTexelU() {
@@ -328,12 +340,13 @@ const E_RIEM_READ_FS = E_RIEM_SHEET_HEAD + `void main() {
   float wSum = 0.0;
   for (int j = 0; j < 96; j++) {
     if (j >= taps) break;
+    if (uZoomLogDelta != 0.0 && pj.z < 0.0) break;
     float wJ = softLight((float(j) + ph) / float(taps));
     acc += wJ * sheetAt(pj, pScreen.z);
     wSum += wJ;
-    pj = uSheetStep * pj;
+    pj = advanceSheet(pj, uSheetStep);
   }
-  o = sheetFinish(acc / max(1e-5, wSum), globeShade, specMask, rimSoft, rimCov);
+  o = sheetFinish(wSum > 0.0 ? acc / wSum : sheetAt(pScreen, pScreen.z), globeShade, specMask, rimSoft, rimCov);
 }`;
 // The two passes of a long exposure (riemann-sheet.js, sheetSpanWeights). A short exposure at a texel: 2·uSpanN − 1
 // moments of the sheet about the texel's own, a step of the turn apart, weighed uSpanN at the middle and one less for
@@ -348,11 +361,13 @@ vec4 sheetSpan(vec3 mid, float zPix) {
   for (int i = 0; i < 31; i++) {
     if (i >= 2 * n1 - 1) break;
     float wI = float(n1 - abs(i - (n1 - 1)));
-    acc += wI * sheetAt(q, zPix);
-    wSum += wI;
-    q = uSheetStep * q;
+    if (uZoomLogDelta == 0.0 || q.z >= 0.0) {
+      acc += wI * sheetAt(q, zPix);
+      wSum += wI;
+    }
+    q = advanceSheet(q, uSheetStep);
   }
-  return acc / wSum;
+  return acc / max(1e-5, wSum);
 }
 `;
 const E_RIEM_SPAN_FS = E_RIEM_SHEET_HEAD + E_RIEM_SPAN_GLSL + `uniform float uSheetRim;
@@ -382,7 +397,9 @@ vec4 sheetSpanFew(vec3 mid, float zPix, float ph) {
     if (i >= k) break;
     float x = (float(i) + ph) * apart - n1;
     float wI = 1.0 - abs(x) / n1;
-    acc += wI * sheetAt(turnBy(mid, x * uSheetStepAngle), zPix);
+    vec3 q = turnBy(mid, x * uSheetStepAngle);
+    if (uZoomLogDelta != 0.0 && q.z < 0.0) continue;
+    acc += wI * sheetAt(q, zPix);
     wSum += wI;
   }
   return acc / max(1e-5, wSum);
@@ -398,6 +415,7 @@ void main() {
   float wSum = 0.0;
   for (int j = 1; j < 32; j++) {
     if (j > nodes) break;
+    if (uZoomLogDelta != 0.0 && pj.z < 0.0) break;
     float fj = float(j);
     float wJ = min(fj, uSpanSteps.y) - min(max(0.0, fj - uSpanSteps.x), uSpanSteps.y);
     vec2 uv = uSheetMap.xy + pj.xy * uSheetMap.zw;
@@ -412,9 +430,9 @@ void main() {
     }
     acc += wJ * d;
     wSum += wJ;
-    pj = uSpanStride * pj;
+    pj = advanceSheet(pj, uSpanStride);
   }
-  o = sheetFinish(acc / max(1e-5, wSum), globeShade, specMask, rimSoft, rimCov);
+  o = sheetFinish(wSum > 0.0 ? acc / wSum : sheetAt(pScreen, pScreen.z), globeShade, specMask, rimSoft, rimCov);
 }`;
 
 // The sheet's four programs, by the display program as the one pass's is. They are compiled as the chart opens and
@@ -492,6 +510,24 @@ const sheetStrideMat = new Array(9).fill(0);
 const sheetShutterTapsOut = { cTaps: 0, cNoJit: false, n1: 0, n: 0, nodes: 0, few: 0, soft: 0, reads: 0 };
 const sheetReachOut = [0, 0, 0, 0];
 const sheetGrowOut = [0, 0, 0, 0];
+function sheetStep(axis, step, radial, out) {
+  if (!radial) return turnAbout(axis, step, out);
+  out.fill(0);
+  out[0] = out[4] = Math.exp(step);
+  out[8] = 1;
+  return out;
+}
+
+// Look back along rays from the projected centre. For an expanding disc,
+// the source may be outside the screen but never beyond the disc itself.
+function zoomReach(d, cx, cy, radius, w, h, kx, ky, out) {
+  const gain = Math.max(0, Math.expm1(d));
+  out[0] = kx * Math.min(cx, radius) * gain;
+  out[1] = kx * Math.min(w - cx, radius) * gain;
+  out[2] = ky * Math.min(h - cy, radius) * gain;
+  out[3] = ky * Math.min(cy, radius) * gain;
+  return out;
+}
 const sheetLayoutOut = { ox: 0, oy: 0, x0: 0, y0: 0, w: 0, h: 0, ax0: 0, ay0: 0, aw: 0, ah: 0, cu: 0, cv: 0, ku: 0, kv: 0, ulo: 0, vlo: 0, uhi: 0, vhi: 0, aulo: 0, avlo: 0, auhi: 0, avhi: 0 };
 
 // A restored context gets a new display program even if the WebGL object
@@ -521,11 +557,19 @@ function ensureEuclidChartShutP(gl, display, exposing) {
   }
 }
 
+function radialTravelPx(delta, radius, cx, cy, W, H) {
+  const corner = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+  return Math.abs(delta) * Math.min(radius, corner);
+}
+
 function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
   if (!Ge || !before || !(open > 0)) return 0;
   const Rpx = Ge.Rpx || Math.min(W, H) * 0.44;
   const cx = Ge.cx != null ? Ge.cx : 0.5 * W;
   const cy = Ge.cy != null ? Ge.cy : 0.5 * H;
+  const zoomPx = euclidChartId === 2 && before.zoomLogDelta
+    ? radialTravelPx(before.zoomLogDelta, Rpx, cx, cy, W, H) * open
+    : 0;
   let travelPx = 0;
   if (euclidChartId === 2 && Array.isArray(before.riemannView) && before.riemannView.length === 9) {
     const R = Ge.riemannView;
@@ -555,7 +599,7 @@ function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
       if (dPx > travelPx) travelPx = dPx;
     }
   }
-  return travelPx;
+  return travelPx + zoomPx;
 }
 const uhpProbesBase = [
   [0, 0], [0, 0], [0, 0], [0, 0],
@@ -824,6 +868,7 @@ function bindEuclidChartUniforms(ctx, frame, u) {
   const mat3Scratch = ctx.mat3Scratch;
   const { Ge, euclidChartId, Rpx, curDpr, cx, cy, subtypeE, shut, before } = frame;
   if (u.uEuclidChart != null) gl.uniform1i(u.uEuclidChart, euclidChartId);
+  if (u.uZoomLogDelta != null) gl.uniform1f(u.uZoomLogDelta, shut && euclidChartId === 2 ? before?.zoomLogDelta || 0 : 0);
   if (u.uRpx != null) gl.uniform1f(u.uRpx, Ge ? Ge.Rpx : Rpx);
   if (u.uDpr != null) gl.uniform1f(u.uDpr, curDpr);
   if (u.uCenter != null) gl.uniform2f(u.uCenter, Ge ? Ge.cx : cx, Ge ? Ge.cy : cy);
@@ -1281,10 +1326,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
       if (candX && Number.isFinite(candX.k + candX.br + candX.bi)) {
         flowXE = candX;
         const rotSweep = Math.abs(2 * (flowXE.k || 0) * shutOpenE);
-        const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
-        const maxRotSweep = currentDomain.rosette
-          ? Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos))
-          : 1.85;
+        // Rosettes use the same angular sweep budget as the other Euclidean surfaces so fast spins keep
+        // their soft-ended tent (otherwise 0.45*2pi/nRos cuts off blurSteps ~ 1 on 6• and leaves ghosts).
+        const maxRotSweep = 1.85;
         if (rotSweep > maxRotSweep) {
           shutOpenE *= maxRotSweep / rotSweep;
         }
@@ -1509,8 +1553,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           Vi[0] * before.Vi[3] - Vi[3] * before.Vi[0],
           Vi[0] * before.Vi[0] + Vi[3] * before.Vi[3],
         ));
-        const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
-        const maxFbRot = Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos));
+        const maxFbRot = 1.85;
         if (dAng * fbOpenE > maxFbRot) fbOpenE = maxFbRot / Math.max(1e-4, dAng);
         fbSweep = maxFbRot / Math.max(1e-6, dAng);
       }
@@ -1596,19 +1639,26 @@ export function renderEuclideanBranch(ctx, frame, out) {
         const backToFrame = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo); ctx.setVp(0, 0); ctx.syncViewport(wPx, hPx); };
         if (sheetP && Rnow && (warm ? !sheetP.drawn : turned)) {
           const th = warm ? 0 : sheetTurn(Rnow, Rwas, sheetTurnOut);
+          const radial = warm ? 0 : before.zoomLogDelta || 0;
           const kx = wPx / W, ky = hPx / H, rCss = Ge.Rpx || Rpx, had = sheetP.fbo;
           // (the sheet's own count, beside the one pass's for this frame, which is the plan's by device and level. In
           //  one pass the moments share the whole exposure. In two a step of the picture is sN strides of sN1 moments,
           //  and the exposure the strides that carry light and one more: riemann-sheet.js, sheetSpanWeights)
           const { cTaps: sTaps, cNoJit: sNoJit, n1: sN1, n: sN, nodes: sNodes, few: sFew, soft: sSoft } = sheetShutterTaps(cReachPx, chartTravelPx, nTaps, cTaps, sheetShutterTapsOut);
           const two = sNodes > 0, axis = sheetTurnOut.axis;
-          const stepAngle = two ? (th * fbOpenE) / (sN * sN1) : (th * openAll) / sTaps;
-          const whole = two ? stepAngle * sN1 * (sNodes + 1) : th * openAll;
-          const sheet = whole <= SHEET_MAX_TURN && rCss * kx >= SHEET_MIN_RADIUS_PX ? ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, warm) : null;
+          const stepAngle = (radial || th) * (two ? fbOpenE / (sN * sN1) : openAll / sTaps);
+          const whole = two ? stepAngle * sN1 * (sNodes + 1) : (radial || th) * openAll;
+          // Rotation and radial scaling do not commute. Mixed steps take
+          // the direct path below, which evaluates both at each sample.
+          const canSheet = (!radial || th < 1e-8) && Math.abs(whole) <= SHEET_MAX_TURN && rCss * kx >= SHEET_MIN_RADIUS_PX;
+          const sheet = canSheet ? ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, warm) : null;
           // (how far from its pixel a moment of this exposure can stand, towards each side: a drag reaches to one; and
           //  how far from its middle a moment of a short exposure stands, either way)
-          const reach = sheetReach(axis, whole, rCss * kx, rCss * ky, sheetReachOut);
-          const grow = two ? Math.max(...sheetReach(axis, (sN1 - 1) * stepAngle, rCss * kx, rCss * ky, sheetGrowOut)) + 1 : 0;
+          const reach = radial ? zoomReach(whole, Ge.cx, Ge.cy, rCss, W, H, kx, ky, sheetReachOut)
+            : sheetReach(axis, whole, rCss * kx, rCss * ky, sheetReachOut);
+          const halfSpan = (sN1 - 1) * Math.abs(stepAngle);
+          const grow = !two ? 0 : 1 + (radial ? rCss * Math.max(kx, ky) * Math.expm1(halfSpan)
+            : Math.max(...sheetReach(axis, halfSpan, rCss * kx, rCss * ky, sheetGrowOut)));
           const L = sheet ? sheetLayout(wPx, hPx, Ge.cx * kx, (H - Ge.cy) * ky, rCss * kx, rCss * ky, reach, grow, sheet.w, sheet.h, sheetLayoutOut) : null;
           // (making a target leaves the frame's own unbound: it is bound again here, and below once the sheets are painted)
           if (!L && sheetP.fbo !== had) backToFrame();
@@ -1624,7 +1674,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
               if (u.uSheetLinear != null) gl.uniform1f(u.uSheetLinear, sheet.srgb ? 1.0 : 0.0);
               if (u.uSheetAxis != null) gl.uniform3f(u.uSheetAxis, axis[0], axis[1], axis[2]);
               if (u.uSheetStepAngle != null) gl.uniform1f(u.uSheetStepAngle, stepAngle);
-              if (u.uSheetStep != null) gl.uniformMatrix3fv(u.uSheetStep, false, turnAbout(axis, stepAngle, sheetStepMat));
+              if (u.uSheetStep != null) gl.uniformMatrix3fv(u.uSheetStep, false, sheetStep(axis, stepAngle, radial, sheetStepMat));
               if (u.uSheetOff != null) gl.uniform2f(u.uSheetOff, L.ox, L.oy);
               if (u.uSpanN != null) gl.uniform1i(u.uSpanN, Math.max(1, sN1));
               return u;
@@ -1656,7 +1706,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
               if (mu.uSpanBox != null) gl.uniform4f(mu.uSpanBox, L.aulo, L.avlo, L.auhi, L.avhi);
               if (mu.uSpanSteps != null) gl.uniform2f(mu.uSpanSteps, Math.max(1, sN), sSoft * Math.max(1, sN));
               if (mu.uSpanFew != null) gl.uniform1i(mu.uSpanFew, warm ? 2 : sFew);
-              if (mu.uSpanStride != null) gl.uniformMatrix3fv(mu.uSpanStride, false, turnAbout(axis, Math.max(1, sN1) * stepAngle, sheetStrideMat));
+              if (mu.uSpanStride != null) gl.uniformMatrix3fv(mu.uSpanStride, false, sheetStep(axis, Math.max(1, sN1) * stepAngle, radial, sheetStrideMat));
               if (warm) drawClipped(); else gl.drawArrays(gl.TRIANGLES, 0, 3);
             }
             if (warm || !two) {
@@ -2010,6 +2060,7 @@ function drawDisplayHPass(
   gl.uniform1i(u.uTaps, nTaps);
   gl.uniform1f(u.uOpen, shutOpen);
   gl.uniform1f(u.uTurn, turnVal);
+  if (u.uZoomLogDelta != null) gl.uniform1f(u.uZoomLogDelta, nTaps > 1 && frame.G.chartId !== 1 && frame.G.chartId !== BAND_ID ? frame.before?.zoomLogDelta || 0 : 0);
   if (prevM) gl.uniformMatrix3fv(u.uPicToDomPrev, false, toColMajor3(prevM, ctx.mat3Scratch));
   gl.uniform1i(u.uWallCount, wallCount);
   gl.uniform1i(u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
@@ -2029,6 +2080,30 @@ function drawDisplayHPass(
   bindInkBasis(gl, u, hasColorSym ? ctx.currentDomain.colorSym.basis : null);
   gl.bindVertexArray(ctx.emptyVao);
   gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
+}
+
+// In the common disc coordinates the velocity is b + 2ikz - conj(b)z²,
+// plus a radial term r*z. Averaging the dot product over the unit disc
+// cancels the cross terms. The mean squared radius is 1/2 and the mean
+// fourth power 1/3, giving weights 4/3, 2, 1/2 for b, k, r.
+function flowDot(a, r, b, s) {
+  return 8 * (a.br * b.br + a.bi * b.bi) + 12 * a.k * b.k + 3 * r * s;
+}
+
+// The passes can extrapolate only along the current step. Use the part
+// of the preceding travel in that direction. A reversal has none.
+// A mirror crossing alone is harmless: the common reflection cancels
+// in M⁻¹ * before.M, leaving both generators in picture coordinates.
+function previousFlowTravel(ctx, frame, X, radial) {
+  const p = ctx.lastHypFlow;
+  if (!(frame.stepBeforePx > 0) || p.at !== ctx.renderCount - 1 || p.domain !== ctx.domainSeq
+      || p.chart !== frame.G.chartId || p.angle !== frame.uhpAngle) return 0;
+  const dot = flowDot(X, radial, p.X, p.radial);
+  if (!(dot > 0)) return 0;
+  const scale = Math.sqrt(flowDot(X, radial, X, radial) * flowDot(p.X, p.radial, p.X, p.radial));
+  const alignment = dot / scale;
+  if (!(alignment > 1e-12)) return 0;
+  return alignment >= 1 - 1e-12 ? frame.stepBeforePx : alignment * frame.stepBeforePx;
 }
 
 // (what the hyperbolic flow shutter's levers read, filled before each call)
@@ -2051,6 +2126,7 @@ function renderHyperbolicShutterComposite(
   // Always measure the exposed step. Halving a double turn's chord can
   // make a half turn look stationary and disable the flow passes entirely.
   const sShort = flowShortPassesS;
+  const radial = shut && G.chartId !== 1 && G.chartId !== BAND_ID ? before.zoomLogDelta || 0 : 0;
   sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut;
   const { tabletUhpFlow, shortPasses } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
   let flowX = null;
@@ -2058,9 +2134,8 @@ function renderHyperbolicShutterComposite(
   if (shut && useFastShutter && before && before.M && M) {
     const Sstep = invO21Mul(M, before.M, invO21Scratch);
     flowX = genLog(so21StepToPSU(Sstep), 1.0);
-    flowTravelPx = G.chartId === 1
-      ? uhpFlowTravelPx(G, W, H, flowX, stepOpen)
-      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, stepOpen) * Rpx;
+    flowTravelPx = hypFlowTravelPx(G, W, H, flowX, stepOpen, Rpx);
+    if (radial) flowTravelPx += radialTravelPx(radial, Rpx, cx, cy, W, H) * stepOpen;
   }
   // (the hot card and the two knobs are read at every call, in their order: each read does nothing else)
   const sBlur = hypFlowLowBlurS;
@@ -2106,11 +2181,12 @@ function renderHyperbolicShutterComposite(
     sPasses.fastTouchShut = frame.fastTouchShut; sPasses.tabletUhpFlow = tabletUhpFlow; sPasses.lowBlur = lowBlur; sPasses.tentTravel = tentTravel; sPasses.shortPasses = shortPasses;
     const fPasses = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
     let n0 = fPasses.n0, n1 = fPasses.n1, n2 = fPasses.n2;
+    const couldExtend = frame.shutFrames > 1 && frame.stepBeforePx > 0;
+    frame.stepBeforePx = previousFlowTravel(ctx, frame, flowX, radial);
     const soft = softEndOf(ctx, frame, tentTravel), reachT = tentT * (1 + soft);
-    // After rest there is no previous step to expose. Keep the shutter
-    // inside this step but give it the same sample spacing as a soft end.
-    // Short passes already subdivide the first step in flowPasses.
-    if (soft > 0 || (!shortPasses && tentTravel > n1 * n2 * TAP_PITCH_PX)) {
+    // Keep the sample spacing through a reversal, even on a long swipe.
+    // The first swipe after rest keeps the touch budget of flowPasses.
+    if (soft > 0 || ((!shortPasses || couldExtend) && tentTravel > n0 * n1 * n2 * TAP_PITCH_PX)) {
       ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
     }
     const passes = n0 > 1 ? 3 : 2;
@@ -2120,10 +2196,17 @@ function renderHyperbolicShutterComposite(
       n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / reachT + 1e-9), passes, jitter: false,
       tentTravel, prevTravel: frame.stepBeforePx, steps: reachT,
     };
-    const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
+    const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1 || G.chartId === BAND_ID, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
+    // The disc and Klein flows stay inside the disc. Clamping a tap to the
+    // viewport also stays inside when the centre is on screen. Leave room
+    // for the final AA edge and two bilinear reads at the active resolution.
+    const boundDisc = !isUhpF && cx >= 0 && cx <= W && cy >= 0 && cy <= H
+      && Rpx < Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+    const guard = 4 * Math.max(W / shutW, H / shutH, 1 / curDpr);
+    setMeshUniforms(gl, fu, cx, cy, W, H, boundDisc ? meshMode : 0, (Rpx + guard) / COS_PI_12, H);
     gl.uniform1i(fu.uChart, G.chartId);
-    gl.uniform4f(fu.uRect, cx, H - cy, Rpx, 0);
+    gl.uniform4f(fu.uRect, cx, H - cy, Rpx, radial);
     gl.uniform4f(fu.uUhp, H - G.y0, G.S, G.cosA, G.sinA);
     gl.uniform2f(fu.uCssSize, W, H);
     if (fu.uSrcScale != null) gl.uniform2f(fu.uSrcScale, shutW / baseW, shutH / baseH);
@@ -2133,6 +2216,7 @@ function renderHyperbolicShutterComposite(
     const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1, softNow = 0) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
+      else if (boundDisc) gl.clear(gl.COLOR_BUFFER_BIT); // No stale corners on reused targets.
       gl.uniform2f(fu.uDstInv, 1 / w, 1 / h);
       gl.uniform1i(fu.uSrc, srcFbo.attach(0));
       gl.uniform1f(fu.uSrcLinear, srcLin);
@@ -2140,9 +2224,15 @@ function renderHyperbolicShutterComposite(
       gl.uniform1f(fu.uApplyRim, rim);
       gl.uniform1i(fu.uTaps, tapsCount);
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
+      if (radial) {
+        // Same midpoints as the camera matrices. Centre the inner passes
+        // on zero so their scales multiply to the full exposure's scale.
+        const stride = radial * (tau1 - tau0) / tapsCount;
+        gl.uniform2f(fu.uRadiusStep, Math.exp(radial * tau0 + stride / 2), Math.exp(stride));
+      }
       gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
       bindTapLight(ctx, fu, tapsCount, softNow);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, boundDisc ? drawVerts : 3);
     };
     const srgbF = shutTmpSrgb ? 1.0 : 0.0;
     // Only the last pass spans the exposure. Each earlier pass fills one interval of the next,
@@ -2159,6 +2249,13 @@ function renderHyperbolicShutterComposite(
     }
     runFlowPass(dst.fbo, shutW, shutH, src, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
     runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, reachT, soft);
+    const history = ctx.lastHypFlow;
+    history.at = ctx.renderCount;
+    history.domain = ctx.domainSeq;
+    history.chart = G.chartId;
+    history.angle = frame.uhpAngle;
+    history.X = flowX;
+    history.radial = radial;
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passes);
   } else {
     ctx.lastFlowTaps = shut ? {
@@ -2195,7 +2292,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const lowTierH = plan.hypLowTier(ctx.dev, hLow);
   const { hypPlan, parentGridH, hypChildOn } = syncHyperbolicChild(ctx, frame, M, lowTierH);
 
-  const isUhp = G.chartId === 1;
+  const isUhp = G.chartId === 1 || G.chartId === BAND_ID;   // (a picture that is a rectangle of the plane, and no round)
   const meshMode = isUhp ? 2 : 1;
   const meshR = isUhp ? 0 : (Rpx + 3.0 / curDpr) / COS_PI_12;
   const meshYMax = isUhp ? Math.max(0, Math.min(H, G.y0 + 3.0 / curDpr)) : H;
@@ -2281,7 +2378,10 @@ export function finishTwoDRender(ctx, frame, out) {
     ctx.setVp(0, 0);
     ctx.lastSceneTex = out.bloomPassRef.sceneTex();
   }
-  if (!resized2D && !zooming && !shut && !ctx.activeMovingTouch) {
+  // Leave the other geometry for after the gesture. The brush has its
+  // own input flag, and autonomous Play still gets one program a frame.
+  const movingHand = ctx.activeMovingTouch || frame.movingTouch || frame.painting;
+  if (!resized2D && !zooming && !shut && !movingHand) {
     const warmedCore = (ctx.hasParallelCompile && typeof ctx.warmCorePendingStep === 'function')
       ? ctx.warmCorePendingStep()
       : false;
@@ -2293,7 +2393,7 @@ export function finishTwoDRender(ctx, frame, out) {
     if (ctx.renderCount >= 1 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
       ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
     }
-  } else if (ctx.renderCount >= 3 && typeof ctx.stageOnePending === 'function') {
+  } else if (!movingHand && ctx.renderCount >= 3 && typeof ctx.stageOnePending === 'function') {
     ctx.stageOnePending();
   }
   const filterName = useBilinear ? 'bilinear' : 'catmull';

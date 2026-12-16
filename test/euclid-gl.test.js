@@ -15,6 +15,7 @@ import { FLUID_SHADERS, createFluidGL } from '../src/fluid-gl.js';
 import { DOMAIN_E_FS, canRenderDomainGL, createDomainGLPass } from '../src/domain-gl.js';
 import { buildFluidDomain, picToDomMatrix, viewSplatRadius, strokeSplats, FLAT_PEN, flatTileInradius } from '../src/fluid-domain.js';
 import { createFluidLoop } from '../src/fluid-loop.js';
+import { pick } from '../tools/lib/devices.mjs';
 import { fakeCanvas, swapGlobals } from './_dom.js';
 
 function createTrackingGL() {
@@ -403,6 +404,71 @@ test('createFluidLoop tracks riemannView in fluidShutter for camera-only motion'
     curRv = spinRiemannView(curRv, 0.25);
     loop.stepAndRender(1 / 60, pace);
     assert.equal(loop.wasShut(), true, 'Riemann camera-only turn engages shutter');
+  } finally {
+    swap.restore();
+    resetFlags();
+  }
+});
+
+// Both wallpaper and rosette can be shown on Riemann's sphere. Follow the frame through the
+// loop, including the distance used to choose fluid quality and the signed zoom sent to GL.
+for (const [sig, subtype, programme] of [
+  ['442', 'wallpaper', 'jets'], ['5.', 'rosette', 'jets'], ['2222', 'wallpaper', 'waves'],
+]) test(`Riemann zoom exposure for ${sig} ${programme} follows only continuous gestures`, () => {
+  resetFlags();
+  const { overlayCanvas, createdCanvas } = createMockCanvasEnv(createTrackingGL());
+  const swap = swapGlobals({ document: { createElement: () => createdCanvas } });
+  try {
+    const { width, height } = pick('laptop-frame')[0].viewport;
+    const m = makeModel(parseSignature(sig));
+    let view = defaultRiemannView(subtype);
+    const disc = {
+      rect: () => ({ width, height }), zoom: 1, scaleE: 160,
+      Rpx: () => 0.47 * Math.min(width, height) * disc.zoom,
+      euclidGeom: () => euclidChartGeom('riemann', width, height, { subtype, zoom: disc.zoom, riemannView: view }),
+      paintView: () => ({ kind: 'E', chart: 'riemann', euclidGeom: disc.euclidGeom(), scaleE: 160 }),
+    };
+    const loop = createFluidLoop({
+      canvas: overlayCanvas, getModel: () => m, getPrintKind: () => 'jets', getProgramme: () => programme,
+      getDisc: () => disc, getChartKind: () => 'riemann', getUhpAngle: () => 0, getRiemannView: () => view,
+      getCellScale: () => 1, getMotionShutter: () => 1, isDark: () => true, isShown2: () => true,
+      isDecomposing: () => false, request() {},
+    });
+    loop.applyOnLoad();
+    const pace = { openSec: 1 / 60, stepSec: 1 / 60, fresh: false, div: 1, gap: 0 };
+    let frame, travel;
+    const { step, render } = loop.gl;
+    loop.gl.step = (dt, opts) => { travel = opts.px60; return step.call(loop.gl, dt, opts); };
+    loop.gl.render = (args) => { frame = args; return render.call(loop.gl, args); };
+    const draw = (zoom, motion = {}) => {
+      disc.zoom = zoom;
+      assert.equal(loop.stepAndRender(1 / 60, pace, motion), true);
+      return frame?.before;
+    };
+    assert.equal(draw(1, { zoomLogDelta: 0.2 }), undefined, 'no previous picture');
+    const stepIn = Math.log(1.2);
+    const inward = draw(1.2, { zoomLogDelta: stepIn, holding: true });
+    if (programme === 'waves') {
+      assert.equal(loop.wasShut(), false, 'Ripples cannot expose a change of radius');
+      return;
+    }
+    assert.equal(inward.zoomLogDelta, stepIn);
+    assert.ok(Math.abs(travel - stepIn * disc.Rpx()) < 0.001);
+    assert.equal(draw(1.2, { zoomLogDelta: stepIn, holding: true }), undefined, 'no replay at a stationary pinch');
+    assert.equal(draw(1.823), undefined, 'a discrete change cuts');
+    assert.equal(draw(1.9, { zoomLogDelta: -0.04 }), undefined, 'a stale gesture cannot explain the new radius');
+    const stepOut = Math.log(1.823 / 1.9);
+    const outward = draw(1.823, { zoomLogDelta: stepOut, swiping: true });
+    assert.equal(outward.zoomLogDelta, stepOut);
+    assert.ok(Math.abs(travel + stepOut * Math.hypot(width, height) / 2) < 0.001, 'zoom travel stops at the farthest corner');
+    const previous = view;
+    view = spinRiemannView(view, 0.1);
+    const mixed = draw(2, { zoomLogDelta: Math.log(2 / 1.823), deltaE: [1, 0, 0.025, 0] });
+    assert.deepEqual(mixed.riemannView, previous);
+    assert.ok(mixed.travel > 0 && mixed.zoomLogDelta > 0, 'plane motion and zoom both survive');
+    assert.ok(Math.abs(travel - (mixed.travel * disc.scaleE + 0.1 * disc.Rpx() + mixed.zoomLogDelta * Math.hypot(width, height) / 2)) < 0.001);
+    assert.equal(draw(2), undefined, 'rest after a mixed movement is sharp');
+    loop.resetOnLoad();
   } finally {
     swap.restore();
     resetFlags();

@@ -75,6 +75,7 @@ export function classifySyncCause(e) {
     if (kinds.includes('lost')) return 'shown-lost';
     if (kinds.includes('held')) return 'shown-held';
     if (kinds.includes('gpu')) return 'gpu';
+    if (e.waitOnly) return 'clock';
     if (kinds.includes('work') || kinds.includes('work-overrun')) return 'work-overrun';
     if (kinds.includes('clock')) return 'clock';
     if (kinds.includes('handover')) return 'handover';
@@ -114,6 +115,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   const presentation = createPresentationWindow({ tRaf, tPres, due, breakMs: BREAK_MS });
   const handMs = new Float32Array(ring).fill(-1);
   const rafLag = new Float32Array(ring).fill(-1);
+  const drawTimes = new Array(ring);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const onsetSeen = new Uint8Array(ring), begunLateSeen = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
@@ -356,7 +358,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (e.handedMs > 0) parts.push(`handed over ${e.handedMs.toFixed(1)} ms after the frame's time`);
     else if (e._fromClock && e.clockMs > 0) parts.push(`the frame clock came ${e.clockMs.toFixed(1)} ms after the ${e.clockTiming?.drawGapMs > e.clockMs ? 'last idle beat' : 'frame before'}, where ${e.beatMs.toFixed(1)} is the beat${beatDescription(e.clockTiming)}`);
     else if (e.shown && !e.kinds.includes('late') && !e.kinds.includes('work')) parts.push(e.handMs >= 0 ? `the page handed it over in time, ${e.handMs.toFixed(1)} ms after the frame's time` : 'the page was in time');
-    if (e.workMs > 0) parts.push(`frame work took ${e.workMs.toFixed(1)} ms${e.budgetMs > 0 ? ` (budget ${e.budgetMs.toFixed(1)} ms)` : ''}`);
+    if (e.drawTimes) {
+      const { before, draw, after } = e.drawTimes;
+      parts.unshift(`before draw ${before.toFixed(1)} ms, draw ${draw.toFixed(1)} ms, after draw ${after.toFixed(1)} ms (budget ${e.budgetMs.toFixed(1)} ms)`);
+      if (e.maxDrawMs > draw) parts.unshift(`longest draw ${e.maxDrawMs.toFixed(1)} ms`);
+      if (e.unsplit) parts.unshift('another frame lacks draw timing');
+    } else if (e.workMs > 0) parts.push(`frame work took ${e.workMs.toFixed(1)} ms${e.budgetMs > 0 ? ` (budget ${e.budgetMs.toFixed(1)} ms)` : ''}`);
     if (e.gpuMs > 0) parts.push(`GPU ${e.gpuMs.toFixed(1)} ms`);
     else if (e.gpuQueueMs > 0) parts.push(`GPU queue ${e.gpuQueueMs.toFixed(0)} ms`);
     const head = parts.join(', ');
@@ -378,7 +385,19 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       e.clockTiming = info.clockTiming || null;
     }
     if (info.fromClock || info._fromClock) e._fromClock = true;
-    if (info.workMs > e.workMs) { e.workMs = info.workMs; if (info.budgetMs > 0) e.budgetMs = info.budgetMs; }
+    // The longest elapsed frame and the longest handover may be different
+    // draws. Never subtract rafLagMs from workMs. A real or unsplit overrun
+    // anywhere in this run vetoes the wait-only diagnosis.
+    if (info.workMs > 0) {
+      e.waitOnly = (!e.workMs || e.waitOnly) && !!info.waitOnly;
+      e.maxDrawMs = Math.max(e.maxDrawMs || 0, info.maxDrawMs || info.drawTimes?.draw || 0);
+      if (info.unsplit || !info.drawTimes) e.unsplit = true;
+      if (info.workMs > e.workMs) {
+        e.workMs = info.workMs;
+        e.drawTimes = info.drawTimes;
+        if (info.budgetMs > 0) e.budgetMs = info.budgetMs;
+      }
+    }
     if (info.gpuMs > e.gpuMs) e.gpuMs = info.gpuMs;
     if (info.gpuQueueMs > e.gpuQueueMs) e.gpuQueueMs = info.gpuQueueMs;
     if (info.handMs >= 0 && e.handMs < 0) e.handMs = info.handMs;
@@ -497,7 +516,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       if (ms > 0) {
         if (heavy[i]) {
           const beatBudget = Math.max(floorMs, beat[i] * div);
-          lose('work', s, ms, { workMs: work[i], budgetMs: beatBudget, why: `frame work took ${work[i].toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` }, false, true);
+          lose('work', s, ms, workInfo(i, beatBudget), false, true);
         } else {
           lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i], rafLagMs: rafLag[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true }, true, true);
         }
@@ -629,6 +648,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (!follows) streakFrom = serial;
     const eligible = trust && !unasked && pos[i] > GRACE_FRAMES && serial - stretchFrom > GRACE_FRAMES;
     presentation.draw(serial, eligible, floorMs > 0 && dt < 0.75 * floorMs);
+    drawTimes[i] = null;
     tRaf[i] = t; tPres[i] = 0; work[i] = 0; beat[i] = T; linked[i] = follows ? 1 : 0; judged[i] = 0; heavy[i] = 0; handMs[i] = -1;
     onsetSeen[i] = 0; begunLateSeen[i] = 0;
     due[i] = follows ? still + Math.max(floorMs, Math.min(d * T, t - seen)) : 0;
@@ -1054,7 +1074,16 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return true;
   }
 
-  function ended(s, tEnd, note = null) {
+  function workInfo(i, budgetMs) {
+    const times = drawTimes[i], workMs = work[i];
+    // Count elapsed time as before. Only change attribution when waiting
+    // outside a short draw alone consumed an entire frame.
+    const waitOnly = !!times && times.draw < budgetMs && times.before + times.after >= budgetMs;
+    return { workMs, budgetMs, drawTimes: times, waitOnly,
+      why: `frame ${times ? 'elapsed' : 'work took'} ${workMs.toFixed(1)} ms (budget ${budgetMs.toFixed(1)} ms)` };
+  }
+
+  function ended(s, tEnd, note = null, drawT, start, end) {
     if (!has(s)) return false;
     const i = s % ring, w = tEnd - tRaf[i];
     if (!(w >= 0)) return false;
@@ -1087,6 +1116,11 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     }
     let isSlow = false;
     const beatBudget = Math.max(floorMs, beat[i] * div);
+    // A delayed end marker can arrive after the next draw. Reject its
+    // newer timestamps instead of joining two frames. No hot-path object.
+    if (w > beatBudget && drawT === tRaf[i] && drawT <= start && start <= end && end <= tEnd) {
+      drawTimes[i] = { before: start - drawT, draw: end - start, after: tEnd - end };
+    }
     if (pos[i] <= GRACE_FRAMES && w > Math.max(beatBudget * 1.05, beatBudget + coarseTimerMs)) {
       recordOnsetSkip(s, w - beatBudget);
     }
@@ -1110,7 +1144,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       heavy[i] = 1;
       const what = notes.get(s) || (note ? String(note() || '') : '');
       if (what && !notes.has(s)) notes.set(s, what);
-      const info = { workMs: w, budgetMs: beatBudget, why: `frame work took ${w.toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` };
+      const info = workInfo(i, beatBudget);
       if (!trusted()) {
         slip('work', s, Math.max(1, Math.floor(w / beatBudget)), info);
         // (the next frame says whether this picture came late, by its handover or by when it began: a drawing of 20 ms goes over
@@ -1183,6 +1217,9 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     if (e.shownMs > 0) o.shownMs = e.shownMs;
     if (e.clockMs > 0) o.clockMs = e.clockMs;
     if (e.clockTiming) o.clockTiming = { ...e.clockTiming };
+    // The account needs the original 'work' witness for de-duplication.
+    // Report a clock delay in its place so log readers agree with the meter.
+    if (e.waitOnly) o.kinds = o.kinds.map(k => k === 'work' ? 'clock' : k);
     if (e.workMs > 0) o.workMs = e.workMs;
     if (e.budgetMs > 0) o.budgetMs = e.budgetMs;
     if (e.gpuMs > 0) o.gpuMs = e.gpuMs;

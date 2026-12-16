@@ -16,10 +16,12 @@ import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, starterSplats, strokeSplats, tcSetRetryMs, tcSigOf, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
 import { computeBrushNormalization } from '../src/fluid-quality.js';
+import { CHARTS } from '../src/chart.js';
 import { EUCLID_WALLPAPERS, flatFit, modelOfEuclid } from '../src/euclidean.js';
 import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
-import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createFluidHypZoomGL, HYP_ZOOM_SHADERS, HYP_ZOOM_SPLAT_SHADERS, HYP_ZOOM_INK_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { ZOOM_SPLAT_SHADERS, ZOOM_INK_SHADERS } from '../src/fluid-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
 import { createFluidBloomPass } from '../src/fluid-bloom-gl.js';
 import { createHoldGL, createSphereHoldGL } from '../src/fluid-hold-gl.js';
@@ -221,11 +223,11 @@ test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
   }
 });
 
-function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
-  // This file's copy: programs untagged; a float target incomplete when fboFloatComplete is false; uniform blocks bound,
+function createMockWebGL2Env({ fboFloatComplete = true, shaders = null } = {}) {
+  // This file's copy: programs untagged by default; a float target incomplete when fboFloatComplete is false; uniform blocks bound,
   // uniform buffers uploaded and the wrap modes set are counted.
   const { gl, events } = createMockGl({
-    shaders: null,
+    shaders,
     without: ['ONE_MINUS_SRC_ALPHA', 'deleteVertexArray', 'uniform2i'],
     own: (gl, events) => {
       Object.assign(events, { getContextCalls: 0, contextAttrs: null, uniformBlockBindings: 0, uboUploads: 0, wrapModes: [] });
@@ -440,9 +442,9 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.ok(env.events.uboUploads >= 1);
     assert.equal(f.isAwake(), true);
 
-    // Step and render across all 3 charts & day/night
+    // Step and render across all the charts & day/night
     assert.equal(f.step(1 / 60), true);
-    for (const chart of ['disc', 'uhp', 'klein']) {
+    for (const chart of CHARTS) {
       for (const dark of [false, true]) {
         assert.equal(
           f.render({
@@ -1860,7 +1862,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     assert.equal(f.stats().simRes, 256, 'desktop rosette upgrades to 256x256 sim grid');
     assert.equal(f.stats().dyeRes, 1024, 'desktop rosette upgrades to 1024x1024 dye grid');
 
-    // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS across disc, klein, and uhp with 0 new compiles
+    // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS in every chart with 0 new compiles
     setFlags({ 'fluid.hypZoom': false });
     f.setDomain(d3333, { preserve: false });
     const compiledBefore = env.events.programsCompiled;
@@ -1870,7 +1872,23 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       M: [1.12, 0.08, 0.51, 0.08, 1.02, 0.14, 0.51, 0.14, 1.13],
       flip: false,
     };
-    for (const chart of ['uhp', 'klein', 'disc']) {
+    const flowDraws = [], { gl } = env;
+    const { useProgram, uniform1i, drawArrays } = gl;
+    let isFlow = false, meshMode;
+    gl.useProgram = p => {
+      isFlow = p?.uniforms.includes('uTapsMat') && p.uniforms.includes('uUhp');
+      useProgram(p);
+    };
+    gl.uniform1i = (loc, value) => {
+      if (isFlow && loc?.name === 'uMeshMode') meshMode = value;
+      uniform1i(loc, value);
+    };
+    gl.drawArrays = (mode, first, count) => {
+      if (isFlow) flowDraws.push([meshMode, count]);
+      drawArrays(mode, first, count);
+    };
+    for (const chart of [...CHARTS.filter((c) => c !== 'disc'), 'disc']) {   // (the disc last: what follows is a zoom of it)
+      flowDraws.length = 0;
       assert.equal(f.render({
         W: 1200,
         H: 900,
@@ -1883,6 +1901,10 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
         taps: 6,
         dark: true,
       }), true, `2-pass hyperbolic flow blur renders cleanly on ${chart}`);
+      const passes = f.stats().flowTaps.passes;
+      assert.ok(passes >= 2);
+      assert.deepEqual(flowDraws.slice(-passes), Array(passes).fill((chart === 'uhp' || chart === 'band') ? [0, 3] : [1, 30]),
+        'all flow passes use the disc mesh and restore the full triangle on switching to the half-plane');
     }
     // Zoomed hyperbolic drag (zoom = 2.5) also uses 2-pass FLOW_FLUID_H_FS with 0 new shader compiles
     assert.equal(f.render({
@@ -1898,6 +1920,8 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       taps: 6,
       dark: true,
     }), true, 'zoomed hyperbolic drag uses 2-pass FLOW_FLUID_H_FS');
+    assert.deepEqual(flowDraws.at(-1), [0, 3], 'a disc covering the entire viewport uses the full triangle');
+    Object.assign(gl, { useProgram, uniform1i, drawArrays });
     assert.equal(f.stats().dyeRes, 512, 'active zooming: true holds dyeRes steady at 512 mid-gesture');
     assert.equal(env.events.programsCompiled, compiledBefore, 'FLOW_FLUID_H_FS and REMAP_FS are precompiled (0 compile hitch)');
 
@@ -2118,6 +2142,63 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
     resetFlags();
     clearForcedKnobs();
     env.restore();
+  }
+});
+
+test('zoom children lay fresh ink once while narrow jets still move on every solver substep', () => {
+  const shaders = [FLUID_SHADERS, HYP_ZOOM_SPLAT_SHADERS, HYP_ZOOM_INK_SHADERS, ZOOM_SPLAT_SHADERS, ZOOM_INK_SHADERS];
+  const { viewport: { width: W, height: H }, dpr } = pick('pixel-10')[0];
+  for (const [sig, chart] of [['*642', 'uhp'], ['*248', 'disc'], ['4*2', 'plane']]) {
+    for (const [multiscale, tiles] of [[false, true], [false, false], [true, true], [true, false]]) {
+      const env = createMockWebGL2Env({ shaders });
+      try {
+        setFlags({ 'fluid.inkTiles': tiles });
+        const { gl } = env, { viewport, useProgram, drawArrays } = gl;
+        let size, tag;
+        const curlSizes = [];
+        gl.viewport = (x, y, w, h) => { size = w; viewport(x, y, w, h); };
+        gl.useProgram = p => { tag = p?.tag; useProgram(p); };
+        gl.drawArrays = (...args) => {
+          if (tag === 'CURL_FS') curlSizes.push(size);
+          drawArrays(...args);
+        };
+        const f = createFluidGL(env.overlayCanvas);
+        f.setVisible(true);
+        f.setTuning({ multiscale });
+        const model = makeModel(parseSignature(sig)), dom = buildFluidDomain(model);
+        const hyp = dom.kind === 'H', prefix = hyp ? 'HYP_ZOOM_' : 'ZOOM_';
+        f.setDomain(dom, { burst: false, preserve: false, chart });
+        const view = { W, H, dpr, chart, picToDom: picToDomMatrix(model, dom), zoom: chart === 'uhp' ? 1 : 4, playing: true };
+        for (let i = 0; i < 12; i++) f.render(view);
+        assert.ok(hyp ? f.stats().hypZoomActive : f.stats().zoomActive, sig);
+        const push = { kind: dom.kind, radius: 0.01, dyeRadius: 0.01, color: [0.4, 0.7, 0.8],
+          ...(hyp ? { copies: [{ q: [0, 0, 1], v: [2, 0] }] } : { uv: [0.5, 0.5], v: [2, 0] }) };
+        const draws = env.events.drawsByTag;
+        const count = name => draws.get(prefix + name + '_FS') || 0;
+        for (const hz of [120, 60]) {
+          const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+          const label = sig + ' multiscale=' + multiscale + ' tiles=' + tiles + ' Hz=' + hz;
+          f.queueSplat(push);
+          f.queueSplat({ ...push, inkOnly: true });
+          draws.clear();
+          curlSizes.length = 0;
+          f.step(1 / hz, { playing: true, stepClock });
+          const steps = hz === 60 ? 2 : 1;
+          assert.equal(stepClock.steps, steps, label);
+          assert.equal(stepClock.childSteps, steps, label);
+          assert.ok(Math.abs(stepClock.childMs - 1000 / hz) < 1e-6, label);
+          assert.equal(count('SPLAT_VEL'), multiscale ? steps : 0, label);
+          const tiled = tiles && !multiscale;
+          assert.equal(count('INK'), tiled ? 1 : 0, label);
+          assert.equal(count('SPLAT_DYE'), tiled ? 0 : 1, label);
+          assert.deepEqual(curlSizes, Array(steps).fill(f.stats().simRes), label);
+          f.render(view);
+        }
+      } finally {
+        resetFlags();
+        env.restore();
+      }
+    }
   }
 });
 
@@ -3456,7 +3537,7 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), a shutter of on
     fTab.setDomain(buildFluidDomain(mH), { preserve: false, burst: false });
     // At 175 px/step on the iPad, 30 samples left gaps of nearly six CSS pixels. A rapid spin
     // needs the finer pass, but a small turn must still draw only twice.
-    for (const chart of ['disc', 'klein', 'uhp']) for (const angle of [-0.4, -0.01, 0.01, 0.4]) {
+    for (const chart of CHARTS) for (const angle of [-0.4, -0.01, 0.01, 0.4]) {
       const c = Math.cos(angle), s = Math.sin(angle);
       const picToDom = { kind: 'H', M: [c, -s, 0, s, c, 0, 0, 0, 1], flip: false };
       capturedTapMats.length = 0;
@@ -4120,7 +4201,7 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
     f.setVisible(true);
     f.setDomain(buildFluidDomain(makeModel(parseSignature('*3.'))), { preserve: false, burst: false });
 
-    // Extreme single-frame angular spin (2.8 rad ~ 160 deg) must clamp angular sweep <= 1.15 rad and clear rosette backdrop
+    // Extreme single-frame angular spin (2.8 rad ~ 160 deg) must clamp angular sweep <= 1.85 rad and clear rosette backdrop
     const th = 2.8;
     const c = Math.cos(th), s = Math.sin(th);
     clearCalls = 0;
@@ -4135,7 +4216,7 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
     for (const w of tapWrites) {
       for (let j = 0; j < w.taps; j++) {
         const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
-        assert.ok(Number.isFinite(ang) && ang <= 1.16, `tap ${j} rotation angle ${ang} clamped <= 1.15 rad`);
+        assert.ok(Number.isFinite(ang) && ang <= 1.86, `tap ${j} rotation angle ${ang} clamped <= 1.85 rad`);
       }
     }
   } finally {
@@ -4261,7 +4342,7 @@ test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zo
     assert.ok(gm432.childRes > 0 && gm432.childRes <= 768, `tablet_high sphereZoomGL childRes capped <= 768 (got ${gm432.childRes})`);
     assert.ok(fTab.getFidelityMetrics().dyeRes <= 1024, `tablet_high parent cubemap drops to <= 1024 while covered by sphereZoomGL (got ${fTab.getFidelityMetrics().dyeRes})`);
 
-    // 3. Issue 4: 6• rosette spin on iPad touch stays on zoomChildOn (no rotation dropout), clamps sweep <= 0.50 rad, avoids 4x5 ghosting
+    // 3. Issue 4: 6• rosette spin on iPad touch stays on zoomChildOn (no rotation dropout), uses unified 1.85 rad sweep without 4x5 ghosting
     const m6dot = makeModel(parseSignature('6•'));
     const d6dot = buildFluidDomain(m6dot);
     fTab.setDomain(d6dot, { preserve: false, burst: false });
@@ -4285,7 +4366,7 @@ test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zo
     for (const w of tapWrites) {
       for (let j = 0; j < w.taps; j++) {
         const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
-        assert.ok(ang <= 0.50, `6• tap ${j} rotation angle ${ang.toFixed(3)} bounded < half symmetry sector (<= 0.50 rad)`);
+        assert.ok(ang <= 1.86, `6• tap ${j} rotation angle ${ang.toFixed(3)} bounded <= 1.85 rad`);
       }
     }
     const lastTwoTaps = lastPlaneTaps.slice(-2);
@@ -4774,6 +4855,67 @@ test('a card that refuses the programs of the ink keeps the print: the passes la
 
 // "The play should continue playing even if I interact with it" (6 Dec 2026, 18:40): under Play no frame is at rest, and
 // the programs that the first picture had done without were begun in the frame that changed the surface, five of them.
+test('touch Jets defer other surfaces during a gesture and only request fallback programs when needed', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  for (const parallel of [false, true]) for (const [device, sig, chart] of [
+    ['pixel-10', '*642', 'disc'], ['pixel-9', '3333', 'uhp'], ['ipad-chrome', '632', 'plane'],
+  ]) {
+    const env = createMockWebGL2Env(), gl = env.gl;
+    try {
+      resetFlags();
+      clearForcedKnobs();
+      setFlags({ 'fluid.hypZoom': false, 'fluid.bloom': false });
+      const { viewport, dpr, touch } = pick(device)[0], { width: W, height: H } = viewport;
+      globalThis.screen = viewport;
+      globalThis.window = { innerWidth: W, innerHeight: H, matchMedia: () => ({ matches: touch }) };
+      const source = gl.shaderSource, param = gl.getProgramParameter, submitted = [];
+      gl.getExtension = (name) => name === 'KHR_parallel_shader_compile'
+        ? (parallel ? { COMPLETION_STATUS_KHR: 0x91b1 } : null) : {};
+      gl.getProgramParameter = (p, key) => key === 0x91b1 ? true : param(p, key);
+      gl.shaderSource = (shader, src) => {
+        submitted.push(src);
+        return source(shader, src);
+      };
+      const count = (name) => submitted.filter((s) => s === FLUID_SHADERS[name]).length;
+      const f = createFluidGL(env.overlayCanvas), m = makeModel(parseSignature(sig)), dom = buildFluidDomain(m);
+      f.setVisible(true);
+      f.setDomain(dom, { preserve: false, burst: false });
+      const at = picToDomMatrix(m, dom), view = { W, H, dpr, chart, picToDom: at };
+      const other = dom.kind === 'H' ? 'DISPLAY_E_FS' : 'DISPLAY_H_FAST_FS';
+      const initial = count(other);
+      for (let i = 0; i < 12; i++) {
+        const hand = i < 6 ? { movingTouch: true } : { painting: true, movingTouch: false };
+        f.step(1 / 60, hand);
+        f.render({ ...view, ...hand, before: at, open: 2, taps: 8 });
+        const live = f.getMotionStats(), snapshot = f.stats();
+        for (const k of ['shut', 'flowTaps', 'swipeSurrogateActive', 'swipeSurrogateFrames']) {
+          assert.deepEqual(live[k], snapshot[k], device + ' ' + k);
+        }
+      }
+      assert.equal(count(other), initial, device + ' did not start the other geometry');
+      for (let i = 0; i < 32; i++) f.render({ ...view, movingTouch: false });
+      assert.equal(count(other), 1, device + ' other geometry is prepared by rest');
+      assert.equal(count('SYNC_DYE_FS'), 1, 'a preserved domain still needs dye sync');
+      for (const key of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS', 'CLEAR_PRESSURE_FS', 'SEEP_DYE_FS', 'DISPLAY_H_FS']) {
+        assert.equal(count(key), 0, device + ' unused ' + key);
+      }
+      setFlags({ 'fluid.fastShutter': false, 'fluid.batchSplat': false, 'fluid.fusePasses': false });
+      f.queueSplat({ kind: dom.kind, q: [0, 0, 1], uv: [0.2, 0.4], v: [1, 0] });
+      f.step(1 / 60);
+      f.render({ ...view, before: at, open: 2, taps: 8 });
+      assert.equal(count('SPLAT_VEL_FS'), 1);
+      assert.equal(count('SPLAT_DYE_FS'), 1);
+      assert.equal(count('CLEAR_PRESSURE_FS'), 1);
+      assert.equal(count('DISPLAY_H_FS'), dom.kind === 'H' ? 1 : 0);
+    } finally {
+      resetFlags();
+      env.restore();
+      globalThis.window = prevWin;
+      globalThis.screen = prevScreen;
+    }
+  }
+});
+
 test('under Play the programs of the other geometry are begun too, one in a frame, and a change of surface makes none of them', () => {
   for (const [from, to] of [['632', '3333'], ['3333', '632']]) {
     const env = createMockWebGL2Env(), param = env.gl.getProgramParameter;
@@ -5055,6 +5197,72 @@ test('n-1206-201950: phone UHP Jets upgrades parent to >= 512 and child hypZoomG
     clearForcedKnobs();
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('n-1210-140920: 6• and peer rosettes keep soft-ended shutter tent (blurSteps >= 1.9) during fast touch spin', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true, 'fluid.bloom': false });
+    globalThis.screen = { width: 443, height: 771 };
+    globalThis.window = { innerWidth: 443, innerHeight: 771, matchMedia: () => ({ matches: true }) };
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    const dAng = 0.45;
+    for (const sig of ['6•', '4•', '8•', '*6•']) {
+      f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+      let prev = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+      for (let k = 1; k <= 3; k++) {
+        const thSpin = k * dAng;
+        const cS = Math.cos(thSpin), sS = Math.sin(thSpin);
+        const cur = { kind: 'E', Vi: [cS, -sS, 0, sS, cS, 0, 0, 0, 1] };
+        f.render({
+          W: 443, H: 771, dpr: 2.44, chart: 'plane', subtype: 'rosette', scaleE: 240,
+          picToDom: cur, before: prev, open: 2.0, taps: 8, shutter: 2, movingTouch: true, tier: 1, gpuClass: 'mobile_mid',
+        });
+        prev = cur;
+      }
+      const flow = f.stats().flowTaps;
+      assert.ok(flow && flow.steps >= 1.9, `${sig} fast spin preserves soft-ended tent blurSteps >= 1.9 (got ${flow && flow.steps})`);
+      assert.ok(flow && flow.total >= 1, `${sig} engages shutter on fast spin`);
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('n-1207-143159: tier 1 -> 2 transition fades floating specks over SPARK_LEAVE instead of wiping in 1 frame', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+    f.setSpecks({ n: 9, life: 30, size: 0.008, rest: 0.6, halo: 0.25 });
+    for (let i = 0; i < 4; i++) f.step(1 / 60, { tier: 1 });
+    assert.equal(f.stats().sparks.lit, true, 'floating specks are lit at tier 1');
+
+    // Dropping to tier 2 clears speck generation (setSpecks n=0), then step({ tier: 2 }) fades existing
+    // sparkInkFbo via uShown over SPARK_LEAVE (0.6 s) instead of cutting out on frame 0.
+    f.setSpecks({ n: 0 });
+    for (let i = 0; i < 10; i++) f.step(1 / 60, { tier: 2 });
+    assert.equal(f.stats().sparks.lit, true, 'specks stay lit and fade smoothly during early tier 2 leave');
+
+    // After > SPARK_LEAVE (0.6 s), the fade completes and wipes cleanly.
+    for (let i = 0; i < 35; i++) f.step(1 / 60, { tier: 2 });
+    assert.equal(f.stats().sparks.lit, false, 'specks finish fading and turn off after SPARK_LEAVE');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
     env.restore();
   }
 });

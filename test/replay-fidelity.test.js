@@ -6,10 +6,12 @@ import {
 } from '../src/repro.js';
 import {
   sanitizeEpisodeFixture,
+  replayScreen,
   buildTargetUrl,
   computeReplayTimeoutMs,
   formatReproReport,
 } from '../tools/repro-episode.mjs';
+import { DEVICES } from '../tools/lib/devices.mjs';
 import {
   buildAttendedHotspotTraces,
   hotspotExperimentKey,
@@ -26,6 +28,18 @@ import {
   executeChromeScenario,
   executeSafariScenario,
 } from '../tools/perf/eval-fleet.mjs';
+
+test('replay uses recorded CSS size and pixel density for all device profiles and bounds bad fixtures', () => {
+  for (const { viewport, dpr } of [...DEVICES, { viewport: { width: 1419, height: 963 }, dpr: 2 }]) {
+    const vp = viewport.width + 'x' + viewport.height;
+    assert.deepEqual(replayScreen({ vp, dpr }), { viewport, deviceScaleFactor: dpr });
+  }
+  for (const dpr of [NaN, Infinity, -1, 0, '2', undefined]) {
+    assert.deepEqual(replayScreen({ vp: '10x10', dpr }), { viewport: { width: 1280, height: 860 }, deviceScaleFactor: 1 });
+  }
+  const { viewport, deviceScaleFactor } = replayScreen({ vp: '99999x99999', dpr: 1000 });
+  assert.ok(Math.max(viewport.width, viewport.height) * deviceScaleFactor <= 4096);
+});
 
 function makeCanvasBox(left = 10, top = 20, width = 400, height = 400, extra = {}) {
   const dispatched = [];

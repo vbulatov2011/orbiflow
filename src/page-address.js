@@ -4,6 +4,7 @@ import { printedShape } from './printed-shapes.js';
 import { cutsOf, encode, decode, viewToken, endTokens, featuresOf } from './model.js';
 import { build, layoutToken } from './figure.js';
 import { chartOf } from './chart.js';
+import { standOnBand } from './band-line.js';
 import { sphereChartOf, sphereSubtype } from './sphere-chart.js';
 import { euclidSubtype, defaultRiemannView } from './euclid-chart.js';
 import { mat3ToQuat, quatToMat3, fine } from './sphere.js';
@@ -33,6 +34,17 @@ export function freshOf(fresh, base, tok, viewOf) {
     fresh.g = layoutToken(build(viewOf()), tok.of);
   }
   return fresh;
+}
+
+/** Where the band opens on this shape (band-line.js): the view's token, kept while the shape is the same. */
+export function bandHomeOf(fresh, base) {
+  if (fresh.bandKey !== base) {
+    let v = '';
+    try { const d = decode(base); if (d) { standOnBand(d); v = viewToken(d); } } catch { /* then the view is written out */ }
+    fresh.bandKey = base;
+    fresh.band = v;
+  }
+  return fresh.band;
 }
 
 /** Do two view tokens say the same place? (The bare address rounds the lengths, so a fresh page's view is its own only to five places.) */
@@ -125,7 +137,7 @@ export function fullAddress(state) {
   if (print.scrollFrame) parts.push('sf=' + print.scrollFrame.map(t => +t.toFixed(10)).join('_'));
   if (print.theta.some((t) => Math.abs(t) > 5e-4)) parts.push('a=' + print.theta.map((t) => String(Math.round(t * 1e4) / 1e4)).join('_'));
   const v = viewToken(m);
-  if (v && !sameView(v, f.v, m.kind)) parts.push('v=' + v);
+  if (v && !sameView(v, m.kind === 'H' && chartKind === 'band' ? bandHomeOf(f, base) : f.v, m.kind)) parts.push('v=' + v);
   const ball = m.kind === 'E' && activeEuclidChart === 'riemann' ? ballToken(riemannView, euclidSubtype(m) || 'wallpaper') : '';
   if (ball) parts.push('ball=' + ball);
   if (Math.abs(patZoom - 1) > 5e-4) parts.push('z=' + r3(patZoom));
@@ -173,6 +185,7 @@ export function lookOf(hash, model, opts) {
   const time = Number(q.get('time')?.trim() || NaN);
   return {
     chart: chartOf(hash),
+    viewed: q.has('v') && q.get('v') !== '',
     euclidChart: eSub ? flatChartOf(hash, eSub) : null,
     zoom: Number.isFinite(zv) && zv > 0 ? clampPatZoom(zv, model.kind) : 1,
     sphereChart: sphereChartOf(hash, sphereSubtype(model)),

@@ -98,6 +98,95 @@ test('fast wheel on a 120 Hz screen keeps its 60 draw beats when a paced task st
   assert.deepEqual(play(false, 60), play(true, 60));
 });
 
+test('late spare beats leave queued work for the next spare beat or rest, even during handover rescue', t => {
+  const b = browser(t);
+  for (const hz of [120, 144]) for (const delay of ['rescue', 'late', 'overdue']) for (const stop of [false, true]) {
+    const step = 1000 / hz, draws = [], jobs = [], handovers = [];
+    let beat = 0;
+    const loop = createFrameLoop({
+      pacer: { div: () => 2, nominalMs: () => step },
+      onHandoverEvent: (ts, total) => handovers.push(total),
+      beforeFrame() {
+        const n = beat++;
+        if (n === 0) loop.later('meter', ms => { jobs.push([beat, ms]); b.advance(4); }, 4);
+        if (n % 2 === 0) draws.push(performance.now());
+        return { run: n % 2 === 0, keepGoing: n < (stop ? 2 : 4) };
+      },
+    });
+    loop.request('wheel');
+    b.beat(100);
+    b.drain();
+    const next = 100 + (delay === 'overdue' ? 4 : 2) * step;
+    b.beat(100 + step, delay === 'overdue' ? 2.75 * step : delay === 'late' ? step - 1 : 0);
+    if (delay !== 'rescue') b.drain();
+    b.beat(next, Math.max(0, performance.now() - next));
+    b.drain();
+    if (!stop) {
+      b.beat(next + step);
+      b.drain();
+      b.beat(next + 2 * step);
+      b.drain();
+    }
+    loop.close();
+    assert.equal(draws[1], next, hz + ' Hz ' + delay + ' extra time before draw (ms) ' + (draws[1] - next));
+    assert.deepEqual(jobs, [[stop ? 3 : 4, 4]], 'same job runs once with its full budget');
+    assert.equal(handovers.length, beat);
+    assert.ok(handovers[1] >= step - 1.01, 'late callback is still counted');
+    assert.equal(b.frames.size, 0);
+  }
+});
+
+test('repeated late beats still service one FIFO item after drawing and honor replacement and cancellation', t => {
+  const b = browser(t), events = [];
+  let n = 0;
+  const loop = createFrameLoop({
+    pacer: { div: () => 2, nominalMs: () => 8 },
+    beforeFrame() {
+      const draw = n++ % 2 === 0;
+      if (draw) events.push('draw');
+      return { run: draw, keepGoing: n < 9 };
+    },
+  });
+  loop.request('wheel');
+  loop.later('domain', () => events.push('old'));
+  const cancel = loop.later('cancel', () => events.push('cancelled'));
+  loop.later('readback', () => events.push('readback'));
+  for (let i = 0; i < 9; i++) {
+    if (i === 2) {
+      cancel();
+      loop.later('domain', () => events.push('updated'));
+    }
+    b.beat(100 + 8 * i, i % 2 ? 7.5 : 0);
+    b.drain();
+  }
+  loop.close();
+  assert.deepEqual(events, ['draw', 'draw', 'draw', 'updated', 'draw', 'draw', 'readback']);
+});
+
+test('native lag counts only prior draw and queue time inside the wait, excluding post-commit delay', t => {
+  const b = browser(t), times = [];
+  const loop = createFrameLoop({
+    onHandoverEvent: (...args) => times.push(args),
+    beforeFrame(ts) {
+      if (ts === 100) {
+        b.advance(12);
+        loop.later('probe', () => { b.advance(3); });
+      }
+      return { run: true, keepGoing: ts < 124 };
+    },
+  });
+  loop.request('wheel');
+  b.beat(100);
+  b.drain();
+  b.beat(108, 9);
+  b.advance(2);
+  b.drain();
+  b.beat(124, 12);
+  b.drain();
+  loop.close();
+  assert.deepEqual(times, [[100, 0, 0], [108, 11, 9, 4, 3], [124, 12, 12, 0, 0]]);
+});
+
 test('cancellation, stopping, and stale posted tasks leave no extra ticks or handovers', t => {
   const b = browser(t), ticks = [], beats = [];
   onClock(ts => beats.push(ts));

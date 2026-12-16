@@ -152,7 +152,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     // How far the picture went over the step of the frame drawn last, CSS px, and when that was drawn: the soft end of
     // the next frame's exposure reaches no further back than that (exposure.js). 0 for a frame drawn sharp.
     stepNowPx: 0,
+    stepZoomDelta: 0,
     stepNowAt: -Infinity,
+    lastHypFlow: { at: -1, domain: -1, chart: -1, angle: 0, X: null, radial: 0 },
     lastStepDt: 1 / 60,
     jetGrid: null, jetRadius: 0,
     dyeOnly: false,
@@ -248,6 +250,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   });
 
   let inkGL = null, inkFailed = false;
+  // Borrowed for the current event only. Neither touch capture nor the ghost
+  // meter needs an engine snapshot, a spark count or a GPU queue sample.
+  const motionStats = {
+    get swipeSurrogateActive() { return ctx.lastSwipeSurrogateActive; },
+    get swipeSurrogateFrames() { return ctx.swipeSurrogateFrames; },
+    get flowTaps() { return ctx.lastFlowTaps; },
+    get shut() { return lastShut; },
+  };
+  const getMotionStats = () => motionStats;
   const makeStats = (extra = null) => {
     const isSphere = !!(currentDomain && currentDomain.kind === 'S');
     const box = currentDomain && currentDomain.kind === 'H' ? domainBox(currentDomain) : null;
@@ -320,6 +331,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       invalidateSize: () => {},
       getGpuMetrics: () => gpuMonitor.snapshot(false),
       resetGpuMonitor: () => {},
+      getMotionStats,
       stats: () => makeStats(),
     };
   }
@@ -442,13 +454,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   });
 
   // (`when`: a program that only some pieces use is made at idle on those; on the others when it is first asked for)
+  // On touch devices leave the unbatched, unfused and legacy shutter
+  // programs to their explicit callers. The default path never draws with
+  // them. syncDye still warms because a domain change can preserve the ink.
+  const warmFallback = () => !isTouch;
   const LAZY_WARM_LIST = [
-    { key: 'splatVelP', spec: [QUAD_VS, SPLAT_VEL_FS, false], get: () => splatVelP, assign: (p) => { splatVelP = p; } },
-    { key: 'splatDyeP', spec: [QUAD_VS, SPLAT_DYE_FS, false], get: () => splatDyeP, assign: (p) => { splatDyeP = p; } },
+    { key: 'splatVelP', when: warmFallback, spec: [QUAD_VS, SPLAT_VEL_FS, false], get: () => splatVelP, assign: (p) => { splatVelP = p; } },
+    { key: 'splatDyeP', when: warmFallback, spec: [QUAD_VS, SPLAT_DYE_FS, false], get: () => splatDyeP, assign: (p) => { splatDyeP = p; } },
     { key: 'syncDyeP', spec: [QUAD_VS, SYNC_DYE_FS, false], get: () => syncDyeP, assign: (p) => { syncDyeP = p; } },
-    { key: 'clearP', spec: [QUAD_VS, CLEAR_PRESSURE_FS, false], get: () => clearP, assign: (p) => { clearP = p; } },
-    { key: 'seepDyeP', spec: [QUAD_VS, SEEP_DYE_FS, false], get: () => seepDyeP, assign: (p) => { seepDyeP = p; } },
-    { key: 'displayHP', spec: [DISPLAY_VS, DISPLAY_H_FS, { wall: true }], get: () => displayHP, assign: (p) => { displayHP = p; } },
+    { key: 'clearP', when: warmFallback, spec: [QUAD_VS, CLEAR_PRESSURE_FS, false], get: () => clearP, assign: (p) => { clearP = p; } },
+    { key: 'seepDyeP', when: warmFallback, spec: [QUAD_VS, SEEP_DYE_FS, false], get: () => seepDyeP, assign: (p) => { seepDyeP = p; } },
+    { key: 'displayHP', when: warmFallback, spec: [DISPLAY_VS, DISPLAY_H_FS, { wall: true }], get: () => displayHP, assign: (p) => { displayHP = p; } },
     { key: 'flowFluidHP', spec: [DISPLAY_VS, FLOW_FLUID_H_FS, false], get: () => flowFluidHP, assign: (p) => { flowFluidHP = p; } },
     { key: 'remapP', spec: [QUAD_VS, REMAP_FS, { wall: true }], get: () => remapP, assign: (p) => { remapP = p; } },
     holdEntry('flat', canHold),
@@ -1939,6 +1955,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         //  the pane's own shutter takes for rest, chain-gl.js stepBefore)
         const drawnAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
         renderFrame.stepBeforePx = drawnAt - ctx.stepNowAt <= 6.5 * 1000 / 60 ? ctx.stepNowPx : 0;
+        // The soft end looks back along this step. A pinch reversal or a
+        // transition between zoom and pan cannot extend into the old path.
+        const stepZoom = shut ? before.zoomLogDelta || 0 : 0;
+        if ((stepZoom || ctx.stepZoomDelta) && stepZoom * ctx.stepZoomDelta <= 0) renderFrame.stepBeforePx = 0;
+        ctx.stepZoomDelta = stepZoom;
         renderFrame.shutFrames = shut && shutter > 0 ? shutter : 0;
         ctx.stepNowPx = 0;
         ctx.stepNowAt = drawnAt;
@@ -2066,6 +2087,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     // Read only after a successful render. A requested shutter can fail
     // the tap budget or geometry checks. Avoid copying stats on every draw.
     wasShut: () => !!lastShut,
+    getMotionStats,
     stats: () => makeStats(sparks.getStats(currentDomain)),
   };
 

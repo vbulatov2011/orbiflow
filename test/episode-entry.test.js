@@ -32,6 +32,8 @@ const PERF0 = 8123.25;      // (the page's own clock at T0)
 // ---- the stand-in clock, globals, storage and targets ---------------------------------------------------------------
 
 /** One clock for both of the logger's (`now`, `perfNow`) and the timers it sets: they run in order of time, then of setting. */
+// quietTimer reads performance.now() on a reset. Both hosts must advance
+// that clock with their fake setTimeout or a burst can outlive its idle cut.
 function makeClock() {
   let t = T0, lastId = 0;
   const timers = new Map();
@@ -318,7 +320,7 @@ function runPage() {
     disconnect() {}
   }
   const globals = {
-    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, crypto: stubCrypto(),
+    performance: { now: clock.perfNow }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, crypto: stubCrypto(),
     window: win, document: doc, screen: { width: 1180, height: 820 }, PerformanceObserver: LongTaskObserver,
   };
   return withGlobals(globals, () => {
@@ -532,7 +534,7 @@ function runPage() {
 /** A host with none of the page's windows, cursor, pipe, window or document: a phone's browser, sending in batches. */
 function runBare() {
   const clock = makeClock();
-  return withGlobals({ setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, crypto: stubCrypto() }, () => {
+  return withGlobals({ performance: { now: clock.perfNow }, setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout, crypto: stubCrypto() }, () => {
     const sent = [];
     const storage = memoryStorage();
     const sync = syncMeter(clock, { handover: 'number', fps: 58.75, generation: false }), ghost = ghostMeter(), fid = fidelityMeter(ghost);

@@ -639,6 +639,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     pause() { if (!open) return; const wasResting = cancelHold(); if (timeline.isPlaying() || wasResting) pausePlay(wasResting); },
     /** The Surface's camera moved (a hand turned it, its zoom, its round arrow): the picture follows. */
     eye() { syncEye(false); },
+    getGpuMetrics() { return scene?.printed ? null : R?.getGpuMetrics?.(); },
     /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
     blurInfo: exposure,
     /** Switch the active hyperbolic chart ('disc' | 'klein') while open, preserving journey progress. */
