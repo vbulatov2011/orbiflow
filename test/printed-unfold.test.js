@@ -5,8 +5,39 @@ import { lookOf } from '../src/page-address.js';
 import { apply, inv, matDiff, mul, rot, tx, I3 } from '../src/hyp.js';
 import { discView, printFrame, printedUnfold } from '../src/printed-unfold.js';
 import { printedShape } from '../src/printed-shapes.js';
+import { createPrintPass, emitPrintedHull } from '../src/gl3-printed.js';
 import { flatFit } from '../src/euclidean.js';
 import { pick } from '../tools/lib/devices.mjs';
+
+test('folded motion triangles use the colour pass orientation, normals and index order', () => {
+  for (const shape of [printedUnfold(makeModel('oo')), printedUnfold(makeModel('**'), { inverse: [0.5,0,0,-0.5] })]) {
+    const mesh = shape.mesh.at(1);
+    let axes;
+    const gl = new Proxy({
+      uniformMatrix3fv(key, _, value) { if (key === 'axes') axes = value; },
+    }, { get: (obj, key) => obj[key] ?? (() => {}) });
+    const paint = createPrintPass(gl, { u: { uAxes: 'axes' } }, 0);
+    const { width, height } = pick('laptop')[0].viewport;
+    paint({ shape, t: 1, tile: 0, zoom: 1, cellScale: 1 }, { q: [0, 0, 0, 1] }, width, height, () => {});
+    const base = 11;
+    let vertex = 0, index = 0, worst = 0;
+    function compare(v, src) {
+      for (let k = 0; k < 3; ++k) {
+        const expected = axes[k]*src[vertex] + axes[3+k]*src[vertex+1] + axes[6+k]*src[vertex+2];
+        worst = Math.max(worst, Math.abs(v[k] - expected));
+      }
+    }
+    emitPrintedHull({
+      pn: () => base,
+      room: (n, i) => { assert.equal(n*3, mesh.pos.length); assert.equal(i, mesh.tri.length); },
+      put(p, n) { compare(p, mesh.pos); compare(n, mesh.norm); vertex += 3; },
+      tri(a, b, c) { for (const i of [a,b,c]) assert.equal(i, base + mesh.tri[index++]); },
+    }, shape);
+    assert.equal(vertex, mesh.pos.length);
+    assert.equal(index, mesh.tri.length);
+    assert.ok(worst < 1e-6, shape.id + ' max transform error ' + worst);
+  }
+});
 
 test('plain surfaces survive a saved link without changing the selected print or other figures', () => {
   for (const sig of ['o','oo','**','o2','oo2','ooo','*642','*x','o**','3333']) {

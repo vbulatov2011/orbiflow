@@ -7,6 +7,29 @@ import { HOME_EYE } from './round-plate.js';
 import { mul as product } from './hyp.js';
 import { printFrame } from './printed-unfold.js';
 
+const home = viewOf(HOME_EYE.az + 0.16, HOME_EYE.el + 0.31);
+// Turn the band so the jet near its seam is visible from the start.
+const band = qmul([0, Math.sin(1.15), 0, Math.cos(1.15)], home);
+
+// The folded double torus and cylinder use a separate colour pass. Put the
+// same triangles into the stage's motion and silhouette mesh, once per shape.
+// At t=1 the vertex shader's axes are constant and its flat mix is zero.
+export function emitPrintedHull(G, shape) {
+  const { pos, norm, tri } = shape.mesh.at(1);
+  const { r, u, e } = axesOf(shape.id === 'double' ? home : band);
+  const p = [0, 0, 0], n = [0, 0, 0], unused = [0, 0, 0, 0];
+  const base = G.pn();
+  G.room(pos.length / 3, tri.length);
+  for (let j = 0; j < pos.length; j += 3) {
+    for (let i = 0; i < 3; ++i) {
+      p[i] = r[i] * pos[j] + u[i] * pos[j+1] + e[i] * pos[j+2];
+      n[i] = r[i] * norm[j] + u[i] * norm[j+1] + e[i] * norm[j+2];
+    }
+    G.put(p, n, unused, 0, 0);
+  }
+  for (let j = 0; j < tri.length; j += 3) G.tri(base + tri[j], base + tri[j+1], base + tri[j+2]);
+}
+
 export const PRINTED_VERTEX = `
 layout(location=0) in vec3 aPos;
 layout(location=1) in vec3 aNrm;
@@ -74,9 +97,6 @@ export function createPrintPass(gl, program, unit) {
   }
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, buffers[3]);
   gl.bindVertexArray(null);
-  const home = viewOf(HOME_EYE.az + 0.16, HOME_EYE.el + 0.31);
-  // Turn the band so the jet near its seam is visible from the start.
-  const band = qmul([0, Math.sin(1.15), 0, Math.cos(1.15)], home);
   let last = null, time = -1;
   function upload(m, t) {
     if (last !== m) {

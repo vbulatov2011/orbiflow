@@ -31,7 +31,7 @@ import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCr
 import { CUSP_FADE, cuspHalf, cuspLeft, cuspTint } from './open-end.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
-import { createPrintPass, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
+import { createPrintPass, emitPrintedHull, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
 import { buildCatmull5TapGLSL } from './fluid-shaders-common.js';
 import { ROLL_VERTEX, setRollUniforms } from './torus-unfold.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
@@ -875,8 +875,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, openW = 2, shiftX = 0, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
   let tileDirty = false, torusUnfold = null, printPass = null;
+  const foldedPrint = frame => frame?.t === 1 && !frame.tile ? frame.shape : undefined;
   S.setTorusUnfold = (journey) => {
     if (!journey && !torusUnfold) return;
+    if (foldedPrint(journey) !== foldedPrint(torusUnfold)) meshDirty = true;
     torusUnfold = journey;
     tileDirty = true;
     request();
@@ -906,11 +908,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   const mkCamSlot = () => ({
     VP: new Float32Array(16), P: new Float32Array(16),
     eye: new Float32Array(3), r: new Float32Array(3), u: new Float32Array(3), e: new Float32Array(3), f: new Float32Array(3), tg: new Float32Array(3),
-    q: null, dist: 0,
+    q: null, interpQ: [0, 0, 0, 1], dist: 0,
   });
   const _camCur = mkCamSlot(), _camStart = mkCamSlot(), _camMoment = mkCamSlot(), _camSeg0 = mkCamSlot(), _camSeg1 = mkCamSlot();
   const _scratchV = new Float32Array(16), _scratchLight = new Float32Array(3);
-  const _scratchQ = [0, 0, 0, 1], _scratchTg = [0, 0, 0];
+  const _scratchTg = [0, 0, 0];
   const _lastA = { q: null, dist: 0, tg: new Float32Array(3), t: 0, shape: 0, w: 0, h: 0 };
   const _lastB = { q: null, dist: 0, tg: new Float32Array(3), t: 0, shape: 0, w: 0, h: 0 };
   const ballDrawPool = [];
@@ -1352,7 +1354,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     for (const p of S.pose.pieces) {
       if (p.shape === 'plate') { emitPlate(G, p, deco, th, cachedBeads); continue; }
       if (p.shape === 'tube') { emitTube(G, p, deco, th, cachedBeads); continue; }
-      if (p.shape === 'model') { emitModel(G, p, deco, th, cachedBeads); continue; }   // (another drawing of the whole surface: gl3-model.js)
+      if (p.shape === 'model') {
+        const printed = foldedPrint(torusUnfold);
+        if (printed && printed.id === p.model) emitPrintedHull(G, printed);
+        else emitModel(G, p, deco, th, cachedBeads);
+        continue;
+      }
       let bd = ballDrawPool[bdIdx];
       if (!bd) {
         bd = { c: null, R: 0, n: 0, dirCos: new Float32Array(4 * MAXE), rings: new Float32Array(4 * MAXE), lp: null };
@@ -1537,11 +1544,14 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     let rw = pw * aq[3] - px * aq[0] - py * aq[1] - pz * aq[2];
     const rl = Math.hypot(rx, ry, rz, rw);
     if (rl > 1e-300) { rx /= rl; ry /= rl; rz /= rl; rw /= rl; } else { rx = 0; ry = 0; rz = 0; rw = 1; }
-    _scratchQ[0] = rx; _scratchQ[1] = ry; _scratchQ[2] = rz; _scratchQ[3] = rw;
+    // matrices keeps the quaternion by reference. All moments and hull
+    // endpoints must interpolate from the same, unmoved shutter opening.
+    const q = slot.interpQ;
+    q[0] = rx; q[1] = ry; q[2] = rz; q[3] = rw;
     _scratchTg[0] = a.tg[0] + t * (b.tg[0] - a.tg[0]);
     _scratchTg[1] = a.tg[1] + t * (b.tg[1] - a.tg[1]);
     _scratchTg[2] = a.tg[2] + t * (b.tg[2] - a.tg[2]);
-    return matrices(_scratchQ, a.dist * near, _scratchTg, P, slot);
+    return matrices(q, a.dist * near, _scratchTg, P, slot);
   }
   /** How many steps the shutter covered after limiting a turn to one radian. */
   function cameraSteps(now, was, rho) {
