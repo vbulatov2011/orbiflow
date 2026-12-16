@@ -1368,6 +1368,10 @@ test('the two Safari Play reports retain their own timing, counter and detector 
   assert.match(note.why, /Episode 15616 had 7 skips and 0 pops in 910 frames/);
   assert.match(note.why, /6 before the first recorded Play start at \+10369 ms and 1 at or after/);
   assert.match(queue([note])[0].prompt, /Handover timing cannot confirm what appeared/);
+  const timedStart = join(words, [{ ...e, playSubmitMs: 81, cameraResponse: { kind: 'play', actualMs: 200 } }]);
+  assert.equal(timedStart.caught, 'no');
+  assert.match(timedStart.why, /81 ms from Play.*earlier episode.*200 ms.*Display time unknown/);
+  assert.doesNotMatch(note.why, /changed camera submission/);
   const later = ep(15647, { primaryAction: 'play', by: 'handover', frames: 615, skips: 0, pops: 0 });
   const wrong = { ...e, ts: ts - 65_000, anom: ['visual-stall'] };
   const second = join("I've turned on the spinning for the disk, things are spinning and jerking noticeably, but the skips is not being updated.", [later, wrong]);

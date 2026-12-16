@@ -385,6 +385,18 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
     episode with an additional kind of warning. Repeats alone need no extra link.
 
 ## lib/notes.mjs
+- `reportsAfterCutoff` in `lib/recent-reports.mjs` supplies only the recent
+  inspection list. Only verified pins can link recordings. Only named changes
+  in the main history can link commits. A typed `requestedView` combines the
+  approved Orbiflow host and a checked view hash. It remains distinct from a
+  measured view and never fills in an unknown device or recording.
+- For a viewport report, compare the CSS size at the event, falling back to
+  episode size when the event has no dimensions. Keep another host, embedding,
+  unknown window or size change separate. A fit is sampled evidence for the
+  recorded viewport, never proof of a permanent fix.
+- Play startup measures input to the first changed camera submission. A
+  response carried from an earlier recording has a separate reading. Neither
+  measures screen presentation or replaces camera hold or skip timing.
 - `typedReports(markdown, date, config)` reads only [marked reports](README.md#typed-reports)
   from the same snapshot of `origin/main:REQUESTS.md` used for links.
   The daily window starts at 03:00 Pacific. The report carries

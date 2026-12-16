@@ -34,3 +34,12 @@ export function playEvidence(raw) {
   } else if (valid(raw.playSubmitMs)) peak = raw.playSubmitMs;
   return peak === undefined ? {} : { playSubmitMs: peak };
 }
+
+// Submission and display are different events. This reading covers a
+// Play start in this recording, independently of any earlier response.
+export function describePlayStart(e) {
+  const { playSubmitMs } = playEvidence(e);
+  if (playSubmitMs == null) return '';
+  return playSubmitMs + ' ms from Play to the first changed camera submission' +
+    (['pattern', 'both'].includes(e.visiblePanes) ? '' : '. Pattern visibility unconfirmed') + '. Display time unknown';
+}

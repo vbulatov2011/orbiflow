@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { loadConfig } from '../lib/day.mjs';
-import { typedReports } from '../lib/typed-reports.mjs';
+import { typedReports, requestedView, replaceRequestedView } from '../lib/typed-reports.mjs';
 import { joinNotes, fringeScale } from '../lib/notes.mjs';
 import { observations } from '../lib/verdicts.mjs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
@@ -43,6 +43,71 @@ test('only a single marked quote in the reporting day is imported', () => {
   assert.equal(parse(early).notes.length, 0);
   assert.equal(parse(early, '2026-12-14').notes.length, 1);
   assert.equal(parse(entry.replace(' 3 abcdef1', '')).notes[0].pin, null);
+});
+
+test('a public view remains a request when its screenshot has no verified episode', () => {
+  const app = 'https://yaroslavvb.github.io/orbiflow/';
+  const cases = [
+    ['*22i&chart=ring&print=jets&tc=p3.021.102.012_t2.0.0.1&v=0.25_0_0&z=1.037', '*22∞', 'ring',
+      'The top half is sharper than the bottom half.'],
+    ['23x&p=01a&c=2.4_0_1_x0&print=jets&tc=c3.1.2_t4.0.3&v=0_1_0_1_f&dec=0', '23×', 'disc',
+      'The center looks blurry.'],
+    ['*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&v=0_-1_3_0', '*∞∞∞', 'uhp',
+      'It is sharp at the bottom and fuzzy at the top.'],
+  ];
+  for (const [params, sig, chart, symptom] of cases) {
+    const hash = '#k=' + params;
+    const text = symptom + ' [here](' + app + hash + ').';
+    const [typed] = parse(entry.replace(words, text).replace(' 3 abcdef1', '')).notes;
+    assert.deepEqual(typed.requestedView, { url: app + hash, hash, sig, print: 'jets', chart });
+    const row = join([{ ...e, sig, chart, url: params }], typed);
+    assert.deepEqual(row.requestedView, typed.requestedView);
+    assert.deepEqual(row.viewParts, { sig, print: 'jets', chart });
+    assert.ok(row.symptoms.includes('blurry'));
+    assert.equal(row.caught, 'no-telemetry');
+    assert.equal(row.url, null);
+    assert.equal(row.episodeId, undefined);
+    assert.equal(row.telemetry, undefined);
+    assert.deepEqual(row.episodes, []);
+  }
+  const donut = join([e], { ...note, pin: null, text: 'Fluid flow on the donut looks blurry compared to the 2D view.' });
+  assert.equal(donut.surfaceView, 'torus');
+  assert.ok(donut.symptoms.includes('blurry'));
+  assert.equal(donut.episodeId, undefined);
+  assert.equal(donut.requestedView, undefined);
+});
+
+test('only one vetted link is substituted, with surrounding prose escaped by the caller', () => {
+  const root = 'https://yaroslavvb.github.io/orbiflow/';
+  const hash = '#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-1.68_0.1_0&z=2.124';
+  const app = root + '?debug=1&coi=1' + hash;
+  const replace = (v, label) => (label ?? 'open') + ':' + v.url;
+  const escape = s => s.replaceAll('<', '&lt;');
+  assert.equal(replaceRequestedView('< [six-phase Jets](' + app + '), <', replace, escape),
+    '&lt; six-phase Jets:' + root + hash + ', &lt;');
+  assert.equal(replaceRequestedView(app + '.', replace), 'open:' + root + hash + '.');
+  assert.equal(requestedView('https://spacesheep.dev/@yaroslavvb/orbiflow' + hash)?.sig, '**');
+  assert.equal(requestedView(root + '#k=%2A632&print=jets')?.sig, '*632');
+  for (const invalid of [app + ' ' + app, 'https://example.org/' + hash, app.replace('https://', 'https://user@'),
+    app.replace('debug', 'device'), app + '&skiplog=off', app + '&device=foo', app + '&z=2', app + '&url=123',
+    app + '%26device%3Dfoo', app + '&constructor=123', root + '#k=bogus', root + '#k=o&print=<bad>']) {
+    assert.equal(requestedView(invalid), null);
+    assert.equal(replaceRequestedView('< ' + invalid, replace, escape), escape('< ' + invalid));
+  }
+});
+
+test('a public link rules out a conflicting camera, host, time assignment or exact scale on a pin', () => {
+  const camera = url + '&v=1_0_0';
+  const typed = { ...note, text: words.replace('#' + url, 'https://yaroslavvb.github.io/orbiflow/#' + camera) };
+  const visit = { ...e, url: camera };
+  assert.equal(join([visit], typed).episodeId, e.id);
+  for (const patch of [{ host: 'spacesheep' }, { url: camera.replace('t1', 't2') },
+    { url: camera.replace('1_0_0', '1_1_0') }, { url: camera.replace('706', '707') }]) {
+    const row = join([{ ...visit, ...patch }], typed);
+    assert.equal(row.caught, 'no-telemetry');
+    assert.equal(row.episodeId, undefined);
+    assert.equal(row.requestedView.hash, '#' + camera);
+  }
 });
 
 test('exact owner episode survives saved verdict and report joins, without adjacent evidence', () => {

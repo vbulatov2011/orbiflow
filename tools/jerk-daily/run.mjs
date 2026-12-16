@@ -904,12 +904,32 @@ async function runDay(env, { date, steps, mode }) {
       const summary = ctx.summary ?? readJson(join(dayDir, 'summary.json'));
       if (!summary) throw new Error(`there is no summary for ${date}: run the score step first`);
       const history = ctx.history ?? readJson(join(dataRoot, 'history.json')) ?? { days: [] };
-      const html = P.renderPage({ summary, history, config });
+      // Keep the dated archive reproducible. The live copy alone adds
+      // incoming reports to the latest complete day, outside its scores.
+      const archived = P.renderPage({ summary, history, config });
+      let html = archived;
+      if (addDays(date, 1) === today) {
+        const { reportsAfterCutoff } = await part('recent-reports');
+        const recent = await reportsAfterCutoff({
+          date, config, markdown: await requestsText(), now: now(), spawnImpl: env.gitSpawn,
+          history: env.noGit ? async () => [] : undefined,
+          loadEpisodes: notes => {
+            const times = notes.filter(n => n.pin).map(n => n.ts);
+            const eps = Store.readRange({ config, fromMs: Math.min(...times) - NOTE_PAD_MS,
+              toMs: Math.max(...times) + NOTE_PAD_MS, map: raw => T.slim(raw, config) }).filter(T.isUserEpisode);
+            T.annotateAttended(eps, config);
+            Pages.classifyEpisodes(eps, config);
+            return eps;
+          },
+        });
+        for (const warning of recent.warnings) say(warning);
+        if (recent.rows.length) html = P.renderPage({ summary, history, config, recentReports: recent.rows });
+      }
       const headline = String(P.headline(summary) ?? '').replace(/\s+/g, ' ').trim();
       writeAtomic(join(dataRoot, 'out', 'index.html'), html);
       // The day's own copy: out/ holds the page the last run made, of whichever day; days/<date>/index.html keeps each
       // day's (its last render), so a past day's page can be checked against its summary.
-      writeAtomic(join(dayDir, 'index.html'), html);
+      writeAtomic(join(dayDir, 'index.html'), archived);
       writeAtomic(join(dataRoot, 'out', 'headline.txt'), `${headline}\n`);
       ctx.headline = headline;
       return `${Math.round(Buffer.byteLength(html) / 1024)} KB, "${headline}"`;

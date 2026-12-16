@@ -1,6 +1,6 @@
 // Private, one day at a time. A report may have several named meters or
 // none at all. The unit of coverage is the report, never the meter row.
-import { classify, handleAlert, visibleReading } from './notes.mjs';
+import { classifyReport, handleAlert, visibleReading } from './notes.mjs';
 import { isDetectorNote, isRequest } from './score.mjs';
 import { acknowledgedDelay, isNoteId, observationGap } from './verdicts.mjs';
 import { browserOf, countedSkips, dragSubmission } from './telemetry.mjs';
@@ -24,7 +24,7 @@ function exclusion(n, e, config) {
   if (n.devKey === 'ipad' && !['M1', 'M4'].includes(n.devModel)) return 'iPad model unconfirmed';
   if (n.devKey !== e.devKey && !(n.inferred && n.devKey === 'm5' && e.devKey === 'other' && browser === 'Safari'))
     return 'Device mismatch';
-  const c = classify(n.text);
+  const c = classifyReport(n);
   return observationGap(n, e, c, n.namedViewParts ?? c.viewParts);
 }
 
@@ -33,7 +33,7 @@ function exclusion(n, e, config) {
 // timestamps and pressure cannot stand in for the missing gesture.
 function settledEvidence(n, e, checks) {
   if (e.frames !== 0 || !visibleReading(e)) return false;
-  const c = classify(n.text);
+  const c = classifyReport(n);
   const symptoms = [];
   if (n.symptoms?.includes('cut-band') && c.actHint === 'cut' &&
       (!e.act || ['ambient', 'view', 'load'].includes(e.act))) symptoms.push('cut-band');

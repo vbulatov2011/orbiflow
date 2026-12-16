@@ -2,7 +2,7 @@
 // keys, network details or device ids cross into the shareable table.
 import { addDays } from './day.mjs';
 import { loadGroup } from './load-context.mjs';
-import { classify, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
+import { classify, classifyReport, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
 import { gestureOf } from './return-reading.mjs';
 import { HIDING_TAIL_MS } from './telemetry.mjs';
@@ -153,7 +153,7 @@ export function dayVerdicts(date, notes, episodes, config) {
     const labels = judgements(n);
     if (!labels.length) continue;
     const e = index.get(n.episodeId);
-    const c = classify(n.text);
+    const c = classifyReport(n);
     const named = n.namedViewParts ?? c.viewParts;
     const measured = readings(n, e, c, named);
     // Only carry a measured peak from the same accepted episode. Never copy the

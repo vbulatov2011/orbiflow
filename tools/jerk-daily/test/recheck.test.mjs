@@ -636,7 +636,7 @@ test('recheckQueue: first visit, gesture and usable meter readings are three dis
       { presentation: { pairs: 2, held: 1, lost: 0 } }, /1 held/],
     ['Scrolls', 'visual', ['figure-loss'], 'scroll', { act: 'wheel', print: 'scrolls', copyChecks: 3, unalignedChecks: 3 },
       { figureChecks: 4, layoutChecks: 1 }, /4 figure checks/],
-    ['the bottom is cut off in the half-plane', 'visual', ['clipped'], null, { surfaceViewportFits: 3 },
+    ['the bottom is cut off in the half-plane', 'visual', ['clipped'], null, { surfaceViewportFits: 3, vp: '1841x1474' },
       { patternViewportFits: 2 }, /successful CSS fit checks at sampled instants · 2/],
     ['alias', 'visual', ['surface-alias'], 'rotate', { act: 'turn', mode: 'surface', surfaceView: 'figure',
       surfaceAliasQueued: 3, surfaceAliasChecks: 0, surfaceAliasRisks: 0 },
@@ -785,7 +785,7 @@ test('a later Time + Color switch has its own layout reading, including with zer
 test('a settled clip confirms only the reported pane and edge, never the accompanying motion', async () => {
   const w = world(), n = { ...w.notes.A, episodeId: 'epA', hints: { act: 'scroll' },
     text: 'Scrolling is slow and the bottom of the pattern is cut off.', symptoms: ['slow', 'clipped'] };
-  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, act: 'wheel' };
+  const origin = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'disc', attended: true, act: 'wheel', vp: '1841x1474' };
   const alert = { ...origin, id: 2, ts: T(THU, 12, 2), build: short('f1'), frames: 0, act: 'ambient',
     anom: ['viewport-clip'], presentation: { pairs: 2, held: 2, lost: 0 }, patternViewportFits: 2 };
   const clip = { pane: 'pattern', edge: 'bottom', bottomPx: 21 };
@@ -800,6 +800,29 @@ test('a settled clip confirms only the reported pane and edge, never the accompa
   }
   assert.equal((await check([clip], { hidden: true })).measurement.episodeId, null);
   assert.equal((await check([clip], { frames: 120 })).measurement.also[0].episodeId, null);
+});
+
+test('a different layout can establish a visit and gesture without answering the original clipping report', async () => {
+  const w = world(), n = { ...w.notes.A, episodeId: 'epA', category: 'visual', hints: { act: 'scroll' },
+    text: 'While scrolling in the half-plane the bottom of the pattern is cut off.', symptoms: ['clipped'] };
+  const original = { ...w.episodes.find(e => e.id === 'epA'), browser: 'Chrome', chart: 'uhp',
+    attended: true, act: 'wheel', vp: '1841x1474', framed: false };
+  const visit = (id, fields) => ({ ...original, id, ts: T(THU, 12, id), build: short('f1'), patternViewportFits: 3,
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' }, ...fields });
+  const check = async (...rows) => (await run({ notes: [n], episodes: [original, ...rows] })).items[0];
+  const resized = visit(1, { vp: '800x600' });
+  const hit = await check(resized);
+  assert.equal(hit.reSeenEpisodeId, 1);
+  assert.equal(hit.followUp.episodeId, 1);
+  assert.equal(hit.measurement.episodeId, null);
+  assert.equal(hit.measurement.also[0].episodeId, 1);
+  assert.match(hit.measurement.also[0].detail, /800×600.*1841×1474/);
+  const measured = visit(2, { vp: '1841×1474', loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } });
+  const result = await check(resized, measured);
+  assert.equal(result.measurement.episodeId, 2);
+  assert.equal(result.measurement.load, 'pressure');
+  assert.equal(result.measurement.also[0].episodeId, 1);
+  assert.match(result.measurement.detail, /1841×1474 CSS px/);
 });
 
 test('recheckQueue: keep a high-pressure visit visible and prefer measured lower pressure for the gesture', async () => {

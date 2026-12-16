@@ -34,6 +34,8 @@ import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
+import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
+import { replaceRequestedView } from './typed-reports.mjs';
 
 // A sibling part that may not be written yet (lib/baselines.mjs, lib/builds.mjs): its module, or null while its file is
 // not there. Any other failure, a missing import inside it included, is thrown.
@@ -1136,6 +1138,63 @@ const fmtFrames = (n) => Math.round(n).toLocaleString('en-US');
 const round1 = (x) => Math.round(x * 10) / 10;
 const quantile = (sorted, p) => (sorted.length ? sorted[Math.min(sorted.length - 1, Math.floor(p * sorted.length))] : null);
 
+// Typed quotes can name the exact camera in a link. Read the prose for the
+// symptom and gesture, keeping the address out of the dictation tokenizer.
+export function classifyReport(n, { joined = true } = {}) {
+  if (n.source !== 'typed') return classify(n.text);
+  let view;
+  const text = replaceRequestedView(n.text, (v, label) => {
+    view = v;
+    return [label, v.print].filter(Boolean).join(' ');
+  });
+  const c = classify(text);
+  if (['jerk', 'visual'].includes(n.reportKind)) c.category = n.reportKind;
+  if (view) {
+    c.requestedView = view;
+    c.viewParts = { sig: view.sig, print: view.print ?? c.viewParts.print, chart: view.chart };
+    const zoom = Number(param(view.hash, 'z'));
+    if (c.symptoms.includes('jets-fringe') && zoom > 0) c.fringeZoom = zoom;
+    const surface = param(view.hash, 'tab') === 'surface';
+    if (surface) {
+      c.viewParts.chart = '3D';
+      const drawing = param(view.hash, 'sv');
+      if (drawing) c.surfaceView = drawing;
+    }
+    // Replaying a joined report must preserve the camera-verified wheel
+    // exception. A fresh join always checks the actual wheel routes again.
+    if (joined && c.actHint === 'rotate' && c.symptoms.includes('jets-background') &&
+        n.pin && n.pin.id === n.episodeId && n.pin.build === n.build && n.hints?.act === 'wheel' &&
+        view.chart === 'disc' && view.print === 'jets' && param(view.hash, 'v') &&
+        param(view.hash, 'v') === param(n.url, 'v')) c.actHint = 'wheel';
+  }
+  // The donut names a drawing. The word torus alone can also name the
+  // underlying flat surface. Never guess which print or device was open.
+  if ((!c.viewParts.chart || c.viewParts.chart === '3D') && !c.surfaceView &&
+      /\b(?:the|a) (?:donut|doughnut)\b/i.test(text)) {
+    c.surfaceView = 'torus';
+    c.viewParts.chart = '3D';
+  }
+  // A comparison across the picture names uneven sharpness even if the
+  // quote never says "blurry". It supplies no absolute grade.
+  if (c.category === 'visual' && !c.symptoms.includes('blurry') &&
+      /\b(?:top|bottom|left|right|cent(?:er|re)|middle|rim|edge)\b[^.!?]{0,36}\b(?:sharper|softer|fuzzier|blurrier) than\b[^.!?]{0,24}\b(?:top|bottom|left|right|cent(?:er|re)|middle|rim|edge)\b/i.test(text))
+    c.symptoms.push('blurry');
+  c.viewHint = joinView(c.viewParts);
+  return c;
+}
+
+// A cited episode and build are necessary but cannot undo a contradictory
+// link. Explicit view settings are stronger than a rounded telemetry zoom.
+function matchesRequestedView(e, view) {
+  const host = view.url.startsWith('https://spacesheep.dev/') ? 'spacesheep' : 'github-pages';
+  if (e.host !== host || e.sig !== view.sig || (view.print && e.print !== view.print)) return false;
+  for (const [key, value] of new URLSearchParams(view.hash.slice(1))) {
+    if (key === 'k' || key === 'print') continue;
+    if (key === 'chart' ? e.chart !== value : key === 'z' ? fringeScale(e) !== Number(value) : param(e.url, key) !== value) return false;
+  }
+  return true;
+}
+
 function viewOf(e) {
   if (e.view) return e.view;
   return [e.sig, e.print, e.chart].filter(Boolean).join(' · ') || null;
@@ -2072,6 +2131,9 @@ function playContext(e) {
     const { atMs, before } = e.playBoundary;
     parts.push(`Skip reports placed ${before} before the first recorded Play start at +${atMs} ms and ${e.skips - before} at or after it. Timing alone cannot assign cause.`);
   }
+  const startup = describePlayStart(e), previous = readCameraResponse(e);
+  if (startup) parts.push(startup + '.');
+  if (previous?.kind === 'play') parts.push(describeCameraResponse(previous, e) + '.');
   if (e.playHold) parts.push(`The longest recorded camera hold lasted ${e.playHold.durationMs} ms over ${plural(e.playHold.heldFrames, 'frame')}.`);
   if (e.by === 'handover') parts.push('Handover timing cannot confirm what appeared on screen.');
   return parts.join(' ');
@@ -2697,9 +2759,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     if (replacement.category === 'other' && replacement.viewParts.chart) corrections.set(prev, replacement);
   }
   for (const n of [...selectPageNotes(spoken, eps, config), ...typed]) {
-    const c = classify(n.text);
     const direct = n.source === 'typed';
-    if (direct && ['jerk', 'visual'].includes(n.reportKind)) c.category = n.reportKind;
+    const c = classifyReport(n, { joined: false });
     const tabSwitch = c.actHint === 'tc-tab';
     c.settled = tabSwitch ? [] : visualFamiliesOf(c.symptoms, false).fams.filter(k =>
       geometry[k] || (k === 'clip' && c.clip) || (k === 'blank' && c.symptoms.includes('blank')));
@@ -2717,6 +2778,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const base = {
       id: n.id, ts: n.ts, pt: n.pt || pacific(n.ts, config), text: n.text, category: c.category, symptoms: c.symptoms,
       ...(direct && { source: 'typed', reportKind: c.category, pin: n.pin ?? null }),
+      ...(c.requestedView && { requestedView: c.requestedView }),
       ...(model && { devModel: model }),
       hints: { device: c.deviceHint, view: c.viewHint, act: c.actHint },
       ...(c.surfaceView && { surfaceView: c.surfaceView }),
@@ -2774,6 +2836,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
           param(e.url, 'v') && param(e.url, 'v') === param(n.text.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, ''), 'v'))
         c.actHint = base.hints.act = 'wheel';
       if (!e || !/^[a-f0-9]{7,40}$/.test(pin.build) || e.build !== pin.build || e.app !== 'orbiflow' ||
+          (c.requestedView && !matchesRequestedView(e, c.requestedView)) ||
           (e.pageKey && e.pageKey !== 'orbiflow') ||
           !isHis(e, config) || e.host === 'local' || e.surfaceMixed || telemetry.countedSkips(e, config).whole ||
           distance(e, n.ts, config) > 30000 || !matchesNamedView(e, oldCommas && e.print === 'commas' ? oldCommas : c.viewParts, c.deviceSure) ||

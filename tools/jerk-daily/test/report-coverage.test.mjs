@@ -68,6 +68,17 @@ test('mouse input, Play boundary and fixed-camera motion each need their own evi
   assert.doesNotMatch(JSON.stringify([missing, play, fluid]), /private-|My mouse|example\.com|fluid is/);
 });
 
+test('Play submission is timing evidence even without a detected hold or a known skip split', () => {
+  const note = { text: 'The first Play jumps', category: 'visual', hints: { act: 'play' }, symptoms: ['jumps', 'missed-by-meter'] };
+  const report = row({ act: 'play', playSubmitMs: 81, visiblePanes: 'unknown',
+    cameraResponse: { kind: 'play', actualMs: 200 } }, note);
+  const detail = label => report.checks.find(m => m.label === label).detail;
+  assert.equal(detail('Play timing'), null);
+  assert.match(detail('Play start to camera submission'), /81 ms.*visibility unconfirmed.*Display time unknown/);
+  assert.match(detail('Play submission across recordings'), /earlier episode.*200 ms.*CPU pressure applies only to this episode/);
+  assert.equal(detail('visible skip counter'), null);
+});
+
 test('an explicit meter miss still needs the matched original measurements in every queue output', () => {
   const original = { ...n, view: '642 · jets · disc' };
   const other = { ...original, id: 'n-1214-143225', episodeId: 2 };

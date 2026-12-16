@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  artifactAlert, classify, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
+  artifactAlert, classifyReport, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
   barGrade, fringeReading, fringeScale, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -10,6 +10,8 @@ import { panReading } from './pan-drift.mjs';
 import { backgroundReading, groundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
+import { playEvidence as playStart, describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
+import { viewportReading } from './viewport-clips.mjs';
 import { describeDyeRegions } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
@@ -31,7 +33,7 @@ export const HANDLE_CHECK = 'handle outline measurement';
 export function gestureOf(n, original) {
   const actHint = n.hints.act;
   if (actHint === 'tc-tab') return { action: 'Time + Color switch', settled: true, matches: e => matchesAction(e, { actHint }) };
-  const { panSource, symptoms } = classify(n.text);
+  const { panSource, symptoms } = classifyReport(n);
   // A rim warning can be recorded during a short gesture even when
   // another action leads the window. Keep any pointer or route constraints.
   const rim = symptoms.includes('disc-rim-gap');
@@ -186,7 +188,7 @@ function* probesFor(n, original, gesture) {
     },
   };
   if (has('drift')) {
-    const source = classify(n.text || '').panSource;
+    const source = classifyReport(n).panSource;
     if (source) yield {
       label: source + ' anchor drift',
       read: e => panReading(e, source),
@@ -242,20 +244,20 @@ function* probesFor(n, original, gesture) {
     read: e => recordedTurn(e) && surfaceOf(e) === 'figure' && e.surfaceAliasChecks > 0 &&
       { detail: describeAliasCrops(e), signal: e.surfaceAliasRisks > 0 },
   };
-  const hint = has('clipped') && classify(n.text || '').clip;
-  if (hint?.pane) yield {
-    label: hint.pane + ' viewport',
-    // Layout can settle after input ends. Only a matching alert can
-    // stand on its own. Sampled fits still require the reported action.
+  const hint = has('clipped') && classifyReport(n).clip;
+  if (hint?.pane) for (const other of [false, true]) yield {
+    label: hint.pane + (other ? ' viewport at a different or unconfirmed size' : ' viewport'),
+    optional: other,
+    // A clip can settle after the gesture. A fit requires a matching
+    // gesture and viewport before it can answer the original question.
     settled: true, independent: true,
     read(e) {
       if (!allowsPane(e, hint.pane)) return;
-      if (e.viewportClips?.some(c => c.pane === hint.pane && (!hint.edges.length || c.edge ||
-          hint.edges.some(edge => Number.isFinite(c[edge + 'Px']))) &&
-          matchingClips({ ...e, viewportClips: [c] }, hint))) return { detail: 'clipping reported for this pane', signal: true };
-      const fits = e[hint.pane + 'ViewportFits'];
-      if (fits > 0 && e.frames > 0 && (!gesture || gesture.matches(e)))
-        return { detail: `successful CSS fit checks at sampled instants · ${fits}` };
+      const matches = (c, row) => c.pane === hint.pane && (!hint.edges.length || c.edge ||
+        hint.edges.some(edge => Number.isFinite(c[edge + 'Px']))) &&
+        matchingClips({ ...row, viewportClips: [c] }, hint);
+      const fits = e.frames > 0 && (!gesture || gesture.matches(e)) ? e[hint.pane + 'ViewportFits'] : 0;
+      return viewportReading(original, e, matches, fits, other);
     },
   };
   if (has('figure-loss')) yield {
@@ -376,6 +378,25 @@ function* probesFor(n, original, gesture) {
       const b = e.playBoundary;
       if (b) parts.push(`${b.before} ${b.before === 1 ? 'skip' : 'skips'} before the first recorded Play start, ${e.skips - b.before} at or after it`);
       if (parts.length) return { detail: parts.join(' · '), signal };
+    },
+  };
+  // Startup time and a hold during motion answer different questions.
+  // Keep their longest observations separate. Neither a slow start nor
+  // a response to an earlier start establishes a jump on screen.
+  if (play) yield {
+    label: 'Play start to camera submission', optional: true,
+    wait: e => playStart(e).playSubmitMs,
+    read(e) {
+      const detail = describePlayStart(e);
+      if (detail) return { detail };
+    },
+  };
+  if (play) yield {
+    label: 'Play submission across recordings', optional: true, settled: true, independent: true,
+    wait: e => readCameraResponse(e)?.actualMs,
+    read(e) {
+      const response = readCameraResponse(e);
+      if (response?.kind === 'play') return { detail: describeCameraResponse(response, e) };
     },
   };
   const input = gesture?.input;

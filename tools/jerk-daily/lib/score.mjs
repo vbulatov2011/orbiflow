@@ -1407,13 +1407,13 @@ export function returnReading(r, separator = ' ') {
 
 // The original meter verdict belongs to the original episode. A commit
 // citing that exact note and an attended return are separate evidence.
-// Recheck tracks the first linked commit, not necessarily the latest one.
+// A typed report can name the display fix after a measurement commit.
 function linkedChange(n, summary) {
   const r = summary.recheck?.find(r => r?.noteId === n.id && r.devKey === n.devKey && tabletModel(n) === tabletModel(r) &&
     r.fixCommit && sameSurface(r, n) && (!r.browser || !n.browser || r.browser === n.browser) &&
     (!r.view || !n.view || r.view.replaceAll('∗', '*') === n.view.replaceAll('∗', '*')));
   if (!r) return null;
-  const lead = `First change linked to ${n.id} on main · ${r.fixCommit}. `;
+  const lead = `${r.explicitFix ? 'Fix explicitly linked to' : 'First change linked to'} ${n.id} on main · ${r.fixCommit}. `;
   if (r.status === 'reopened') {
     const later = r.reopenedBy?.noteId ? ' in ' + r.reopenedBy.noteId : '';
     return (lead + `A similar complaint followed${later}. Compare both recordings. ` + returnReading(r)).trim();

@@ -459,7 +459,9 @@ export function linkFixes({ notes, commits, config }) {
     if (n.ts > commit.ts + CITE_SLACK_MIN * 60_000) return;
     if (!links.has(n.id)) links.set(n.id, []);
     const list = links.get(n.id);
-    if (!list.some((l) => l.sha === commit.sha)) list.push({ sha: commit.sha, ts: commit.ts, subject: commit.subject, how });
+    const existing = list.find(l => l.sha === commit.sha);
+    if (!existing) list.push({ sha: commit.sha, ts: commit.ts, subject: commit.subject, how });
+    else if (how === 'fixed-in') existing.how = how;
   };
   const atMinute = (k) => byMinute.get(k) ?? [];
   const pick = (cands, quote) => {
@@ -478,7 +480,11 @@ export function linkFixes({ notes, commits, config }) {
             credited[0].ts < byId.get(c.id)?.ts)) continue;
         target = credited[0];
       }
-      if (c.id && byId.has(c.id)) { add(byId.get(c.id), target, c.how); continue; }
+      if (c.id && byId.has(c.id)) {
+        const note = byId.get(c.id);
+        add(note, target, c.credit && note.source === 'typed' ? 'fixed-in' : c.how);
+        continue;
+      }
       if (c.id && /-\d{6}-\d+$/.test(c.id)) continue;
       if (c.hm) {
         const dates = [c.date];
@@ -514,6 +520,13 @@ export function linkFixes({ notes, commits, config }) {
   }
   for (const list of links.values()) list.sort((a, b) => a.ts - b.ts);
   return links;
+}
+
+// A probe is often the first commit mentioning the report. A verified
+// attribution can identify the actual fix later in the same history.
+// Preserve chronological order for the complete list of citations.
+export function primaryChange(list) {
+  return list?.find(link => link.how === 'fixed-in') ?? list?.[0];
 }
 
 // ------------------------------------------------------------------------------------------------ views, episodes
@@ -816,7 +829,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       continue;
     }
     const fixList = links.get(n.id);
-    const fix = fixList[0];
+    const fix = primaryChange(fixList);
     const live = eps.find((e) => holds(e.build, fix.sha)) ?? null;
     // re-seen: the note's device, attended, the note's view, a build holding the fix
     const zoom = target && gestureOf(n, target);
@@ -881,6 +894,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       ...(v.mode && { mode: v.mode }), ...(v.decomposing && { decomposing: true }),
       ...(v.visiblePanes && { visiblePanes: v.visiblePanes }),
       ...(v.surfaceMixed ? { surfaceMixed: true } : drawing && { surfaceView: drawing }),
+      ...(fix.how === 'fixed-in' && { explicitFix: true }),
       fixCommit: fix.sha.slice(0, 8), fixSha: fix.sha, fixTs: fix.ts, fixSubject: fix.subject,
       fixCommits: fixList.map((l) => ({ commit: l.sha.slice(0, 8), ts: l.ts, subject: l.subject, how: l.how })),
       liveTs: live ? live.ts : null, liveDev: live ? live.devKey : null,

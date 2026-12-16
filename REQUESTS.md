@@ -20042,3 +20042,16 @@ Class. Open the page without a saved view, including Toy and theme-only addresse
 - Principle 5. Preserve explicit surfaces, including the former color-only address. Switching surfaces clears this assignment.
 - Principle 7. Keep the opening print implicit so entering Cut still selects Pebbles where applicable.
 - Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** on [a fresh opening](https://spacesheep.dev/@yaroslavvb/orbiflow).
+
+## Tue 15 Dec 2026 · Hub #179 · Typed reports, Play timing and comparable windows
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Class. Reports arriving after the daily cutoff, the original and return evidence for the first two ranked motion items, and fit checks for a reported clipped picture. See the original notes and telemetry above for n-1214-103203 and n-1214-102714 (Safari Play), n-1214-125927 (counter timing) and n-1214-100751 (clipped viewport). The older recordings cannot reveal a missing display timestamp.
+
+- Principle 0. Check both app hosts, raw and Markdown addresses, all eight marked reports in the interval, observed and missing episodes, and both panes across changed and unknown CSS sizes.
+- Principle 4. A verified signal from one window size stays separate from a successful fit in another. A warning can carry its own size. An ordinary fit has only the episode viewport.
+- Principle 5. Preserve the linked pattern, camera, period and chart as an inspection target. A saved view supplies no recording. Reject contradictory pins and keep an unfocused observation separate.
+- Principle 7. Keep the dated score and ranked list unchanged while adding newer written reports. Use a validated explicit change attribution ahead of an earlier instrumentation commit. The citation history stays in order.
+- Principle 10. Separate Play waits in this recording and responses carried from earlier input. Neither a submitted frame nor the skip count proves when an image reached the display. The collector retains viewport sizes for compact reads as well.
+- Principle 11. No hardware test, lab approval or re-score of the completed day. **Waiting for his look** at [the private Fix queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).

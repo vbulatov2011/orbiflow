@@ -77,10 +77,21 @@ Keep the feedback suitable for the public repository. Leave out private
 context, device identifiers and attachment paths. Use no marker for a
 feature request or a duplicate of a spoken report.
 
-An interim private update can pass the next day's joined typed notes to
-`renderPage` as `recentReports`. This adds an inspection list above the
-queue. The completed day's scores, history and stored notes stay intact.
-The ordinary daily run picks up the same entries when their day closes.
+The page step for the last complete day checks the same main-branch
+snapshot for new typed reports through the time of the run. It reads
+pinned recordings from the local store. The live copy shows these reports
+above the ranked queue. The archived copy, scores, history and stored notes
+stay intact. No new poll runs between updates. The ordinary daily run
+scores the same entries when their day closes.
+
+For an interim update use `reportsAfterCutoff` with the last completed
+date, main's REQUESTS text, the current time in milliseconds and a reader
+for the pinned episodes. The reader supplies slim user episodes annotated
+for attendance and page. To refresh an already published inspection list,
+replace only the part produced by `recentSection` in the current private
+version. Retain the ranked fixes and all other sections, including later
+evidence that may be absent from the original embedded summary. Check
+existing links, private values and parent version before publication.
 
 If a typed report received its ID after the fix shipped, credit the
 original change on a line of its own in the follow-up commit message.
@@ -88,6 +99,10 @@ Use `Answers: n-MMDD-HHMMSS-1 fixed in <sha>` with the report's actual
 ID and the original full commit hash. For an interim page, the matching
 `recheckQueue` item can be supplied as `recheck` on a recent report.
 The link credits the change even while there is no later measurement.
+A verified explicit attribution takes precedence over an earlier citation
+that introduced the meter. The full citation list remains chronological.
+A change can be linked without a recording. A saved view link identifies
+what to inspect and supplies no evidence about what was displayed.
 An unfocused screenshot of zoomed Jets may identify a view to revisit.
 Only a focused return at the same camera, zoom, appearance and color
 settings on the same device and browser qualifies for that check.

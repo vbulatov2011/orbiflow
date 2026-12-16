@@ -6,6 +6,7 @@ import { readCameraResponse, playEvidence } from '../lib/camera-response.mjs';
 import { loadConfig } from '../lib/day.mjs';
 import { slim } from '../lib/telemetry.mjs';
 import { visualAlerts } from '../lib/visual-alerts.mjs';
+import { gestureOf, returnMeasurement } from '../lib/return-reading.mjs';
 
 const config = loadConfig(undefined, null), date = '2026-12-14';
 const archive = e => slim(e, config);
@@ -85,4 +86,29 @@ test('a new Play start and a response to an earlier Play keep separate clocks in
     assert.doesNotMatch(details, /dispatch/);
   }
   assert.equal(watch({ playSubmitMs: 49.9 }).timingOnly, 0);
+});
+
+test('Play rechecks separate each start, earlier submission and camera hold without turning a wait into an alert', () => {
+  const note = { text: 'Play is jerky', hints: { act: 'play' }, category: 'jerk', symptoms: ['jerk'] };
+  const visit = { id: 1, act: 'play', attended: true, frames: 50, visiblePanes: 'pattern' };
+  const returns = [
+    { ...visit, playSubmitMs: 0, cameraResponse: wheel },
+    { ...visit, id: 2, trace: [{ op: 'play', to: 'on', actualMs: 81 }, { op: 'play', to: 'off', actualMs: 500 }] },
+    { ...visit, id: 3, playSubmitMs: 49.9, playHold: { durationMs: 140 } },
+    { ...visit, id: 4, act: 'ambient', frames: 0, cameraResponse: { kind: 'play', actualMs: 200 } },
+    { ...visit, id: 5, act: 'wheel', playSubmitMs: 600 },
+    { ...visit, id: 6, hidden: true, playSubmitMs: 900, cameraResponse: { kind: 'play', actualMs: 900 } },
+  ];
+  const first = returnMeasurement(note, visit, returns, gestureOf(note, visit));
+  const check = label => [first, ...first.also].find(p => p.label === label);
+  const start = check('Play start to camera submission');
+  assert.equal(start.episodeId, 1);
+  assert.match(start.detail, /^0 ms.*Display time unknown/);
+  assert.equal(start.longestWait.episodeId, 2);
+  assert.match(start.longestWait.detail, /81 ms/);
+  const earlier = check('Play submission across recordings');
+  assert.equal(earlier.episodeId, 4);
+  assert.match(earlier.detail, /earlier episode.*200 ms.*CPU pressure/);
+  assert.equal(check('Play timing').episodeId, 3);
+  assert.equal(check('paired browser timestamps').episodeId, null);
 });

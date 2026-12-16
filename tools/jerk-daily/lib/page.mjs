@@ -3,6 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
+import { replaceRequestedView } from './typed-reports.mjs';
 import { episodeLoad, loadBreakdown, deviceLoadDetails, replayLoad, loadGroup } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { jetNoteEvidence } from './jet-motion.mjs';
@@ -453,7 +454,7 @@ function recheckItem(r, summary, config) {
   const view = r.view ? displayView(r.view) : [r.sig, r.print].filter(Boolean).map(displayView).join(' · ') || 'view unknown';
   const fixAt = whenText(r.fixTs, config);
   const fix = r.fixCommit
-    ? `first linked change <code>${esc(r.fixCommit)}</code>${r.fixSubject ? ` “${esc(r.fixSubject)}”` : ''}${fixAt ? `, ${esc(fixAt)}` : ''}`
+    ? `${r.explicitFix ? 'linked fix' : 'first linked change'} <code>${esc(r.fixCommit)}</code>${r.fixSubject ? ` “${esc(r.fixSubject)}”` : ''}${fixAt ? `, ${esc(fixAt)}` : ''}`
     : 'fix not named';
   const live = whenText(r.liveTs, config);
   const seenAt = whenText(r.reSeenTs, config);
@@ -567,18 +568,11 @@ function popReadings(n, config) {
 function reportQuote(n, config) {
   if (n.source !== 'typed') return esc(n.text);
   const text = maskText(n.text, config);
-  const m = /https:\/\/[^\s<>"]+#k=[^\s<>"\]]+/i.exec(text);
-  if (!m) return esc(text);
-  const raw = m[0].replace(/[.,)]+$/, '');
-  let u;
-  try { u = new URL(raw); } catch { return esc(text); }
-  const page = primaryPage(config);
-  if (![page.pageUrl, page.spaceUrl].includes(u.origin + u.pathname) || u.username || u.password) return esc(text);
-  const zoom = Number(new URLSearchParams(u.hash.slice(1)).get('z'));
-  const label = Number.isFinite(zoom) && zoom > 0 ? 'this view at ×' + zoom : 'this view';
-  return esc(text.slice(0, m.index)) +
-    `<a href="${esc(u.href)}" target="_blank" rel="noopener noreferrer">${esc(label)}</a>` +
-    esc(text.slice(m.index + raw.length));
+  return replaceRequestedView(text, ({ url, hash }, label) => {
+    const zoom = Number(new URLSearchParams(hash.slice(1)).get('z'));
+    const title = (label || 'this view') + (Number.isFinite(zoom) && zoom > 0 ? ' at ×' + zoom : '');
+    return `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(title)}</a>`;
+  }, esc);
 }
 
 function noteItem(n, summary, config) {
@@ -850,7 +844,7 @@ ${originals ? '<h4>Original measurements</h4>' + originals : ''}<ul class="evide
 // An update before the next daily run can show a newly reported issue
 // without recomputing yesterday's rates from part of a day. Only the
 // report and its validated inspector link are shown, never a raw episode.
-function recentSection(rows, summary, config) {
+export function recentSection(rows, summary, config) {
   if (!rows?.length) return '';
   const { toMs } = dayBounds(summary.date, config);
   const seen = new Set(summary.notes?.items?.map(n => n.id));
@@ -865,7 +859,8 @@ function recentSection(rows, summary, config) {
     const status = !link ? 'No verified episode yet' : n.inspection
       ? 'Unfocused window · for inspection only' : 'Episode linked · awaiting the daily check';
     const fix = n.recheck;
-    const change = link && fix?.noteId === n.id && fix.source === 'typed' &&
+    // A code citation and a verified recording are independent.
+    const change = fix?.noteId === n.id && fix.source === 'typed' &&
       fix.fixTs >= n.ts && /^[a-f0-9]{40}$/.test(fix.fixSha)
       ? '<div class="meta">Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' +
         fix.fixSha + '" target="_blank" rel="noopener noreferrer">' + fix.fixSha.slice(0, 8) + '</a> · ' +

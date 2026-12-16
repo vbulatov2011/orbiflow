@@ -7,6 +7,7 @@ import { slim } from '../lib/telemetry.mjs';
 import { classify, joinNotes } from '../lib/notes.mjs';
 import { returnMeasurement } from '../lib/return-reading.mjs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
+import { observations } from '../lib/verdicts.mjs';
 import { visualAlerts } from '../lib/visual-alerts.mjs';
 import { groundReading } from '../lib/jets-background.mjs';
 
@@ -42,6 +43,15 @@ test('a pinned quick turn identifies its wheel episode and retains pre-bloom con
   const joined = report(e);
   assert.equal(joined.hints.act, 'wheel');
   assert.equal(joined.caught, 'partly');
+  const day = '2026-12-14';
+  const [coverage] = reportCoverage(day, [joined], [e], { rows: [] }, config).rows;
+  assert.equal(coverage.episodeId, e.id);
+  assert.ok(coverage.checks.some(check => check.detail?.includes('3/4 bursts')));
+  // Contrast isn't a pop meter. A separately mentioned pop during this
+  // wheel pan must retain the verified gesture when computing agreement.
+  const [also] = joinNotes([{ ...n, text: words + ' I saw pops.' }], [e], config);
+  assert.equal(observations(day, [also], [e], config).find(r => r.meter === 'pops')?.episodeId, e.id);
+  assert.equal(reportCoverage(day, [{ ...joined, pin: null }], [e], { rows: [] }, config).rows[0].episodeId, undefined);
   assert.match(joined.why, /3\/4 bursts.*2\/2 with camera motion.*1\/2 without camera motion/);
   const alerts = visualAlerts('2026-12-14', [e], config);
   assert.equal(alerts.flagged, 1);
