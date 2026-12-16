@@ -44,7 +44,7 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     canvas: () => canvas,
     state,
     onTorus: () => pane === 'unf' && gpu?.printed,
-    getGpuMetrics: () => gpu?.guest,
+    getGpuMetrics: () => gpu?.guest && { source: `gl3-${pane}`, ...gpu.guest },
     ...(info === undefined ? {} : { blurInfo: () => (typeof info === 'function' ? info() : info) }),
   });
   const guestHost = {

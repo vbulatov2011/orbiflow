@@ -24,14 +24,18 @@ section('his words of Thu 10 Dec 2026 ("Try to implement unfolding functionality
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], litSaid = [], notes = [], seats = [], seatSaid = [], same = [], sameSaid = [];
   let worstJump = 0, worstStep = 0;
   // (the picture's ink: what has a colour, the sheet's teal and sand and its mirrors' red, and not the ground or the
-  // page's keys, which are grays. How wide and how tall it is, and how much of the box above the view's strip.
+  // page's overlaid controls. How wide and how tall it is, and how much of the box above the view's strip.
   // alone: the sheet with the page's figure put out of sight under it.)
   const inkOf = async (alone = false) => {
     // (the page's marks are out of sight both times: each stands a little beyond its point, outside the outline that is
     // measured here, and since Sat 12 Dec 2026 it has its feature's colour, where it was a gray and so no ink)
     const away = alone ? ['c3', 'labels3'] : ['labels3'];
     await P.evaluate((ids) => { for (const id of ids) { const el = document.getElementById(id); el.dataset.was = el.style.visibility; el.style.visibility = 'hidden'; for (const c of id === 'labels3' ? el.children : []) { c.dataset.was = c.style.visibility; c.style.visibility = 'hidden'; } } }, away);
-    const shot = (await P.locator('#stage3').screenshot()).toString('base64');
+    // The teal selection outline now sits over #stage3 in wide windows.
+    // Preserve the space it reserves for the camera, exclude its ink.
+    const shot = (await P.locator('#stage3').screenshot({
+      style: '#ctrl-bar, .win-bar, .fps-row { opacity: 0 !important; }',
+    })).toString('base64');
     await P.evaluate((ids) => { for (const id of ids) { const el = document.getElementById(id); for (const c of [el, ...(id === 'labels3' ? el.children : [])]) { c.style.visibility = c.dataset.was || ''; delete c.dataset.was; } } }, away);
     return P.evaluate(async (b64) => {
       const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();

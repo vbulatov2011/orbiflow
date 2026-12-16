@@ -147,3 +147,48 @@ test('a label of the page in an exposed frame: over the way its point went, fain
   assert.ok(Math.abs(up.ang + Math.PI / 2) < 1e-9);
   assert.equal(smearOf(1000, 0, 14).opacity, LABEL_FAINTEST, 'not let vanish on the fastest turn');
 });
+
+
+test('large exposures add full-size samples only after timely, distinct GPU results and shed them under pressure', () => {
+  const budget = R3.createMotionBudget(), base = capFor(1945 * 1234);
+  assert.equal(base, 16);
+  let frame = 0;
+  function record(ms, { n = base + budget.extra, lag = 1, inFlight = 0, timed = true } = {}) {
+    frame++;
+    budget.record(n, base, { gpuFrameSeq: frame, gpuSampleFrame: frame - lag, gpuMs: ms,
+      gpuInFlight: inFlight, timerSupported: timed });
+  }
+  for (const opts of [{ timed: false }, { n: 8 }, { inFlight: 2 }, { lag: 20 }]) {
+    for (let i = 0; i < 12; i++) record(4, opts);
+    assert.equal(budget.extra, 0);
+  }
+  budget.reset();
+  for (let i = 0; i < 6; i++) record(5, { lag: i }); // one timer read six times
+  assert.equal(budget.extra, 0);
+  record(6); record(6);
+  assert.equal(budget.extra, 4);
+  for (let i = 0; i < 15; i++) record(7);
+  assert.equal(budget.extra, 8);
+  assert.equal(momentsFor(32, base + budget.extra).gap, 32 / 24);
+  record(14); record(14);
+  assert.equal(budget.extra, 0);
+  for (const opts of [{ inFlight: 2 }, { n: 0 }, { timed: false }, { lag: 20 }]) {
+    for (let i = 0; i < 8; i++) record(7);
+    assert.ok(budget.extra > 0);
+    for (let i = 0; i < 10; i++) record(7, opts);
+    assert.equal(budget.extra, 0);
+  }
+});
+
+test('the hidden line pass follows the current drawable lines, including default x-ray ink', () => {
+  const state = { data: new Float32Array(0), pts: new Float32Array(0), cum: new Float32Array(1) };
+  const line = { points: [0, 0, 0, 1, 0, 0] };
+  for (const [lines, xray] of [
+    [[line], true], [[{ ...line, xray: 0 }], false],
+    [[{ ...line, xray: 0 }, { ...line, xray: 0.2 }], true],
+    [[{ ...line, width: 0 }, { ...line, alpha: 0 }], false], [[], false],
+  ]) {
+    R3.packLines(lines, 1, 1, state);
+    assert.equal(state.xray, xray);
+  }
+});

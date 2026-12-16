@@ -536,12 +536,13 @@ export function createPageFidelity(deps) {
       const stageGm = !surf.guest || guest?.onTorus?.() ? getStage()?.getGpuMetrics?.() : null;
       if (stageGm) return stageGm;
       if (!pattern) {
+        const metrics = guest?.getGpuMetrics?.();
+        if (metrics) return metrics;
         return {
           source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
           totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
           timerSupported: false,
           renderW: surfEl?.width || 0, renderH: surfEl?.height || 0,
-          ...guest?.getGpuMetrics?.(),
         };
       }
     }

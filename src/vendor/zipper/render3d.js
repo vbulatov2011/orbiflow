@@ -151,8 +151,9 @@
 //     the frame's own view.
 //   How many moments. So many that two neighbours are no more than EXPOSE_GAP css px apart where the picture goes
 //     fastest (a sample of the surface's vertices is followed across the step), EXPOSE_MOST at the most, and no
-//     more than the canvas's pixels allow (EXPOSE_BUDGET, capFor: 16 on a canvas of 2.4 million pixels, where a
-//     moment cost 0.5 ms on an Apple M4). When a cap binds the exposure is not made shorter: the moments stand
+//     more than the initial pixel budget allows (EXPOSE_BUDGET, capFor: 16 on a canvas of 2.4 million pixels, where a
+//     moment cost 0.5 ms on an Apple M4). On a single-pass solid, measured GPU headroom may buy up to 8 more
+//     (createMotionBudget). When a cap binds the exposure is not made shorter: the moments stand
 //     further apart, and blurInfo() says so (capped, gap). The frames come first: when the frames after exposed
 //     ones come late too often, the cap is lowered (createExposureGuard), never below EXPOSE_LEAST, and given back
 //     a step at a time when they keep their time. After a still the buffers and the GPU's pipelines are made ready
@@ -192,6 +193,7 @@
 //     false.
 
 import { SURFACE_FRONT, SURFACE_BACK, SURFACE_GHOST, SURFACE_OPACITY, MOTIF_FILL_3D, GROUND, INK, MUTED, PRINT_FRONT, PRINT_BACK, hexToRgb } from '../folding/palette.js';
+import { createGpuFrameMonitor } from '../../gpu-monitor.js';
 import { openCanvasBounds } from '../../open-space.js';
 
 const DEG = Math.PI / 180;
@@ -307,7 +309,7 @@ function makeCamera() {
 // ---- the shutter's pure parts (see "The shutter" at the top of the file) ----
 const EXPOSE_GAP = 1;              // css px: the most two neighbouring moments are apart where the picture goes fastest
 const EXPOSE_MOST = 48;            // the most moments one frame is drawn with (the cap) ...
-const EXPOSE_BUDGET = 40e6;        // ... and the most pixels its moments have together: a canvas of 2.4 million pixels gets 16.
+const EXPOSE_BUDGET = 40e6;        // ... and the starting budget in pixels: a canvas of 2.4 million pixels gets 16.
                                    // (An Apple M4 draws a million pixels of one moment in 0.21 ms: the 532 globe of 19 515
                                    // triangles with its print, 4, 8, 16, 31 and 46 moments in 5.3, 8.5, 11.3, 19.5 and 26.7 ms
                                    // a frame of the whole page against 3.9 ms sharp; headless Chrome on Metal, Sat 12 Dec 2026.
@@ -327,6 +329,37 @@ function linToSrgb(v) { return v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 
 
 /** The most moments a frame of so many pixels is drawn with: the cap, and no more than the budget of pixels pays for. */
 function capFor(pixels) { return Math.max(EXPOSE_LEAST, Math.min(EXPOSE_MOST, Math.floor(EXPOSE_BUDGET / Math.max(1, pixels)))); }
+// The fixed pixel budget left visible copies on large canvases even
+// when the GPU had time to spare. Try four more full-resolution poses
+// after three distinct, cheap GPU timings at the cap. Never increase
+// the work by more than half, or by more than one group of layers.
+// Repeated pressure, a queue or stale samples withdraw the extra work.
+// The independent frame-clock guard can always lower the cap further.
+function createMotionBudget() {
+  let cheap = 0, hot = 0, extra = 0, since = 0, last = 0;
+  const reset = () => { cheap = hot = extra = since = last = 0; };
+  function record(n, base, metrics) {
+    const { gpuFrameSeq: frame, gpuSampleFrame: sample, gpuMs: ms } = metrics;
+    if (n < base || !metrics.timerSupported) { reset(); return; }
+    if (!since) since = frame;
+    if (metrics.gpuInFlight >= 2 || frame - (last || since) > 8) { reset(); return; }
+    if (!(sample >= since && sample > last && sample <= frame && ms > 0)) return;
+    last = sample;
+    // Leave 4.7 ms of a 60 Hz frame for compositing and other work.
+    // Estimate the price of the next four poses from the current limit.
+    const at = base + extra;
+    cheap = n >= at && ms * (at + 4) <= 12 * at ? cheap + 1 : 0;
+    hot = ms > 12 ? hot + 1 : 0;
+    if (hot >= 2 || ms > 16) { reset(); return; }
+    if (cheap >= 3) {
+      extra = Math.min(extra + 4, Math.floor(base / 2), EXPOSE_LAYERS);
+      cheap = 0;
+      since = frame + 1;
+    }
+  }
+  return { get extra() { return extra; }, record, reset };
+}
+
 /**
  * With how many moments a step is exposed in which the fastest point goes `travel` css px: so many that neighbours
  * are no more than `gap` apart, `most` at the most and EXPOSE_LEAST at the least. -> { n, gap, capped }: n = 0 for a
@@ -627,20 +660,27 @@ export function hiddenBehind(pos, n, tri, m, pv, points, slack = 0, scratch = nu
     else H[j] = NaN;
   }
   const qx = new Float64Array(k), qy = new Float64Array(k), qw = new Float64Array(k);
-  let left = 0;
+  // On a tiled sheet the few marks can occupy one tile out of hundreds.
+  // Reject triangles outside the whole query, including every horizon probe.
+  let left = 0, minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
   for (let i = 0; i < k0; i++) {
     const p = points[i], w = v[3] * p[0] + v[7] * p[1] + v[11] * p[2] + v[15], o = i * per;
     if (w > 1e-9) {
       const x = (v[0] * p[0] + v[4] * p[1] + v[8] * p[2] + v[12]) / w, y = (v[1] * p[0] + v[5] * p[1] + v[9] * p[2] + v[13]) / w;
       for (let j = 0; j < per; j++) { qx[o + j] = x + (j === 1 ? -spread[0] : j === 2 ? spread[0] : 0); qy[o + j] = y + (j === 3 ? -spread[1] : j === 4 ? spread[1] : 0); qw[o + j] = w; left++; }
+      for (let j = o; j < o + per; j++) {
+        minX = Math.min(minX, qx[j]); maxX = Math.max(maxX, qx[j]);
+        minY = Math.min(minY, qy[j]); maxY = Math.max(maxY, qy[j]);
+      }
     } else for (let j = 0; j < per; j++) qw[o + j] = -1;
   }
   for (let j = 0, e = 3 * m; j < e && left > 0; j += 3) {
     const a = 3 * tri[j], b = 3 * tri[j + 1], c = 3 * tri[j + 2];
     const ax = H[a], bx = H[b], cx = H[c];
     const x0 = Math.min(ax, bx, cx), x1 = Math.max(ax, bx, cx);
-    if (!(x1 >= x0)) continue;                     // (a vertex behind the eye: NaN)
+    if (!(x1 >= x0) || x0 > maxX || x1 < minX) continue;                     // (a vertex behind the eye: NaN)
     const ay = H[a + 1], by = H[b + 1], cy = H[c + 1], y0 = Math.min(ay, by, cy), y1 = Math.max(ay, by, cy);
+    if (y0 > maxY || y1 < minY) continue;
     for (let i = 0; i < k; i++) {
       if (out[i] || qw[i] < 0) continue;
       const px = qx[i], py = qy[i];
@@ -698,6 +738,7 @@ function warnOnce(msg) { if (!warned.has(msg)) { warned.add(msg); console.warn(m
  * state = { data: Float32Array, pts: Float32Array, cum: Float32Array } is grown as needed; returns the segment count.
  */
 function packLines(lines, dashUnit, pxWorld, state) {
+  state.xray = false;
   let cap = 0, longest = 0;
   for (const L of lines) {
     const k = L && L.points ? (L.points.length / 3) | 0 : 0;
@@ -726,6 +767,7 @@ function packLines(lines, dashUnit, pxWorld, state) {
       P[3 * k] = x; P[3 * k + 1] = y; P[3 * k + 2] = z; k++;
     }
     if (k === 0) continue;
+    if (xray > 0) state.xray = true;
     let loop = !!L.loop && k >= 3, total = cum[k - 1];
     if (loop) {
       const dx = P[0] - P[3 * k - 3], dy = P[1] - P[3 * k - 2], dz = P[2] - P[3 * k - 1], d = Math.hypot(dx, dy, dz);
@@ -1056,7 +1098,8 @@ vec4 gather(ivec2 p) {
   for (int i = 0; i < ${EXPOSE_LAYERS}; i++) {
     if (i >= uCount) break;
     vec4 t = texelFetch(uSrc, ivec3(p, i), 0);
-    s += vec4(toLin(t.rgb) - ground, t.a);
+    // Transparent clear pixels contain the background with zero coverage.
+    if (t.a > 0.0) s += vec4(toLin(t.rgb) - ground, t.a);
   }
   return s * uScale;
 }`;
@@ -1375,7 +1418,7 @@ function stubRenderer(canvas, labelLayer) {
   const view = viewFromAzEl();
   const nop = () => {};
   return {
-    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0, drawCalls: 0, fboPasses: 0 },
+    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 },
     setSurface: nop, updatePositions: nop, setLines: nop, setMarkers: nop, setFrame: nop, setStyle: nop, render: nop,
     onChange: () => nop, onDraw: () => nop, project: () => [0, 0, false], hidden: (points) => new Array(points ? points.length : 0).fill(false), getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
     setView: nop, resetView: nop, resize: nop, dispose: nop, reducedMotion: false, lost: false,
@@ -1427,8 +1470,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   let camVersion = 1, emittedVersion = 0, matVersion = 0;
   const listeners = new Set();
   const drawn = new Set();                 // told after every frame drawn (onDraw)
-  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0, drawCalls: 0, fboPasses: 0 };
+  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 };
   let lost = false, disposed = false, inDraw = false;
+  const gpu = createGpuFrameMonitor(gl, {
+    source: canvas.id === 'zipc' ? 'gl3-zip' : 'gl3-unf', everyNthMoving: 2, strictDrawCounts: true,
+    getMeta: () => ({ shutTaps: stats.moments }),
+  });
   let rafId = 0, lastUserRender = -1e9, lastTick = -1e9, needsDraw = false, lastAdvance = 0;
   let threeHold = 0;                       // > 0 while the passes for three overlapping sheets are switched on
   const labelEls = [];
@@ -1453,7 +1500,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     on: shutter,                           // true | false | a number of frames | a function giving one of them
     ok: null,                              // can moments be drawn and added up on this context? (null: not tried yet)
     float: false,                          // can it draw into half floats? (without: no more moments than the layers hold)
-    guard: createExposureGuard(),
+    guard: createExposureGuard(), budget: createMotionBudget(),
     cut: false, move: false, own: false,   // what was said of the camera's change since the frame on the canvas
     moveAt: -1e9, wheelAt: -1e9,           // when a step of the camera was last drawn; when a wheel last turned over the canvas
     plan: { n: 0, travel: 0, gap: 0, capped: false, moved: false, why: 'first' }, peek: { n: 0, travel: 0, gap: 0, capped: false, moved: false, why: 'first' },
@@ -1463,7 +1510,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     frame: new Float32Array(18),           // six points of the frame's sphere, for a scene with no surface
     jitter: new Float32Array(2 * EXPOSE_MOST),
     back: new Float32Array([1, 1, 1]),     // the ground the canvas is seen on, as 8 bits hold it
-    arr: null, depth: null, fbo: null,     // the moments' layers, their depth and stencil, the framebuffer they are drawn through
+    arr: null, depth: null, layers: null,     // the moments' layers, their depth and stencil, one framebuffer per layer
     sum: null, sumFbo: null,               // the sum of the groups of moments before the last (half floats)
     w: 0, h: 0, warm: false, warmNext: false, warmTimer: 0,
     lastAt: -1e9, lastN: 0,                // when the last exposed frame was drawn, and with how many moments
@@ -1485,7 +1532,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     // the shutter's two passes, and the one triangle they are drawn with (a context that cannot make them draws sharp)
     g.triVao = gl.createVertexArray();
     try { g.addP = makeProgram(gl, FULL_VS, EXPOSE_ADD_FS); g.outP = makeProgram(gl, FULL_VS, EXPOSE_OUT_FS); } catch (e) { g.addP = g.outP = null; warnOnce('render3d: the shutter cannot be made here, every frame is drawn sharp: ' + (e && e.message)); }
-    expo.arr = expo.depth = expo.fbo = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.ok = null; expo.warm = false;   // (a new context has none of the old one's)
+    expo.arr = expo.depth = expo.layers = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.ok = null; expo.warm = false;   // (a new context has none of the old one's)
     expo.float = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
     // surface
     g.surfVao = gl.createVertexArray();
@@ -1781,13 +1828,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       const pr = m && surf.uv && style.print && style.print.mode > 0 ? style.print : null;
       const sdfTex = pr && pr.mode === 3 ? printTexture(pr.tex) : null;
       if (G.patTex && !(style.print && style.print.mode === 3)) dropPrintTexture();
-      fr.m = m; fr.solid = solid; fr.pr = pr; fr.sdfTex = sdfTex;
+      fr.m = m; fr.solid = solid; fr.pr = pr; fr.sdfTex = sdfTex; fr.materialBound = false;
 
       // The picture: a still, drawn onto the canvas as ever; or, of a step of the camera, what a shutter that stood
       // open from the last frame's view to this one would have taken (see "The shutter" at the top of the file).
       const W = canvas.width, H = canvas.height;
-      // Count what actually reaches WebGL, including warm-up and multi-group sums.
-      stats.drawCalls = stats.fboPasses = 0;
+      gpu.beginFrame(W, H, performance.now(), plan.n > 0);
       let moments = plan.n;
       if (moments && !ensureExposure(W, H)) { moments = plan.n = 0; plan.gap = 0; plan.capped = false; plan.why = 'none'; }
       if (moments > EXPOSE_LAYERS && !expo.sum) {        // (no sum on this context after all: as many as the layers hold)
@@ -1806,14 +1852,23 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       stats.moments = moments;
       stats.normalsMs = tn; stats.sortMs = ts; stats.cpuMs = performance.now() - t0; stats.frames++;
       keepShot(t0, plan, moments, W, H);
-    } finally { inDraw = false; }
+    } finally {
+      inDraw = false;
+      expo.budget.record(stats.moments, capFor(canvas.width * canvas.height), gpu.endFrame());
+    }
     // (after the frame, for what the page sets down beside it: its own marks, which follow the picture into a smear and out of it)
     for (const cb of drawn) { try { cb(); } catch (e) { console.error(e); } }
   }
 
   // ---- the shutter (see "The shutter" at the top of the file) ----
   /** The most moments a frame may be drawn with now: the guard's cap, what the canvas's pixels allow, and what this context can add up. */
-  function mostMoments() { return Math.max(EXPOSE_LEAST, Math.min(expo.guard.most, capFor(canvas.width * canvas.height), expo.float ? EXPOSE_MOST : EXPOSE_LAYERS)); }
+  function mostMoments() {
+    const full = capFor(canvas.width * canvas.height);
+    // Extra poses are for the single-pass opaque surface only. A faded
+    // rim or hidden lines still need the full set of geometry passes.
+    const extra = surf.m && opaqueSheet() && !lineState.xray ? expo.budget.extra : 0;
+    return Math.min(expo.guard.most, full + extra, expo.float ? EXPOSE_MOST : EXPOSE_LAYERS);
+  }
   /**
    * With how many moments the frame about to be drawn is exposed (P.n; 0: it is drawn sharp, and P.why says why), how
    * far its fastest point goes (P.travel, css px) and how far apart its moments stand there (P.gap); P.moved: the
@@ -1890,13 +1945,13 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   function dropExposure() {
     if (gl && G && !lost) {
-      if (expo.fbo) gl.deleteFramebuffer(expo.fbo);
+      if (expo.layers) for (const fbo of expo.layers) gl.deleteFramebuffer(fbo);
       if (expo.sumFbo) gl.deleteFramebuffer(expo.sumFbo);
       if (expo.arr) gl.deleteTexture(expo.arr);
       if (expo.sum) gl.deleteTexture(expo.sum);
       if (expo.depth) gl.deleteRenderbuffer(expo.depth);
     }
-    expo.arr = expo.depth = expo.fbo = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.warm = false;
+    expo.arr = expo.depth = expo.layers = expo.sum = expo.sumFbo = null; expo.w = expo.h = 0; expo.warm = false;
   }
   /**
    * The shutter's buffers for a canvas of W by H: EXPOSE_LAYERS layers for the moments (8 bits, as the canvas), their
@@ -1919,11 +1974,19 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     expo.depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, expo.depth); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH24_STENCIL8, W, H);
     gl.bindRenderbuffer(gl.RENDERBUFFER, null);
-    expo.fbo = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.fbo);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, 0);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, expo.depth);
-    let ok = made();
+    // The same array and depth storage serve every moment. Keep their
+    // attachments fixed so a turn does not revalidate dozens of FBOs.
+    let ok = true;
+    expo.layers = [];
+    for (let layer = 0; layer < EXPOSE_LAYERS; layer++) {
+      const fbo = gl.createFramebuffer();
+      if (!fbo) { ok = false; break; }
+      expo.layers.push(fbo);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fbo);
+      gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, layer);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_STENCIL_ATTACHMENT, gl.RENDERBUFFER, expo.depth);
+      if (!made()) { ok = false; break; }
+    }
     if (ok && expo.float) {
       expo.sum = gl.createTexture();
       gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, expo.sum);
@@ -1956,15 +2019,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   /** One moment: the scene as the camera Mc sees it, over the ground, into a layer. */
   function drawMoment(Mc, radius, layer) {
-    stats.fboPasses++;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.fbo);
-    gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, layer);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, expo.layers[layer]);
     drawScene(Mc, radius, expo.back);
     gl.invalidateFramebuffer(gl.FRAMEBUFFER, depthAndStencil);   // (nothing of them is kept: no GPU need store them)
   }
   /** The first `count` layers, each times `scale`, added to the sum (`first`: the sum begins with them). */
   function addMoments(count, scale, first, W, H) {
-    stats.fboPasses++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, expo.sumFbo);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.colorMask(true, true, true, true);
@@ -1974,7 +2034,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.useProgram(G.addP.prog);
     gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uCount, count); gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
     gl.bindVertexArray(G.triVao);
-    stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /** The first `count` layers, each times `scale`, and the sum (of `summed` groups) with them, onto the canvas. */
   function outMoments(count, summed, scale, W, H) {
@@ -1986,7 +2046,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uSum, 2); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uSummed, summed);
     gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
     gl.bindVertexArray(G.triVao);
-    stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function afterExposure() {                // the GL state as a still leaves it
     unbindExposure();
@@ -2045,7 +2105,67 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
 
   // What the passes of one frame's scene share (drawNow fills it in before the first of them).
-  const fr = { m: 0, solid: false, pr: null, sdfTex: null, exposed: false };
+  const fr = { m: 0, solid: false, pr: null, sdfTex: null, materialBound: false, exposed: false };
+  // Camera uniforms vary between moments. The material, sampler on
+  // unit zero and palette belong to the same program for the whole frame.
+  function bindMaterial(u, pr, sdfTex) {
+    gl.uniform3fv(u.uFront, style.front); gl.uniform3fv(u.uBack, style.back); gl.uniform3fv(u.uGhost, style.ghost);
+    gl.uniform3fv(u.uFill, style.fill);
+    gl.uniform1f(u.uOpacity, style.opacity);
+    // the print (pr, above); a shape print whose texture this GPU cannot hold is no print
+    gl.uniform1i(u.uPat, pr && !(pr.mode === 3 && !sdfTex) ? pr.mode : 0);
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex || G.blankTex); gl.uniform1i(u.uPatT, 0);
+    if (pr) {
+      gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
+      gl.uniform3fv(u.uPatF0, style.printFront[0]); gl.uniform3fv(u.uPatF1, style.printFront[1]);
+      gl.uniform3fv(u.uPatB0, style.printBack[0]); gl.uniform3fv(u.uPatB1, style.printBack[1]);
+    }
+    gl.uniform1f(u.uGhostMix, style.ghostMix);
+    if (u['uPalF[0]']) gl.uniform3fv(u['uPalF[0]'], style.palF);
+    if (u['uPalB[0]']) gl.uniform3fv(u['uPalB[0]'], style.palB);
+    // the rim that fades: only on a surface that brought its paper coordinates
+    const fd = surf.uv ? style.fade : null;
+    if (u.uFade) gl.uniform1i(u.uFade, fd ? fd.mode : 0);
+    if (fd && u.uFadeP) { gl.uniform3fv(u.uFadeP, fd.p); gl.uniform3fv(u.uFadeQ, fd.q); gl.uniform3fv(u.uFadeK, fd.k); gl.uniform3fv(u.uFadeC, fd.c); }
+  }
+
+  const opaqueSheet = () => style.opacity === 1 && !(surf.uv && style.fade);
+
+  function drawDepth(Mc, three, drawSurface) {
+    // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
+    gl.useProgram(G.depthP.prog);
+    gl.uniformMatrix4fv(G.depthP.u.uProj, false, Mc.proj); gl.uniformMatrix4fv(G.depthP.u.uView, false, Mc.view);
+    gl.disable(gl.BLEND); gl.colorMask(false, false, false, false);
+    if (three) {
+      // F: which way the FARTHEST sheet faces, into stencil bit 7. (The last fragment to pass GREATER is the
+      // farthest; front faces set the bit, back faces clear it. WebGL wants one reference value for both
+      // faces, hence two operations and not two references.) Its depth is thrown away again.
+      gl.enable(gl.STENCIL_TEST);
+      gl.clearDepth(0); gl.clear(gl.DEPTH_BUFFER_BIT);
+      gl.depthFunc(gl.GREATER);
+      gl.stencilMask(0x80); gl.stencilFunc(gl.ALWAYS, 0x80, 0xFF);
+      gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.ZERO);
+      drawSurface();
+      gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
+      // ... and A also counts the sheets over every sample, into stencil bits 0-6
+      gl.stencilMask(0x7F); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.INCR, gl.INCR);
+    }
+    // A: depth of the nearest sheet
+    gl.depthFunc(gl.LESS);
+    drawSurface();
+    if (three) {
+      // Z: forget everything except where there are exactly three sheets (one triangle over the whole canvas).
+      // Afterwards the stencil reads 0 (not three sheets), 0x03 (three; the farthest shows its back) or
+      // 0x83 (three; the farthest shows its front).
+      gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
+      gl.stencilMask(0xFF); gl.stencilFunc(gl.NOTEQUAL, 3, 0x7F); gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
+      gl.useProgram(G.fullP.prog); gl.bindVertexArray(G.fullVao);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(G.surfVao);
+      gl.stencilMask(0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    }
+  }
+
   /**
    * The scene as the camera Mc sees it (its frame's sphere of radius `radius`), into the framebuffer that is bound:
    * the passes A to D of the top of the file. ground: null for the canvas itself (cleared to style.background, or to
@@ -2064,68 +2184,30 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.enable(gl.DEPTH_TEST);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // premultiplied alpha everywhere
     if (m) {
-      const drawSurface = () => { stats.drawCalls++; gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0); };
+      const drawSurface = () => gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0);
       const three = !solid && G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
       gl.bindVertexArray(G.surfVao);
-      // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
-      gl.useProgram(G.depthP.prog);
-      gl.uniformMatrix4fv(G.depthP.u.uProj, false, Mc.proj); gl.uniformMatrix4fv(G.depthP.u.uView, false, Mc.view);
-      gl.disable(gl.BLEND); gl.colorMask(false, false, false, false);
-      if (three) {
-        // F: which way the FARTHEST sheet faces, into stencil bit 7. (The last fragment to pass GREATER is the
-        // farthest; front faces set the bit, back faces clear it. WebGL wants one reference value for both
-        // faces, hence two operations and not two references.) Its depth is thrown away again.
-        gl.enable(gl.STENCIL_TEST);
-        gl.clearDepth(0); gl.clear(gl.DEPTH_BUFFER_BIT);
-        gl.depthFunc(gl.GREATER);
-        gl.stencilMask(0x80); gl.stencilFunc(gl.ALWAYS, 0x80, 0xFF);
-        gl.stencilOpSeparate(gl.FRONT, gl.KEEP, gl.KEEP, gl.REPLACE); gl.stencilOpSeparate(gl.BACK, gl.KEEP, gl.KEEP, gl.ZERO);
-        drawSurface();
-        gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
-        // ... and A also counts the sheets over every sample, into stencil bits 0-6
-        gl.stencilMask(0x7F); gl.stencilFunc(gl.ALWAYS, 0, 0xFF); gl.stencilOp(gl.KEEP, gl.INCR, gl.INCR);
-      }
-      // A: depth of the nearest sheet
-      gl.depthFunc(gl.LESS);
-      drawSurface();
-      if (three) {
-        // Z: forget everything except where there are exactly three sheets (one triangle over the whole canvas).
-        // Afterwards the stencil reads 0 (not three sheets), 0x03 (three; the farthest shows its back) or
-        // 0x83 (three; the farthest shows its front).
-        gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
-        gl.stencilMask(0xFF); gl.stencilFunc(gl.NOTEQUAL, 3, 0x7F); gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
-        gl.useProgram(G.fullP.prog); gl.bindVertexArray(G.fullVao);
-        stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(G.surfVao);
-        gl.stencilMask(0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
-      }
+      // Fully opaque, unfaded sheets can write their own depth. Equal depth
+      // still selects the last fragment. A faded rim needs the separate depth
+      // pass, even when its interior is opaque.
+      const opaque = opaqueSheet();
+      if (opaque) gl.disable(gl.BLEND);
+      else drawDepth(Mc, three, drawSurface);
       // ---- colour ----
       const u = G.surfP.u;
       gl.useProgram(G.surfP.prog);
       gl.uniformMatrix4fv(u.uProj, false, Mc.proj); gl.uniformMatrix4fv(u.uView, false, Mc.view);
-      gl.uniform3fv(u.uFront, style.front); gl.uniform3fv(u.uBack, style.back); gl.uniform3fv(u.uGhost, style.ghost);
-      gl.uniform3fv(u.uFill, style.fill);
-      gl.uniform1f(u.uOpacity, style.opacity);
-      // the print (pr, above); a shape print whose texture this GPU cannot hold is no print
-      gl.uniform1i(u.uPat, pr && !(pr.mode === 3 && !sdfTex) ? pr.mode : 0);
-      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, sdfTex || G.blankTex); gl.uniform1i(u.uPatT, 0);
-      if (pr) {
-        gl.uniform4fv(u.uPatI, pr.I); gl.uniform3fv(u.uPatO, pr.O);
-        gl.uniform3fv(u.uPatF0, style.printFront[0]); gl.uniform3fv(u.uPatF1, style.printFront[1]);
-        gl.uniform3fv(u.uPatB0, style.printBack[0]); gl.uniform3fv(u.uPatB1, style.printBack[1]);
+      if (!fr.materialBound) {
+        bindMaterial(u, pr, sdfTex);
+        fr.materialBound = true;
       }
-      gl.uniform1f(u.uGhostMix, style.ghostMix);
-      if (u['uPalF[0]']) gl.uniform3fv(u['uPalF[0]'], style.palF);
-      if (u['uPalB[0]']) gl.uniform3fv(u['uPalB[0]'], style.palB);
-      // the rim that fades: only on a surface that brought its paper coordinates
-      const fd = surf.uv ? style.fade : null;
-      if (u.uFade) gl.uniform1i(u.uFade, fd ? fd.mode : 0);
-      if (fd && u.uFadeP) { gl.uniform3fv(u.uFadeP, fd.p); gl.uniform3fv(u.uFadeQ, fd.q); gl.uniform3fv(u.uFadeK, fd.k); gl.uniform3fv(u.uFadeC, fd.c); }
       // B: everything behind the nearest sheet, back to front. B and C split the fragments at "two depth steps
       // behind the nearest sheet" instead of at exact equality with it, so a GPU whose depths are not
       // bit-identical from pass to pass still puts every fragment of the nearest sheet into C and nowhere else.
-      gl.colorMask(true, true, true, true); gl.depthMask(false); gl.enable(gl.BLEND); gl.depthFunc(gl.GREATER);
-      gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, -2);
+      if (!opaque) {
+        gl.colorMask(true, true, true, true); gl.depthMask(false); gl.enable(gl.BLEND); gl.depthFunc(gl.GREATER);
+        gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(0, -2);
+      }
       if (three) {
         // Where there are exactly three sheets, two lie behind the nearest one. This draw takes, there, only the
         // faces turned the way the farthest sheet is turned; the next draw takes the faces turned the other way.
@@ -2154,10 +2236,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.uniformMatrix4fv(u.uPV, false, Mc.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
       gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, biasConst);
       gl.bindVertexArray(G.lineVao);
-      gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      if (lineState.xray) {
+        gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
+        gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      }
       gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
     }
     if (markState.count) {
       const u = G.markP.u;
@@ -2168,9 +2252,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, 2 * biasConst);
       gl.bindVertexArray(G.markVao);
       gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
       gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
     }
     gl.bindVertexArray(null);
     gl.depthMask(true); gl.depthFunc(gl.LESS);
@@ -2487,6 +2571,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     placeLost();
     const b = openCanvasBounds(canvas, w, h);
     if (sized || w !== cssW || h !== cssH || ratio !== dpr || Math.abs(b.openW - openW) > 0.25) {
+      expo.budget.reset();
       cssW = w; cssH = h; dpr = ratio; openW = b.openW; shiftX = b.shiftX;
       if (expo.ok === false) expo.ok = null;           // (the shutter's buffers may fit a canvas of another size)
       for (const el of labelEls) el._w = 0;          // measure the labels again (the page's CSS may size them by the window)
@@ -2688,12 +2773,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   function hideLost() { if (lostNote) { lostNote.remove(); lostNote = null; } }
   function onContextLost(e) {
     e.preventDefault();
-    lost = true; G = null;
+    lost = true; G = null; gpu.onContextLost(); expo.budget.reset();
     if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
     showLost();
   }
   function onContextRestored() {
-    lost = false;
+    lost = false; gpu.reinit(gl);
     try { initGL(); } catch (err) { console.error(err); lost = true; return; }
     hideLost();
     stats.frames = 0; shot.valid = false; shot.exposed = false;
@@ -2752,6 +2837,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     if (expo.warmTimer) { clearTimeout(expo.warmTimer); expo.warmTimer = 0; }
     for (const el of labelEls) el.remove();
     labelEls.length = 0; listeners.clear(); drawn.clear();
+    gpu.dispose();
     dropExposure();
     if (G && !lost) {
       for (const k of ['posBuf', 'nrmBuf', 'tintBuf', 'uvBuf', 'fadeBuf', 'idxBuf', 'cornerBuf', 'lineBuf', 'quadBuf', 'markBuf']) gl.deleteBuffer(G[k]);
@@ -2782,10 +2868,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     // Never infer the last submission from blurInfo(), which can describe a pending view.
     getGpuMetrics() {
       if (!stats.frames || lost || disposed) return null;
-      return { drawCalls: stats.drawCalls, fboPasses: stats.fboPasses, shutTaps: stats.moments,
-        renderW: canvas.width, renderH: canvas.height, gpuFrameSeq: stats.frames };
+      return gpu.snapshot();
     },
-    setShutter(v) { expo.on = v; expo.guard.reset(); armWarm(); },
+    setShutter(v) { expo.on = v; expo.guard.reset(); expo.budget.reset(); armWarm(); },
     setTurn(fn) { turn = typeof fn === 'function' ? fn : null; },
     cut() { expo.cut = true; },
     blurInfo() {
@@ -2812,5 +2897,5 @@ export const __test = { qMul, qAxisAngle, qNormalize, qSlerp, qToMat3, cameraMat
   labelBox, clipLength, lineCover, projectSegments, chooseLabelSpots, makeLabelScratch, LABEL_GAP, LABEL_PAD, LABEL_CLEAR, LABEL_MARGIN, LABEL_W, LABEL_SPOTS, LABEL_WAIT,
   LABEL_STYLE,
   // the shutter's pure parts
-  srgbToLin, linToSrgb, smearOf, LABEL_SMEAR_MIN, LABEL_FAINTEST, momentsFor, capFor, cameraBetween, screenTravel, exposureJitter, shiftCamera, exposedValue, createExposureGuard,
+  srgbToLin, linToSrgb, smearOf, LABEL_SMEAR_MIN, LABEL_FAINTEST, momentsFor, capFor, createMotionBudget, cameraBetween, screenTravel, exposureJitter, shiftCamera, exposedValue, createExposureGuard,
   EXPOSE_GAP, EXPOSE_MOST, EXPOSE_BUDGET, EXPOSE_BLAME, EXPOSE_LEAST, EXPOSE_LAYERS, EXPOSE_MIN, EXPOSE_LADDER, EXPOSE_ADD_FS, EXPOSE_OUT_FS, FULL_VS };
