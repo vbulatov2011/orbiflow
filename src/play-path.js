@@ -5,13 +5,35 @@ export const PATH = { min: 0.25, max: 16, detent: 0.07, hold: 500 };
 export const PATH0 = Object.freeze({ rate: 1, dir: null });
 
 const r2 = (x) => Math.round(x * 100) / 100;
+const NAMED_DIR_RE = /^(horo|orbit|mirror|glide|cut|spin|cw|ccw)(?:\.(\d{1,3}))?$/;
 
-/** Any input made a path: the pace within its bounds, never 0; the direction a whole degree in [0, 360), or null. */
+/** Parse a `dir` value into `{ kind: 'deg', deg, token }` or `{ kind, param, token }`, or null when unset/invalid. */
+export function parseWayDir(dir) {
+  if (dir === null || dir === undefined) return null;
+  if (typeof dir === 'number') {
+    if (!Number.isFinite(dir)) return null;
+    const deg = ((Math.round(dir) % 360) + 360) % 360;
+    return { kind: 'deg', deg, token: String(deg) };
+  }
+  const s = String(dir).trim().toLowerCase();
+  if (!s) return null;
+  const num = Number(s);
+  if (Number.isFinite(num)) {
+    const deg = ((Math.round(num) % 360) + 360) % 360;
+    return { kind: 'deg', deg, token: String(deg) };
+  }
+  const m = NAMED_DIR_RE.exec(s);
+  if (!m) return null;
+  const param = m[2] !== undefined ? Number(m[2]) : null;
+  return { kind: m[1], param, token: param !== null ? `${m[1]}.${param}` : m[1] };
+}
+
+/** Any input made a path: the pace within its bounds, never 0; the direction a whole degree in [0, 360), a named trajectory token, or null. */
 export function normPath(p) {
   let rate = p && Number.isFinite(Number(p.rate)) && Number(p.rate) !== 0 ? Number(p.rate) : 1;
   rate = r2(Math.sign(rate) * Math.min(PATH.max, Math.max(PATH.min, Math.abs(rate))));
-  const d = p && p.dir !== null && p.dir !== undefined && p.dir !== '' && Number.isFinite(Number(p.dir)) ? Number(p.dir) : null;
-  return { rate, dir: d === null ? null : ((Math.round(d) % 360) + 360) % 360 };
+  const parsed = p ? parseWayDir(p.dir) : null;
+  return { rate, dir: !parsed ? null : parsed.kind === 'deg' ? parsed.deg : parsed.token };
 }
 
 export const isOwnPath = (p) => !p || (p.rate === 1 && p.dir === null);
@@ -49,12 +71,13 @@ export function rateOfSlider(x) {
 
 /**
  * What a path may set for the picture in front. ctx: { kind: 'H' | 'E' | 'S', uhp, rosette, frieze }.
- * The half-plane's slide is the chart's own zoom along an upright line, and a rosette turns about its one point:
- * neither is turned round here. A direction is a wallpaper's.
+ * Every active geometry (hyperbolic, Euclidean wallpaper/frieze/rosette, spherical) supports choosing Play's
+ * trajectory (`dir`). On UHP, reversing the page's own upright slide via negative rate alone is left off (`reverse: false`),
+ * while explicit `dir` trajectories still obey negative rate.
  */
 export function pathCan(ctx) {
   const ok = !!ctx && (ctx.kind === 'H' || ctx.kind === 'E' || ctx.kind === 'S');
-  return { rate: ok, reverse: ok && !(ctx.kind === 'H' && ctx.uhp) && !ctx.rosette, dir: ok && ctx.kind === 'E' && !ctx.rosette && !ctx.frieze };
+  return { rate: ok, reverse: ok && !(ctx.kind === 'H' && ctx.uhp), dir: ok };
 }
 
 const angOf = (t) => (((Math.atan2(t[1], t[0]) * 180) / Math.PI) % 360 + 360) % 360;
@@ -85,13 +108,22 @@ export function dirTicks(dirs) {
 export function applyPath(line, path, ctx) {
   if (!line || isOwnPath(path)) return line;
   const can = pathCan(ctx);
+  const parsed = parseWayDir(path.dir);
   let out = line;
-  if (can.dir && path.dir !== null && line.t && !line.spin && !line.pan) {
-    const pick = pickDir(ctx.dirs, path.dir);
-    if (pick) out = { ...out, t: [pick.t[0], pick.t[1]], len: pick.len };
+  if (parsed && can.dir) {
+    if (typeof ctx?.resolveDir === 'function') {
+      const custom = ctx.resolveDir(parsed, out);
+      if (custom) out = custom;
+    } else if (parsed.kind === 'deg' && out.t && !out.spin && !out.pan && !ctx?.frieze && !ctx?.rosette) {
+      const pick = pickDir(ctx.dirs, parsed.deg);
+      if (pick) out = { ...out, t: [pick.t[0], pick.t[1]], len: pick.len };
+    }
   }
-  if (can.reverse && path.rate < 0) {
-    if (out.F && out.Fi) out = { ...out, ...reversed(out.F, out.Fi) }; else if (out.axis) out = { ...out, axis: out.axis.map((v) => -v + 0) };
+  const allowRev = can.reverse || (ctx?.kind === 'H' && ctx?.uhp && parsed !== null);
+  if (allowRev && path.rate < 0) {
+    if (out.horo || out.orbit || out.spin) out = { ...out, sense: -(out.sense || 1) };
+    else if (out.F && out.Fi) out = { ...out, ...reversed(out.F, out.Fi) };
+    else if (out.axis) out = { ...out, axis: out.axis.map((v) => -v + 0) };
     else if (out.t) out = { ...out, t: out.t.map((v) => -v + 0) };
   }
   return out;

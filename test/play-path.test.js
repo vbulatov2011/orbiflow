@@ -1,28 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PATH, PATH0, RATE_SLIDER, RATE_DETENTS, normPath, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
+import { PATH, PATH0, RATE_SLIDER, RATE_DETENTS, normPath, parseWayDir, isOwnPath, pathTokens, pathOf, rateOfSlider, sliderOfRate, pathCan, pickDir, dirTicks, applyPath } from '../src/play-path.js';
 
 const mul = (A, B) => { const C = new Array(9).fill(0); for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) for (let k = 0; k < 3; k++) C[i * 3 + j] += A[i * 3 + k] * B[k * 3 + j]; return C; };
 const tx = (s) => [Math.cosh(s), 0, Math.sinh(s), 0, 1, 0, Math.sinh(s), 0, Math.cosh(s)];
 const near = (A, B, eps = 1e-12) => A.every((v, i) => Math.abs(v - B[i]) < eps);
 
-test('a path is made of anything: the pace within its bounds and never 0, the direction a whole degree or none', () => {
+test('a path is made of anything: the pace within its bounds and never 0, the direction a whole degree, a named way, or none', () => {
   assert.deepEqual(normPath(null), { rate: 1, dir: null });
   assert.deepEqual(normPath({ rate: 'x', dir: '' }), { rate: 1, dir: null });
+  assert.deepEqual(normPath({ rate: 'x', dir: 'bogus' }), { rate: 1, dir: null });
   assert.deepEqual(normPath({ rate: 0 }), { rate: 1, dir: null });
   assert.deepEqual(normPath({ rate: 99, dir: -30.4 }), { rate: PATH.max, dir: 330 });
   assert.deepEqual(normPath({ rate: -99 }), { rate: -PATH.max, dir: null });
   assert.deepEqual(normPath({ rate: 9 }), { rate: 9, dir: null });
   assert.deepEqual(normPath({ rate: -0.01, dir: 725 }), { rate: -PATH.min, dir: 5 });
   assert.deepEqual(normPath({ rate: '1.456', dir: '0' }), { rate: 1.46, dir: 0 });
-  assert.ok(isOwnPath(PATH0) && isOwnPath(normPath({})) && !isOwnPath(normPath({ rate: -1 })) && !isOwnPath(normPath({ dir: 0 })));
+  assert.deepEqual(normPath({ rate: 2, dir: 'HORO' }), { rate: 2, dir: 'horo' });
+  assert.deepEqual(normPath({ rate: -4, dir: 'orbit.3' }), { rate: -4, dir: 'orbit.3' });
+  assert.deepEqual(parseWayDir('orbit.3'), { kind: 'orbit', param: 3, token: 'orbit.3' });
+  assert.ok(isOwnPath(PATH0) && isOwnPath(normPath({})) && !isOwnPath(normPath({ rate: -1 })) && !isOwnPath(normPath({ dir: 0 })) && !isOwnPath(normPath({ dir: 'horo' })));
 });
 
 test('the address says a path only where it is not the page\'s own, and reads back the same', () => {
   assert.deepEqual(pathTokens(PATH0), []);
   assert.deepEqual(pathTokens(normPath({ rate: 1.5 })), ['rate=1.5']);
   assert.deepEqual(pathTokens(normPath({ dir: 0 })), ['dir=0']);
-  for (const p of [{ rate: -2, dir: 40 }, { rate: 0.25, dir: null }, { rate: 1, dir: 359 }, { rate: 3.33, dir: 0 }, { rate: 16, dir: null }, { rate: -11.31, dir: 90 }]) {
+  assert.deepEqual(pathTokens(normPath({ dir: 'horo' })), ['dir=horo']);
+  for (const p of [{ rate: -2, dir: 40 }, { rate: 0.25, dir: null }, { rate: 1, dir: 359 }, { rate: 3.33, dir: 0 }, { rate: 16, dir: null }, { rate: -11.31, dir: 90 }, { rate: 4, dir: 'horo' }, { rate: -2, dir: 'orbit.3' }, { rate: 1, dir: 'mirror' }]) {
     const q = new URLSearchParams(pathTokens(normPath(p)).join('&'));
     assert.deepEqual(pathOf((k) => q.get(k)), normPath(p));
   }
@@ -68,13 +73,13 @@ test('the pace slider: a quarter to sixteen times, the page\'s own held at nough
   assert.equal(last, 16);
 });
 
-test('what a path may set: no turning round in the half-plane or on a rosette; a direction on a wallpaper only', () => {
-  assert.deepEqual(pathCan({ kind: 'H' }), { rate: true, reverse: true, dir: false });
-  assert.deepEqual(pathCan({ kind: 'H', uhp: true }), { rate: true, reverse: false, dir: false });
+test('what a path may set: direction on every active geometry; no turning round the half-plane\'s own slide via negative rate alone', () => {
+  assert.deepEqual(pathCan({ kind: 'H' }), { rate: true, reverse: true, dir: true });
+  assert.deepEqual(pathCan({ kind: 'H', uhp: true }), { rate: true, reverse: false, dir: true });
   assert.deepEqual(pathCan({ kind: 'E' }), { rate: true, reverse: true, dir: true });
-  assert.deepEqual(pathCan({ kind: 'E', frieze: true }), { rate: true, reverse: true, dir: false });
-  assert.deepEqual(pathCan({ kind: 'E', rosette: true }), { rate: true, reverse: false, dir: false });
-  assert.deepEqual(pathCan({ kind: 'S' }), { rate: true, reverse: true, dir: false });
+  assert.deepEqual(pathCan({ kind: 'E', frieze: true }), { rate: true, reverse: true, dir: true });
+  assert.deepEqual(pathCan({ kind: 'E', rosette: true }), { rate: true, reverse: true, dir: true });
+  assert.deepEqual(pathCan({ kind: 'S' }), { rate: true, reverse: true, dir: true });
   assert.deepEqual(pathCan({ kind: 'B' }), { rate: false, reverse: false, dir: false });
 });
 
@@ -124,8 +129,8 @@ test('the other way: a flat line and a sphere\'s axis turned round; a hyperbolic
   assert.ok(near(mul(back.F, mul(tx(0.4), back.Fi)), mul(F, mul(tx(-0.4), Fi))));
   assert.equal(back.len, 1.2);
   assert.ok(near(line.F, F) && back.F !== line.F);
-  // (not in the half-plane, not on a rosette)
+  // (not in the half-plane without an explicit dir; a rosette reverses its spin sense)
   assert.equal(applyPath(line, normPath({ rate: -1 }), { kind: 'H', uhp: true }), line);
   const spin = { t: [-1, 0], len: 1, spin: true };
-  assert.equal(applyPath(spin, normPath({ rate: -1 }), { kind: 'E', rosette: true }), spin);
+  assert.deepEqual(applyPath(spin, normPath({ rate: -1 }), { kind: 'E', rosette: true }), { t: [-1, 0], len: 1, spin: true, sense: -1 });
 });

@@ -14,10 +14,12 @@ import { wheelSlide } from './wheel-slide.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const rad = (d) => (d * Math.PI) / 180;
+const CARDINALS = Object.freeze([[0, '→'], [90, '↑'], [180, '←'], [270, '↓']]);
 
 /**
- * deps: { pop, key, getPath, setPath, can() → { rate, reverse, dir }, ticks() → degrees, ownDir() → degrees | null,
- *         onOpen(), onClose() }
+ * deps: { pop, key, getPath, setPath, can() → { rate, reverse, dir }, ticks() → degrees,
+ *         lineTicks?() → degrees, ways?() → [{ id, label, title, kind }],
+ *         ownDir() → degrees | null, activeDir?() → degrees | null, onOpen(), onClose() }
  */
 export function createPathPop(deps) {
   const pop = deps.pop;
@@ -26,7 +28,20 @@ export function createPathPop(deps) {
   const rate = q('path-rate'), rateOut = q('path-rate-out'), tickRow = q('path-ticks');
   const detentBtns = tickRow ? [...tickRow.querySelectorAll('.path-detent')] : [];
   const dirRow = q('path-dir-row'), dial = q('path-dial');
-  let open = false, ticks = [], watch = 0, stopBar = null;
+  const waysBox = (() => {
+    let el = q('path-ways');
+    if (!el && dirRow) {
+      el = pop.ownerDocument.createElement('div');
+      el.className = 'path-ways';
+      el.id = 'path-ways';
+      el.setAttribute('role', 'group');
+      el.setAttribute('aria-label', 'Play paths');
+      dirRow.appendChild(el);
+    }
+    return el;
+  })();
+  if (dial) dial.setAttribute('viewBox', '-56 -56 112 112');
+  let open = false, ticks = [], lineTicks = [], ways = [], waySig = '', watch = 0, stopBar = null;
   // (the slider's ends are the pace's: a quarter of the page's own, to sixteen times it)
   rate.min = String(RATE_SLIDER.min); rate.max = String(RATE_SLIDER.max);
 
@@ -36,19 +51,83 @@ export function createPathPop(deps) {
     return best ? best.t : null;
   };
 
+  const activeWayOf = (p) => {
+    if (!ways.length) return null;
+    if (p.dir === null) return ways.find((w) => w.id === null) || null;
+    const match = ways.find((w) => w.id === p.dir);
+    if (match) return match;
+    if (typeof p.dir === 'string' && p.dir.startsWith('orbit.')) return ways.find((w) => w.id === 'orbit') || null;
+    return null;
+  };
+
   function drawDial() {
-    const p = deps.getPath(), at = p.dir !== null ? nearest(p.dir) : deps.ownDir();
-    const shown = at === null || at === undefined ? null : p.rate < 0 ? (at + 180) % 360 : at;
+    const p = deps.getPath();
+    const isDeg = typeof p.dir === 'number';
+    const activeWay = activeWayOf(p);
+    const lineSet = new Set(lineTicks);
+    const liveDir = !isDeg && p.dir !== null && typeof deps.activeDir === 'function' ? deps.activeDir() : null;
+    const at = isDeg ? nearest(p.dir) : (liveDir !== null ? nearest(liveDir) : deps.ownDir());
+    const shown = isDeg
+      ? (at === null || at === undefined ? null : p.rate < 0 ? (at + 180) % 360 : at)
+      : liveDir !== null
+        ? liveDir
+        : (at === null || at === undefined ? null : p.rate < 0 ? (at + 180) % 360 : at);
     while (dial.firstChild) dial.removeChild(dial.firstChild);
     const add = (name, attrs) => { const e = document.createElementNS(NS, name); for (const k in attrs) e.setAttribute(k, attrs[k]); dial.appendChild(e); return e; };
     add('circle', { cx: 0, cy: 0, r: 40, class: 'path-ring' });
-    for (const t of ticks) add('circle', { cx: (40 * Math.cos(rad(t))).toFixed(2), cy: (-40 * Math.sin(rad(t))).toFixed(2), r: p.dir !== null && t === at ? 4.6 : 2.6, class: 'path-tick' + (p.dir !== null && t === at ? ' on' : ''), 'data-deg': t });
-    if (shown !== null) {
+    for (const [deg, sym] of CARDINALS) {
+      if (!ticks.includes(deg)) continue;
+      const c = Math.cos(rad(deg)), s = -Math.sin(rad(deg));
+      const isActive = isDeg && at === deg;
+      const txt = add('text', { x: (49.5 * c).toFixed(2), y: (49.5 * s + 3.2).toFixed(2), class: 'path-cardinal' + (isActive ? ' on' : ''), 'text-anchor': 'middle' });
+      txt.textContent = sym;
+    }
+    for (const t of ticks) {
+      const isOn = isDeg && t === at;
+      const isLine = lineSet.has(t);
+      add('circle', {
+        cx: (40 * Math.cos(rad(t))).toFixed(2),
+        cy: (-40 * Math.sin(rad(t))).toFixed(2),
+        r: isOn ? 4.6 : isLine ? 2.8 : 2.0,
+        class: 'path-tick' + (isLine ? ' line' : ' can') + (isOn ? ' on' : ''),
+        'data-deg': t,
+      });
+    }
+    if (p.dir !== null && activeWay?.kind === 'orbit') {
+      const cw = p.dir === 'cw' ? p.rate > 0 : p.rate < 0;
+      const dPath = cw
+        ? 'M 0 -22 A 22 22 0 1 1 -19.05 11 M -23.5 3.5 L -19.05 11 L -12 8'
+        : 'M 0 -22 A 22 22 0 1 0 19.05 11 M 23.5 3.5 L 19.05 11 L 12 8';
+      add('path', { d: dPath, class: 'path-arrow path-orbit' });
+    } else if (shown !== null) {
       const c = Math.cos(rad(shown)), s = -Math.sin(rad(shown));
       add('path', { d: `M ${(-22 * c).toFixed(2)} ${(-22 * s).toFixed(2)} L ${(26 * c).toFixed(2)} ${(26 * s).toFixed(2)} M ${(26 * c - 9 * c + 6 * s).toFixed(2)} ${(26 * s - 9 * s - 6 * c).toFixed(2)} L ${(26 * c).toFixed(2)} ${(26 * s).toFixed(2)} L ${(26 * c - 9 * c - 6 * s).toFixed(2)} ${(26 * s - 9 * s + 6 * c).toFixed(2)}`, class: 'path-arrow' + (p.dir === null ? ' own' : '') });
     }
     dial.setAttribute('aria-valuenow', String(at === null || at === undefined ? 0 : at));
-    dial.setAttribute('aria-valuetext', p.dir === null ? 'the page\'s own line, the shortest' : `${at} degrees`);
+    dial.setAttribute('aria-valuetext', p.dir === null ? 'the page\'s own line, the shortest' : isDeg ? `${at} degrees` : (activeWay?.label || String(p.dir)));
+  }
+
+  function renderWays(p) {
+    if (!waysBox) return;
+    waysBox.hidden = ways.length === 0;
+    const sig = ways.map((w) => `${w.id === null ? '' : w.id}:${w.label}`).join('|');
+    if (sig !== waySig) {
+      waySig = sig;
+      while (waysBox.firstChild) waysBox.removeChild(waysBox.firstChild);
+      for (const w of ways) {
+        const b = pop.ownerDocument.createElement('button');
+        b.type = 'button';
+        b.className = 'path-way';
+        b.dataset.way = w.id === null ? '' : String(w.id);
+        b.title = w.title || w.label;
+        b.textContent = w.label;
+        waysBox.appendChild(b);
+      }
+    }
+    const active = p.dir === null ? '' : String(p.dir);
+    for (const b of waysBox.children) {
+      b.setAttribute('aria-pressed', String(b.dataset.way === active));
+    }
   }
 
   function sync() {
@@ -64,8 +143,20 @@ export function createPathPop(deps) {
       b.disabled = !can.rate;
       b.setAttribute('aria-pressed', String(absRate === Number(b.dataset.rate)));
     }
-    dirRow.hidden = !can.dir;
-    if (can.dir) { ticks = deps.ticks(); drawDial(); }
+    ways = can.dir && typeof deps.ways === 'function' ? deps.ways() : [];
+    ticks = can.dir ? deps.ticks() : [];
+    lineTicks = can.dir && typeof deps.lineTicks === 'function' ? deps.lineTicks() : [];
+    const showDir = can.dir && (ticks.length > 0 || ways.length > 0);
+    const wasHidden = dirRow.hidden;
+    const wasDialHidden = dial.hidden;
+    dirRow.hidden = !showDir;
+    dial.hidden = !showDir || ticks.length === 0;
+    if (showDir) {
+      if (!dial.hidden) drawDial();
+      renderWays(p);
+      dirRow.classList.toggle('no-dial', dial.hidden);
+    }
+    if (wasHidden !== dirRow.hidden || wasDialHidden !== dial.hidden) place();
   }
 
   const set = (next) => { deps.setPath({ ...deps.getPath(), ...next }); sync(); };
@@ -86,6 +177,12 @@ export function createPathPop(deps) {
     rate.value = String(sliderOfRate(r));
     set({ rate: (p.rate < 0 ? -1 : 1) * r });
   });
+  if (waysBox) waysBox.addEventListener('click', (ev) => {
+    const b = ev.target instanceof Element ? ev.target.closest('.path-way') : null;
+    if (!b || b.disabled) return;
+    const raw = b.dataset.way;
+    set({ dir: raw === '' ? null : (/^\d+$/.test(raw) ? Number(raw) : raw) });
+  });
   wheelSlide(rate, { over: rate.parentElement || rate });
   const dialTo = (ev) => {
     const b = dial.getBoundingClientRect(), x = ev.clientX - (b.left + b.width / 2), y = ev.clientY - (b.top + b.height / 2);
@@ -102,7 +199,7 @@ export function createPathPop(deps) {
   dial.addEventListener('keydown', (ev) => {
     const d = ev.key === 'ArrowRight' || ev.key === 'ArrowUp' ? 1 : ev.key === 'ArrowLeft' || ev.key === 'ArrowDown' ? -1 : 0;
     if (!d || !ticks.length) return;
-    const p = deps.getPath(), at = p.dir !== null ? nearest(p.dir) : nearest(deps.ownDir() ?? 0), i = ticks.indexOf(at);
+    const p = deps.getPath(), at = typeof p.dir === 'number' ? nearest(p.dir) : nearest(deps.ownDir() ?? 0), i = ticks.indexOf(at);
     set({ dir: ticks[(i + d + ticks.length) % ticks.length] });
     ev.preventDefault(); ev.stopPropagation();
   });
@@ -143,6 +240,15 @@ export function createPathPop(deps) {
   }
   return {
     open: openPop, close, sync, isOpen: () => open,
-    state: () => ({ open, hold: PATH.hold, ticks: ticks.slice(), dirShown: !dirRow.hidden, words: (pop.textContent || '').replace(/\s+/g, ' ').trim() }),
+    state: () => ({
+      open,
+      hold: PATH.hold,
+      ticks: ticks.slice(),
+      lineTicks: lineTicks.slice(),
+      ways: ways.map((w) => ({ id: w.id, label: w.label })),
+      dirShown: !dirRow.hidden,
+      dialShown: !dial.hidden,
+      words: (pop.textContent || '').replace(/\s+/g, ' ').trim(),
+    }),
   };
 }

@@ -124,7 +124,7 @@ function installPenTapNormalizer({
       }
       return;
     }
-    if (!d.key.isConnected || (!d.backdrop && isDisabled(d.key))) return;
+    if (!d.key.isConnected || (!d.backdrop && (isDisabled(d.key) || d.key.dataset?.pathHold === '1'))) return;
     recent = { key: d.key, x: ev.clientX, y: ev.clientY, at: performance.now() };
     synth = true;
     made++;
@@ -777,24 +777,60 @@ export function installPathPop({ $, still, playCtrl, fullAddress, framed, FULL }
     setPath: (p) => playCtrl.setPath(p),
     can: () => playCtrl.pathCan(),
     ticks: () => playCtrl.pathTicks(),
-    ownDir: () => { const l = playCtrl.goLine(); return l && l.t ? Math.round(((Math.atan2(l.t[1], l.t[0]) * 180) / Math.PI + 360) % 360) : null; },
+    lineTicks: () => (typeof playCtrl.pathLineTicks === 'function' ? playCtrl.pathLineTicks() : []),
+    ways: () => (typeof playCtrl.pathWays === 'function' ? playCtrl.pathWays() : []),
+    ownDir: () => {
+      if (typeof playCtrl.ownDir === 'function') return playCtrl.ownDir();
+      const l = playCtrl.goLine();
+      return l && l.t ? Math.round(((Math.atan2(l.t[1], l.t[0]) * 180) / Math.PI + 360) % 360) : null;
+    },
+    activeDir: () => (typeof playCtrl.activeDir === 'function' ? playCtrl.activeDir() : null),
   });
   const key = $('go2');
   if (key) {
     key.hidden = still;
-    let holdTimer = 0, heldOpen = false;
+    let holdTimer = 0, heldOpen = false, holding = false, holdPtr = null, clearHeldTimer = 0;
+    const clearHeld = () => {
+      heldOpen = false;
+      if (key.dataset) delete key.dataset.pathHold;
+    };
+    const clearHeldSoon = () => {
+      clearTimeout(clearHeldTimer);
+      clearHeldTimer = setTimeout(() => { if (!holding) clearHeld(); }, 50);
+    };
     const openPath = () => { clearTimeout(holdTimer); holdTimer = 0; if (pathPop.isOpen()) return; pathPop.open(); };
     key.addEventListener('pointerdown', (ev) => {
-      heldOpen = false;
-      if (ev.button !== 0 || pathPop.isOpen()) return;
+      clearTimeout(clearHeldTimer);
+      clearHeld();
+      if (ev.isPrimary === false || pathPop.isOpen()) return;
+      if (ev.pointerType === 'mouse' && ev.button !== 0) return;
+      holding = true;
+      holdPtr = ev.pointerId;
       clearTimeout(holdTimer);
-      holdTimer = setTimeout(() => { holdTimer = 0; heldOpen = true; openPath(); }, PATH.hold);
+      holdTimer = setTimeout(() => { holdTimer = 0; heldOpen = true; if (key.dataset) key.dataset.pathHold = '1'; openPath(); }, PATH.hold);
     });
-    const letGo = () => { clearTimeout(holdTimer); holdTimer = 0; };
-    key.addEventListener('pointerup', letGo); key.addEventListener('pointerleave', letGo); key.addEventListener('pointercancel', letGo);
-    key.addEventListener('contextmenu', (ev) => { ev.preventDefault(); heldOpen = ev.button === 0 || heldOpen; openPath(); });
+    const letGo = (ev) => {
+      if (holdPtr !== null && ev && ev.pointerId !== undefined && ev.pointerId !== holdPtr) return;
+      holding = false;
+      holdPtr = null;
+      clearTimeout(holdTimer); holdTimer = 0;
+      if (heldOpen) clearHeldSoon();
+    };
+    key.addEventListener('pointerup', letGo);
+    key.addEventListener('pointerleave', letGo);
+    key.addEventListener('pointercancel', letGo);
+    key.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      if (ev.button === 0 || ev.pointerType === 'touch' || ev.pointerType === 'pen') {
+        heldOpen = true;
+        if (key.dataset) key.dataset.pathHold = '1';
+        if (!holding) clearHeldSoon();
+      }
+      openPath();
+    });
     key.addEventListener('click', (ev) => {
-      if (heldOpen) { heldOpen = false; ev.preventDefault(); return; }
+      clearTimeout(clearHeldTimer);
+      if (heldOpen) { clearHeld(); ev.preventDefault(); return; }
       const isPlaying = () => !!playCtrl.getPlay() || playCtrl.isOn();
       const wasPlaying = isPlaying();
       playCtrl.toggleByHand();

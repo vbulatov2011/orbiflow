@@ -210,24 +210,25 @@ section('his notes of Fri 11 Dec 2026, 20:22 to 22:06, from the iPad and the Pix
     await xc.close();
   }
 
-  // ---- 20:22 and 20:42: the card under the Play key held is a pace and, on a wallpaper, the dial of directions
+  // ---- 20:22, 20:42, and n-1206-184125: the card under the Play key held is the pace plus canonical dial & surface ways across every surface
   {
     const rows = [], said = [];
-    for (const [dev, sig, dial] of [['ipad-chrome', '333', true], ['pixel-10', '333', true], ['ipad-chrome', '237', false], ['pixel-10', '*532', false]]) {
+    for (const [dev, sig, dial] of [['ipad-chrome', '333', true], ['pixel-10', '333', true], ['ipad-chrome', '237', true], ['pixel-10', '*532', true]]) {
       const device = pickDevices(dev)[0];
       const { ctx: xc, page: P } = await open(contextOf(device), 'k=' + sig, true, true);
       await rest(P);
       await P.evaluate(() => window.orbiflow.path.open()); await waitFrames(P, 6);
       const g = await P.evaluate(() => {
         const p = document.getElementById('path-pop'), b = p.getBoundingClientRect(), s = window.orbiflow.path.state();
-        return { open: s.open, dir: s.dirShown, words: s.words, box: [b.left, b.top, b.right, b.bottom], vw: window.innerWidth, vh: window.innerHeight,
-          keys: [...p.querySelectorAll('button, a, input:not([type=range])')].filter((e) => e.getClientRects().length).length, range: p.querySelectorAll('input[type=range]').length,
+        const ways = p.querySelectorAll('#path-ways button').length;
+        return { open: s.open, dir: s.dirShown, dial: s.dialShown, words: s.words, box: [b.left, b.top, b.right, b.bottom], vw: window.innerWidth, vh: window.innerHeight,
+          keys: [...p.querySelectorAll('button, a, input:not([type=range])')].filter((e) => e.getClientRects().length).length, ways, range: p.querySelectorAll('input[type=range]').length,
           gone: ['path-rev', 'path-copy', 'path-link', 'path-own', 'path-said', 'path-way-row'].filter((id) => document.getElementById(id)).join(' '), head: !!p.querySelector('.path-head'), label: p.getAttribute('aria-label'), title: document.getElementById('go2').title };
       });
-      said.push(`${dev} ${sig}: "${g.words}"${g.dir ? ' and the dial' : ''}`);
-      if (!(g.open && g.dir === dial && /^Pace×[\d.]+ ×1×4×8$/.test(g.words) && g.keys === 3 && g.range === 1 && g.gone === '' && !g.head && g.box[0] >= 0 && g.box[2] <= g.vw + 0.5 && g.box[3] <= g.vh + 0.5 && !/path|link/i.test(g.label + g.title)))
-        rows.push(`${dev} ${sig}: open ${g.open}, the dial ${g.dir}, words "${g.words}", ${g.keys} keys, still there: ${g.gone || 'none'}${g.head ? ', a head' : ''}; box ${g.box.map((x) => Math.round(x)).join(',')} in ${g.vw}×${g.vh}; "${g.label}", "${g.title}"`);
-      if (dial && dev === 'ipad-chrome') {
+      said.push(`${dev} ${sig}: "${g.words}"${g.dial ? ' and the dial' : ''}`);
+      if (!(g.open && g.dir && g.dial === dial && /^Pace×[\d.]+ ×1×4×8/.test(g.words) && g.ways >= 2 && g.keys === 3 + g.ways && g.range === 1 && g.gone === '' && !g.head && g.box[0] >= 0 && g.box[2] <= g.vw + 0.5 && g.box[3] <= g.vh + 0.5 && !/path|link/i.test(g.label + g.title)))
+        rows.push(`${dev} ${sig}: open ${g.open}, dir ${g.dir}, dial ${g.dial}, words "${g.words}", ${g.keys} keys (${g.ways} ways), still there: ${g.gone || 'none'}${g.head ? ', a head' : ''}; box ${g.box.map((x) => Math.round(x)).join(',')} in ${g.vw}×${g.vh}; "${g.label}", "${g.title}"`);
+      if (dial && dev === 'ipad-chrome' && sig === '333') {
         // (the dial takes a line both ways: a press near a tick, and near the tick across from it)
         const st0 = await P.evaluate(() => ({ p: window.orbiflow.path.get(), t: window.orbiflow.path.state().ticks }));
         const d = await P.locator('#path-dial').boundingBox(), up = st0.t.find((t) => t > 60 && t < 120) ?? st0.t[1], at = (deg) => [d.x + d.width / 2 + 0.4 * d.width * Math.cos((deg * Math.PI) / 180), d.y + d.height / 2 - 0.4 * d.height * Math.sin((deg * Math.PI) / 180)];
@@ -237,11 +238,11 @@ section('his notes of Fri 11 Dec 2026, 20:22 to 22:06, from the iPad and the Pix
         const p2 = await P.evaluate(() => window.orbiflow.path.get());
         await P.fill('#path-rate', '1'); await waitFrames(P, 4);
         const p3 = await P.evaluate(() => ({ p: window.orbiflow.path.get(), addr: location.hash, words: window.orbiflow.path.state().words }));
-        if (!(st0.p.dir === null && p1.dir === up && p2.dir === (up + 180) % 360 && p3.p.rate === 4 && /rate=4/.test(p3.addr) && /dir=/.test(p3.addr) && p3.words === 'Pace×4 ×1×4×8')) rows.push(`${dev} ${sig}: the dial at ${up}: ${JSON.stringify(p1)}, across: ${JSON.stringify(p2)}; the pace: ${JSON.stringify(p3.p)}, "${p3.words}", ${p3.addr}`);
+        if (!(st0.p.dir === null && p1.dir === up && p2.dir === (up + 180) % 360 && p3.p.rate === 4 && /rate=4/.test(p3.addr) && /dir=/.test(p3.addr) && /^Pace×4 ×1×4×8/.test(p3.words))) rows.push(`${dev} ${sig}: the dial at ${up}: ${JSON.stringify(p1)}, across: ${JSON.stringify(p2)}; the pace: ${JSON.stringify(p3.p)}, "${p3.words}", ${p3.addr}`);
       }
       await xc.close();
     }
-    ok(rows.length === 0, 'the card under the Play key held is a pace and, on a wallpaper, the dial of its directions, and nothing else: no head, no key "The other way", no link to copy, no "The page\'s own", and its words are "Pace" and the pace; whole on the screen at the iPad\'s size and at the Pixel 10\'s; the dial takes a line either way and the address carries pace and line', rows.length ? rows.join('; ') : `(${said.join('; ')})`);
+    ok(rows.length === 0, 'the card under the Play key held has the pace, canonical dial and surface ways across hyperbolic, flat and spherical surfaces, with no head, no dead links or wordy buttons, whole on the screen at the iPad\'s size and at the Pixel 10\'s', rows.length ? rows.join('; ') : `(${said.join('; ')})`);
   }
 
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));

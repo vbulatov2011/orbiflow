@@ -1141,9 +1141,21 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .path-detent:disabled { opacity: 0.45; cursor: default; }
 @media (pointer: coarse) { .path-ticks { height: 40px; } .path-detent { align-items: center; padding-top: 8px; font-size: 13px; } }
 .path-dial { flex: none; touch-action: none; cursor: pointer; border-radius: 50%; }
-.path-dir { justify-content: center; padding: 2px 0 0; }
+.path-dial[hidden] { display: none; }
+.path-dir { justify-content: center; gap: 10px; padding: 4px 0 0; }
+.path-dir[hidden] { display: none; }
+.path-dir.no-dial { justify-content: flex-start; }
+.path-ways { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.path-ways[hidden] { display: none; }
+.path-way { display: inline-flex; align-items: center; justify-content: center; min-height: 32px; padding: 0 9px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 12.5px; font-weight: 500; line-height: 1.1; cursor: pointer; white-space: nowrap; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+@media (hover: hover) { .path-way:hover:not(:disabled):not([aria-pressed="true"]) { box-shadow: inset 0 0 0 1px var(--faint); } }
+.path-way[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); color: var(--ink); font-weight: 650; }
+@media (pointer: coarse) { .path-way { min-height: 40px; padding: 0 11px; font-size: 13px; } }
 .path-ring { fill: none; stroke: var(--hairline); stroke-width: 1.5; }
+.path-cardinal { fill: var(--faint); font-size: 9px; font-weight: 600; pointer-events: none; user-select: none; }
+.path-cardinal.on { fill: var(--accent); }
 .path-tick { fill: var(--muted); }
+.path-tick.can { fill: var(--faint); }
 .path-tick.on { fill: var(--accent); }
 .path-arrow { fill: none; stroke: var(--accent); stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .path-arrow.own { stroke: var(--muted); stroke-dasharray: 1 6; }
