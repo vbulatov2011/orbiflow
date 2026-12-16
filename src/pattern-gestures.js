@@ -562,7 +562,7 @@ export function attachPatternGestures(
       }
       return;
     }
-    if (moved <= 5 && ev.type === 'pointerup') { resetSoftDrag(); if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
+    if (moved <= 5 && ev.type === 'pointerup') { resetSoftDrag(); if (!caught) { const [x, y] = local(ev), at = D.toPoint(x, y) || (D.toRimPoint && D.toRimPoint(x, y)); if (at) onTap(at.p, 1 / scaleAt(at.p)); } }
     else if (p.soft) {
       if (ev.type === 'pointerup' && fling(true, stampOf(ev), null, !!p.pen, softLag, true)) resetSoftDrag();
       else if (ev.type !== 'pointerup') { resetSoftDrag(); onPanEnd(); }

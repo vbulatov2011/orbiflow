@@ -1421,8 +1421,9 @@ export function installPageInputListeners(deps) {
       if (ev.buttons || ev.pointerType === 'touch' || (needPane && !paneBridge.on)) return;
       let next = '';
       if (page.layout.decomposing || !disc.moving()) {
-        const r = disc.rect(), q = disc.toPoint(ev.clientX - r.left, ev.clientY - r.top);
-        next = q && (page.layout.decomposing ? hitAt(q.p, disc.unitAt(q.p)) : (playable(q.p, disc.unitAt(q.p)) || {}).kind === 'turn') ? 'pointer' : '';
+        const r = disc.rect(), lx = ev.clientX - r.left, ly = ev.clientY - r.top;
+        const q = disc.toPoint(lx, ly) || (!page.layout.decomposing && disc.toRimPoint ? disc.toRimPoint(lx, ly) : null);
+        next = q && (page.layout.decomposing ? hitAt(q.p, disc.unitAt(q.p)) : playable(q.p, disc.unitAt(q.p))) ? 'pointer' : '';
       }
       if (next !== last) { last = next; ev.currentTarget.style.cursor = next; }
     });

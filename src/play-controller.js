@@ -955,7 +955,7 @@ export function createPlayController(deps) {
       S = mul(q.coast(q.rise), mul(inv(q.coast(q.rise - q.lastMs)), S));
       if (q.rise >= PLAY_RISE_MS) q.coast = null;
     }
-    ownStep({ S });
+    ownStep({ S, allowExcursion: q.kind !== 'go' });
     deps.resetHome();
     return deps.page.view.gone !== before;
   }

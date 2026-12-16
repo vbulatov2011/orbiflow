@@ -14,7 +14,7 @@
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
 import { apply, mdot } from './hyp.js';
-import { chartGeom, scaleAt as chartScaleAt, project, unproject, viewRadius, cornerRadius, sightOf } from './chart.js';
+import { chartGeom, scaleAt as chartScaleAt, project, unproject, unprojectNearRim, viewRadius, cornerRadius, sightOf } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphere, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
 import { projectSphereCompat, scaleSphereCompat } from './sphere-draw.js';
 import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
@@ -371,6 +371,11 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'E' && D.euclidChart !== 'plane') return unprojectEuclid(D.euclidGeom(), x, y);
     const u = (x - cx) / D.scaleE, v = -(y - cy) / D.scaleE;
     return { z: [u, v], p: [u, v, 1] };
+  };
+  /** Map a pointer on or just outside a hyperbolic horizon boundary to an interior point for cusp hit-testing. */
+  D.toRimPoint = (x, y) => {
+    ensureSize();
+    return D.kind === 'H' ? unprojectNearRim(geom(), x, y) : null;
   };
   /**
    * Where a point of the picture is drawn, in css pixels of the canvas: [x, y]. Null where the chart does not show

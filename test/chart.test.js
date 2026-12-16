@@ -19,6 +19,7 @@ import {
   scaleAt,
   toUhp,
   unproject,
+  unprojectNearRim,
   projectIdeal,
   markAngleChart,
   viewRadius,
@@ -409,5 +410,20 @@ test('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, so it
   for (const chart of ['disc', 'klein']) {
     const G = chartGeom(chart, 798, 752, 0, chartZoomMin(chart));
     assert.ok(G.Rpx < 0.5 * Math.min(798, 752) && Math.abs(G.Rpx - ZOOM_MIN * G.RpxBase) < 1e-9, chart);
+  }
+});
+
+test('unprojectNearRim maps points on or just outside hyperbolic horizons into valid interior points', () => {
+  for (const chart of ['disc', 'klein', 'uhp']) {
+    const G = chartGeom(chart, 1024, 768, chart === 'uhp' ? 0.35 : 0, 1);
+    assert.equal(unprojectNearRim(G, G.cx, G.cy - 40), null, `${chart}: interior point returns null`);
+    const onRim = chart === 'uhp' ? [G.cx + 50, G.y0] : [G.cx + G.Rpx, G.cy];
+    assert.equal(unproject(G, onRim[0], onRim[1]), null, `${chart}: strict unproject on rim returns null`);
+    const near = unprojectNearRim(G, onRim[0], onRim[1]);
+    assert.ok(near && near.p && near.p.every(Number.isFinite) && near.p[2] > 1, `${chart}: rim center resolves`);
+    const justOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 4] : [G.cx + G.Rpx + 4, G.cy];
+    assert.ok(unprojectNearRim(G, justOut[0], justOut[1]), `${chart}: within 8px outside rim resolves`);
+    const farOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 20] : [G.cx + G.Rpx + 20, G.cy];
+    assert.equal(unprojectNearRim(G, farOut[0], farOut[1]), null, `${chart}: well outside rim returns null`);
   }
 });

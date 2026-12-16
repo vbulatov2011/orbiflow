@@ -474,7 +474,7 @@ export function installPageApi(deps) {
     home: () => page.view.home.slice(),
     play: () => playCtrl.playSummary(),
     playable: (x, y) => {
-      const at = disc.toPoint(x, y), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
+      const at = disc.toPoint(x, y) || (disc.toRimPoint && disc.toRimPoint(x, y)), h = at ? playable(at.p, disc.unitAt(at.p)) : null;
       return h ? { kind: h.kind, total: h.total, swing: h.swing, d: h.d } : null;
     },
     /** The key of the mark a tap at this place of the pattern's canvas (CSS px) would choose with the scissors on, or null. */

@@ -252,6 +252,44 @@ export function unproject(G, x, y) {
 }
 
 /**
+ * Unproject a pointer just on or within `padPx` outside a hyperbolic chart's horizon boundary
+ * (for hovering/clicking cusp dots drawn on the rim) onto a slightly interior point, or null otherwise.
+ */
+export function unprojectNearRim(G, x, y, padPx = 8) {
+  if (!G) return null;
+  if (G.chartId === 1) {
+    if (!(G.S > 0) || x < -padPx || x > G.W + padPx) return null;
+    const u = (x - G.cx) / G.S;
+    const v = (G.y0 - y) / G.S;
+    if (v > 0.004 || v < -padPx / G.S) return null;
+    const vc = 0.005;
+    const r2 = u * u + vc * vc;
+    const rx = u / vc;
+    const ry = (r2 - 1) / (2 * vc);
+    const pz = (r2 + 1) / (2 * vc);
+    const p = [G.cosA * rx + G.sinA * ry, -G.sinA * rx + G.cosA * ry, pz];
+    return { z: toDisc(p), p };
+  }
+  if (!(G.Rpx > 0)) return null;
+  const u = (x - G.cx) / G.Rpx;
+  const v = -(y - G.cy) / G.Rpx;
+  const r2 = u * u + v * v;
+  const lim = 1 + padPx / G.Rpx;
+  if (G.chartId === 2) {
+    if (r2 < 0.9998 || r2 > lim * lim) return null;
+    const s = Math.sqrt(0.9997 / r2);
+    const kx = u * s, ky = v * s;
+    const pz = 1 / Math.sqrt(1 - 0.9997);
+    const p = [kx * pz, ky * pz, pz];
+    return { z: toDisc(p), p };
+  }
+  if (r2 < 0.9985 || r2 > lim * lim) return null;
+  const s = Math.sqrt(0.998 / r2);
+  const uc = u * s, vc = v * s;
+  return { z: [uc, vc], p: fromDisc(uc, vc) };
+}
+
+/**
  * Project an ideal boundary null vector X (X[2] > 0) into chart screen info { x, y, atInf, rad, ... }.
  */
 export function projectIdeal(G, X) {

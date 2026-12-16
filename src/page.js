@@ -1289,8 +1289,10 @@ function moveStep(step, halved = 0, batch = false, aiming = false, sample = null
   // Capture the applied pose before standing() can replace the root frame.
   if (sample) sample.after = m.geo.M?.[sample.root];
   if (!standing()) { back(); return false; }
-  const cuspCap = chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
-  if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(FUNNEL_DEPTH_MAX, was.fdepth) + 1e-9) {
+  const excursion = !!(step && step.allowExcursion);
+  const cuspCap = excursion || chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
+  const funnelCap = excursion ? CUSP_DEPTH_MAX_UHP : FUNNEL_DEPTH_MAX;
+  if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(funnelCap, was.fdepth) + 1e-9) {
     back();
     if (sample) sample.excluded = true; // Depth limit deliberately shortens this motion.
     if (halved < 3) {
@@ -1527,14 +1529,19 @@ function playable(p, unit) {
     if (total * far > PLAY.SWING_MAX) continue;
     best = { d, kind: 'turn', p: hyp ? unitPt(c.p) : sph ? [c.p[0], c.p[1], c.p[2]] : [c.p[0], c.p[1]], total, swing: total * far };
   }
-  if (best || !hyp) return best;
+  if (!hyp) return best;
+  const coneHold = Math.min(0.25, 0.45 * reach);
+  if (best && best.d <= coneHold) return best;
+  let bestRound = null;
   for (const c of idealList) {
     if (c.tip) continue;
     const d = Math.max(0, horoDist(p, c.X)), deep = horoDist(p, c.X);
-    if (!(d < reach) || c.X[2] > PLAY.SWING_MAX || (best && (d > best.d || (d === best.d && deep >= best.deep)))) continue;
-    best = { d, deep, kind: 'round', X: c.X.slice(), total: 1, swing: c.X[2] };
+    if (!(d < reach) || c.X[2] > PLAY.SWING_MAX) continue;
+    if (best && !(d < best.d)) continue;
+    if (bestRound && (d > bestRound.d || (d === bestRound.d && deep >= bestRound.deep))) continue;
+    bestRound = { d, deep, kind: 'round', X: c.X.slice(), total: 1, swing: c.X[2] };
   }
-  return best;
+  return bestRound || best;
 }
 
 const playCtrl = createPlayController({

@@ -9,13 +9,16 @@ import {
   shift,
   settle,
   cuspDepth,
+  funnelDepth,
   CUSP_DEPTH_MAX,
   CUSP_DEPTH_MAX_UHP,
+  FUNNEL_DEPTH_MAX,
   fence,
   placed,
+  featuresOf,
 } from '../src/model.js';
 import { PEIRCE_PERIOD } from '../src/sphere-chart.js';
-import { ORIGIN, apply, mul, inv, rot, tx, tidy, partStep, frameAt } from '../src/hyp.js';
+import { ORIGIN, apply, mul, inv, rot, tx, tidy, partStep, frameAt, dist, horoDist } from '../src/hyp.js';
 import { scene } from '../src/pattern.js';
 import { weave, cuspReach } from '../src/weave.js';
 import { WEAVE, looseWeave } from '../src/page-scene.js';
@@ -361,7 +364,7 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
   const moveStep = (step, halved = 0) => {
     const St = step.S;
     if (m.kind !== 'H') return;
-    const was = { view: m.st.view.slice(), root: m.st.root, gone, depth: cuspDepth(m) };
+    const was = { view: m.st.view.slice(), root: m.st.root, gone, depth: cuspDepth(m), fdepth: funnelDepth(m) };
     const back = () => {
       m.st.view = was.view;
       m.st.root = was.root;
@@ -370,9 +373,11 @@ function makePageRig(sig, { chartKind = 'disc', euclidChart = 'plane', weaveOver
     };
     shift(m, St);
     gone = tidy(mul(St, gone));
+    const cuspCap = step.allowExcursion || chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX;
+    const funnelCap = step.allowExcursion ? CUSP_DEPTH_MAX_UHP : FUNNEL_DEPTH_MAX;
     if (!standing()) {
       back();
-    } else if (cuspDepth(m) > Math.max(chartKind === 'uhp' ? CUSP_DEPTH_MAX_UHP : CUSP_DEPTH_MAX, was.depth) + 1e-9) {
+    } else if (cuspDepth(m) > Math.max(cuspCap, was.depth) + 1e-9 || funnelDepth(m) > Math.max(funnelCap, was.fdepth) + 1e-9) {
       back();
       if (halved < 3 && step.F) {
         moveStep(partStep(step, step.d / 2), halved + 1);
@@ -1253,5 +1258,51 @@ test('UHP high-altitude cusp class (depth > 8.5 up to 12): stays placed, Play de
     const dDisc = cuspDepth(rig.m);
     assert.equal(placed(rig.m), true, `${sig} placed after UHP -> Disc fence`);
     assert.ok(dDisc <= CUSP_DEPTH_MAX + 1e-4, `${sig} fenced down to Disc depth ${dDisc.toFixed(3)} <= ${CUSP_DEPTH_MAX}`);
+  }
+});
+
+test('horizon generator clicks complete full symmetry turns without reversing across cusped and funnelled orbifolds (n-1213-110010)', () => {
+  for (const sig of ['23i', '*23i', '24i', '33i', 'fii', '22f', '23f', '222f']) {
+    const rig = makePageRig(sig, { chartKind: 'disc' });
+    const feats = featuresOf(rig.m);
+    const isMD = !!rig.m.st.mirrorDouble, nF = feats.length;
+    const orderAt = (f) => (f < nF ? (feats[f] && (feats[f].kind === 'cone' || feats[f].kind === 'corner') && Number.isFinite(feats[f].order) ? feats[f].order : 0) : (!isMD && Number.isFinite((rig.m.st.corners || [])[f - nF]) ? rig.m.st.corners[f - nF] : 0));
+    const sc = scene(rig.m, 4.5);
+    const cones = sc.cones.slice();
+    for (const c of sc.corners || []) {
+      if (c.ideal) continue;
+      cones.push({ f: isMD ? feats.find((x) => x.key === 'k' + c.k)?.i ?? nF + c.k : nF + c.k, p: c.p, port: true, corner: true });
+    }
+    const candidates = [];
+    for (const c of cones) {
+      if (c.port && !c.corner) continue;
+      const n = orderAt(c.f);
+      if (!(n >= 2)) continue;
+      const far = Math.sinh(dist(ORIGIN, c.p)), total = (2 * Math.PI) / n;
+      if (total * far <= PLAY.SWING_MAX && dist(ORIGIN, c.p) > 1.3) candidates.push({ kind: 'turn', p: c.p, total, swing: total * far, d: 0 });
+    }
+    for (const c of sc.ideal || []) {
+      if (c.tip || c.X[2] > PLAY.SWING_MAX) continue;
+      if (c.X[2] >= 9) candidates.push({ kind: 'round', X: c.X.slice(), total: 1, swing: c.X[2], d: 0 });
+    }
+    assert.ok(candidates.length > 0, `${sig} has outer/horizon generators to test`);
+    for (const cand of candidates.slice(0, 6)) {
+      const r2 = makePageRig(sig, { chartKind: 'disc', playable: () => cand });
+      const cd0 = cuspDepth(r2.m), fd0 = funnelDepth(r2.m);
+      assert.equal(r2.ctrl.playAt(ORIGIN, 1), true, `${sig} playAt starts for ${cand.kind}`);
+      let t = 0, sawBack = false, steps = 0;
+      while (r2.ctrl.getPlay() && steps < 400) {
+        t += 16.67;
+        r2.ctrl.stepPlay(t, 16.67);
+        const p = r2.ctrl.playSummary();
+        if (p && p.back) sawBack = true;
+        steps++;
+      }
+      assert.equal(sawBack, false, `${sig} ${cand.kind} (swing=${cand.swing.toFixed(1)}) did not reverse`);
+      assert.equal(r2.ctrl.getPlay(), null, `${sig} ${cand.kind} completed within ${steps} steps`);
+      settle(r2.m);
+      if (Number.isFinite(cd0)) assert.ok(Math.abs(cuspDepth(r2.m) - cd0) < 1e-4, `${sig} cuspDepth returned to start`);
+      if (Number.isFinite(fd0)) assert.ok(Math.abs(funnelDepth(r2.m) - fd0) < 1e-4, `${sig} funnelDepth returned to start`);
+    }
   }
 });
