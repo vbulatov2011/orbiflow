@@ -48,6 +48,7 @@
     { "id": "33i", "sig": "33∞", "ascii": "33i", "name": "Index-2 Modular Subgroup Γ²", "aka": ["Γ²", "Weber γ₂ = j^(1/3)", "Heegner–Stark"], "categoryId": "modular-cusped", "subfamilyId": "modular-classics" },
     { "id": "22ii", "sig": "22∞∞", "ascii": "22ii", "name": "Modular Curve X₀(5) (Γ₀(5))", "aka": ["Γ₀(5)", "X₀(5)", "Rogers–Ramanujan"], "categoryId": "modular-cusped", "subfamilyId": "modular-classics" },
     { "id": "oii", "sig": "o∞∞", "ascii": "oii", "name": "Modular Curve X₀(11) (Twice-Punctured Torus)", "aka": ["Γ₀(11)", "X₀(11)", "First genus-1 modular curve"], "categoryId": "modular-cusped", "subfamilyId": "modular-classics" },
+    { "id": "oiii", "sig": "o∞∞∞", "ascii": "oiii", "name": "Thrice-Punctured Torus (Costa’s Surface)", "aka": ["Σ_{1,3}", "Costa’s minimal surface", "Three-punctured torus"], "categoryId": "modular-cusped", "subfamilyId": "modular-classics" },
     { "id": "off", "sig": "off", "ascii": "off", "name": "Twice-Holed Torus", "aka": ["Σ_{1,2}", "Two-boundary genus-1 surface", "6D"], "categoryId": "funnels-schottky", "subfamilyId": "schottky-fricke" },
     { "id": "star-222222", "sig": "∗222222", "ascii": "*222222", "name": "Right-Angled Hyperbolic Hexagon", "aka": ["∗222222", "Löbell building block", "3D moduli"], "categoryId": "surfaces-moduli", "subfamilyId": "pillows-polygons" },
     { "id": "star-223", "sig": "∗223", "ascii": "*223", "name": "Trigonal Prism (D₃h)", "aka": ["D₃h", "Order 12", "Cyclopropane / BF₃"], "categoryId": "spherical", "subfamilyId": "axial-spherical" },

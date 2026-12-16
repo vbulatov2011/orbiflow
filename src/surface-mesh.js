@@ -92,12 +92,12 @@ export function meshOf(shape) {
     // the surface and two of the mesh: the sheet arrives there with its other side out, and a normal shared by both
     // columns would be turned over half way along the last row of triangles: a line of no light)
     if (c.turnU) for (let j = 0; j < nv; j++) union(id(nu, j), id(0, nv / 2 - j));
-    if (!shape.closed) {
+    if (!shape.closed || shape.weld) {
       if (!c.wrapV) for (let i = 0; i < cols; i++) border.push(base + i, base + nv * cols + i);
       if (!loopU && !c.turnU) for (let j = 0; j < rows; j++) border.push(base + j * cols, base + j * cols + nu);
     }
   });
-  // two charts' common side: its points are in the same place (a drawing with rims passes through itself nowhere)
+  // two charts' common side: its points are in the same place (a drawing with rims, or an opt-in multi-chart closed manifold, welds matching chart borders)
   if (border.length) {
     const cells = new Map(), key = (x, y, z) => `${x},${y},${z}`;
     for (const v of border) {
@@ -113,7 +113,7 @@ export function meshOf(shape) {
   const n = pos.length / 3, weld = new Int32Array(n);
   for (let i = 0; i < n; i++) weld[i] = find(i);
   const mesh = { id: shape.id, closed: !!shape.closed, pos: new Float32Array(pos), nrm: new Float32Array(nrm), tri: new Uint32Array(tri), chartOf: new Int32Array(chartOf), signs: new Int8Array(charts.length).fill(1), grids, weld };
-  if (!shape.closed) wind(mesh, shape.front || 1);
+  if (!shape.closed || shape.weld) wind(mesh, shape.front || 1);
   // (the ball it is framed by, in its own axes; then into the stage's: the side it is best seen from to the stage's
   // home eye, its middle to the origin, and as large as every other drawing)
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];

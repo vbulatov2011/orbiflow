@@ -10,7 +10,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SHAPES } from '../src/surface-shapes.js';
 import { meshOf, kindOf, rimsOf, crossingsOf, seamsOf, MODEL_R } from '../src/surface-mesh.js';
-import { surfaceOf, drawingsOf, listed, figureName, DRAWING_NAMES } from '../src/surface-views.js';
+import { surfaceOf, orbifoldKey, drawingsOf, listed, figureName, DRAWING_NAMES } from '../src/surface-views.js';
 import { thumbOf } from '../src/surface-thumb.js';
 import { modelPose, emitModel, ROOM } from '../src/gl3-model.js';
 import { parseSignature } from '../src/signature.js';
@@ -118,24 +118,43 @@ test('where a closed drawing passes through itself: the lines the stage draws in
   for (const id of ['disk', 'annulus', 'mobius', 'eight', 'strange']) assert.deepEqual(seamsOf(SHAPES[id]), [], id);
 });
 
-test('a signature is offered the drawings of its surface, and only where nothing lies on the surface', () => {
-  assert.deepEqual(ids('x'), ['boy', 'roman']);
-  assert.deepEqual(ids('××'), ['bottle']);
-  assert.deepEqual(ids('o'), ['torus']);
+test('a signature is offered the drawings of its surface and famous orbifold models', () => {
+  assert.deepEqual(ids('x'), ['boy', 'roman', 'crosscap']);
+  assert.deepEqual(ids('××'), ['bottle', 'fig8']);
+  assert.deepEqual(ids('o'), ['torus', 'knotted', 'clifford']);
+  assert.deepEqual(ids('oo'), ['theta2']);
+  assert.deepEqual(ids('ooo'), ['triple3', 'tetra3']);
+  assert.deepEqual(ids('oooo'), ['great_dodecahedron', 'prism4']);
+  assert.deepEqual(ids('ooooooo'), ['octa7']);
+  assert.deepEqual(ids('*x'), ['sudanese']);
   assert.deepEqual(ids('o**'), ['strange']);
   assert.deepEqual(ids('**x'), ['eight']);
-  assert.deepEqual(drawingsOf(parseSignature('x')).map((d) => d.name), ['Boy’s surface', 'Roman surface']);
-  // cone points, corners and open ends lie on the surface: the figure shows where, and no drawing does yet
+  assert.deepEqual(ids('*532'), ['icosahedron', 'dodecahedron']);
+  assert.deepEqual(ids('532'), ['icosahedron', 'dodecahedron']);
+  assert.deepEqual(ids('*432'), ['cube', 'octahedron']);
+  assert.deepEqual(ids('432'), ['cube', 'octahedron']);
+  assert.deepEqual(ids('*332'), ['tetrahedron', 'trunc_tetra']);
+  assert.deepEqual(ids('332'), ['tetrahedron', 'trunc_tetra']);
+  assert.deepEqual(ids('oiii'), ['costa']);
+  assert.deepEqual(ids('oi'), ['torus_cusp']);
+  assert.deepEqual(ids('oii'), ['torus_2cusp']);
+  assert.deepEqual(ids('iii'), ['trinoid']);
+  assert.deepEqual(ids('23i'), ['pseudosphere']);
+  assert.deepEqual(ids('222i'), ['pillow_horn']);
+  assert.deepEqual(drawingsOf(parseSignature('x')).map((d) => d.name), ['Boy’s surface', 'Roman surface', 'Cross-cap']);
+  // cone points, corners and open ends without bespoke orbifold models offer none
   for (const s of ['2x', '22x', '632', '*632', '2*22', '*2222', '∞∞', '*∞∞', '22∞']) assert.deepEqual(ids(s), [], s);
-  // the page's own figure of these already is the familiar drawing: a dome, a cylinder, a Möbius band
-  for (const s of ['*', '**', '*x']) assert.deepEqual(ids(s), [], s);
-  // surfaces nobody has drawn here yet
-  for (const s of ['oo', 'xxx', 'o*', 'ox', 'xxxx']) assert.deepEqual(ids(s), [], s);
+  // dome and cylinder already match the page's own figure
+  for (const s of ['*', '**']) assert.deepEqual(ids(s), [], s);
+  // surfaces with no additional drawing here yet
+  for (const s of ['xxx', 'o*', 'ox', 'xxxx']) assert.deepEqual(ids(s), [], s);
   // a handle beside a cross-cap is two cross-caps more: one surface, one line of the list
   assert.equal(surfaceOf(parseSignature('ox')).key, surfaceOf(parseSignature('xxx')).key);
   assert.equal(surfaceOf(parseSignature('oxx')).key, 'o0*0x4');
   assert.deepEqual(surfaceOf(parseSignature('o**')), { handles: 1, cross: 0, rims: 2, bare: true, key: 'o1*2x0' });
   assert.equal(surfaceOf(parseSignature('*632')).bare, false);
+  assert.notEqual(orbifoldKey(parseSignature('*532')), orbifoldKey(parseSignature('*432')));
+  assert.notEqual(orbifoldKey(parseSignature('*532')), orbifoldKey(parseSignature('532')));
   assert.equal(surfaceOf(null), null);
   assert.equal(surfaceOf({ bad: true }), null);
   assert.deepEqual(drawingsOf(null), []);
@@ -171,8 +190,9 @@ test('the small picture of a drawing: the figure\'s inks, a red rim, clear aroun
     const n = count(id), shape = SHAPES[id];
     assert.ok(n.on > 0.1 * px * px && n.on < 0.9 * px * px, `${id}: ${n.on} of ${px * px}`);
     assert.ok(n.front > 0.3 * n.on, `${id}: the outside's ink, ${JSON.stringify(n)}`);
-    // (a rim, or a line where it passes through itself, is red; the torus has neither)
-    assert.equal(n.red > 0, id !== 'torus', `${id}: red, ${JSON.stringify(n)}`);
+    // (a rim, or a line where it passes through itself, is red; closed embedded shapes have neither)
+    const wantRed = !shape.closed || seamsOf(shape).length > 0;
+    assert.equal(n.red > 0, wantRed, `${id}: red, ${JSON.stringify(n)}`);
     // (two inks only where a sheet has two sides and a rim to see the other one past)
     if (shape.closed || shape.sides === 1) assert.ok(n.back <= 0.01 * n.on, `${id}: one ink, ${JSON.stringify(n)}`);
   }
@@ -354,8 +374,8 @@ test('the upper-left key is hidden whenever drawingsOf offers no choice, regardl
   sv.load(null);
   assert.equal(key.hidden, true, 'initial load on *3. hides key even if not initially hidden');
 
-  const withChoices = ['o**', 'x', 'o', 'xx', '**x', 'oo', '**'];
-  const withoutChoices = ['*3.', '2*2', '*.', '*222', '222', '*225', '2x', 'ix', 'ooo', 'oooo', '23x'];
+  const withChoices = ['o**', 'x', 'o', 'xx', '**x', 'oo', '**', 'ooo', 'oooo', 'ooooooo', '*532', '*432', '*332', 'oiii', '23i', '222i', '*x'];
+  const withoutChoices = ['*3.', '2*2', '*.', '*222', '222', '*225', '2x', 'ix', '23x', 'o*'];
 
   for (const fromSig of withChoices) {
     m = makeModel(parseSignature(fromSig));
@@ -390,4 +410,73 @@ test('the upper-left key is hidden whenever drawingsOf offers no choice, regardl
   dark = false;
   sv.drawing();
   assert.equal(key.hidden, true, 'theme change on 23 keeps key hidden');
+});
+
+test('all listed and historical shapes produce finite non-degenerate meshes and keep independent per-orbifold picks', (t) => {
+  for (const [id, shape] of Object.entries(SHAPES)) {
+    const mesh = meshOf(shape);
+    for (let i = 0; i < mesh.pos.length; i++) assert.ok(Number.isFinite(mesh.pos[i]), `${id}: pos finite`);
+    for (let i = 0; i < mesh.nrm.length; i++) assert.ok(Number.isFinite(mesh.nrm[i]), `${id}: nrm finite`);
+    for (let k = 0; k < mesh.tri.length; k += 3) {
+      const a = 3 * mesh.tri[k], b = 3 * mesh.tri[k + 1], c = 3 * mesh.tri[k + 2];
+      const ax = mesh.pos[b] - mesh.pos[a], ay = mesh.pos[b + 1] - mesh.pos[a + 1], az = mesh.pos[b + 2] - mesh.pos[a + 2];
+      const bx = mesh.pos[c] - mesh.pos[a], by = mesh.pos[c + 1] - mesh.pos[a + 1], bz = mesh.pos[c + 2] - mesh.pos[a + 2];
+      const area2 = Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx);
+      assert.ok(area2 > 1e-10, `${id}: zero-area tri at ${k}`);
+    }
+  }
+  // Independent per-orbifold selection across spherical polyhedra (*532 vs *432) and cusped surfaces (oiii)
+  const makeEl = (hidden = false) => {
+    const attrs = new Map(), listeners = new Map(), st = new Map();
+    const el = {
+      hidden, innerHTML: '', children: [], textContent: '',
+      classList: { toggle() {}, add() {}, remove() {} },
+      setAttribute(k, v) { attrs.set(k, String(v)); }, getAttribute(k) { return attrs.get(k) || ''; },
+      addEventListener(type, fn) { if (!listeners.has(type)) listeners.set(type, []); listeners.get(type).push(fn); },
+      querySelectorAll(sel) {
+        if (sel === '.sv-tile') return el.children;
+        return [];
+      },
+      querySelector(sel) {
+        if (sel === '.sv-pic') return { innerHTML: '', appendChild() {} };
+        if (sel === '[data-on="1"]') return el.children.find((c) => c.dataset.on === '1') || null;
+        return null;
+      },
+      appendChild(ch) { el.children.push(ch); return ch; },
+      focus() {},
+    };
+    return el;
+  };
+  const prevDoc = globalThis.document;
+  globalThis.document = {
+    createElement(tag) {
+      const ch = makeEl(false); ch.tagName = tag.toUpperCase(); ch.dataset = {};
+      ch.style = { setProperty() {} };
+      return ch;
+    },
+    addEventListener() {},
+  };
+  t.after(() => { if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc; });
+
+  let m = makeModel(parseSignature('*532'));
+  const key = makeEl(true), board = makeEl(true);
+  const sv = createSurfaceViews({
+    key, board, stage: { theme: {} }, getModel: () => m, figureOnly: () => false, isDark: () => true,
+    redraw: () => {}, changed: () => {}, swapped: () => {}, record: () => {}, closeOthers: () => {},
+  });
+  sv.load('dodecahedron');
+  assert.equal(sv.now(), 'dodecahedron');
+  assert.equal(sv.drawing().pose.model, 'dodecahedron');
+  m = makeModel(parseSignature('*432'));
+  sv.load(null);
+  assert.equal(sv.now(), '', '*432 keeps its own choice independently of *532');
+  assert.equal(sv.drawing().pose, null);
+  m = makeModel(parseSignature('*532'));
+  sv.load(null);
+  assert.equal(sv.now(), 'dodecahedron', 'returning to *532 restores dodecahedron');
+  m = makeModel(parseSignature('oiii'));
+  sv.load('costa');
+  assert.equal(sv.now(), 'costa');
+  assert.equal(sv.drawing().pose.model, 'costa');
+  assert.equal(sv.addressId('pattern'), 'costa', 'non-figure selection stays addressable from pattern tab');
 });

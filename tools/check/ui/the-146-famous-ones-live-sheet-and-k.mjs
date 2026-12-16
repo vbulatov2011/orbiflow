@@ -37,7 +37,7 @@ section('the 146 famous ones live: sheet & #k=...', async () => {
     if (km) hashPairs.push([e.id, km[1], e.text]);
     else hashWrong.push(`${e.id}:no-k(${as.address})`);
   }
-  ok(tree.n === 146 && tree.live === 146 && live.length === 146 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 146 famous ones live (sheet): every one of the 146 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(146/146)');
+  ok(tree.n === 147 && tree.live === 147 && live.length === 147 && notYet.length === 0 && wrong.length === 0 && errors.length === before, 'the 146 famous ones live (sheet): every one of the 147 has a key in the bag of its kind, and the key, pressed, opens it here (0 "not yet"), painted on 2D & 3D with zero errors', wrong.length ? `(${wrong.slice(0, 6).join('; ')})` : '(147/147)');
 
   const errHash0 = errors.length;
   for (const [id, tok, wantSig] of hashPairs) {
@@ -50,6 +50,6 @@ section('the 146 famous ones live: sheet & #k=...', async () => {
     const c3Ok = await c3Painted();
     if (as.sig !== wantSig || c2Ink <= 4 || !c3Ok) hashWrong.push(`${id}(#k=${tok}) -> ${as.sig} c2=${c2Ink} c3=${c3Ok}`);
   }
-  ok(hashPairs.length === 146 && hashWrong.length === 0 && errors.length === errHash0, 'the 146 famous ones live (#k=...): all 146 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(146/146)');
+  ok(hashPairs.length === 147 && hashWrong.length === 0 && errors.length === errHash0, 'the 146 famous ones live (#k=...): all 147 load directly from URL hash with non-blank 2D & 3D and zero errors', hashWrong.length ? `(${hashWrong.slice(0, 6).join('; ')})` : '(147/147)');
   await ac.close();
 }, 18);

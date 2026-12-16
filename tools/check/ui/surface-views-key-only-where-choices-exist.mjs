@@ -16,6 +16,10 @@ section('his note of Mon 14 Dec 2026, 22:02 (n-1214-220252): the Surface\'s uppe
     ['**', '**', 'cylinder'],
     ['xx', '××', 'bottle'],
     ['**x', '**×', 'eight'],
+    ['ooo', 'ooo', 'triple3'],
+    ['oooo', 'oooo', 'great_dodecahedron'],
+    ['oiii', 'o∞∞∞', 'costa'],
+    ['*532', '*532', 'icosahedron'],
   ];
   const WITHOUT_CHOICES = [
     ['*3.', '*3•'],
@@ -26,8 +30,6 @@ section('his note of Mon 14 Dec 2026, 22:02 (n-1214-220252): the Surface\'s uppe
     ['*225', '*225'],
     ['2x', '2×'],
     ['ix', '∞×'],
-    ['ooo', 'ooo'],
-    ['oooo', 'oooo'],
     ['23x', '23×'],
     ['23', '23'],
   ];

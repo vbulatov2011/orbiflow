@@ -1436,6 +1436,92 @@
         }
       ]
     },
+    "oiii": {
+      "name": "Costa’s minimal surface",
+      "hook": "A torus with three punctures: Celso Costa used it in 1982 to build a minimal surface without self-crossings.",
+      "family": "kind-cusp",
+      "events": [
+        {
+          "y": 1776,
+          "who": [
+            "meusnier"
+          ],
+          "head": "Meusnier sets the minimal list at three",
+          "text": "Jean-Baptiste Meusnier finds the helicoid. For two centuries only three complete minimal surfaces without self-crossings and with finite topology are known: the plane, the catenoid and the helicoid."
+        },
+        {
+          "y": 1982,
+          "who": [
+            "costa"
+          ],
+          "head": "Costa finds a fourth surface in Rio",
+          "text": "In his doctoral thesis at IMPA under Manfredo do Carmo, Celso Costa writes down a minimal surface with one handle and three ends. Whether it crosses itself stays open."
+        },
+        {
+          "y": 1985,
+          "who": [
+            "hoffman",
+            "meeks"
+          ],
+          "head": "Hoffman and Meeks prove it embedded",
+          "text": "Guided by computer pictures, David Hoffman and William Meeks prove that Costa’s surface never crosses itself. They extend the construction to any number of handles."
+        }
+      ],
+      "links": [
+        {
+          "field": "computing",
+          "y": 1985,
+          "who": [
+            "hoffman",
+            "meeks"
+          ],
+          "head": "Computer pictures guide a proof",
+          "text": "David Hoffman and James Hoffman drew the surface on colour graphics screens. Seeing its symmetries on screen showed Hoffman and Meeks how to prove that its sheets never meet."
+        },
+        {
+          "field": "topology",
+          "head": "Two catenoids and a flat end",
+          "text": "Two ends flare outward like a catenoid, one up and one down, while the middle end opens flat like a plane. Two saddle tunnels cross between them."
+        },
+        {
+          "field": "physics",
+          "head": "Minimal films of soap",
+          "text": "A soap film settles to the least surface tension across its frame. Though unbounded, Costa’s surface obeys the same zero-mean-curvature balance everywhere."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oii",
+          "why": "one puncture fewer"
+        },
+        {
+          "id": "oi",
+          "why": "the once-punctured torus"
+        },
+        {
+          "id": "iii",
+          "why": "three punctures on a sphere"
+        },
+        {
+          "id": "wp-o",
+          "why": "the flat torus with no puncture"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Costa’s minimal surface (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Costa%27s_minimal_surface"
+        },
+        {
+          "t": "D. Hoffman and W. Meeks, A complete embedded minimal surface (1985)",
+          "u": "https://doi.org/10.4310/jdg/1214439535"
+        },
+        {
+          "t": "Historical surfaces (Orbiflow)",
+          "u": "https://spacesheep.dev/@yaroslavvb/historical-surfaces"
+        }
+      ]
+    },
     "kind-cusp": {
       "name": "Surfaces with cusps",
       "hook": "A cusp is a horn that narrows for ever and never closes: what remains where a point is taken out. A corner at infinity is half of one.",
@@ -1964,6 +2050,30 @@
       "born": 1937,
       "died": null,
       "tag": "number theorist, Harvard"
+    },
+    "meusnier": {
+      "name": "Jean-Baptiste Meusnier",
+      "born": 1754,
+      "died": 1793,
+      "tag": "mathematician and engineer, Paris"
+    },
+    "costa": {
+      "name": "Celso Costa",
+      "born": 1949,
+      "died": null,
+      "tag": "geometer, Rio de Janeiro and Niterói"
+    },
+    "hoffman": {
+      "name": "David Hoffman",
+      "born": 1944,
+      "died": null,
+      "tag": "geometer, Amherst and Stanford"
+    },
+    "meeks": {
+      "name": "William H. Meeks",
+      "born": 1947,
+      "died": null,
+      "tag": "geometer, Amherst"
     }
   }
 }

@@ -144,6 +144,7 @@ export const FAMOUS = {
     { id: '33i', sig: '33∞', ascii: '33i', name: 'Index-2 Modular Subgroup Γ²', cat: 'modular-cusped', sub: 'modular-classics', tf: '', why: '', local: true, story: true },
     { id: '22ii', sig: '22∞∞', ascii: '22ii', name: 'Modular Curve X₀(5) (Γ₀(5))', cat: 'modular-cusped', sub: 'modular-classics', tf: '', why: '', local: true, story: true },
     { id: 'oii', sig: 'o∞∞', ascii: 'oii', name: 'Modular Curve X₀(11) (Twice-Punctured Torus)', cat: 'modular-cusped', sub: 'modular-classics', tf: '', why: '', local: true, story: true },
+    { id: 'oiii', sig: 'o∞∞∞', ascii: 'oiii', name: 'Thrice-Punctured Torus (Costa’s Surface)', cat: 'modular-cusped', sub: 'modular-classics', tf: '', why: '', local: true, story: true },
     { id: '24i', sig: '24∞', ascii: '24i', name: 'Hecke Group G₄', cat: 'modular-cusped', sub: 'hecke-crowns', tf: '24i', why: '', story: true },
     { id: '25i', sig: '25∞', ascii: '25i', name: 'Hecke Group G₅ (Golden Ratio)', cat: 'modular-cusped', sub: 'hecke-crowns', tf: '25i', why: '' },
     { id: '26i', sig: '26∞', ascii: '26i', name: 'Hecke Group G₆', cat: 'modular-cusped', sub: 'hecke-crowns', tf: '26i', why: '' },

@@ -20,7 +20,7 @@
 import { sigOf } from './model.js';
 import { SHAPES } from './surface-shapes.js';
 import { printedShape, movingShapes, drawMovingShape } from './printed-shapes.js';
-import { drawingsOf, figureName, surfaceOf } from './surface-views.js';
+import { drawingsOf, figureName, orbifoldKey, surfaceOf } from './surface-views.js';
 import { seamsOf } from './surface-mesh.js';
 import { modelPose } from './gl3-model.js';
 import { thumbOf } from './surface-thumb.js';
@@ -85,9 +85,14 @@ export function createSurfaceViews(deps) {
   const sigNow = () => { const m = getModel(); return m ? sigOf(m) : null; };
   const list = () => {
     const id = printedShape(getModel());
-    return movingShapes[id] ? [{ id, name: movingShapes[id] }] : drawingsOf(sigNow());
+    const extra = drawingsOf(sigNow());
+    return movingShapes[id] ? [{ id, name: movingShapes[id] }, ...extra.filter((d) => d.id !== id)] : extra;
   };
-  const surfaceKey = () => { const s = surfaceOf(sigNow()); return s ? s.key : ''; };
+  const surfaceKey = () => {
+    const sig = sigNow(), s = surfaceOf(sig);
+    if (!s) return '';
+    return s.bare ? s.key : (orbifoldKey(sig) || s.key);
+  };
   /** The drawing chosen for the surface on the page ('': its figure). */
   function now() {
     const id = chosen.get(surfaceKey()) ?? printedShape(getModel());
@@ -156,6 +161,8 @@ export function createSurfaceViews(deps) {
         b.type = 'button'; b.className = 'sv-tile'; b.dataset.sv = d.id; b.setAttribute('role', 'radio'); b.title = d.name;
         c.className = 'sv-pic'; c.setAttribute('aria-hidden', 'true');
         t.className = 'sv-name'; t.textContent = d.name;
+        // Scale down labels containing long single words (e.g. Dodecahedron, Pseudosphere) so they do not break mid-word inside 88 px tiles.
+        if (d.name.split(/\s+/).some((w) => w.length >= 11)) t.style.fontSize = '10.8px';
         b.append(c, t);
         board.append(b);
         if (d.id) jobs.push(() => paint(c, d.id, TILE_PX)); else paint(c, '', TILE_PX);
@@ -284,10 +291,11 @@ export function createSurfaceViews(deps) {
   // on every telemetry sample. Cut and the guests keep the choice in sv=.
   const front = () => (figureOnly() ? '' : selected) || 'figure';
   function addressId(tab) {
-    const id = now();
-    if (!printedShape(getModel())) return id;
-    // The default printed shape need not lengthen a Pattern link. The older figure is explicit.
-    return !id ? 'figure' : tab === 'surface' ? id : '';
+    const id = now(), printedId = printedShape(getModel());
+    if (!printedId) return id;
+    // The default printed shape need not lengthen a Pattern link. Other choices (including figure) stay explicit.
+    if (id !== printedId) return id || 'figure';
+    return tab === 'surface' ? id : '';
   }
   return { now, front, addressId, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };
 }

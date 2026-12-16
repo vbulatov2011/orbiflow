@@ -440,7 +440,8 @@ export const BOARDS = {
     { id: 'hecke', sign: 'modular', says: 'Two cone points and a cusp', lines: [['star-23i', null, null, null], ['23i', '24i', '25i', '26i']] },
     { id: 'cusps', sign: 'ideal', says: 'Spheres with cusps only', lines: [['star-iii', null], ['iii', 'iiii']] },
     { id: 'congruence', sign: 'triangle', says: 'Modular subgroups with cone points', lines: [['33i', '2ii', '3ii']], at: 'bottom' },
-    { id: 'roomy', sign: 'horn', says: 'A pillow or a handle with cusps, or with a crown that reaches infinity', lines: [['22stari', '333stari', 'ostari', null], ['222i', '22ii', 'oi', 'oii']] },
+    { id: 'roomy', sign: 'pillow', says: 'A pillow with cusps, or with a crown that reaches infinity', lines: [['22stari', '333stari'], ['222i', '22ii']] },
+    { id: 'handles', sign: 'horn', says: 'A handle with cusps, or with a crown that reaches infinity', lines: [['ostari', null, null], ['oi', 'oii', 'oiii']] },
   ],
   'funnels-schottky': [
     { id: 'funnels', sign: 'flare', says: 'Funnels and nothing else', lines: [['star-star-star', 'star-bar-3', null], ['ff', 'fff', 'ffff']] },
