@@ -143,7 +143,30 @@ export function cutFlat(st0, x, y) {
 }
 export function joinFlat(st0) { const st = cloneFlat(st0); st.vis = 0; return st; }
 
+/** Horizontal model shift of the flat-view centre under twist delta `dtw` at cut length `len`. */
+export function twistAnchorShift(V, len, dtw) {
+  if (!dtw || !(len > 0) || !Array.isArray(V) || V.length < 6) return 0;
+  const d = V[0] * V[4] - V[1] * V[3];
+  if (!(Math.abs(d) > 1e-12) || !Number.isFinite(d)) return 0;
+  const oy = (V[3] * V[2] - V[0] * V[5]) / d;
+  const dx = -(oy / (AREA / len)) * len * dtw;
+  return Number.isFinite(dx) ? dx : 0;
+}
+
+/** Keep the model point at the flat view's centre anchored when twist changes by `dtw`. */
+export function anchorTwistView(st, dtw) {
+  const dx = twistAnchorShift(st.view, st.len, dtw);
+  if (dx) st.view = mul(st.view, move(dx, 0));
+}
+
 /** Set the cut's length: within the page's range, or as far beyond it as the cut already stands (a cut is made as long as it comes out, and its slider must not snap it back into the range at the first touch). */
 export function setLengthFlat(st, len) { st.len = Math.max(Math.min(FLAT_LEN_MIN, st.len), Math.min(Math.max(FLAT_LEN_MAX, st.len), len)); return st; }
-export function setTwistFlat(st, tw) { st.tw = Math.max(-0.5, Math.min(0.5, tw)); return st; }
+export function setTwistFlat(st, tw) {
+  if (!Number.isFinite(tw)) return st;
+  const prev = Number.isFinite(st.tw) ? st.tw : 0;
+  const next = Math.max(-0.5, Math.min(0.5, tw));
+  st.tw = next;
+  anchorTwistView(st, next - prev);
+  return st;
+}
 export { wrapTw as wrapTwFlat };

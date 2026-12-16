@@ -3,6 +3,7 @@
 // starter splats, and unimodular lattice remaps. Pure ES module (zero DOM/WebGL).
 
 import { I3, ORIGIN, mdot, unitPt, mul, mulInto, apply, inv, det, toDisc, fromDisc, dist, tidy } from './hyp.js';
+import { twistAnchorShift } from './flat.js';
 import { geometry, applyColorSwap } from './tree.js';
 import { permCode, untwistRgb } from './color-sym.js';
 import { wrapPeirceDelta, sphereScaleAt } from './sphere-chart.js';
@@ -281,7 +282,13 @@ export function picToDomMatrix(model, domain) {
     };
   }
   if (domain.kind === 'E') {
-    return { kind: 'E', Vi: invE(model.st.view) };
+    const V = model.st.view, Vi = invE(V);
+    // Keep deferred fluid domains aligned with their own twist while st.view tracks model.st.tw.
+    if (domain.tw !== undefined && model.st && Number.isFinite(model.st.tw) && model.st.tw !== domain.tw) {
+      const dx = twistAnchorShift(V, model.st.len || domain.len, model.st.tw - domain.tw);
+      if (dx) Vi[2] += dx;
+    }
+    return { kind: 'E', Vi };
   }
   const geo = model.geo || geometry(model.st);
   let T = mul(domain.tc ? domain.tc.base.C0 : domain.C0, inv(geo.M[domain.domPants]));

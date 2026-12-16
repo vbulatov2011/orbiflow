@@ -2,7 +2,7 @@
 // Pure math module (no DOM, no circular imports); homogeneous [x, y, 1] and 3x3 row-major isometries.
 
 import { mul, apply } from './hyp.js';
-import { AREA, move, FLAT_LEN_MIN, FLAT_LEN_MAX, wrapTwFlat } from './flat.js';
+import { AREA, move, FLAT_LEN_MIN, FLAT_LEN_MAX, wrapTwFlat, anchorTwistView } from './flat.js';
 import { figureOn, kaleidoOn, isMotif } from './motifs.js';
 import {
   TAU, OVERLAP, OWN, RING_N, COLORS, PARTS,
@@ -649,9 +649,12 @@ export function setLengthEuclid(st, len) {
 export function setTwistEuclid(st, tw) {
   const meta = metaOf(st.key);
   if (!meta || !meta.hasTwist || !Number.isFinite(tw)) return st;
+  const prev = Number.isFinite(st.tw) ? st.tw : 0;
   // Both ends of the slider describe the same lattice, with different
   // winding coordinates. Keep the chosen frame, including on reopening.
-  st.tw = tw >= -0.5 && tw <= 0.5 ? tw : wrapTwFlat(tw);
+  const next = tw >= -0.5 && tw <= 0.5 ? tw : wrapTwFlat(tw);
+  st.tw = next;
+  anchorTwistView(st, next - prev);
   return st;
 }
 

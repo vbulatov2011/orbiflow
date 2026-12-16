@@ -1252,6 +1252,7 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
         area,
         splatRadius: frieze ? 0.14 : Math.max(0.09, Math.min(0.16, 0.14 * Math.sqrt(AREA / Math.max(0.5, area)))),
         syms, uv0: pickGenericEuclidUV(syms, e1, e2, frieze),
+        ...(em.key === 'o' ? { tw: model.st.tw, len: model.st.len } : null),
         ...(model.st.dim > 0 ? { pieceUV: wallpaperPoint(em.key, syms) } : {}),
       };
     }
@@ -1281,6 +1282,7 @@ function buildBaseDomain(model, forScrolls = false, frame = null) {
       Ginv: euclidGinv(lat.inv),
       area: AREA, splatRadius: 0.14, syms, uv0, pieceUV,
       ...(frame ? { scrollAngle: frame[2] } : {}),
+      tw: model.st.tw, len: model.st.len,
       gaussU, gaussPair: Array.isArray(model.st.pair) ? model.st.pair.join(',') : '',
     };
   }
