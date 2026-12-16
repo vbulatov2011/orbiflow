@@ -427,7 +427,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
   const samples = [];
 
   if (kind === 'S') {
-    const Gs = sphereChartGeom(chart, W, H, opts.peircePan || null, zoom);
+    const Gs = sphereChartGeom(chart, W, H, opts.peircePan || null, zoom, opts.fitW || W);
     const texRad = 2.0 / dyeRes;
     const scChild = opts.sphereChild && opts.sphereChild.active && opts.sphereChild.halfR > 0 && opts.sphereChild.dyeRes > 0
       ? opts.sphereChild

@@ -225,9 +225,11 @@ export function euclidChartGeom(chart, W, H, opts = {}) {
   const subtype = o.subtype === 'rosette' || o.subtype === 'frieze' ? o.subtype : 'wallpaper';
   const c = normEuclidChart(chart, subtype);
   const chartId = EUCLID_CHART_IDS[c];
-  const cx = W / 2;
+  const centered = c !== 'plane' || subtype === 'rosette';
+  const fw = centered && Number.isFinite(o.fitW) && o.fitW > 0 ? o.fitW : W;
+  const cx = fw / 2;
   const cy = H / 2;
-  const RpxBase = Math.max(10, 0.47 * Math.min(W, H));
+  const RpxBase = Math.max(10, 0.47 * Math.min(fw, H));
   const z = clampZoom(o.zoom);
   const Rpx = RpxBase * z;
   const cs = Number.isFinite(o.cellScale) && o.cellScale > 0 ? Math.max(0.25, Math.min(1, o.cellScale)) : 1;
@@ -447,7 +449,7 @@ export function euclidViewRadius(G) {
   if (id === 1) return Math.min(18, G.projR * 4.5);
   if (id === 2) return Math.min(18, G.stereoR * 4.5);
   if (id === 3) return 8.5;
-  return Math.hypot(G.W, G.H) / (2 * G.scaleE) + 0.5;
+  return Math.hypot(Math.max(G.cx, G.W - G.cx), Math.max(G.cy, G.H - G.cy)) / G.scaleE + 0.5;
 }
 
 /**

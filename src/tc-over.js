@@ -291,7 +291,9 @@ export function createTcOverlay(deps) {
       const s = mp.at(was.mid), px = s ? stepPx(was.mid, s) : 0;
       if (s && Math.hypot(s[0] - was.at[0], s[1] - was.at[1]) < 0.3 * was.px && px > 0.9 * was.px && px < 1.1 * was.px) return was;
     }
-    const mid = kind === 'S' ? grp.p0 : ((mp.plane || mp.limb) && mp.back([W / 2, H / 2])) || mp.mid, at = mp.at(mid) || [W / 2, H / 2];
+    const pv = typeof disc.paintView === 'function' ? disc.paintView() : null;
+    const midX = pv ? pv.cx : W / 2, midY = pv ? pv.cy : H / 2;
+    const mid = kind === 'S' ? grp.p0 : ((mp.plane || mp.limb) && mp.back([midX, midY])) || mp.mid, at = mp.at(mid) || [midX, midY];
     // (the lines of the plane are told outright, farther out than the picture shows; everything else by the walk)
     const flatReach = mp.globe ? mp.lineReach + set.step : mp.reach * 1.3 + set.step;
     const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, flatReach, fig.lineDir) : [];

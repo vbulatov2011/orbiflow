@@ -40,6 +40,7 @@ import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
 import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer, createTex2D } from './gl-utils.js';
 import { createGpuFenceTracker } from './gpu-monitor.js';
+import { openCanvasBounds } from './open-space.js';
 
 defineFlag('gl3.fastSliderMesh', true, {
   desc: 'Use coarse 3D surface tessellation while scrubbing sliders and snap back to full mesh at rest',
@@ -333,7 +334,8 @@ export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLine
   const tubeMin = touch ? 16 : 12, tubePad = touch ? 6 : 4;
   const labelPad = touch ? 10 : 6;
   const corePx = touch ? 8 : 6, labelCorePx = touch ? 4 : 2;
-  const nx = (x / Math.max(1, rectW)) * 2 - 1, ny = 1 - (y / Math.max(1, rectH)) * 2, tanH = Math.tan(fov / 2), aspect = rectW / Math.max(1, rectH);
+  const shift = cam.shiftX || 0, aspect = rectW / Math.max(1, rectH);
+  const nx = (x / Math.max(1, rectW)) * 2 - 1 - shift, ny = 1 - (y / Math.max(1, rectH)) * 2, tanH = Math.tan(fov / 2);
   const dir = norm(add(add(cam.f, scale(cam.r, nx * tanH * aspect)), scale(cam.u, ny * tanH)));
   const hidden = (p, self) => {
     const tp = dot([p[0] - cam.eye[0], p[1] - cam.eye[1], p[2] - cam.eye[2]], dir);
@@ -856,7 +858,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
 
   // ---- camera, cached bounds, cached mesh, and 120 Hz wheel smoother
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
-  let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
+  let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, openW = 2, shiftX = 0, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
   let tileDirty = false, torusUnfold = null, printPass = null;
   S.setTorusUnfold = (journey) => {
@@ -918,9 +920,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       rectW = rect.width; rectH = rect.height;
       sizeDirty = false;
     }
+    const ob = openCanvasBounds(canvas, rectW, rectH);
+    openW = ob.openW || rectW; shiftX = ob.shiftX || 0;
   }
   function ensureSize() {
-    if (sizeDirty || rectW <= 2 || rectH <= 2) syncRect();
+    if (sizeDirty || rectDirty || rectW <= 2 || rectH <= 2) syncRect();
   }
   function getRect() {
     if (rectDirty || sizeDirty || rectW <= 2 || rectH <= 2) syncRect();
@@ -941,15 +945,16 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     axesInto(q, slot.r, slot.u, slot.e);
     const r = slot.r, u = slot.u, e = slot.e;
     if (!P) {
-      const w = canvas.width, h = canvas.height, aspect = w / Math.max(1, h);
-      const fit = Math.max(1, 1 / Math.min(1, aspect));
+      const fullAspect = canvas.width / Math.max(1, canvas.height);
+      const openAspect = openW > 2 && rectH > 2 ? openW / rectH : fullAspect;
+      const fit = Math.max(1, 1 / Math.min(1, openAspect));
       dist = ((radius * fit) / Math.sin(FOV / 2)) * 1.02 / zoom;
       const boundR = Math.max(radius, goal.r);
       const near = Math.max(0.05, dist - boundR * 3.5), farP = dist + boundR * 3.5, ft = 1 / Math.tan(FOV / 2);
       P = slot.P;
-      P[0] = ft / aspect; P[1] = 0; P[2] = 0; P[3] = 0;
+      P[0] = ft / fullAspect; P[1] = 0; P[2] = 0; P[3] = 0;
       P[4] = 0; P[5] = ft; P[6] = 0; P[7] = 0;
-      P[8] = 0; P[9] = 0; P[10] = (farP + near) / (near - farP); P[11] = -1;
+      P[8] = -shiftX; P[9] = 0; P[10] = (farP + near) / (near - farP); P[11] = -1;
       P[12] = 0; P[13] = 0; P[14] = (2 * farP * near) / (near - farP); P[15] = 0;
     } else if (P !== slot.P) {
       slot.P.set(P);
@@ -1545,7 +1550,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     };
     if (torusUnfold?.shape && torusUnfold.shape.id === S.pose.model) {
       printPass ??= createPrintPass(gl, compile(GLSL_HEAD + PRINTED_VERTEX, patchFragment(true)), TORUS_UNIT);
-      printPass(torusUnfold, c, rectW, rectH, common);
+      printPass(torusUnfold, c, rectW, rectH, common, openW);
       return;
     }
     // the balls
@@ -1571,7 +1576,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
         gl.uniform1i(patch.u.uFluidTile, fluidInk);
       }
-      const copies = setRollUniforms(gl, patch.u, torusUnfold?.shape ? null : torusUnfold, c, rectW, rectH);
+      const copies = setRollUniforms(gl, patch.u, torusUnfold?.shape ? null : torusUnfold, c, rectW, rectH, openW);
       gl.bindVertexArray(pvao);
       if (copies) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
       else gl.drawElements(gl.TRIANGLES, piSolid, gl.UNSIGNED_INT, 0);
@@ -2022,7 +2027,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * the view (S.q), what it looks at and how wide (the frame as eased so far), the zoom, the angle of view and the
    * room left round the frame. dist = radius * fit * margin / sin(fov / 2) / zoom, fit = max(1, height / width).
    */
-  S.camera = () => ({ q: turner.q.slice(), target: target.slice(), radius, zoom, fov: FOV, margin: 1.02 });
+  S.camera = () => ({ q: turner.q.slice(), target: target.slice(), radius, zoom, fov: FOV, margin: 1.02, openAspect: (openW > 2 ? openW : rectW) / Math.max(1, rectH), shiftX });
   S.resetView = () => { idleSurface(); run = null; wStop(); S.view = EYE0; request(); };
   S.zoomBy = (factor) => {
     if (!Number.isFinite(factor) || !(factor > 0)) return;

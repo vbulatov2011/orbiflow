@@ -2655,8 +2655,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
     ].join('#');
   }
 
-  function resolveCubeTarget(o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, marksInTex) {
-    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
+  function resolveCubeTarget(o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, marksInTex, fitW = 0) {
+    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom, fitW || W);
     const refBase = RpxBase > 0 ? RpxBase : G.RpxBase;
     // (by the ball's size at zoom 1 where the view is zoomed out: by its size on the screen alone, a zoom out painted
     // the six faces again, smaller, in the middle of the gesture, 30 ms of it, and again at the stop for the marks)
@@ -2669,13 +2669,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
   }
 
   function render({
-    o, canonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase = 0,
+    o, canonScene, viewS, W, H, fitW = 0, dpr, cx, cy, Rpx, RpxBase = 0,
     sphereChart = 'globe', peircePan = null, zoom = 1,
     motion = null, lowTier = false, isPhone = false,
   }) {
     const wPx = Math.max(2, Math.round(W * dpr));
     const hPx = Math.max(2, Math.round(H * dpr));
-    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom);
+    const fw = fitW || (RpxBase > 0 ? RpxBase / 0.47 : (Rpx > 0 && zoom > 0 ? (Rpx / zoom) / 0.47 : W));
+    const G = sphereChartGeom(sphereChart, W, H, peircePan, zoom, fw);
     const chartId = G.chartId;
     const hasMotion = !!(motion && motion.kind === 'S' && (motion.omega || motion.peirceVel) && motion.open > 0);
     const omega = hasMotion && motion.omega ? motion.omega : null;
@@ -2781,7 +2782,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
     }
 
     const { faceSize, rBucket, key: m0Key, maxCache } = resolveCubeTarget(
-      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, false,
+      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, false, fw,
     );
     const pxDiam = 2 * (chartId === 0 ? Rpx : localScaleCss) * dpr;
     const wantZoomSize = (lowTier || isPhone) ? Math.min(1536, maxTexSize) : Math.min(2560, maxTexSize);

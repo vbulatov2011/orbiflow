@@ -791,7 +791,7 @@ export function createFluidSphereZoomGL(
     },
 
     composite({
-      targetFbo = null, wPx, hPx, W, H, cx, cy, Rpx, curDpr = 1, chart = 'globe', zoom = 1,
+      targetFbo = null, wPx, hPx, W, H, fitW = 0, cx, cy, Rpx, curDpr = 1, chart = 'globe', zoom = 1,
       dark = false, picToDom = null, simTime = 0, filter = 0, open = 0,
       motionAlpha = -1, nTaps = -1, activePlay = false, travelPx = 0, dyeOnly = false,
     } = {}) {
@@ -820,7 +820,7 @@ export function createFluidSphereZoomGL(
       }
       suppressedByMotion = false;
 
-      const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+      const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom, fitW || W);
       const V = (picToDom && picToDom.view) || I3;
       const { dye } = rt.getFbos();
 

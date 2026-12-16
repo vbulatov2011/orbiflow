@@ -574,13 +574,15 @@ export function createClocksView(deps) {
     const inPic = (M) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j]; return PM; };
     const travelBefore = kind === 'H' && deps.cameraTravel ? deps.cameraTravel() : null, popsBefore = pops;
     if (!sameViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy)) {
+      const pv = typeof disc.paintView === 'function' ? disc.paintView() : null;
+      const midX = pv ? pv.cx : W / 2, midY = pv ? pv.cy : H / 2, rpx = pv ? pv.Rpx : 0;
       copiesPose = saveViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy);
-      const stand = W + '|' + H + '|' + zoom + '|' + chartKey;
+      const stand = W + '|' + H + '|' + zoom + '|' + chartKey + '|' + midX.toFixed(1) + '|' + rpx.toFixed(1);
       let again = !walked || walked.stand !== stand || walked.set !== set;
       const walkBasePad = C.uhp ? UHP_PAD : WALK_PAD, rewalkLim = C.uhp ? UHP_REWALK : REWALK_PX;
       if (!again && walked.ref) {
         const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
-        again = !s0 || ((s0[0] - W / 2) * (s0[0] - W / 2) + (s0[1] - H / 2) * (s0[1] - H / 2)) > rewalkLim * rewalkLim;
+        again = !s0 || ((s0[0] - midX) * (s0[0] - midX) + (s0[1] - midY) * (s0[1] - midY)) > rewalkLim * rewalkLim;
       }
       // A small mirrored tile can fold back to the centre repeatedly. Its
       // position then says little about the motion of the visible copies.
@@ -607,7 +609,7 @@ export function createClocksView(deps) {
         if (!again) {
           const at = apply3(walked.toPic, walked.ref);
           const screen = disc.toScreen(onH(apply3(travel, at)));
-          again = !screen || ((screen[0] - W / 2) * (screen[0] - W / 2) + (screen[1] - H / 2) * (screen[1] - H / 2)) >= walkBasePad * walkBasePad;
+          again = !screen || ((screen[0] - midX) * (screen[0] - midX) + (screen[1] - midY) * (screen[1] - midY)) >= walkBasePad * walkBasePad;
         }
       }
       if (again) {

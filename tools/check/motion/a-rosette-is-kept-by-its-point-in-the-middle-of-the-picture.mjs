@@ -55,7 +55,11 @@ section('his notes of Sun 6 Dec 2026, 12:46 and 16:00: a rosette is kept by its 
     await jetsUp(P); await count(P);
     const cdp = await ctx.newCDPSession(P);
     const send = (kind, pts) => cdp.send('Input.dispatchTouchEvent', { type: kind, touchPoints: pts });
-    const box = await P.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const box = await P.locator('#c2').boundingBox();
+    const { cx, cy } = await P.evaluate(() => {
+      const r = document.getElementById('c2').getBoundingClientRect(), pv = window.orbiflow.paintView && window.orbiflow.paintView();
+      return { cx: r.left + (pv && Number.isFinite(pv.cx) ? pv.cx : r.width / 2), cy: r.top + (pv && Number.isFinite(pv.cy) ? pv.cy : r.height / 2) };
+    });
     // (what the picture does on the way is looked at too: `seen` is every look taken while a hand was at work)
     let seen = [];
     const look = async () => { const f = await frame(P); seen.push(f); return f; };
@@ -165,7 +169,11 @@ section('his notes of Sun 6 Dec 2026, 12:46 and 16:00: a rosette is kept by its 
   {
     const { ctx, page: P } = await open({ viewport: { width: 1100, height: 800 }, colorScheme: 'dark' }, 'k=2.&print=jets', true, true);
     await jetsUp(P);
-    const box = await P.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const box = await P.locator('#c2').boundingBox();
+    const { cx, cy } = await P.evaluate(() => {
+      const r = document.getElementById('c2').getBoundingClientRect(), pv = window.orbiflow.paintView && window.orbiflow.paintView();
+      return { cx: r.left + (pv && Number.isFinite(pv.cx) ? pv.cx : r.width / 2), cy: r.top + (pv && Number.isFinite(pv.cy) ? pv.cy : r.height / 2) };
+    });
     // (a drag from a place so far from the middle of the picture, by so much)
     const drag = async (x0, y0, dx, dy, n, hold) => {
       await P.mouse.move(cx + x0, cy + y0); await P.mouse.down();
@@ -252,12 +260,14 @@ section('his notes of Sun 6 Dec 2026, 12:46 and 16:00: a rosette is kept by its 
       looks.push(await P.evaluate(async ([b64, half]) => {
         // (the card of controls stands over the picture's upper right corner since his notes of Fri 11 Dec 2026, 16:38
         // and 18:24: it, and the shadow round it, are not the picture's)
-        const pic = document.getElementById('c2').getBoundingClientRect(), col = document.querySelector('main.app').getBoundingClientRect();
+        const pic = document.getElementById('c2').getBoundingClientRect(), col = document.querySelector('main.app').getBoundingClientRect(), pv = window.orbiflow.paintView && window.orbiflow.paintView();
         const card = getComputedStyle(document.getElementById('slot-main')).position === 'fixed' ? { l: col.left - pic.left - 40, b: col.bottom - pic.top + 40 } : null;
         const img = new Image(); img.src = 'data:image/png;base64,' + b64; await img.decode();
         const cv = document.createElement('canvas'); cv.width = img.width; cv.height = img.height;
         const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
         const d = g.getImageData(0, 0, cv.width, cv.height).data, W = cv.width, H = cv.height, k = half / (W / 2);
+        const midX = (pv && Number.isFinite(pv.cx) ? pv.cx : pic.width / 2) * (W / pic.width);
+        const midY = (pv && Number.isFinite(pv.cy) ? pv.cy : pic.height / 2) * (H / pic.height);
         const at = (x, y) => 4 * (y * W + x), g0 = at(6, H >> 1), ground = [d[g0], d[g0 + 1], d[g0 + 2]];
         let corner = 0, pool = 0, beyond = 0;
         for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
@@ -266,7 +276,7 @@ section('his notes of Sun 6 Dec 2026, 12:46 and 16:00: a rosette is kept by its 
           if (card && x > card.l && y < card.b) continue;
           const i = at(x, y);
           if (Math.max(Math.abs(d[i] - ground[0]), Math.abs(d[i + 1] - ground[1]), Math.abs(d[i + 2] - ground[2])) < 14) continue;
-          const ux = (x + 0.5 - W / 2) * k, uy = (H / 2 - y - 0.5) * k, r = Math.hypot(ux, uy);
+          const ux = (x + 0.5 - midX) * k, uy = (midY - y - 0.5) * k, r = Math.hypot(ux, uy);
           if (r < 3.12) pool++;
           else if (Math.abs(ux) < 3.2 && Math.abs(uy) < 3.2) corner++;
           else if (r > 3.3 && !(x > W - 80 && y > H - 80)) beyond++;       // (the pencil's key stands in the lower right corner)

@@ -85,7 +85,13 @@ if (IS_IOS_WK_THIRD_PARTY && typeof document !== 'undefined' && document.documen
 // really be used". opt=layout.bleed:0 in the address gives the layouts of before.
 defineFlag('layout.bleed', true, { desc: 'On a wide window the picture takes all of it and the controls stand over its top right corner' });
 if (typeof document !== 'undefined' && document.documentElement) {
-  const syncBleed = () => document.documentElement.classList.toggle('bleed', !!flag('layout.bleed'));
+  const syncBleed = () => {
+    document.documentElement.classList.toggle('bleed', !!flag('layout.bleed'));
+    if (typeof disc !== 'undefined' && disc && typeof stage !== 'undefined' && stage && typeof fluid !== 'undefined' && fluid) {
+      invalidateLayouts();
+      redrawAll();
+    }
+  };
   syncBleed();
   onFlagsChange(syncBleed);
 }

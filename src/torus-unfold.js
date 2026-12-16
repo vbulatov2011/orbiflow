@@ -75,7 +75,7 @@ function closedFrame() {
 // In the straight tube +U travels down -Z and +V along -Y. Turn those
 // directions onto the two axes of the actual period, including handedness.
 // The shear itself is applied in the sheet, before this rigid turn.
-export function rollFrame({ t, tile, cell, zoom, cellScale }, cam, width, height) {
+export function rollFrame({ t, tile, cell, zoom, cellScale }, cam, width, height, openW = width) {
   const [ax, ay, bx, by] = cell.basis;
   const length = Math.hypot(ax, ay), shear = (ax*bx + ay*by)/length;
   const det = ax*by - ay*bx, rise = Math.abs(det)/length;
@@ -92,8 +92,9 @@ export function rollFrame({ t, tile, cell, zoom, cellScale }, cam, width, height
   // covers exactly as many CSS pixels as it does in the saved Pattern view.
   const bend = 1-open;
   const reach = bend > 0 ? Math.sin(Math.PI*Math.min(0.5, bend))/bend : Math.PI;
+  const fw = openW > 2 ? openW : width;
+  const fit = 0.78 * Math.min(fw/(Math.abs(ax)+Math.abs(bx)), height/(Math.abs(ay)+Math.abs(by)));
   const unit = scale*(TORUS_r + TORUS_R)/(TORUS_r + TORUS_R*reach);
-  const fit = 0.78 * Math.min(width/(Math.abs(ax)+Math.abs(bx)), height/(Math.abs(ay)+Math.abs(by)));
   const final = flatFit(width, height, {cellScale}) * zoom;
   // Make room for neighbours even when Pattern opens at a high zoom.
   // Move the eye back to its saved scale after the first waves have landed.
@@ -104,6 +105,7 @@ export function rollFrame({ t, tile, cell, zoom, cellScale }, cam, width, height
   // land, continue the same lattice to cover the inverse-projected corners.
   const copies = span => tile < LANDED ? 1 :
     SIDE + Math.max(0, span/px + 1 - SIDE)*ease((tile-LANDED)/(1-LANDED));
+  const extraX = Math.abs(fw / width - 1) * width * 0.5;
   return {
     axes: [...r, ...u, ...e],
     bend, curl: 1-flat,
@@ -111,8 +113,8 @@ export function rollFrame({ t, tile, cell, zoom, cellScale }, cam, width, height
     minor: mix(unit*TORUS_r, length*world/TAU, flat),
     shear: shear*world*flat,
     tileAxes: [2*px*ax/width, -2*px*ay/height, 2*px*bx/width, -2*px*by/height],
-    across: copies(Math.abs(a)*width + Math.abs(c)*height),
-    along: copies(Math.abs(b)*width + Math.abs(d)*height),
+    across: copies(Math.abs(a)*(width + extraX) + Math.abs(c)*height),
+    along: copies(Math.abs(b)*(width + extraX) + Math.abs(d)*height),
   };
 }
 
@@ -133,7 +135,7 @@ vec4 unfoldCopy(out vec2 uv) {
   uv = st + 0.5;
   // Shared vertices of landed tiles do exactly the same arithmetic.
   vec2 p = st + pose.xy;
-  return vec4(p.x*uTileAxes.xy + p.y*uTileAxes.zw, pose.z, 1.0);
+  return vec4(p.x*uTileAxes.xy + p.y*uTileAxes.zw + vec2(uTiles.w, 0.0), pose.z, 1.0);
 }
 float sinc(float x) { return abs(x) < 0.0001 ? 1.0 : sin(x)/x; }
 vec2 arc(float v, float turns, float radius) {
@@ -153,17 +155,18 @@ void unroll(inout vec2 uv, out vec3 p, out vec3 n) {
 }`;
 
 const poses = new Float32Array(3*SIDE*SIDE);
-export function setRollUniforms(gl, uniforms, journey, camera, width, height) {
+export function setRollUniforms(gl, uniforms, journey, camera, width, height, openW = width) {
   gl.uniform4f(uniforms.uTiles, 0, 0, 0, 0);
   if (!journey || journey.t === 1 || !(width && height)) {
     gl.uniform4f(uniforms.uRoll, 1, 1, 0, 0);
     return 0;
   }
-  const f = rollFrame(journey, camera, width, height);
+  const f = rollFrame(journey, camera, width, height, openW);
   gl.uniform4f(uniforms.uRoll, f.bend, f.curl, f.major, f.minor);
   if (journey.t === 0 && journey.tile > 0) {
     const { n } = tileCopies(journey.tile < LANDED ? journey.tile : 0, poses);
-    gl.uniform4f(uniforms.uTiles, 1, f.across, f.along, 0);
+    const shiftX = (camera && camera.P ? -camera.P[8] : 0) * (1 - ease((journey.tile - LANDED) / (1 - LANDED)));
+    gl.uniform4f(uniforms.uTiles, 1, f.across, f.along, shiftX);
     gl.uniform4fv(uniforms.uTileAxes, f.tileAxes);
     gl.uniform3fv(uniforms.uTilePose, poses, 0, 3*n);
     return n;

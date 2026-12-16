@@ -14,6 +14,7 @@ layout(location=2) in vec2 aUV;
 uniform mat4 uVP;
 uniform mat3 uAxes, uPlace, uSource;
 uniform vec4 uFrame;
+uniform float uShiftX;
 uniform bool uSheet, uCopies;
 uniform float uDepth;
 out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
@@ -33,18 +34,18 @@ void main() {
   if (uSheet) {
     vec2 p = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2.-1.;
     gl_Position = vec4(p,0.,1.);
-    vCol = vec4(p/uFrame.xy,0.,1.);
+    vCol = vec4((p - vec2(uShiftX, 0.))/uFrame.xy,0.,1.);
     return;
   }
   vCol = vec4(project(aUV, uSource), 0., 1.);
   if (uCopies) {
-    gl_Position = vec4(project(aUV, uPlace)*uFrame.xy, uDepth, 1.);
+    gl_Position = vec4(project(aUV, uPlace)*uFrame.xy + vec2(uShiftX, 0.), uDepth, 1.);
     return;
   }
   vWorld = uAxes*aPos;
   vN = uAxes*aNrm;
   vec4 p = uVP*vec4(vWorld,1.);
-  gl_Position = mix(p, vec4(aPos.xy*uFrame.xy, 0., 1.), uFrame.w);
+  gl_Position = mix(p, vec4(aPos.xy*uFrame.xy + vec2(uShiftX, 0.), 0., 1.), uFrame.w);
 }`;
 
 export const PRINTED_FRAGMENT = `
@@ -93,13 +94,14 @@ export function createPrintPass(gl, program, unit) {
     last = m; time = t;
   }
   const put = (slot, M) => gl.uniformMatrix3fv(slot, false, M);
-  return function draw(frame, c, w, h, common) {
+  return function draw(frame, c, w, h, common, openW = w) {
     const { shape, t, tile } = frame, copy = tile > 0;
-    const f = printFrame(frame, w, h);
+    const f = printFrame(frame, w, h, openW);
     gl.useProgram(p); common(program);
     gl.uniform1i(u.uTorus, unit);
     gl.uniform4f(u.uRoll, 0, 1-f.face, 0, 0);
     gl.uniform4f(u.uFrame, f.x, f.y, +f.disc, f.face);
+    if (u.uShiftX) gl.uniform1f(u.uShiftX, f.shiftX);
     gl.uniform1i(u.uSheet, +f.full); gl.uniform1i(u.uCopies, +copy);
     put(u.uSource, f.read);
     if (f.full) {

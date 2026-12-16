@@ -61,12 +61,15 @@ export function printedUnfold(model, cell) {
 // Read each copy where it will land, including its colour and time phase.
 // As the last ring settles, fill the infinite remainder from the same
 // texture, then carry the eye to the saved Pattern camera.
-export function printFrame({ shape, t, tile, zoom, cellScale }, width, height) {
+export function printFrame({ shape, t, tile, zoom, cellScale }, width, height, openW = width) {
   const disc = shape.id === 'double', full = tile >= 0.8;
-  const target = zoom * (disc ? 1 : flatFit(width, height, {cellScale})/(0.47*Math.min(width, height)));
-  const scale = 0.94*Math.min(width, height)*Math.pow(target, ease((tile-0.8)/0.2));
+  const fw = openW > 2 ? openW : width;
+  const target = zoom * (disc ? 1 : flatFit(width, height, {cellScale})/(0.47*Math.min(fw, height)));
+  const scale = 0.94*Math.min(fw, height)*Math.pow(target, ease((tile-0.8)/0.2));
   const camera = shape.camera(tile);
-  return { disc, full, x: scale/width, y: scale/height, camera,
+  const shift = fw / width - 1;
+  const shiftX = disc ? shift : shift * (1 - ease((tile - 0.8) / 0.2));
+  return { disc, full, x: scale/width, y: scale/height, shiftX, camera,
     read: full ? mul(shape.view, disc ? inv(camera) : inversePlane(camera)) : shape.view,
     face: ease(1 - t/0.24), align: ease(1 - t/0.85) };
 }

@@ -1496,7 +1496,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       return true;
     },
 
-    render({ wPx, hPx, W, H, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, shutter = 0, stepBeforePx = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
+    render({ wPx, hPx, W, H, fitW = 0, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, shutter = 0, stepBeforePx = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
       if (!currentDomain) return false;
       // The part of the way back to `before` the frame is exposed over: the step itself, or less; never beyond it.
       // `exposed` is the caller's word for it (fluid-loop.js, fluidShutter); without one it is read from `open`, how
@@ -1504,7 +1504,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // Behind it a fast frame has a soft end (exposure.js), by `shutter`, the motion setting in frames, and
       // `stepBeforePx`, the step of the frame drawn before; a caller that names no setting gets the even step.
       const tentT = Math.min(1, exposed > 0 ? exposed : (open > 1.25 ? 0.5 * open : open));
-      const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+      const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom, fitW || W);
       const G = Array.isArray(currentDomain.group) ? currentDomain.group.length : 1;
       renderFacts.curLowTier = curLowTier;
       renderFacts.tier = tier;

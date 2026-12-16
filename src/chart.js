@@ -119,13 +119,14 @@ export function defaultUhpAngle(m) {
 /**
  * Screen geometry and projection parameters for a chart on a W x H CSS-pixel canvas.
  */
-export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1) {
+export function chartGeom(chart, W, H, uhpAngle = 0, zoom = 1, fitW = W) {
   const c = normChart(chart);
   const chartId = c === 'uhp' ? 1 : c === 'klein' ? 2 : 0;
-  const cx = W / 2;
+  const fw = c !== 'uhp' && Number.isFinite(fitW) && fitW > 0 ? fitW : W;
+  const cx = fw / 2;
   const cy = H / 2;
   const zm = clampHypZoom(zoom);
-  const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+  const RpxBase = Math.max(10, (0.94 * Math.min(fw, H)) / 2);
   const Rpx = RpxBase * zm;
   // (the half-plane's rim is at the foot of the picture itself. His note of Fri 11 Dec 2026, 16:40, on 3333:
   // "right now there is a black strip at the bottom. I think the position can be changed so that I don't have
@@ -373,7 +374,7 @@ export function viewRadius(G) {
   }
   if (G.chartId === 2) {
     const zRes = Math.max(1.5, G.Rpx / 3.2);
-    const kCorner = Math.hypot(G.W / 2, G.H / 2) / G.Rpx;
+    const kCorner = Math.hypot(Math.max(G.cx, G.W - G.cx), Math.max(G.cy, G.H - G.cy)) / G.Rpx;
     if (kCorner < 0.96) {
       const kVis = Math.min(0.995, kCorner + 0.08);
       const zCorner = Math.max(Math.cosh(1.8), 1 / Math.sqrt(Math.max(1e-4, 1 - kVis * kVis)));
@@ -382,7 +383,7 @@ export function viewRadius(G) {
     return Math.min(5.2, Math.acosh(zRes));
   }
   const rRes = Math.max(0.5, 1 - 3.2 / G.Rpx);
-  const rCorner = Math.hypot(G.W / 2, G.H / 2) / G.Rpx;
+  const rCorner = Math.hypot(Math.max(G.cx, G.W - G.cx), Math.max(G.cy, G.H - G.cy)) / G.Rpx;
   if (rCorner < 0.99) {
     const rVis = Math.min(rRes, Math.min(0.995, rCorner + 0.08));
     return Math.min(6.6, Math.max(1.8, 2 * Math.atanh(Math.max(0.5, rVis))));

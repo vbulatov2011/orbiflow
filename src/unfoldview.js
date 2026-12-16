@@ -15,6 +15,7 @@ import {
 } from './unfold.js';
 import { crossLines } from './unfold-cross.js';
 import { smooth } from './unfold-handle.js';
+import { openCanvasBounds } from './open-space.js';
 
 const GATHER = 3.2, KALEIDO_GATHER = 1.5, REPLAY_GATHER = 7;
 export const OPEN_HOLD_MS = 450;
@@ -117,9 +118,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
    * least, and enough for the picture, which stands in the middle of the box, to end above the strip at its foot.
    */
   function roomWanted() {
-    if (padFull > 0) return padFull;
-    const { w, h } = boxOf(), foot = els.nav ? Math.max(0, h - els.nav.offsetTop + 4) : 0;
-    const clear = h - 2 * foot > 40 ? Math.min(w, h) / (h - 2 * foot) : ROOM_FOLDING;
+    const { w, h } = boxOf(), { openW } = openCanvasBounds(els.canvas, w, h), foot = els.nav ? Math.max(0, h - els.nav.offsetTop + 4) : 0;
+    const clear = h - 2 * foot > 40 ? Math.min(openW, h) / (h - 2 * foot) : ROOM_FOLDING;
     padFull = Math.max(ROOM_FOLDING, Math.min(2, clear)) / ROOM_PAGE;
     return padFull;
   }
@@ -172,10 +172,10 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     if (!(open || closing) || !R || !scene || scene.printed) return;
     const cam = place && host.camera ? host.camera() : null;
     if (cam) {
-      const { w, h } = boxOf(), key = cam.q.join() + '|' + cam.target.join() + '|' + cam.radius + '|' + cam.zoom + '|' + w + 'x' + h;
+      const { w, h } = boxOf(), a = cam.openAspect || (w / h), key = cam.q.join() + '|' + cam.target.join() + '|' + cam.radius + '|' + cam.zoom + '|' + a + '|' + w + 'x' + h;
       if (!force && key === eyeKey) return;
       eyeKey = key;
-      const e = eyeFor(place, cam, w / h, RN, state.tile);
+      const e = eyeFor(place, cam, a, RN, state.tile);
       R.setView({ q: e.q, zoom: e.zoom }, howEye());
       R.setFrame({ center: e.center, radius: e.radius }, true);
     } else if (!force) return;

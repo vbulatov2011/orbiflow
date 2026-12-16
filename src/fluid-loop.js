@@ -1006,6 +1006,7 @@ export function createFluidLoop(deps) {
   function buildRenderOpts(W, H, dpr, picToDom, zoomVal, m, disc, extra = null) {
     return {
       W, H, dpr, chart: deps.getChartKind(), uhpAngle: deps.getUhpAngle(), zoom: zoomVal,
+      fitW: disc && typeof disc.fitW === 'function' ? disc.fitW() : undefined,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
       scaleE: disc ? disc.scaleE : undefined,
       picToDom, dark: deps.isDark(), kind: m.kind,

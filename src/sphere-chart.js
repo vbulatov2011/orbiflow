@@ -288,13 +288,14 @@ export function peirceConformalScale(p, minFactor = 1e-4) {
 /**
  * Screen geometry and projection parameters for a spherical chart on a W x H CSS-pixel canvas.
  */
-export function sphereChartGeom(chart, W, H, peircePan = null, zoom = 1) {
+export function sphereChartGeom(chart, W, H, peircePan = null, zoom = 1, fitW = W) {
   const c = normSphereChart(chart);
   const chartId = SPHERE_CHART_IDS[c];
-  const cx = W / 2;
+  const fw = chartId !== 1 && chartId !== 2 && Number.isFinite(fitW) && fitW > 0 ? fitW : W;
+  const cx = fw / 2;
   const cy = H / 2;
   const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
-  const RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+  const RpxBase = Math.max(10, (0.94 * Math.min(fw, H)) / 2);
   const Rpx = RpxBase * z;
   let S, originScale, rVis = 1, zCut = 0;
   if (chartId === 1) {

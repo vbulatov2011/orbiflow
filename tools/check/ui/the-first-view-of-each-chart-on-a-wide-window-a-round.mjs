@@ -31,13 +31,13 @@ section('his notes of Fri 11 Dec 2026, 16:38 and 18:24: the first view of each c
       if (!(g.card && Math.abs(g.pic.r - g.W) <= 1 && Math.abs(g.pic.b - g.H) <= 1)) { bad.push(`${device.id}, ${sig} ${chart}: the picture is ${px(g.pic)} in a window of ${g.W}×${g.H}${g.card ? '' : ', and there is no card'}`); continue; }
       if (ink.fills) continue;
       round.add(chart);
-      // (the figure is a circle in the middle of the window: its nearest point to the card's lower left corner)
-      const cx = (ink.l + ink.r) / 2, cy = (ink.t + ink.b) / 2, R = (ink.b - ink.t) / 2, x = Math.max(g.card.l, Math.min(g.card.r, cx)), y = Math.max(g.card.t, Math.min(g.card.b, cy)), gap = Math.hypot(x - cx, y - cy) - R;
-      if (!(gap > 1 && Math.abs(cx - g.W / 2) < 4 && Math.abs(cy - g.H / 2) < 4 && R > 0.44 * g.H)) bad.push(`${device.id}, ${sig} ${chart}: a circle of ${R.toFixed(0)} px about ${cx.toFixed(0)}, ${cy.toFixed(0)}, ${gap.toFixed(1)} px from the card (${px(g.card)})`);
+      // (the figure is a circle centred in the open space beside the controls card: its right edge and its nearest point clear the card)
+      const openW = g.card.l, cx = (ink.l + ink.r) / 2, cy = (ink.t + ink.b) / 2, R = (ink.b - ink.t) / 2, x = Math.max(g.card.l, Math.min(g.card.r, cx)), y = Math.max(g.card.t, Math.min(g.card.b, cy)), gap = Math.hypot(x - cx, y - cy) - R;
+      if (!(gap > 1 && ink.r <= openW + 2 && Math.abs(cx - openW / 2) < 4 && Math.abs(cy - g.H / 2) < 4 && R > 0.44 * Math.min(openW, g.H))) bad.push(`${device.id}, ${sig} ${chart}: a circle of ${R.toFixed(0)} px about ${cx.toFixed(0)}, ${cy.toFixed(0)} (openW ${openW.toFixed(0)}), ${gap.toFixed(1)} px from the card (${px(g.card)})`);
     }
     await xc.close();
   }
-  ok(bad.length === 0 && seen.length === VIEWS.length * wide('all').length && ['disc', 'klein', 'globe', 'projdisc', 'lambert', 'proj', 'riemann'].every((c) => round.has(c)), 'the first view of every chart fills the window, and the round ones (the disc, Klein\'s, the globe, its projective and its equal-area disc, the projective one, the Riemann sphere) stand whole in its middle, clear of the card', bad.length ? bad.slice(0, 5).join('; ') : `(${seen.length} views; round: ${[...round].join(', ')})`);
+  ok(bad.length === 0 && seen.length === VIEWS.length * wide('all').length && ['disc', 'klein', 'globe', 'projdisc', 'lambert', 'proj', 'riemann'].every((c) => round.has(c)), 'the first view of every chart fills the window, and the round ones (the disc, Klein\'s, the globe, its projective and its equal-area disc, the projective one, the Riemann sphere) stand whole in the open space beside controls, clear of the card', bad.length ? bad.slice(0, 5).join('; ') : `(${seen.length} views; round: ${[...round].join(', ')})`);
   // ---- the option turned off: two thirds of the width on the laptop, the column beside the picture on the iPad
   const rows = [], sizes = [];
   for (const [id, want] of [['laptop', { l: 446, t: 107, r: 1244, b: 905 }], ['ipad-chrome', { l: 14, t: 8, r: 937, b: 886 }]]) {

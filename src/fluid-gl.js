@@ -1824,10 +1824,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         const zoom = Number.isFinite(args.zoom) && args.zoom > 0 ? args.zoom : 1;
         lastRenderChart = chart;
         lastRenderZoom = zoom;
-        const G = chartGeom(chart, W, H, uhpAngle, zoom);
-        const cx = args.cx ?? G.cx;
-        const cy = args.cy ?? G.cy;
-        const Rpx = args.Rpx ?? G.Rpx;
+        const G = chartGeom(chart, W, H, uhpAngle, zoom, args.fitW || W);
+        if (args.cx !== undefined) G.cx = args.cx;
+        if (args.cy !== undefined) G.cy = args.cy;
+        if (args.Rpx !== undefined) G.Rpx = args.Rpx;
+        const cx = G.cx;
+        const cy = G.cy;
+        const Rpx = G.Rpx;
         const scaleE = args.scaleE ?? (G.Rpx / 2.35);
         const curDpr = wPx / W;
         const subtypeE = currentDomain.kind === 'E'
@@ -1840,6 +1843,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               scaleE,
               cellScale: args.cellScale || 1,
               riemannView: args.riemannView,
+              fitW: args.fitW || W,
             })
           : null;
         if (Ge) {

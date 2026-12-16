@@ -192,6 +192,7 @@
 //     false.
 
 import { SURFACE_FRONT, SURFACE_BACK, SURFACE_GHOST, SURFACE_OPACITY, MOTIF_FILL_3D, GROUND, INK, MUTED, PRINT_FRONT, PRINT_BACK, hexToRgb } from '../folding/palette.js';
+import { openCanvasBounds } from '../../open-space.js';
 
 const DEG = Math.PI / 180;
 const FOV_Y = 28 * DEG;            // vertical field of view
@@ -273,10 +274,10 @@ export function viewFromAzEl(azDeg = DEFAULT_AZ, elDeg = DEFAULT_EL, zoom = 1) {
  * Camera matrices (column-major Float32Array(16), as WebGL wants them) for orientation q, zoom, the frame sphere
  * and the canvas aspect ratio. Fills and returns `out`.
  */
-function cameraMatrices(q, zoom, center, radius, aspect, out) {
+function cameraMatrices(q, zoom, center, radius, aspect, out, openAspect = aspect, shiftX = 0) {
   const rot = qToMat3(q, out.rot);
   const half = FOV_Y / 2;
-  const fitHalf = Math.min(half, Math.atan(Math.tan(half) * aspect));
+  const fitHalf = Math.min(half, Math.atan(Math.tan(half) * openAspect));
   const dist = radius * FIT_MARGIN / Math.sin(fitHalf) / zoom;
   const near = Math.max(dist - 4 * radius, dist * 0.04), far = dist + 4 * radius;
   const cx = center[0], cy = center[1], cz = center[2];
@@ -290,11 +291,11 @@ function cameraMatrices(q, zoom, center, radius, aspect, out) {
   v[15] = 1;
   const f = 1 / Math.tan(half), p = out.proj;
   p.fill(0);
-  p[0] = f / aspect; p[5] = f; p[10] = (far + near) / (near - far); p[11] = -1; p[14] = 2 * far * near / (near - far);
+  p[0] = f / aspect; p[5] = f; p[8] = -shiftX; p[10] = (far + near) / (near - far); p[11] = -1; p[14] = 2 * far * near / (near - far);
   const pv = out.pv;   // proj * view (proj is sparse)
   for (let c = 0; c < 4; c++) {
     const x = v[4 * c], y = v[4 * c + 1], z = v[4 * c + 2], w = v[4 * c + 3];
-    pv[4 * c] = p[0] * x; pv[4 * c + 1] = p[5] * y; pv[4 * c + 2] = p[10] * z + p[14] * w; pv[4 * c + 3] = -z;
+    pv[4 * c] = p[0] * x - shiftX * z; pv[4 * c + 1] = p[5] * y; pv[4 * c + 2] = p[10] * z + p[14] * w; pv[4 * c + 3] = -z;
   }
   out.dist = dist; out.near = near; out.far = far;
   return out;
@@ -1422,7 +1423,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   };
   let dashUnit = 0;                        // reference frame radius for default dashes (first / immediate setFrame)
   const M = makeCamera();
-  let cssW = 0, cssH = 0, dpr = 1, layerDX = 0, layerDY = 0;
+  let cssW = 0, cssH = 0, openW = 0, shiftX = 0, dpr = 1, layerDX = 0, layerDY = 0;
   let camVersion = 1, emittedVersion = 0, matVersion = 0;
   const listeners = new Set();
   const drawn = new Set();                 // told after every frame drawn (onDraw)
@@ -1576,11 +1577,20 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
 
   // ---- camera ----
   function touchCamera() { camVersion++; surf.sortDirty = true; }
+  function syncOpenBounds() {
+    const b = openCanvasBounds(canvas, cssW, cssH);
+    if (Math.abs(b.openW - openW) > 0.25 || Math.abs(b.shiftX - shiftX) > 1e-6) {
+      openW = b.openW;
+      shiftX = b.shiftX;
+      touchCamera();
+    }
+  }
   function updateMatrices() {
     if (matVersion === camVersion) return;
     matVersion = camVersion;
     const aspect = cssW > 0 && cssH > 0 ? cssW / cssH : 1;
-    cameraMatrices(cam.q, Math.exp(cam.zl), cam.center, Math.max(cam.radius, 1e-9), aspect, M);
+    const openAspect = cssH > 0 ? (openW > 0 ? openW : cssW) / cssH : 1;
+    cameraMatrices(cam.q, Math.exp(cam.zl), cam.center, Math.max(cam.radius, 1e-9), aspect, M, openAspect, shiftX);
   }
   function rotateBy(rx, ry, rz) {            // rotation vector (axis * angle) in camera space
     const ang = Math.hypot(rx, ry, rz);
@@ -1702,10 +1712,14 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     const t0 = performance.now();
     try {
       updateMatrices();
+      syncOpenBounds();
+      updateMatrices();
       if (camVersion !== emittedVersion) {
         emittedVersion = camVersion;
         for (const cb of listeners) { try { cb(); } catch (e) { console.error(e); } }
         updateMatrices();
+      syncOpenBounds();
+      updateMatrices();
       }
       const plan = planFrame(t0, expo.plan);             // a still, or a step of the camera to expose (the shutter)
       let tn = 0, ts = 0, tp = 0;
@@ -1983,12 +1997,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
    */
   function exposeScene(n, W, H) {
     if (!shot.exposed) readGround();         // (the page's ground, read as a motion begins)
-    const aspect = cssW > 0 && cssH > 0 ? cssW / cssH : 1, jit = exposureJitter(n, expo.jitter), scale = 1 / n, at = expo.at, Mc = expo.M;
+    const aspect = cssW > 0 && cssH > 0 ? cssW / cssH : 1, openAspect = cssH > 0 ? (openW > 0 ? openW : cssW) / cssH : 1, jit = exposureJitter(n, expo.jitter), scale = 1 / n, at = expo.at, Mc = expo.M;
     bindExposure();
     let layer = 0, summed = 0;
     for (let i = 0; i < n; i++) {
       cameraBetween(shot, cam, (i + 0.5) / n, at);
-      cameraMatrices(at.q, Math.exp(at.zl), at.center, Math.max(at.radius, 1e-9), aspect, Mc);
+      cameraMatrices(at.q, Math.exp(at.zl), at.center, Math.max(at.radius, 1e-9), aspect, Mc, openAspect, shiftX);
       shiftCamera(Mc, 2 * jit[2 * i] / W, 2 * jit[2 * i + 1] / H);
       drawMoment(Mc, at.radius, layer);
       if (++layer === EXPOSE_LAYERS && i < n - 1) { addMoments(layer, scale, summed === 0, W, H); summed++; layer = 0; }
@@ -2232,7 +2246,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
         it.prev = el._cand; it.wish = el._wish;
         it.fresh = afresh || el._cand < 0 || Math.hypot(it.x - el._mx, it.y - el._my) > jump;
       }
-      chooseLabelSpots(items, n, lab.scratch.segs, nSegs, marks, nm, cssW, cssH, c[0], c[1], lab.scratch, t0);
+      const fitW = openW > 0 ? openW : cssW;
+      chooseLabelSpots(items, n, lab.scratch.segs, nSegs, marks, nm, fitW, cssH, c[0], c[1], lab.scratch, t0);
       for (let i = 0; i < n; i++) {
         const it = items[i], el = it.el;
         el._mx = it.x; el._my = it.y; el._r = it.r; el._lw = it.w; el._lh = it.h; el._score = it.score; el._wish = it.wish;
@@ -2466,8 +2481,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       layerDX = a.left - b.left - labelLayer.clientLeft; layerDY = a.top - b.top - labelLayer.clientTop;
     }
     placeLost();
-    if (sized || w !== cssW || h !== cssH || ratio !== dpr) {
-      cssW = w; cssH = h; dpr = ratio;
+    const b = openCanvasBounds(canvas, w, h);
+    if (sized || w !== cssW || h !== cssH || ratio !== dpr || Math.abs(b.openW - openW) > 0.25) {
+      cssW = w; cssH = h; dpr = ratio; openW = b.openW; shiftX = b.shiftX;
       if (expo.ok === false) expo.ok = null;           // (the shutter's buffers may fit a canvas of another size)
       for (const el of labelEls) el._w = 0;          // measure the labels again (the page's CSS may size them by the window)
       touchCamera();
@@ -2766,6 +2782,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       let I = expo.info;
       if (shot.valid && shot.version !== camVersion && G && !lost && !disposed && !inDraw) {   // the frame about to be drawn
         updateMatrices();
+      syncOpenBounds();
+      updateMatrices();
         const P = planFrame(performance.now(), expo.peek);
         I = { blurActive: P.n > 0, moments: P.n, travel: P.travel, gap: P.gap, capped: P.n > 0 && P.capped, why: P.why };
       }

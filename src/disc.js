@@ -36,6 +36,7 @@ import { createSpherePainter } from './disc-paint-sphere.js';
 import { createDiscPaint2D, computeMarkStatsFromArgs, BAND_MIN, strokeRim } from './disc-paint-2d.js';
 import { isOutlineOnlyCollar } from './prints.js';
 import { filterMarksForOmit } from './gen-omit.js';
+import { openCanvasBounds, isOpenCenteredView } from './open-space.js';
 
 const TAU = 2 * Math.PI;
 
@@ -172,8 +173,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   const spherePainter = createSpherePainter(labelTracker);
   const painter2D = createDiscPaint2D();
   const drawEuclidProjected = createEuclidDrawer(labelTracker);
-  let W = 2, H = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
+  let W = 2, H = 2, openW = 2, dpr = 1, cx = 1, cy = 1, RpxBase = 1, Rpx = 1;
   let rectLeft = 0, rectTop = 0, sizeDirty = true, rectDirty = true;
+  const fitWidth = () => (isOpenCenteredView({
+    kind: D.kind,
+    chart: D.chart,
+    sphereChart: D.sphereChart,
+    euclidChart: D.euclidChart,
+    euclidSubtype: D.euclidSubtype,
+    whole: D.whole,
+    cover: D.cover,
+  }) ? openW : W);
   /**
    * A flat pattern's pixels to the plane's unit: 2.35 units in the disc's radius (so 2.5 to the nearer edge of the
    * picture), as on the pane of Two features, two handles, scaled by D.cellScale (<= 1) for high-order wallpapers
@@ -184,9 +194,27 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * which stands D.whole units from the middle: all of the rosette is in the picture (his note of Mon 7 Dec 2026,
    * 21:30).
    */
-    const scaleEOf = () => flatFit(W, H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: RpxBase }) * D.zoom;
+  const scaleEOf = () => flatFit(fitWidth(), H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: RpxBase }) * D.zoom;
+  const syncCenter = () => {
+    if (!(W > 2) || !(H > 2)) return;
+    const fw = fitWidth();
+    const nextCx = fw / 2;
+    const nextCy = H / 2;
+    const nextRpxBase = Math.max(10, (0.94 * Math.min(fw, H)) / 2);
+    const nextRpx = nextRpxBase * D.zoom;
+    const nextScaleE = flatFit(fw, H, { whole: D.whole, cover: D.cover, cellScale: D.cellScale, disc: nextRpxBase }) * D.zoom;
+    if (Math.abs(nextCx - cx) > 1e-6 || Math.abs(nextCy - cy) > 1e-6 || Math.abs(nextRpx - Rpx) > 1e-6 || Math.abs(nextScaleE - D.scaleE) > 1e-6) {
+      drawG = null;
+      c2RimKey = '';
+    }
+    cx = nextCx;
+    cy = nextCy;
+    RpxBase = nextRpxBase;
+    Rpx = nextRpx;
+    D.scaleE = nextScaleE;
+  };
   const bumpLayout = () => {
-    if (W > 2 && H > 2) D.scaleE = scaleEOf();
+    syncCenter();
     drawG = null;
     c2RimKey = '';
   };
@@ -218,10 +246,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   // was written and tested.
   const hypChart = () => (D.kind === 'H' ? D.chart : 'disc');
   const hypAngle = () => (D.kind === 'H' ? D.uhpAngle : 0);
-  const geom = () => chartGeom(hypChart(), W, H, hypAngle(), D.zoom);
+  const geom = () => chartGeom(hypChart(), W, H, hypAngle(), D.zoom, fitWidth());
   const isSphereChartName = (c) => c === 'projdisc' || c === 'lambert' || SPHERE_CHARTS.includes(c);
   const sphereGeom = () => {
-    const G = sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom);
+    const G = sphereChartGeom(D.sphereChart, W, H, D.peircePan, D.zoom, fitWidth());
     if (G.chartId === 0 && (D.sphereChart === 'projdisc' || D.sphereChart === 'lambert')) {
       return {
         ...G,
@@ -244,6 +272,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (next !== D.euclidChart || subtype !== D.euclidSubtype) c2RimKey = '';
     D.euclidSubtype = subtype;
     D.euclidChart = next;
+    syncCenter();
     drawG = null;
   }
   D.setEuclidSubtype = (sub) => setEuclidChart(D.euclidChart, sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper');
@@ -256,6 +285,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       scaleE: D.scaleE,
       cellScale: D.cellScale,
       riemannView: D.riemannView,
+      fitW: fitWidth(),
     });
   };
   function syncUhpViewport(G0 = null) {
@@ -281,14 +311,17 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.setChart = (chart, uhpAngle = 0) => {
     if (isSphereChartName(chart)) {
       D.sphereChart = chart;
+      syncCenter();
       return;
     }
     if (EUCLID_CHARTS.includes(chart)) {
       setEuclidChart(chart);
+      syncCenter();
       return;
     }
     D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
+    syncCenter();
     drawG = null;
     syncUhpViewport();
   };
@@ -296,13 +329,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const r = canvas.getBoundingClientRect();
     rectLeft = r.left; rectTop = r.top;
     rectDirty = false;
-    if (sizeDirty || Math.abs(r.width - W) > 0.25 || Math.abs(r.height - H) > 0.25) {
+    const nextOpenW = openCanvasBounds(canvas, r.width, r.height).openW;
+    if (sizeDirty || Math.abs(r.width - W) > 0.25 || Math.abs(r.height - H) > 0.25 || Math.abs(nextOpenW - openW) > 0.25) {
       dpr = Math.min(2, window.devicePixelRatio || 1);
       const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
       if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-      W = r.width; H = r.height; cx = W / 2; cy = H / 2;
-      RpxBase = Math.max(10, (0.94 * Math.min(W, H)) / 2);
-      Rpx = RpxBase * D.zoom;
+      W = r.width; H = r.height; openW = nextOpenW;
+      syncCenter();
       for (let i = 0; i < patPools.length; i++) {
         const pd = patDprOf(i, dpr, W, H);
         const bw = Math.max(2, Math.round(W * pd));
@@ -346,7 +379,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (D.kind === 'H') return viewRadius(geom());
     if (D.kind === 'S' || D.kind === 'B') return 2;
     if (D.kind === 'E' && D.euclidChart !== 'plane') return euclidViewRadius(D.euclidGeom());
-    return Math.hypot(W, H) / (2 * D.scaleE) + 0.5;
+    return Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy)) / D.scaleE + 0.5;
   };
   /** How far the canvas's farthest corner lies from the middle of the hyperbolic plane's picture, Infinity where that does not go so far. */
   D.cornerAt = () => { ensureSize(); return D.kind === 'H' ? cornerRadius(geom()) : Infinity; };
@@ -483,8 +516,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       const zoomLog = Math.log(D.zoom / prevDrawZoom);
       if (Math.abs(zoomLog) > 1e-4) {
         const zoomVisR = kind === 'E'
-          ? 0.46 * Math.hypot(W, H)
-          : Math.min(chartKey === 'uhp' ? Math.hypot(0.5 * W, H) : Rpx, 0.46 * Math.hypot(W, H));
+          ? 0.46 * Math.hypot(fitWidth(), H)
+          : Math.min(chartKey === 'uhp' ? Math.hypot(0.5 * W, H) : Rpx, 0.46 * Math.hypot(fitWidth(), H));
         const zoomTravelPx = Math.abs(1 - Math.exp(-zoomLog)) * zoomVisR;
         if (zoomTravelPx >= 1.5) {
           out = motion && motion.open > 0
@@ -590,6 +623,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (o.uhpAngle !== undefined) D.uhpAngle = Number.isFinite(o.uhpAngle) ? o.uhpAngle : 0;
     if (o.zoom !== undefined) D.setZoom(o.zoom);
     ensureSize();
+    syncCenter();
     const G = geom();
     drawG = G;
     syncUhpViewport(G);
@@ -740,7 +774,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const { dark, ground, ink, edge, marksOff, scS, viewS, nS, setSphereShown, sphereMarksSc, omitS } = f;
     const drewSphereGL = chainGL.renderSphere({
       o: { ...o, ground, edge, ink, mirrorInk: o.mirrorInk || mirrorInk(dark, false) },
-      canonScene: o.sphereCanonScene, viewS, W, H, dpr, cx, cy, Rpx, RpxBase,
+      canonScene: o.sphereCanonScene, viewS, W, H, fitW: fitWidth(), dpr, cx, cy, Rpx, RpxBase,
       sphereChart: D.sphereChart, peircePan: o.peircePan || D.peircePan, zoom: o.zoom || D.zoom,
       motion: o.motion || null, isPhone: phoneForGlobeDraw(),
     });
@@ -761,7 +795,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       drew.unblurredMarks = !!(!skipMarksDraw && sphereInfo && sphereInfo.blurActive);
       if (planOverlay('sphere', { skipMarksDraw, hasNamesS }) === 'rim') {
         const needRim = D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
-        const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : `SGL|${W}|${H}|${dpr}`;
+        const sRimKey = needRim ? `${D.sphereChart}|${W}|${H}|${dpr}|${cx.toFixed(1)}|${Rpx.toFixed(2)}|${dark}` : `SGL|${W}|${H}|${dpr}`;
         if (c2RimKey !== sRimKey) {
           resetBaseCtx();
           if (needRim) spherePainter.drawSphereDiscRim(baseCtx, cx, cy, Rpx, dark, D.sphereChart === 'projdisc');
@@ -792,7 +826,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // and no marks or names are visible, the rim (or empty overlay) is cached across frames.
     const isDiscRimChart = D.sphereChart === 'globe' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert';
     const rimKey = isDiscRimChart && isFluid && !o.fluidOverlaySkip && marksOff && !o.names?.some(Boolean)
-      ? `${D.sphereChart}|${W}|${H}|${dpr}|${Rpx}|${dark}` : '';
+      ? `${D.sphereChart}|${W}|${H}|${dpr}|${cx.toFixed(1)}|${Rpx.toFixed(2)}|${dark}` : '';
     if (rimKey && c2RimKey === rimKey) { setSphereShown(scSMarks); return true; }
     c2RimKey = '';
     resetBaseCtx();
@@ -878,7 +912,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const { conesShown, linesShown, segsShown, glidesShown, RIB, euclidBaseOpts } = f;
     let drewProjGL = false;
     const domProbe = buildDomOpts(o, {
-      W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
+      W, H, dpr, cx, cy, Rpx, fitW: fitWidth(), scaleE: D.scaleE, zoom: D.zoom, kind: 'E', ground, edge, dark, ribbon: RIB,
       byF, rims: sc.rims, colors: o.colors, selC, selK, n,
       motion: o.motion || null, cones: conesShown, mark: null, ink, mirrorInk: o.mirrorInk || null,
       funnels: null, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: null,
@@ -907,7 +941,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         const hasSelOverlay = selC.size > 0 || selK.size > 0 || !!(o.mark && o.mark.size > 0);
         const needRim = D.euclidChart === 'proj' || D.euclidChart === 'riemann';
         if (planOverlay('projected', { glCones, glLines, glSegs, hasNames, hasPreview, hasRing, hasSelOverlay, marksOff, chosen }) === 'rim') {
-          const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${D.zoom.toFixed(4)}`;
+          const rimKey = `E|${D.euclidChart}|${W}|${H}|${dpr}|${dark}|${cx.toFixed(1)}|${Rpx.toFixed(2)}|${D.zoom.toFixed(4)}`;
           if (c2RimKey !== rimKey) {
             resetBaseCtx();
             if (needRim) strokeRim(baseCtx, cx, cy, Rpx, 1.3, dark);
@@ -1018,7 +1052,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const plan = ask(planPlane(view), questions);
     if (plan.glRows) {
       const commonGLOpts = {
-        W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
+        W, H, dpr, cx, cy, Rpx, fitW: fitWidth(), scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
         byF, rims: sc.rims, colors: o.colors, selC, selK, n,
         motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
         funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, sceneIdeal: sc.ideal || null, marksOff: !!marksOff,
@@ -1173,7 +1207,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     planeDrew.tagsFresh = tags.fresh; planeDrew.tagsForce = tags.force; planeDrew.hasRingOrder = hasRingOrder;
     planeDrew.hasSelOverlay = hasSelOverlay;
     if (planOverlay('plane', planeDrew) === 'rim') {
-      const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + D.zoom.toFixed(4);
+      const rimKey = o.kind + '|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|' + (over ? 1 : 0) + '|' + cx.toFixed(1) + '|' + Rpx.toFixed(2) + '|' + D.zoom.toFixed(4);
       if (c2RimKey !== rimKey) {
         resetBaseCtx();
         if (o.kind === 'H' && !over) {
@@ -1414,7 +1448,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const ok = chainGL.reproject({ W, H, dpr, cx, cy, Rpx, chart, uhpAngle, zoom: D.zoom, motion: stepped, reprojPsu });
     if (!ok) { [prevDrawZoom, prevDrawKind, prevDrawChart, prevDrawModel, prevDrawAt] = was; return false; }
     drew.renderPath = ROWS.reproject.path;
-    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + D.zoom.toFixed(4);
+    const rimKey = 'H|' + chart + '|' + W + '|' + H + '|' + dpr + '|' + dark + '|' + uhpAngle + '|0|' + cx.toFixed(1) + '|' + Rpx.toFixed(2) + '|' + D.zoom.toFixed(4);
     if (c2RimKey !== rimKey) {
       resetBaseCtx();
       strokeRim(baseCtx, cx, cy, Rpx, 1.2, dark);
@@ -1434,6 +1468,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   D.isGlActive = () => !!(chainGL && typeof chainGL.isReady === 'function' && chainGL.isReady() && typeof chainGL.isActive === 'function' && chainGL.isActive());
   D.getGpuMetrics = () => (D.isGlActive() && typeof chainGL.getGpuMetrics === 'function' ? chainGL.getGpuMetrics() : null);
   D.Rpx = () => { ensureSize(); return Rpx; };
+  D.fitW = () => { ensureSize(); return fitWidth(); };
   D.paintView = () => {
     ensureSize();
     const G = D.kind === 'H' ? geom() : null;
@@ -1444,6 +1479,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       chart: D.kind === 'S' ? D.sphereChart : D.kind === 'E' ? D.euclidChart : D.chart,
       W,
       H,
+      fitW: fitWidth(),
       zoom: D.zoom,
       originScale: G ? G.originScale : Gs ? Gs.originScale : Ge ? Ge.originScale : D.scaleE,
       scaleE: D.scaleE,

@@ -923,7 +923,7 @@ const sphereParentUnderChildS = { sphereChildOn: false, sphereZoomGL: false, sph
 const sphereParentUnderChildOut = { sphereParentTier: 0, sphereParentFilter: 0 };
 export function renderSphericalBranch(ctx, frame) {
   const {
-    W, H, wPx, hPx, cx, cy, Rpx, curDpr, chart, zoom, dark, picToDom, before,
+    W, H, wPx, hPx, curDpr, chart, zoom, dark, picToDom, before,
     useBilinear, tierR, zooming, shut, nTaps, shutOpen, turnVal, shutFilter,
     bloomLevels, mAlphaR,
   } = frame;
@@ -936,7 +936,11 @@ export function renderSphericalBranch(ctx, frame) {
   ctx.lastSceneTex = null;
   const sg = ctx.ensureSphereGL();
   if (!sg) return false;
-  const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom);
+  const fitW = frame.args && frame.args.fitW ? frame.args.fitW : W;
+  const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom, fitW);
+  const cx = frame.args && frame.args.cx !== undefined ? frame.args.cx : Gs.cx;
+  const cy = frame.args && frame.args.cy !== undefined ? frame.args.cy : Gs.cy;
+  const Rpx = frame.args && frame.args.Rpx !== undefined ? frame.args.Rpx : Gs.Rpx;
   const sLow = sphereLowTierS;
   sLow.stepRateKnob = ctx.readKnob('fluid.stepRate'); sLow.perfGovernor = flag('perf.governor'); sLow.useBilinear = useBilinear;
   const lowTierS = plan.sphereLowTier(ctx.dev, sLow);
@@ -950,7 +954,7 @@ export function renderSphericalBranch(ctx, frame) {
   });
   const activePlayOrPaint = !!(frame.playing || frame.painting);
   const pptGridOptsS = {
-    W, H, zoom, dpr: curDpr, dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
+    W, H, fitW, zoom, dpr: curDpr, dyeRes: 2 * (sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES),
     dyeFaceRes: sg.dyeFaceRes || ctx.SPHERE_DYE_FACE_RES,
     peircePan: picToDom && picToDom.peircePan, view: picToDom && picToDom.view,
   };
@@ -1013,6 +1017,7 @@ export function renderSphericalBranch(ctx, frame) {
     hPx,
     W,
     H,
+    fitW,
     cx,
     cy,
     Rpx,
@@ -1043,6 +1048,7 @@ export function renderSphericalBranch(ctx, frame) {
       hPx,
       W,
       H,
+      fitW,
       cx,
       cy,
       Rpx,

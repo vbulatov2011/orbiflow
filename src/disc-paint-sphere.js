@@ -11,11 +11,10 @@ import { apply3, mul3 } from './gl-math.js';
 import { filterMarksForOmit } from './gen-omit.js';
 
 const TAU = 2 * Math.PI;
-const rpxBaseOf = (W, H, Rpx, zoom) => (
-  W > 0 && H > 0
-    ? Math.max(10, (0.94 * Math.min(W, H)) / 2)
-    : (Rpx / (Number.isFinite(zoom) && zoom > 0 ? zoom : 1))
-);
+const rpxBaseOf = (W, H, Rpx, zoom) => {
+  const z = Number.isFinite(zoom) && zoom > 0 ? zoom : 1;
+  return Rpx > 0 ? Rpx / z : Math.max(10, (0.94 * Math.min(W, H)) / 2);
+};
 
 function traceS2ClippedZ0(path, w, closed, cx, cy, Rpx) {
   const m = w.length, total = closed ? m : m - 1;

@@ -38,9 +38,9 @@ section('hyperbolic chart switcher', async () => {
   });
   const chartAt = async (pg, f) => pg.evaluate(([f, { y0, S }]) => {
     const c = document.getElementById('c2'), r = c.getBoundingClientRect();
-    const st = window.orbiflow.state(), sc = window.orbiflow.scene();
-    const W = r.width, H = r.height, cx = W / 2, cy = H / 2;
-    const Rpx = Math.max(10, (0.94 * Math.min(W, H)) / 2);
+    const st = window.orbiflow.state(), sc = window.orbiflow.scene(), pv = window.orbiflow.paintView && window.orbiflow.paintView();
+    const W = r.width, H = r.height, cx = pv && Number.isFinite(pv.cx) ? pv.cx : W / 2, cy = pv && Number.isFinite(pv.cy) ? pv.cy : H / 2;
+    const Rpx = pv && Number.isFinite(pv.Rpx) ? pv.Rpx : Math.max(10, (0.94 * Math.min(W, H)) / 2);
     const cosA = Math.cos(st.uhpAngle || 0), sinA = Math.sin(st.uhpAngle || 0);
     const proj = (p) => {
       if (st.chart === 'uhp') {
