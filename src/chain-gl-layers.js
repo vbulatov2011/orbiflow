@@ -106,14 +106,37 @@ function writeConeInst(buf, idx, px, py, r, sw, fill, stroke, nn = 0, ang = 0) {
   buf[o + 12] = nn; buf[o + 13] = ang;
 }
 
-/** Hyp UHP/Disc ball-bound frustum/scale cull; returns k0 (>= 0) or -1 if culled. */
-export function cullHypBall(frame, entry, T, minScale, uhpPad) {
-  const { G, W, isDisc, isUhp, useCull } = frame;
-  if (!useCull || !(isDisc || isUhp) || T[8] < 1) return 0;
+/** Hyp Disc/UHP/Klein ball-bound frustum/scale cull; returns k0 (>= 0) or -1 if culled. */
+export function cullHypBall(frame, entry, T, minScale, pad = 0) {
+  const { G, W, isDisc, isUhp, isKlein, useCull } = frame;
+  if (!useCull || frame.isEuclid || T[8] < 1) return 0;
+  const chartId = isUhp ? 1 : isKlein ? 2 : isDisc ? 0 : G?.chartId;
+  if (chartId !== 0 && chartId !== 1 && chartId !== 2) return 0;
   const p0x = T[2], p0y = T[5], p0z = T[8];
-  if (isDisc) {
+  const H = frame.H ?? G.H;
+  const hasBox = Number.isFinite(W) && W > 0 && Number.isFinite(H) && H > 0;
+  const coshMaxR = entry.coshMaxR ?? 0.5 * (entry.maxScaleMul + entry.expNegMaxR);
+  if (chartId === 0) {
     const k0 = G.Rpx / (1 + p0z);
-    return k0 * entry.maxScaleMul <= minScale ? -1 : k0;
+    if (k0 * entry.maxScaleMul <= minScale) return -1;
+    if (hasBox) {
+      const den = p0z + coshMaxR;
+      const sx = G.cx + G.Rpx * (p0x / den), sy = G.cy - G.Rpx * (p0y / den);
+      const rBall = G.Rpx * (entry.sinhMaxR / den) + pad;
+      if (sx + rBall < 0 || sx - rBall > W || sy + rBall < 0 || sy - rBall > H) return -1;
+    }
+    return k0;
+  }
+  if (chartId === 2) {
+    const k0 = G.Rpx / Math.max(1, p0z);
+    if (k0 * entry.maxScaleMul <= minScale) return -1;
+    if (hasBox) {
+      const denK = p0z * p0z + entry.sinhMaxR * entry.sinhMaxR;
+      const sx = G.cx + G.Rpx * ((p0z * p0x) / denK), sy = G.cy - G.Rpx * ((p0z * p0y) / denK);
+      const rBall = G.Rpx * (entry.sinhMaxR / Math.sqrt(denK)) + pad;
+      if (sx + rBall < 0 || sx - rBall > W || sy + rBall < 0 || sy - rBall > H) return -1;
+    }
+    return k0;
   }
   const rx = G.cosA * p0x - G.sinA * p0y;
   const ry = G.sinA * p0x + G.cosA * p0y;
@@ -122,17 +145,16 @@ export function cullHypBall(frame, entry, T, minScale, uhpPad) {
   const k0 = G.S / den;
   if (k0 * entry.maxScaleMul <= minScale) return -1;
   // Reject off-screen balls above the top before multiplying k0 * rx (avoids Infinity * 0 = NaN).
-  if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) return -1;
-  const H = frame.H ?? G.H;
-  if (Number.isFinite(H) && G.y0 - k0 * entry.maxScaleMul > H + uhpPad) return -1;
+  if (G.y0 - k0 * entry.expNegMaxR + pad < 0) return -1;
+  if (Number.isFinite(H) && G.y0 - k0 * entry.maxScaleMul > H + pad) return -1;
   const sx0 = G.cx + k0 * rx;
-  const rBall = k0 * entry.sinhMaxR + uhpPad;
+  const rBall = k0 * entry.sinhMaxR + pad;
   if (sx0 + rBall < 0 || sx0 - rBall > W) return -1;
   return k0;
 }
 
 /** Project a model point `p` to CSS `(out[0], out[1])` and scale `out[2]`; returns false if culled. */
-function projectPointCulled(ctx, frame, p, euMargin, uhpMargin, out) {
+function projectPointCulled(ctx, frame, p, euMargin, hypMargin, out) {
   const { isEuclid, isDisc, isUhp, scaleE, G, W, H, useCull } = frame;
   if (isEuclid) {
     const px = G.cx + scaleE * p[0], py = G.cy - scaleE * p[1];
@@ -143,11 +165,12 @@ function projectPointCulled(ctx, frame, p, euMargin, uhpMargin, out) {
   if (isDisc) {
     const k = G.Rpx / (1 + p[2]);
     out[0] = G.cx + k * p[0]; out[1] = G.cy - k * p[1]; out[2] = k;
-    return true;
+  } else {
+    projectInto(G, p, out);
   }
-  projectInto(G, p, out);
-  if (useCull && isUhp && (out[0] < -uhpMargin || out[0] > W + uhpMargin || out[1] < -uhpMargin || out[1] > G.y0 + uhpMargin)) {
-    return false;
+  if (useCull && Number.isFinite(W) && W > 0 && Number.isFinite(H) && H > 0) {
+    const yMax = isUhp ? G.y0 : H;
+    if (out[0] < -hypMargin || out[0] > W + hypMargin || out[1] < -hypMargin || out[1] > yMax + hypMargin) return false;
   }
   return true;
 }
@@ -604,7 +627,7 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
 }
 
 function drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin) {
-  const { isEuclid, isDisc, isUhp, G, W, sceneIdeal, useCull } = frame;
+  const { isEuclid, isDisc, isUhp, isKlein, G, W, H, sceneIdeal, useCull } = frame;
   if (isEuclid || !sceneIdeal || !sceneIdeal.length || !ctx.cuspFillP) return;
   let cuspE = 0;
   for (let fi = 0; fi < fillStrands.length; fi++) {
@@ -626,14 +649,22 @@ function drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin) {
     const x0 = item.X[0] * invE, x1 = item.X[1] * invE, x2 = item.X[2] * invE;
     if (useCull) {
       if (isDisc) {
-        if (G.Rpx / (1 + x2) < cullPxMin * 0.5) continue;
+        const rPx = G.Rpx / (1 + x2);
+        if (rPx < cullPxMin * 0.5) continue;
+        const sx = G.cx + rPx * x0, sy = G.cy - rPx * x1;
+        if (sx + rPx < -24 || sx - rPx > W + 24 || sy + rPx < -24 || sy - rPx > H + 24) continue;
+      } else if (isKlein) {
+        const d2 = 1 + x2 * x2, rPx = G.Rpx / Math.sqrt(d2);
+        if (rPx < cullPxMin * 0.5) continue;
+        const k = G.Rpx * (x2 / d2), sx = G.cx + k * x0, sy = G.cy - k * x1;
+        if (sx + rPx < -24 || sx - rPx > W + 24 || sy + rPx < -24 || sy - rPx > H + 24) continue;
       } else if (isUhp) {
-        const rx = G.cosU * x0 - G.sinU * x1, ry = G.sinU * x0 + G.cosU * x1, a = x2 - ry;
+        const rx = G.cosA * x0 - G.sinA * x1, ry = G.sinA * x0 + G.cosA * x1, a = x2 - ry;
         if (a > 1e-5) {
           const rPx = G.S / a;
           if (rPx < cullPxMin * 0.5) continue;
           const cxPx = G.cx + G.S * (rx / a);
-          if (cxPx + rPx < -24 || cxPx - rPx > W + 24) continue;
+          if (cxPx + rPx < -24 || cxPx - rPx > W + 24 || G.y0 - 2 * rPx > H + 24) continue;
         }
       }
     }
@@ -667,7 +698,7 @@ function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, tot
     const { poly, entry, cullReach } = fillStrands[fi];
     setFadeZUniform(gl, commaP.u.uFadeZ, isEuclid, G, frame.sceneR, !!(poly && (poly.open || poly.half > 0)));
     const euPad = isEuclid ? scaleE * entry.maxExtent + 20 : 0;
-    const uhpPad = isUhp ? 24 : 0;
+    const cullPad = 24;
     let count = 0;
     for (let li = 0; li < 2; li++) {
       const list = li === 0 ? baseList : extraList;
@@ -682,7 +713,7 @@ function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, tot
             if (px + euPad < 0 || px - euPad > W || py + euPad < 0 || py - euPad > H) continue;
           }
         } else {
-          if (cullHypBall(frame, entry, T, 0.92, uhpPad) < 0) continue;
+          if (cullHypBall(frame, entry, T, 0.92, cullPad) < 0) continue;
           const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
           if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
         }
@@ -703,7 +734,7 @@ function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, m
   let tinyCount = 0, midCount = 0, loCount = 0, hiCount = 0;
   const padWmax = ctx.strandWmaxPad(poly, zWmax);
   const euPad = isEuclid ? scaleE * entry.maxExtent + padWmax + 4 : 0;
-  const uhpPad = isUhp ? padWmax + 12 : 0;
+  const cullPad = padWmax + 12;
   const useLodHere = allowStripLod && !entry.collapsed && !!(entry.tiny || entry.mid);
   const hasLevel = poly.level !== undefined && levelGap > 0;
   const levelCulled = (scalePx) => {
@@ -729,7 +760,7 @@ function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, m
         }
         bucket = entry.hi && scaleE >= 10 ? 3 : 2;
       } else {
-        const k0 = cullHypBall(frame, entry, T, 1.04, uhpPad);
+        const k0 = cullHypBall(frame, entry, T, 1.04, cullPad);
         if (k0 < 0) continue;
         const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
         if (levelCulled(sm)) continue;
@@ -1104,11 +1135,24 @@ function drawLinesAndIdealLayer(ctx, frame) {
         const h = Math.hypot(n0, n1);
         if (!(h > 1e-9)) return;
         const phi = Math.atan2(n1, n0), al = Math.acos(Math.max(-1, Math.min(1, n2 / h)));
-        pushLineInst(n0, n1, n2, halfW, G.cx + G.Rpx * Math.cos(phi + al), G.cy - G.Rpx * Math.sin(phi + al), G.cx + G.Rpx * Math.cos(phi - al), G.cy - G.Rpx * Math.sin(phi - al), col, dashOn, dashOff, 0, 1);
+        const ax = G.cx + G.Rpx * Math.cos(phi + al), ay = G.cy - G.Rpx * Math.sin(phi + al);
+        const bx = G.cx + G.Rpx * Math.cos(phi - al), by = G.cy - G.Rpx * Math.sin(phi - al);
+        if (useCull && !clipSegmentRect(ax, ay, bx, by, -16, -16, W + 16, H + 16)) return;
+        pushLineInst(n0, n1, n2, halfW, ax, ay, bx, by, col, dashOn, dashOff, 0, 1);
         return;
       }
       const L = discLine([n0, n1, n2], G.cx, G.cy, G.Rpx);
-      if (L) pushLineInst(n0, n1, n2, halfW, L.ax, L.ay, L.bx, L.by, col, dashOn, dashOff, 0, 1);
+      if (!L) return;
+      if (useCull) {
+        if (Number.isFinite(L.R) && L.R < 1e7) {
+          const px = Math.max(0, Math.min(W, L.Cx)), py = Math.max(0, Math.min(H, L.Cy));
+          const fx = L.Cx < 0.5 * W ? W : 0, fy = L.Cy < 0.5 * H ? H : 0;
+          if (Math.hypot(px - L.Cx, py - L.Cy) > L.R + 16 || Math.hypot(fx - L.Cx, fy - L.Cy) < L.R - 16) return;
+        } else if (!clipSegmentRect(L.ax, L.ay, L.bx, L.by, -16, -16, W + 16, H + 16)) {
+          return;
+        }
+      }
+      pushLineInst(n0, n1, n2, halfW, L.ax, L.ay, L.bx, L.by, col, dashOn, dashOff, 0, 1);
     };
 
     if (lines && lines.length) {
@@ -1224,7 +1268,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
     const inkItems = [], cuspArrows = [];
     for (let i = 0; i < ideal.length; i++) {
       const c = ideal[i], pt = projectIdeal(G, c.X);
-      if (pt.atInf || pt.rad < 2.5 || (isUhp && (pt.x < -10 || pt.x > W + 10))) continue;
+      if (pt.atInf || pt.rad < 2.5 || (useCull && (pt.x < -32 || pt.x > W + 32 || pt.y < -32 || pt.y > (isUhp ? G.y0 : H) + 32))) continue;
       const on = selC.has(c.f);
       if (on) hiCount++;
       inkItems.push(pt.x, pt.y, Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on ? 1 : 0);

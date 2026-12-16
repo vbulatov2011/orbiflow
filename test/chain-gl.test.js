@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createChainGL } from '../src/chain-gl.js';
-import { resolveBlurPlan, tier0BlurCapOf, blurOnsetRamp } from '../src/chain-gl-geom.js';
+import { resolveBlurPlan, tier0BlurCapOf, blurOnsetRamp, discMaxTravelPx } from '../src/chain-gl-geom.js';
+import { cullHypBall } from '../src/chain-gl-layers.js';
+import { chartGeom, projectInto } from '../src/chart.js';
+import { psuMaxTravel } from '../src/vendor/motion/motion-60hz.js';
 import { softEnd } from '../src/exposure.js';
 import { fakeCanvas, swapGlobals } from './_dom.js';
 
@@ -766,4 +769,122 @@ test('unmarked H Clocks paint moving names above both the native mesh and its ca
   assert.deepEqual(labels.map(([name]) => name), ['P₂', 'P₂', 'P₂']);
   assert.ok(labels[1][1] > labels[0][1]);
   assert.deepEqual(labels[2], labels[1]);
+});
+
+test('cullHypBall frustum-culls off-screen Disc and Klein tiles at high zoom while preserving every visible tile', () => {
+  const mkEntry = (maxR) => ({
+    maxR,
+    maxScaleMul: Math.exp(maxR),
+    coshMaxR: Math.cosh(maxR),
+    sinhMaxR: Math.sinh(maxR),
+    expNegMaxR: Math.exp(-maxR),
+  });
+  const boostMat = (d, th) => {
+    const c = Math.cos(th), s = Math.sin(th);
+    const ch = Math.cosh(d), sh = Math.sinh(d);
+    const m = ch - 1;
+    return [
+      1 + m * c * c, m * c * s, sh * c,
+      m * c * s, 1 + m * s * s, sh * s,
+      sh * c, sh * s, ch,
+    ];
+  };
+  const W = 443, H = 771;
+  const entry = mkEntry(0.6);
+  const farT = boostMat(3.0, 0.7);
+  const centerT = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+  for (const chart of ['disc', 'klein', 'uhp']) {
+    const G = chartGeom(chart, W, H, 0, 32);
+    const frame = { G, W, H, isDisc: chart === 'disc', isUhp: chart === 'uhp', isKlein: chart === 'klein', isEuclid: false, useCull: true };
+    assert.ok(cullHypBall(frame, entry, centerT, 1.04, 24) > 0, `${chart}: origin tile kept at z=32`);
+    assert.equal(cullHypBall(frame, entry, farT, 1.04, 24), -1, `${chart}: far off-screen tile culled at z=32`);
+  }
+
+  // Soundness sweep: any point q in B_H(p0, maxR) projecting inside [0, W] x [0, H] must not be culled.
+  const out = [0, 0, 0];
+  let seed = 1337;
+  const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (const chart of ['disc', 'klein', 'uhp']) {
+    const G = chartGeom(chart, W, H, 0.3, 16);
+    const frame = { G, W, H, isDisc: chart === 'disc', isUhp: chart === 'uhp', isKlein: chart === 'klein', isEuclid: false, useCull: true };
+    for (let i = 0; i < 80; i++) {
+      const d = rng() * 4.0, th = rng() * Math.PI * 2, maxR = 0.2 + rng() * 1.2;
+      const e = mkEntry(maxR), T = boostMat(d, th);
+      const culled = cullHypBall(frame, e, T, 1.04, 12) < 0;
+      if (!culled) continue;
+      for (let j = 0; j < 12; j++) {
+        const rr = rng() * maxR, phi = rng() * Math.PI * 2;
+        const lx = Math.sinh(rr) * Math.cos(phi), ly = Math.sinh(rr) * Math.sin(phi), lz = Math.cosh(rr);
+        const q = [
+          T[0] * lx + T[1] * ly + T[2] * lz,
+          T[3] * lx + T[4] * ly + T[5] * lz,
+          T[6] * lx + T[7] * ly + T[8] * lz,
+        ];
+        projectInto(G, q, out);
+        const inView = out[0] >= 0 && out[0] <= W && out[1] >= 0 && out[1] <= H;
+        const bigEnough = out[2] > 1.5;
+        assert.ok(!(inView && bigEnough), `${chart}: visible point [${out.map((v) => v.toFixed(1))}] culled at d=${d.toFixed(2)}, maxR=${maxR.toFixed(2)}`);
+      }
+    }
+  }
+});
+
+test('discMaxTravelPx matches full-disc travel at z=1 and clips off-screen rotation inflation at z=32', () => {
+  const G1 = chartGeom('disc', 900, 864, 0, 1);
+  const X = { k: 0.4, br: 0.1, bi: -0.05 };
+  const tFull = discMaxTravelPx(G1, 900, 864, X, 1 / 30);
+  const tRef = psuMaxTravel(X, 1 / 30) * G1.Rpx;
+  assert.ok(Math.abs(tFull - tRef) <= 1e-6 * tRef + 0.5, `z=1 disc travel matches (${tFull.toFixed(2)} vs ${tRef.toFixed(2)})`);
+
+  for (const chart of ['disc', 'klein']) {
+    const G32 = chartGeom(chart, 443, 771, 0, 32);
+    const Xrot = { k: 0.8, br: 0, bi: 0 };
+    const offscreenRef = psuMaxTravel(Xrot, 1 / 30) * G32.Rpx;
+    const clipped = discMaxTravelPx(G32, 443, 771, Xrot, 1 / 30);
+    assert.ok(offscreenRef > 250, `expected off-screen probe > 250 px, got ${offscreenRef.toFixed(1)}`);
+    assert.ok(clipped < 40, `${chart} z=32 visible travel stayed bounded (${clipped.toFixed(1)} px vs ${offscreenRef.toFixed(1)} px)`);
+  }
+});
+
+test('createDisc withZoomStep maintains zoom shutter continuity across slow frames up to 180 ms', async (t) => {
+  const { createDisc } = await import('../src/disc.js');
+  const { canvas, overlayCanvas } = makeChainMock();
+  const rect = () => ({ left: 0, top: 0, width: 443, height: 771 });
+  canvas.getBoundingClientRect = rect;
+  overlayCanvas.getBoundingClientRect = rect;
+  overlayCanvas.getContext = () => ({
+    setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {},
+    arc() {}, fillRect() {}, setLineDash() {}, quadraticCurveTo() {}, closePath() {},
+    roundRect() {}, measureText: () => ({ width: 14 }), fillText() {},
+    fill() {}, stroke() {}, moveTo() {}, lineTo() {}, drawImage() {},
+  });
+  const page = swapGlobals({
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: 2, addEventListener() {}, matchMedia: () => ({ matches: false }) },
+    Path2D: class {},
+  });
+  t.after(page.restore);
+  const realNow = Object.getOwnPropertyDescriptor(performance, 'now');
+  let clock = 1000;
+  performance.now = () => clock;
+  t.after(() => { if (realNow) Object.defineProperty(performance, 'now', realNow); else delete performance.now; });
+
+  const disc = createDisc(overlayCanvas);
+  const collar = [[{ T: [1, 0, 0, 0, 1, 0, 0, 0, 1], p: [0, 0, 1], poly: [[0, 0, 1], [0.2, 0, 1], [0, 0.2, 1]] }]];
+  const drawAt = (z, dtMs) => {
+    clock += dtMs;
+    disc.draw({
+      kind: 'H', chart: 'disc', print: 'chain', model: '33ii', colors: ['#18a'], names: ['c0'], collar,
+      scene: { cones: [{ f: 0, p: [0, 0, 1] }], lines: [], rims: [], funnels: [] },
+      zoom: z, underPaint() {},
+    });
+    return disc.blurInfo();
+  };
+  drawAt(2.5, 16.7);
+  const slowStep = drawAt(3.0, 120);
+  assert.equal(slowStep.blurActive, true, '120 ms frame during zoom retains motion blur instead of dropping out');
+  const limitHold = drawAt(32.0, 16.7);
+  assert.equal(limitHold.blurActive, true);
+  const atLimit = drawAt(32.0, 16.7);
+  assert.equal(atLimit.blurActive, false, 'holding at the zoom=32 limit clears blur cleanly');
 });

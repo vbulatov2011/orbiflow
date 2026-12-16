@@ -401,6 +401,73 @@ export function uhpMaxTravelPx(G, gW, gH, X, open) {
   return best;
 }
 
+const DISC_PROBE_PTS = [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9], [0.96, 0], [-0.96, 0], [0, 0.96], [0, -0.96], [0.5, 0.5], [0.68, 0.68], [-0.68, 0.68], [0.68, -0.68], [-0.68, -0.68]];
+
+/**
+ * Max screen travel (in CSS pixels) across the visible portion of the Disc or Klein chart over `open`.
+ * Clips probe points to `[0, gW] x [0, gH]` so deep zoom (`Rpx >> W`) never measures off-screen rotation travel.
+ */
+export function discMaxTravelPx(G, gW, gH, X, open) {
+  if (!G || !(G.Rpx > 0) || !X || !(open > 0)) return 0;
+  if (!(X.k || 0) && !(X.br || 0) && !(X.bi || 0)) return 0;
+  const w = gW > 0 ? gW : (G.W > 0 ? G.W : 2 * G.Rpx);
+  const h = gH > 0 ? gH : (G.H > 0 ? G.H : 2 * G.Rpx);
+  const qx0 = -G.cx / G.Rpx, qx1 = (w - G.cx) / G.Rpx;
+  const qy0 = (G.cy - h) / G.Rpx, qy1 = G.cy / G.Rpx;
+  const ax0 = Math.max(-0.96, qx0), ax1 = Math.min(0.96, qx1);
+  const ay0 = Math.max(-0.96, qy0), ay1 = Math.min(0.96, qy1);
+  if (ax0 > ax1 || ay0 > ay1) return 0;
+  const g = genExp4(X, open);
+  const isKlein = G.chartId === 2;
+  let best = 0;
+  const probe = (qx, qy) => {
+    const r2 = qx * qx + qy * qy;
+    if (r2 > 0.921601) return;
+    let u = qx, v = qy;
+    if (isKlein && r2 > 0) {
+      const s = 1 / (1 + Math.sqrt(Math.max(1e-6, 1 - r2)));
+      u *= s; v *= s;
+    }
+    const nr = g[0] * u - g[1] * v + g[2], ni = g[0] * v + g[1] * u + g[3];
+    const dr = g[2] * u + g[3] * v + g[0], di = g[2] * v - g[3] * u - g[1];
+    const d2 = dr * dr + di * di;
+    if (!(d2 > 1e-12)) return;
+    const u2 = (nr * dr + ni * di) / d2, v2 = (ni * dr - nr * di) / d2;
+    let x2 = u2, y2 = v2;
+    if (isKlein) {
+      const k2 = 2 / (1 + u2 * u2 + v2 * v2);
+      x2 *= k2; y2 *= k2;
+    }
+    const dist = Math.hypot(x2 - qx, y2 - qy) * G.Rpx;
+    if (dist > best && Number.isFinite(dist)) best = dist;
+  };
+  for (let i = 0; i < DISC_PROBE_PTS.length; i++) {
+    const [px, py] = DISC_PROBE_PTS[i];
+    if (px >= qx0 && px <= qx1 && py >= qy0 && py <= qy1) probe(px, py);
+  }
+  for (let ix = 0; ix <= 4; ix++) {
+    const qx = ax0 + (ix / 4) * (ax1 - ax0);
+    for (let iy = 0; iy <= 4; iy++) probe(qx, ay0 + (iy / 4) * (ay1 - ay0));
+  }
+  const addBoundaryCircleY = (qx) => {
+    const y2 = 0.9216 - qx * qx;
+    if (y2 < 0) return;
+    const sy = Math.sqrt(y2);
+    if (sy >= ay0 && sy <= ay1) probe(qx, sy);
+    if (-sy >= ay0 && -sy <= ay1) probe(qx, -sy);
+  };
+  const addBoundaryCircleX = (qy) => {
+    const x2 = 0.9216 - qy * qy;
+    if (x2 < 0) return;
+    const sx = Math.sqrt(x2);
+    if (sx >= ax0 && sx <= ax1) probe(sx, qy);
+    if (-sx >= ax0 && -sx <= ax1) probe(-sx, qy);
+  };
+  addBoundaryCircleY(ax0); addBoundaryCircleY(ax1);
+  addBoundaryCircleX(ay0); addBoundaryCircleX(ay1);
+  return best;
+}
+
 export function decimateClosedPoly(poly, step) {
   const m = poly.length;
   const out = [];

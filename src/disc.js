@@ -513,7 +513,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   function withZoomStep(motion, shuts, kind, chartKey, model) {
     const at = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
     let out = motion;
-    if (shuts && prevDrawZoom > 0 && prevDrawKind === kind && prevDrawChart === chartKey && prevDrawModel === model && (at - prevDrawAt) <= 90) {
+    if (shuts && prevDrawZoom > 0 && prevDrawKind === kind && prevDrawChart === chartKey && prevDrawModel === model && (at - prevDrawAt) <= 180) {
       const zoomLog = Math.log(D.zoom / prevDrawZoom);
       if (Math.abs(zoomLog) > 1e-4) {
         const zoomVisR = kind === 'E'

@@ -20,7 +20,7 @@ import {
 } from './chain-gl-shaders.js';
 import { isDiscChart, chartTravelPx, chartPlanePoint } from './e-chart-motion.js';
 import {
-  resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx, fillPlaneTapMats,
+  resolveBlurPlan, exposureSpan, rampedMotion, psuMul4, genExp4, uhpMob4, uhpMaxTravelPx, discMaxTravelPx, fillPlaneTapMats,
   decimateClosedPoly, ID3, buildCommaMeshData, buildHypFillMeshData, isCollapsedPoly, buildStripData,
   DRS_TIERS,
   blurCapOf, tier0BlurCapOf, blurOnsetRamp, tierScaleOf,
@@ -1167,7 +1167,7 @@ export function createChainGL(overlayCanvas) {
   const POLY_CACHE_MAX = 64;
   const hypBoundsOf = (maxZ) => {
     const maxR = Math.acosh(Math.max(1, maxZ)), maxScaleMul = Math.exp(maxR);
-    return { maxR, maxScaleMul, sinhMaxR: Math.sinh(maxR), expNegMaxR: 1 / maxScaleMul, maxExtent: 2.0 * maxZ };
+    return { maxR, maxScaleMul, coshMaxR: Math.cosh(maxR), sinhMaxR: Math.sinh(maxR), expNegMaxR: 1 / maxScaleMul, maxExtent: 2.0 * maxZ };
   };
 
   function getPolyEntry(poly, isEuclid = false) {
@@ -1181,13 +1181,13 @@ export function createChainGL(overlayCanvas) {
     }
     if (isCollapsedPoly(poly)) {
       const r0 = isEuclid ? 0 : Math.acosh(Math.max(1, poly[0][2] || 1));
-      entry = { collapsed: true, pt: poly[0], maxExtent: 0, maxR: r0, maxScaleMul: Math.exp(r0), sinhMaxR: Math.sinh(r0), expNegMaxR: Math.exp(-r0) };
+      entry = { collapsed: true, pt: poly[0], maxExtent: 0, maxR: r0, maxScaleMul: Math.exp(r0), coshMaxR: Math.cosh(r0), sinhMaxR: Math.sinh(r0), expNegMaxR: Math.exp(-r0) };
       polyCache.set(poly, entry);
       return entry;
     }
     const lo = createStripVao(poly);
     let tiny = null, mid = null, hi = null, hiFactor = 0, centerPt = [0, 0, 1];
-    let bounds = { maxExtent: 0, maxR: 0, maxScaleMul: 1, sinhMaxR: 0, expNegMaxR: 1 };
+    let bounds = { maxExtent: 0, maxR: 0, maxScaleMul: 1, coshMaxR: 1, sinhMaxR: 0, expNegMaxR: 1 };
     if (isEuclid) {
       for (let i = 0; i < poly.length; i++) bounds.maxExtent = Math.max(bounds.maxExtent, Math.hypot(poly[i][0], poly[i][1]));
       const sub = subdivideE2(poly);
@@ -1222,7 +1222,7 @@ export function createChainGL(overlayCanvas) {
       fillPolyCache.delete(oldest[0]);
       if (oldest[1].slot) { safeDel('deleteVertexArray', oldest[1].slot.vao); safeDel('deleteBuffer', oldest[1].slot.vbo); }
     }
-    let bounds = { maxExtent: 0, maxR: 0, maxScaleMul: 1, sinhMaxR: 0, expNegMaxR: 1 };
+    let bounds = { maxExtent: 0, maxR: 0, maxScaleMul: 1, coshMaxR: 1, sinhMaxR: 0, expNegMaxR: 1 };
     if (isEuclid) {
       for (let i = 0; i < poly.length; i++) bounds.maxExtent = Math.max(bounds.maxExtent, Math.hypot(poly[i][0], poly[i][1]));
     } else {
@@ -1240,10 +1240,13 @@ export function createChainGL(overlayCanvas) {
   function computeMotionTravel(kind, G, W, H, scalePx, motion) {
     if (!motion || !(motion.open > 0)) return 0;
     const isEuclid = kind === 'E';
-    const raw0 = isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx) : psuMaxTravel(motion.X, motion.open) * scalePx;
-    const raw = (!isEuclid && G.chartId === 1) ? Math.max(raw0, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : raw0;
+    const raw0 = isEuclid
+      ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx)
+      : (G.chartId === 1
+        ? Math.max(psuMaxTravel(motion.X, motion.open) * scalePx, uhpMaxTravelPx(G, W, H, motion.X, motion.open))
+        : discMaxTravelPx(G, W, H, motion.X, motion.open));
     const zT = Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
-    return zT > 0 ? Math.hypot(raw, zT) : raw;
+    return zT > 0 ? Math.hypot(raw0, zT) : raw0;
   }
 
   function syncCacheKind(kind, collar) {
@@ -1272,13 +1275,8 @@ export function createChainGL(overlayCanvas) {
     const useFastBlur = !motion || !(motion.gate > 0);
     const useChartBlur = !isEuclid && G.chartId !== 0;
     const blurCapable = useChartBlur ? !!flowChartP : (useFastBlur ? !!(flowDiscFastP && flowPlaneFastP) : !!(flowBlur && flowBlur.isReady()));
-    const rawTravel0 = motion && motion.open > 0
-      ? (isEuclid ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scaleE) : psuMaxTravel(motion.X, motion.open) * chartScale)
-      : 0;
-    const zoomTravel = motion && Number.isFinite(motion.zoomTravelPx) && motion.zoomTravelPx > 0 ? motion.zoomTravelPx : 0;
-    const rawTravel = zoomTravel > 0 ? Math.hypot(rawTravel0, zoomTravel) : rawTravel0;
-    let useBlur = !!(motion && motion.open > 0 && blurCapable && rawTravel >= 1.5);
-    const travel = useBlur && !isEuclid && G.chartId === 1 ? Math.max(rawTravel, Math.hypot(uhpMaxTravelPx(G, W, H, motion.X, motion.open), zoomTravel)) : rawTravel;
+    const travel = computeMotionTravel(kind, G, W, H, chartScale, motion);
+    let useBlur = !!(motion && motion.open > 0 && blurCapable && travel >= 1.5);
     const blurRamp = useBlur ? blurOnsetRamp(travel) : 0;
     if (blurRamp <= 0.02) useBlur = false;
     const blurMotion = useBlur ? rampedMotion(motion, blurRamp) : motion;
@@ -1615,9 +1613,9 @@ export function createChainGL(overlayCanvas) {
     if (!ready || lost || !blurCapable || (!sourceCanvas && !paintMesh) || !motion || !(motion.open > 0) || !W || !H) return failBlur2D();
 
     const scalePx = kind === 'E' ? scaleE : G.chartId === 1 ? G.S : G.Rpx;
-    const rawTravel = travelPx ?? (kind === 'E' ? eMaxTravelPx(motion.X, motion.open, W, H, G.cx, G.cy, scalePx) : psuMaxTravel(motion.X, motion.open) * scalePx);
+    const rawTravel = travelPx ?? computeMotionTravel(kind, G, W, H, scalePx, motion);
     if (rawTravel < 1.5) return failBlur2D();
-    const travel = kind === 'H' && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;
+    const travel = travelPx != null && kind === 'H' && G.chartId === 1 ? Math.max(rawTravel, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawTravel;
     const ramp2d = blurOnsetRamp(travel);
     if (ramp2d <= 0.02) return failBlur2D();
 
