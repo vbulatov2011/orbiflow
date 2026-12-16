@@ -19931,3 +19931,12 @@ First measure the actual UV stretch. Project the torus grid through the drawing 
 Recording 22903 in macOS Chrome, build 79b71dc, pinch from 0.388 through 0.455 and 1.432 to 2.124. Zoom patch active, 448 velocity and 1024 dye, 5.42 screen pixels per texel at peak. The existing two-pixel fringe probe found 0 of 4608. It misses these much wider bands.
 
 10. Measure first. Run `node tools/lib/jet-bands.mjs before.png after.png` on like frames. The supplied image has 84 of 494 profiles with repeated ridges and a longest coherent run of 120 px. Count RGB channels and both axes with smooth, noisy and broken contours as controls. Real vortices can also give ridges, so keep the measurement as evidence, never infer a fault from the count alone.
+
+## Tue 15 Dec 2026 · n-1215-172220-1 · Hub #251 · Edges of the upper half-plane
+
+<!-- orbiflow-report visual 2026-12-15T17:22:20-08:00 -->
+> why can I zoom out in [this view](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535), And it doesn't repeat infinitely. Is that a problem with rendering?
+
+Approximate time of typed report. No confirmed episode. The UHP wheel changes the camera by a dilation. The real axis bounds the image below and the ideal vertex stretches away up the chart. At this pose one period is 30.81 CSS pixels. The two blank ends of the strip are reproducible. The 12-copy Time + Color request separately exceeds the hyperbolic fluid capacity, leaving the base group.
+
+10. Compare 165 screen probes per view against a long reflection walk. The original walk stops too early at 25 probes on each side on laptop, 5 per side in the frame, 25 on iPad Chrome and 15 on Pixel 10. A diagnostic larger shader budget restores the ends on laptop.
