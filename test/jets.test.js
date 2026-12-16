@@ -1023,3 +1023,40 @@ test('cross-orbifold default-view speed normalization keeps spheres, wallpapers,
   // Tiny hyperbolic triangles (*642, *237) get lifted above 1.0 without overshooting
   assert.ok(speedOf('*642').gain > 1.3 && speedOf('*642').gain <= 1.85);
 });
+
+test('handle jets on oo and multi-handle peers stand inside the pants body so separate handles interact', () => {
+  // His note of Tue 15 Dec 2026, 12:31 (n-1215-123140): "The jets are very far apart, like they don't interact at all."
+  const minCopyDist = (a, b) => {
+    let best = Infinity;
+    for (const ca of a.copies) for (const cb of b.copies) best = Math.min(best, hdist(ca.q, cb.q));
+    return best;
+  };
+  // On oo, jets from handle 1 (fi 0,1) and handle 2 (fi 2,3) come within ~1.4 hyperbolic units (comparable to 3333)
+  const oo = of('oo').set.jets;
+  let interOo = Infinity;
+  for (let i = 0; i < 2; i++) for (let k = 2; k < 4; k++) interOo = Math.min(interOo, minCopyDist(oo[i], oo[k]));
+  assert.ok(interOo < 1.5, `oo inter-handle jet distance ${interOo.toFixed(2)} < 1.5`);
+  assert.ok(interOo > 6 * oo[0].radius, `oo handles remain well separated (${(interOo / oo[0].radius).toFixed(1)}r)`);
+
+  // On ooo and oooo, unmoved handle jets stay inside the body rather than stranded out beyond 2.1 hyp units
+  for (const sig of ['ooo', 'oooo']) {
+    const jets = of(sig).set.jets.filter((j) => !j.moved);
+    const maxR = Math.max(...jets.map((j) => Math.acosh(Math.max(1, j.q[2]))));
+    const lim = sig === 'ooo' ? 1.8 : 2.9;
+    assert.ok(maxR < lim, `${sig}: max handle jet hypR ${maxR.toFixed(2)} < ${lim}`);
+  }
+
+  // Across extreme Length values on oo (both waist c1 and separating cuff c3), jets stay clear of copies and each other
+  for (const [cut, len] of [[1, 0.6], [1, 7.0], [3, 0.6], [3, 7.0]]) {
+    const m = makeModel(parseSignature('oo'));
+    setLen(m, cut, len);
+    const d = buildFluidDomain(m), set = buildJets(m, d);
+    assert.equal(set.jets.length, 4, `oo cut ${cut}=${len}: 4 jets`);
+    for (let i = 0; i < set.jets.length; i++) {
+      for (let k = i + 1; k < set.jets.length; k++) {
+        const dd = minCopyDist(set.jets[i], set.jets[k]);
+        assert.ok(dd > 4 * set.jets[i].radius, `oo cut ${cut}=${len}: jets ${i},${k} separated (${(dd / set.jets[i].radius).toFixed(1)}r)`);
+      }
+    }
+  }
+});

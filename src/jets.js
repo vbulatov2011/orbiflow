@@ -254,6 +254,21 @@ function ensureJwPtCap(needFloats) {
 const _jwTmpMc = new Float64Array(9);
 const _jwV3 = new Float64Array(3);
 
+/** Interior clearance from cuff `end` at `along` into its pants hexagon `H`, along the inward normal (+y). */
+function handleRoom(H, end, along) {
+  let room = Infinity;
+  const F0 = mul(end.K, mul(STEP.H(along), rot(Math.PI / 2)));
+  const p = [F0[2], F0[5], F0[8]], v = [F0[0], F0[3], F0[6]];
+  for (const sd of H.sides) {
+    const a = mdot(p, sd.n), b = mdot(v, sd.n);
+    if (b > -a + 1e-12 && a <= 1e-9) {
+      const t = Math.atanh(Math.max(0, Math.min(1 - 1e-12, -a / b)));
+      if (t > 1e-4 && t < room) room = t;
+    }
+  }
+  return room;
+}
+
 /** Precompute centre-frame local point & frame descriptors per (pants y, par, end i) on geo._jetMeta. */
 function getJetMeta(geo, st) {
   if (geo._jetMeta) return geo._jetMeta;
@@ -301,7 +316,10 @@ function getJetMeta(geo, st) {
         const addF = (kind, F, extra) => byPar[par].push({ kind, F, p0: F[2], p1: F[5], p2: F[8], ...extra });
         if (e.k !== undefined && end.kind === 'cusp') { addF(4, mul(top ? evenM : Ci, cuspCornerF), { k: e.k }); continue; }
         if (e.k !== undefined) { addF(3, mul(top ? evenM : Ci, cornerT), { k: e.k }); continue; }
-        if (isRow) addF(5, mul(evenM, end.K), { c: e.c, cNum: Number(e.c), cStr: String(e.c), s: e.s, halfLenLim });
+        if (isRow) {
+          const room = e.s === 0 && cut ? handleRoom(H, end, 0.16 * (cut.len || 2)) : Infinity;
+          addF(5, mul(evenM, end.K), { c: e.c, cNum: Number(e.c), cStr: String(e.c), s: e.s, halfLenLim, room });
+        }
         else if (isEdge) {
           // As in pattern.js, the twin must carry the first cuff's marked origin.
           const K = twinBorder ? mul(FLIP_X, H.end[0].K) : end.K;
@@ -544,7 +562,7 @@ function hyperbolicAnchors(model) {
           } else if (s.kind === 'cusp') {
             out.push({ kind: 'cusp', order: Infinity, B: F, fi: s.fi });
           } else if (s.kind === 'port' || s.kind === 'round') {
-            out.push({ kind: s.kind, B: F, fi: s.fi, len: s.len });
+            out.push({ kind: s.kind, B: F, fi: s.fi, len: s.len, room: it.room });
           } else if (s.kind === 'corner') {
             const ideal = !!bestIdeal[sl];
             const rec = { kind: ideal ? 'ideal-corner' : 'corner', order: ideal ? Infinity : s.ord, B: F, fi: s.fi, room: ideal ? Infinity : roomOf(bestPx[sl], bestPy[sl], bestZ[sl]) };
@@ -655,10 +673,20 @@ export function jetAnchors(model, sc) {
       } else if (x.kind === 'cusp') {
         take(nearest(sc.cusps, (q) => q.f === e.f), (c) => ({ kind: 'cusp', order: Infinity, B: c.F, fi: x.i }));
       } else if (x.kind === 'port') {
-        // (a handle is two ports and two jets, both laid from the frame of its first side: one blows through the
-        // waist, the other round it, half the waist further on)
+        // (a handle is two ports and two jets, laid from the frame of its first side into each half of the body so
+        // adjacent handles' streams meet and swirl across the separating cuff rather than circling isolated waists)
         const cut = st.cuts && st.cuts[e.c];
-        take(nearest(sc.rows, (q) => eq(q.c, e.c) && q.s === 0), (r) => ({ kind: e.s === 0 ? 'port' : 'round', B: r.F, fi: x.i, len: cut ? cut.len : 0 }));
+        take(nearest(sc.rows, (q) => eq(q.c, e.c) && q.s === 0), (r) => {
+          let room = Infinity;
+          if (cut && model.geo && model.geo.hex) {
+            const L = cut.len || 2;
+            for (let y = 0; y < st.pants.length; y++) {
+              const idx = st.pants[y].findIndex((pe) => pe.c === e.c && pe.s === 0);
+              if (idx >= 0) { room = handleRoom(model.geo.hex[y], model.geo.hex[y].end[idx], 0.16 * L); break; }
+            }
+          }
+          return { kind: e.s === 0 ? 'port' : 'round', B: r.F, fi: x.i, len: cut ? cut.len : 0, room };
+        });
       } else if (x.kind === 'mirror' || x.kind === 'cross' || x.kind === 'funnel' || x.kind === 'halfFunnel') {
         const cut = st.cuts && st.cuts[e.c];
         take(nearest(sc.edges, (q) => eq(q.c, e.c) && (e.s === undefined || q.s === undefined || q.s === e.s)), (r) => ({ kind: x.kind, B: r.F, fi: x.i, len: cut ? cut.len : 0, side: e.s }));
@@ -911,10 +939,11 @@ export function jetNozzles(model, domain, sc = null, tc = null) {
       const h = Math.max(0, Math.log(Math.max(1, 2 * TUNE.apart * r)));
       if (TUNE.cusp !== 'out') push(mul(D, mul(horo(0.25), mul(rot(Math.PI / 2), mul(step(h), rot(Math.PI))))), { sway: 0.3, up: 1, wells: deepWells(mul(D, mul(horo(0.25), rot(-Math.PI / 2))), 0.5) });
       if (TUNE.cusp !== 'in') push(mul(D, mul(horo(0.25), mul(rot(Math.PI / 2), step(h + Math.max(0.3, 5 * r))))), { sway: 0.3, gain: 0.85, sub: 1 });
-    } else if (a.kind === 'port') {
-      push(mul(D, rot(Math.PI / 2 - 0.5)), { sway: 0.4, gain: 1.15 });
-    } else if (a.kind === 'round') {
-      push(mul(D, mul(step(0.5 * (a.len || 2)), rot(-0.35))), { sway: 0.4, gain: 1.15 });
+    } else if (a.kind === 'port' || a.kind === 'round') {
+      const L = a.len || 2;
+      const room = Number.isFinite(a.room) ? a.room : 1.5;
+      if (a.kind === 'port') push(beside(D, 0.14 * L, clamp(0.54 * room, 0.22, 0.82), 0.35), { sway: 0.45, gain: 1.25 });
+      else push(beside(D, 0.20 * L, -clamp(0.46 * room, 0.20, 0.70), 0.42), { sway: 0.45, gain: 1.25 });
     } else if (a.kind === 'mirror' || a.kind === 'cross') {
       const n = onLine(a);
       if (n > 1) {
