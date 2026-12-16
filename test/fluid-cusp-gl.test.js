@@ -3,9 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature, setLen, setTw, refresh } from '../src/model.js';
-import { buildFluidDomain, foldPoint, picToDomMatrix, starterSplats, MAX_FLUID_CUSPS } from '../src/fluid-domain.js';
+import { buildFluidDomain, foldPoint, picToDomMatrix, starterSplats, MAX_FLUID_CUSPS, tcSigOf } from '../src/fluid-domain.js';
 import { apply, mdot, mul, rot, tx } from '../src/hyp.js';
 import { setFlags } from '../src/flags.js';
+import { tcSet, tcClear, tcParse } from '../src/tc-store.js';
 import { knob, knobDefs, setKnob, clearForcedKnobs } from '../src/knobs.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import {
@@ -22,6 +23,7 @@ import {
   createFluidCuspGL,
 } from '../src/fluid-cusp-gl.js';
 import { TUNE, buildJets, jetPackets } from '../src/jets.js';
+import { TIP_INK, veilAt, veilMap } from '../src/fluid-veil.js';
 import { createMockGl, mountCanvas } from './_gl-mock.js';
 
 function checkBalanced(src, name) {
@@ -503,5 +505,37 @@ test('∞∞f (desktop) and 24∞ (iPad touch) stagger cusp solves round-robin f
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     clearForcedKnobs();
     env.restore();
+  }
+});
+
+test('CUSP_BAKE_COUPLE_FS uses uCoupleHi rather than hardcoded 1.25 / 0.20 early-outs, and TIP_INK clears the [0.60, 0.95] handoff band', () => {
+  const fs = CUSP_SHADERS.CUSP_BAKE_COUPLE_FS;
+  assert.match(fs, /uniform float uCoupleHi;/);
+  assert.match(fs, /if \(y > uCoupleHi\)/);
+  assert.match(fs, /if \(s > uCoupleHi\)/);
+  assert.doesNotMatch(fs, /if \(y > 1\.25\)/);
+  assert.doesNotMatch(fs, /if \(s > 0\.20\)/);
+
+  assert.ok(TIP_INK[0] >= 0.95, `TIP_INK[0] (${TIP_INK[0]}) must stay >= 0.95 so tc cusped surfaces do not clip ink at the [0.60, 0.95] cusp handoff`);
+  assert.ok(TIP_INK[1] <= 1.25 + 1e-9 && TIP_INK[1] > TIP_INK[0], `TIP_INK[1] (${TIP_INK[1]}) stays within CORE_S_MAX (1.25)`);
+
+  // Verify veilMap/veilAt builds on tc-mode cusped domains and keeps ink opaque past s = 0.80 (inside [0.60, 0.95]).
+  try {
+    for (const [sig, tc] of [['23∞', 'c2.0.1'], ['24∞', 'c2.0.1'], ['33∞', 'c3.0.1'], ['22*∞', 'c2.0.1']]) {
+      const m = makeModel(parseSignature(sig));
+      tcSet({ ...tcParse(tc), sig: tcSigOf(m) });
+      const dom = buildFluidDomain(m);
+      assert.ok(dom.tips && dom.tips.length > 0, `${sig} tc: domain has tips for cusp veil`);
+      const vmap = veilMap(dom);
+      assert.ok(vmap instanceof Uint8Array && vmap.length > 0, `${sig} tc: veilMap builds for cusped domain`);
+      assert.ok(vmap.some((v) => v < 255), `${sig} tc: veilMap encodes cusp fade inside domain box`);
+    }
+    const synthetic = { tips: [[0, 1, 1]], cuffs: [] };
+    assert.equal(veilAt(synthetic, [0, -Math.sinh(0.80), Math.cosh(0.80)]), 1, 'veilAt stays opaque at s=0.80 (past old 0.60 cutoff)');
+    const mid = veilAt(synthetic, [0, -Math.sinh(1.10), Math.cosh(1.10)]);
+    assert.ok(mid > 0 && mid < 1, `veilAt transitions smoothly inside [0.95, 1.25] (s=1.10 -> ${mid})`);
+    assert.equal(veilAt(synthetic, [0, -Math.sinh(1.30), Math.cosh(1.30)]), 0, 'veilAt reaches zero past TIP_INK[1] (1.25)');
+  } finally {
+    tcClear();
   }
 });

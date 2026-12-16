@@ -114,16 +114,17 @@ uniform mat3 uCuspF;
 uniform vec2 uSize;
 uniform vec2 uRange;
 uniform int uIsVel;
+uniform float uCoupleHi;
 out vec4 o;` + CUSP_HYP_GLSL + worstWallGLSL('worstWallCusp') + `
 void main() {
   vec2 uv = gl_FragCoord.xy / uSize;
   float x = uv.x, y;
   if (uIsVel != 0) {
     y = mix(uRange.x, uRange.y, uv.y);
-    if (y > 1.25) { o = vec4(0.0); return; }
+    if (y > uCoupleHi) { o = vec4(0.0); return; }
   } else {
     float s = mix(uRange.x, uRange.y, uv.y);
-    if (s > 0.20) { o = vec4(0.0); return; }
+    if (s > uCoupleHi) { o = vec4(0.0); return; }
     y = exp(s);
   }
   vec3 q = uCuspF * fromCuspXY(x, y);
@@ -554,11 +555,13 @@ export function createFluidCuspGL(gl, { dev: devGiven = null, isPhone = false, g
     gl.uniform2f(bakeCoupleP.u.uSize, SIM_W, SIM_H);
     gl.uniform2f(bakeCoupleP.u.uRange, CUSP_Y_MIN, CUSP_Y_MAX);
     gl.uniform1i(bakeCoupleP.u.uIsVel, 1);
+    gl.uniform1f(bakeCoupleP.u.uCoupleHi, CUSP_Y_COUPLE_HI + 0.02);
     blit(sl.coupleVelLut.fbo, SIM_W, SIM_H);
 
     gl.uniform2f(bakeCoupleP.u.uSize, DYE_W, DYE_H);
     gl.uniform2f(bakeCoupleP.u.uRange, CUSP_S_MIN, CUSP_S_MAX);
     gl.uniform1i(bakeCoupleP.u.uIsVel, 0);
+    gl.uniform1f(bakeCoupleP.u.uCoupleHi, CUSP_S_COUPLE_HI + 0.02);
     blit(sl.coupleDyeLut.fbo, DYE_W, DYE_H);
   }
 

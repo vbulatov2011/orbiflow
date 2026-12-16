@@ -261,5 +261,6 @@ export const FILES = [
   'ui/visible-panes.mjs',
   'unfold/zip-cone-points.mjs',
   'fluid/jets-black-color-cycle-and-cone-disc.mjs',
+  'fluid/jets-cusp-veil-and-uhp-substeps.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

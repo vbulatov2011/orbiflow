@@ -55,6 +55,8 @@ import {
 } from '../src/model.js';
 import { geometry, tilesWithin } from '../src/tree.js';
 import { scene } from '../src/pattern.js';
+import { fluidSubstepsForQueue, buildSubstepSplatQueue } from '../src/fluid-domain-splats.js';
+import { buildJets, jetPackets } from '../src/jets.js';
 import { rng } from './support.js';
 
 const PRESETS_20 = [
@@ -1157,4 +1159,44 @@ test('the seven-handle surface retains a domain across every length and twist co
     }
   }
   assert.ok(largest > 48, 'exercise the larger wall block');
+});
+
+test('fluidSubstepsForQueue and buildSubstepSplatQueue: substep fast narrow corner/cone jets at 60 Hz without doubling wells or sparks', () => {
+  for (const sig of ['*248', '*238', '248', '237']) {
+    const m = makeModel(parseSignature(sig));
+    const d = buildFluidDomain(m);
+    const set = buildJets(m, d);
+    const q = jetPackets(set, 1.0, 1 / 60);
+    assert.equal(fluidSubstepsForQueue(q, d, 1 / 60), 2, `${sig}: fast narrow jets trigger 2 substeps at 60 Hz`);
+    assert.equal(fluidSubstepsForQueue(q, d, 1 / 120), 1, `${sig}: 120 Hz step stays single-step`);
+
+    const sub0 = buildSubstepSplatQueue(q, 0.5, true);
+    const sub1 = buildSubstepSplatQueue(q, 0.5, false);
+    assert.equal(sub0.length, q.length, `${sig}: first substep retains wells and jets`);
+    const wells = q.filter((p) => p.inkOnly).length;
+    assert.equal(sub1.length, q.length - wells, `${sig}: second substep omits inkOnly wells`);
+    for (let i = 0; i < q.length; i++) {
+      if (q[i].inkOnly) continue;
+      const origCp = q[i].copies[0];
+      const scaledCp = sub0[i].copies[0];
+      assert.ok(Math.abs(scaledCp.v[0] - origCp.v[0] * 0.5) < 1e-12);
+      assert.ok(Math.abs(scaledCp.v[1] - origCp.v[1] * 0.5) < 1e-12);
+    }
+    for (const p of sub1) assert.ok(!p.sparks, `${sig}: second substep does not re-spawn sparks`);
+  }
+
+  for (const sig of ['336', '23∞', '24∞', '33∞', '3333', '2222', '333']) {
+    const m = makeModel(parseSignature(sig));
+    const d = buildFluidDomain(m);
+    const set = buildJets(m, d);
+    const q = jetPackets(set, 1.0, 1 / 60);
+    assert.equal(fluidSubstepsForQueue(q, d, 1 / 60), 1, `${sig}: wider/slower orbifold stays single-step`);
+  }
+
+  const fakeWells = [{ kind: 'H', inkOnly: true, radius: 0.01, copies: [{ q: [0, 0, 1], v: [5, 0] }] }];
+  const domH = buildFluidDomain(makeModel(parseSignature('3333')));
+  assert.equal(fluidSubstepsForQueue(fakeWells, domH, 1 / 60), 1, 'inkOnly wells never trigger substepping');
+  const fakeS = { kind: 'S', inkOnly: false, radius: 0.01, copies: [{ p: [0, 0, 1], v: [1, 0, 0] }] };
+  const sSub1 = buildSubstepSplatQueue([fakeS], 0.5, false);
+  assert.deepEqual(sSub1[0].copies[0].v, [0.5, 0, 0], '3D sphere copy velocities scale uniformly');
 });

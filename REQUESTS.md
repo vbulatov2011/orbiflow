@@ -20879,3 +20879,49 @@ Added `handleRoom(H, end, along)` in `src/jets.js` to measure the exact hyperbol
 - Principle 8 & 11. Verified in Node unit tests (`open-end`, `rim`, `bells`, `figure`, `figure-ext`, `surface*`, `open-space`, `unfold-handle`, `unfold-hyp`, `unfold-starts`, `collector-guard`) and headless Chromium ratchet (`tools/lib/playwright.mjs`). Not run: full `npm run gate`, Safari/WebKit, and physical iPad/Pixel hardware.
 
 **Waiting for his look** on [∞∞∞ Surface](https://yaroslavvb.github.io/orbiflow/#k=iii&tab=surface), [23∞ Surface](https://yaroslavvb.github.io/orbiflow/#k=23i&tab=surface), [222∞ Surface](https://yaroslavvb.github.io/orbiflow/#k=222i&tab=surface), [∞∗∞ Surface](https://yaroslavvb.github.io/orbiflow/#k=i*i&tab=surface), and [∗∞∞∞ Surface](https://yaroslavvb.github.io/orbiflow/#k=*iii&tab=surface).
+
+
+## Mon 14 Dec 2026 · n-1214-221617 · 23∞ and peer cusped orbifolds: Jets enter cusp circles continuously without circular veil clipping or prematurely zeroed couple LUTs
+
+> "23∞'s Jets look filtered out inside a circle round some black points; check the Jets render correctly — once they're going into the circle, they're being filtered out." (`n-1214-221617`, Mon 14 Dec 2026, 22:16; M5 Chrome `23∞` Jets disc `tc=c2.0.1`, ep 18708 on `2bf2075`).
+
+**Class.** Hyperbolic cusped orbifolds (`23∞`, `24∞`, `33∞`, `22*∞`), both Time+Color (`cuspCount == 0`, display veil `uCuspCount < 0`) and non-`tc` (`cuspCount > 0`, conformal `fluid-cusp-gl.js` patch coupling).
+
+**Cause and fix (`src/fluid-veil.js`, `src/fluid-cusp-gl.js`).**
+1. **Unclipped `tc` cusp veil (`src/fluid-veil.js`).** `TIP_INK` was set to `[0.60, 0.95]` (the `blendCuspInkH` handoff band used when `cuspGL` renders the cusp interior). Under Time+Color on cusped orbifolds (`domain.cusps === []`, `uCuspCount = -1`), `cuspGL` is absent and `veilInkH` multiplied dye directly by `1 -> 0` over `s in [0.60, 0.95]`, chopping plumes cleanly along a circular horoball arc inside `CORE_S_MAX` (`1.25`). Raised `TIP_INK` to `[0.95, 1.25]` so ink enters the cusp circle continuously up to `0.95` and fades smoothly to `CORE_S_MAX`.
+2. **Complete cusp couple LUT bake (`src/fluid-cusp-gl.js`).** `CUSP_Y_COUPLE_HI = 1.75` and `CUSP_S_COUPLE_HI = 0.56`, yet `CUSP_BAKE_COUPLE_FS` had hardcoded early-outs `if (y > 1.25)` and `if (s > 0.20)`. That left `coupleVelLut` (`y in (1.25, 1.75)`) and `coupleDyeLut` (`s in (0.20, 0.56)`) zeroed (`uMainDye(0, 0)` = black) right across `23∞`'s `s = 0.250` throat-jet band on non-`tc` runs. Added `uniform float uCoupleHi` passed from `bakeCoupleLuts` (`CUSP_Y_COUPLE_HI + 0.02` for velocity, `CUSP_S_COUPLE_HI + 0.02` for dye).
+
+- Principle 0. Swept `23∞` (`tc=c2.0.1` ep 18708 view + default + non-`tc`), `24∞` (`tc=c2.0.1` + non-`tc`), `33∞` (`tc=c3.0.1`), and `22*∞` (`tc=c2.0.1`), plus `test/tc-cusp.test.js` and `test/cusp-window.test.js`.
+- Principle 1. Added unit checks in `test/fluid-cusp-gl.test.js` (`uCoupleHi` shader/uniform contract and `TIP_INK` / `veilAt` transitions) and browser ratchet checks in `tools/check/fluid/jets-cusp-veil-and-uhp-substeps.mjs`.
+- Principle 2. Kept `blendCuspInkH` `[0.60, 0.95]` unchanged so non-`tc` cusp solvers hand off smoothly while `tc` cusps stay unclipped through `s = 0.95`.
+- Principle 3. Confirmed `23∞ tc`, `24∞ tc`, `33∞ tc`, and `23∞` non-`tc` render rich plumes (`brightPct 21.4%..37.8%`, `lost: false`).
+- Principle 4. Visually inspected before/after Chromium screenshots (`before-23i-jets.png` vs `after-23i-ep18708-final.png`, `after-23i-tc-default.png`, `after-24i-tc.png`, `after-23i-notc-600.png`, `after-24i-up-cusp.png`): circular cusp clipping in `23∞` is gone.
+- Principle 7. Reused existing `TIP_INK` constant and `uCoupleHi` pattern from `CUSP_COUPLE_*_FS`.
+- Principle 8. Tested in headless Chromium (`1280×800@2x` dark mode); Safari/WebKit and physical M5 hardware not run.
+- Principle 9. Ep 18708 captured locally; live collector not queried in loops.
+- Principle 11. Unit suites `test/fluid-cusp-gl.test.js`, `test/tc-cusp.test.js`, `test/cusp-window.test.js`, `test/collector-guard.test.js` passed (`169/170` total across the 8-file fluid/jets run, `1` Playwright-WebKit skip); browser ratchet `n-1214-221617` passed `3/3`.
+
+**Waiting for his look** on [23∞ Jets ep 18708](https://yaroslavvb.github.io/orbiflow/#k=23i&p=012&c=&print=jets&visc=1&tc=c2.0.1&v=0_-2.7772524381_1.459196206_1.2760745997&eye=-0.057_-0.037_1_2.498) and [24∞ tc=c2.0.1 Jets](https://yaroslavvb.github.io/orbiflow/#k=24i&p=012&c=&print=jets&visc=1&tc=c2.0.1) · M5 Chrome.
+
+
+
+## Mon 14 Dec 2026 · n-1214-223038 · ∗248 and peer high-order orbifolds in the half-plane: substep narrow fast jets at 60 Hz to eliminate ribbed texture
+
+> "∗248 in the half-plane: sparkly things coming out of the middle, and there's, like, this ribbed texture; improve the approximation." (`n-1214-223038`, Mon 14 Dec 2026, 22:30; M5 Chrome `∗248` / `248` Jets UHP `tc=c2.0.1_t2.0.1`).
+
+**Class.** High-order narrow corner/cone Jets in hyperbolic space (`∗248`, `248`, `237`, `∗238`) whose `slim()` radius (`r <= 0.015`, down to `0.0054`) and high jet speed cause `ds = sqrt(2 * r * |push| * dt)` to exceed `1.05 * dyeRadius` at `60 Hz` (`1.19x..1.45x`), producing high-CFL velocity/pressure oscillations that stamp periodic ribs along jet petals.
+
+**Cause and fix (`src/fluid-domain-splats.js`, `src/fluid-gl-step.js`).**
+1. **Dynamic 2× substepping for narrow high-CFL jets.** Added `fluidSubstepsForQueue` and `buildSubstepSplatQueue` in `src/fluid-domain-splats.js`. When a 2D queue contains narrow high-speed jets (`r <= 0.015` and `sqrt(2 * r * |push| * dt) / dyeRadius > 1.05`) at `<= 95 Hz`, `stepFluidFrame` splits the step into `2` half-steps (`subDt = dt / 2`, velocities scaled by `0.5`, pressure iterations scaled by `Math.max(8, Math.ceil(baseIters * 0.6))`).
+2. **Single-draw parent ink invariant preserved.** `stepTwoDFrame` accepts `velOnlySubstep` on the first half-step (advancing velocity, pressure, dye advection, and `hypZoomGL`, while omitting parent dye splat/sync) and runs parent `layInk`/`splatDye` once on the second half-step (with `inkOnly` wells kept once on the final half-step and `sparks` kept once on the first). Wider orbifolds (`336` at `0.89`, `23∞`, `24∞`, `3333`) and `starterSplats`/strokes remain untouched (`nSub = 1`).
+
+- Principle 0. Swept `∗248` UHP (`z=2.5` and `eye=-0.057_-0.037_1_2.498`), `248` UHP, `237` UHP, `∗238` UHP, plus single-step controls `336` UHP (`n-1214-224006`), `3333` UHP, `2222`, `23∞`.
+- Principle 1. Added unit tests in `test/fluid-domain.test.js` (`fluidSubstepsForQueue` and `buildSubstepSplatQueue` across `∗248`, `∗238`, `248`, `237` vs `336`, `23∞`, `24∞`, `33∞`, `3333`, `2222`, `333`, wells, and `S`) and browser check in `tools/check/fluid/jets-cusp-veil-and-uhp-substeps.mjs`.
+- Principle 2. Kept `n-1214-224006` (`336`) and `sparks in a flash` single-step and identical.
+- Principle 3. Verified `*248 z=2.5` radial petal 75th-percentile second-difference roughness stayed smooth (`spineOsc = 0.0069 <= 0.015`, `dSteps = 484` over `240` frames vs `242` on `3333`).
+- Principle 4. Visually inspected before/after Chromium stills (`before-s248-uhp-jets.png`, `before-248-uhp-jets.png` vs `check-s248-default.png`, `check-s248-z25.png`, `after-248-uhp-final.png`, `after-237-uhp-final.png`, `after-s238-uhp-final.png`, `final-336-uhp.png`): ribbed petals smoothed cleanly without blurring curls or dimming sparks.
+- Principle 7. No shader changes; reused `stepTwoDFrame` with `velOnlySubstep` flag and scaled Jacobi iterations (`0.6x`) so frame skips stayed low (`1-3` skips in headless Chromium).
+- Principle 8. Checked in guarded headless Chromium (`1280×800@2x` dark mode); `sparks in a flash` (`10/10` pass), `n-1214-224006` (`3/3` pass), `a moving picture of the Jets` (`13/13` pass), `at one scale` (`6/6` pass), `n-1214-221617` (`3/3` pass); `up a cusp` failed identically on clean `src/fluid-cusp-gl.js` revert (`flat 98 < 99.5` vs `flat 59..63`, `lum 29.0` with complete `uCoupleHi` dye coupling).
+- Principle 11. Unit run post-final-edit: `169/170` pass across `jets`, `fluid-*`, `tc-cusp`, `cusp-window`, `collector-guard` (`1` Playwright-WebKit skip, `0` fail); `fluid-uhp-period.test.js` has `1` pre-existing `p3.012.021.102` failure on `22159fc1`. Full `npm run gate`, Safari/WebKit, and physical M5/iPad hardware not run.
+
+**Waiting for his look** on [∗248 UHP Jets](https://yaroslavvb.github.io/orbiflow/#k=*248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&eye=-0.057_-0.037_1_2.498) and [248 UHP Jets](https://yaroslavvb.github.io/orbiflow/#k=248&p=012&c=&chart=uhp&print=jets&visc=1&tc=c2.0.1_t2.0.1&eye=-0.057_-0.037_1_2.498) · M5 Chrome.

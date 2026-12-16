@@ -9,6 +9,7 @@ import {
   MAX_BATCH_JETS,
 } from './fluid-shaders-sim.js';
 import { resolveViscosityTuning } from './fluid-quality.js';
+import { fluidSubstepsForQueue, buildSubstepSplatQueue } from './fluid-domain-splats.js';
 import { inkTilesOn, drawInkTiles, nearPiece, reachSinh } from './fluid-gl-ink.js';
 import { toColMajor3, DEFAULT_E_SYMS, packHypWallBuf } from './fluid-gl-programs.js';
 import {
@@ -338,7 +339,7 @@ export function runSyncDye(ctx) {
   blitSwap(ctx, ctx.dyeFbo, ctx.DYE_RES);
 }
 
-export function applySplatPacket(ctx, pkt, dyeOnly = false) {
+export function applySplatPacket(ctx, pkt, dyeOnly = false, velOnly = false) {
   const currentDomain = ctx.currentDomain;
   if (!pkt || !currentDomain || pkt.kind !== currentDomain.kind) return;
   const gl = ctx.gl;
@@ -365,11 +366,13 @@ export function applySplatPacket(ctx, pkt, dyeOnly = false) {
       gl.uniform2f(splatVelP.u.uSplatVelE, v[0], v[1]);
       blitSwap(ctx, ctx.velFbo, ctx.SIM_RES);
     }
-    bindSplat(splatDyeP, ctx.dyeFbo.read.attach(0), ctx.DYE_RES, dyeRadius);
-    gl.uniform2f(splatDyeP.u.uSplatUV, uv[0], uv[1]);
-    gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
-    gl.uniform1f(splatDyeP.u.uSplatHard, push ? 0 : 1);
-    blitSwap(ctx, ctx.dyeFbo, ctx.DYE_RES);
+    if (!velOnly) {
+      bindSplat(splatDyeP, ctx.dyeFbo.read.attach(0), ctx.DYE_RES, dyeRadius);
+      gl.uniform2f(splatDyeP.u.uSplatUV, uv[0], uv[1]);
+      gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
+      gl.uniform1f(splatDyeP.u.uSplatHard, push ? 0 : 1);
+      blitSwap(ctx, ctx.dyeFbo, ctx.DYE_RES);
+    }
     return;
   }
 
@@ -391,12 +394,14 @@ export function applySplatPacket(ctx, pkt, dyeOnly = false) {
     blitSwap(ctx, ctx.velFbo, ctx.SIM_RES);
   }
 
-  bindSplat(splatDyeP, ctx.dyeFbo.read.attach(0), ctx.DYE_RES, dyeRadius);
-  gl.uniform3fv(splatDyeP.u.uSplatQ, splatQBuf);
-  gl.uniform1i(splatDyeP.u.uSplatCount, count);
-  gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
-  gl.uniform1f(splatDyeP.u.uSplatHard, push ? 0 : 1);
-  blitSwap(ctx, ctx.dyeFbo, ctx.DYE_RES);
+  if (!velOnly) {
+    bindSplat(splatDyeP, ctx.dyeFbo.read.attach(0), ctx.DYE_RES, dyeRadius);
+    gl.uniform3fv(splatDyeP.u.uSplatQ, splatQBuf);
+    gl.uniform1i(splatDyeP.u.uSplatCount, count);
+    gl.uniform3f(splatDyeP.u.uSplatColor, color[0], color[1], color[2]);
+    gl.uniform1f(splatDyeP.u.uSplatHard, push ? 0 : 1);
+    blitSwap(ctx, ctx.dyeFbo, ctx.DYE_RES);
+  }
 }
 
 /** The least radius that the cells of a grid give a spot on a hyperbolic piece, where the piece is farthest out. */
@@ -429,14 +434,14 @@ function layInk(ctx, p, queue, cusps) {
   return true;
 }
 
-export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
+export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false, velOnly = false) {
   const currentDomain = ctx.currentDomain;
   if (!currentDomain || !queue || queue.length === 0) return false;
   const gl = ctx.gl;
   const kind = currentDomain.kind;
   const mode = ctx.modeOfDomain(currentDomain);
   // (with the ink in tiles the passes below are the push alone, and only what pushes is in them)
-  const inkP = fuseSync && inkTilesOn() && typeof ctx.ensureInkP === 'function' ? ctx.ensureInkP(kind) : null;
+  const inkP = !velOnly && fuseSync && inkTilesOn() && typeof ctx.ensureInkP === 'function' ? ctx.ensureInkP(kind) : null;
   ctx.inkLaid = !!inkP;
   const splatUboBuf = ctx.splatUboBuf;
   const OFF_Q = 0;
@@ -464,7 +469,7 @@ export function applySplatBatch(ctx, queue, fuseSync, dyeOnly = false) {
       fboDbl.swap();
     };
     if (hasPush && !dyeOnly) runBatch(ctx.batchSplatVelP, ctx.velFbo, ctx.foldSimFbo, ctx.SIM_RES, true);
-    if (!inkP) runBatch(ctx.batchSplatDyeP, ctx.dyeFbo, ctx.foldDyeFbo, ctx.DYE_RES, false);
+    if (!inkP && !velOnly) runBatch(ctx.batchSplatDyeP, ctx.dyeFbo, ctx.foldDyeFbo, ctx.DYE_RES, false);
   };
 
   let didAny = false;
@@ -956,18 +961,19 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       perfHooks.addCount('fluidSplats', splatQueue.length);
     }
     try {
+      const skipParentDye = !!(stepOpts && stepOpts.velOnlySubstep);
       if (useBatchSplat) {
-        applySplatBatch(ctx, splatQueue, useFuse, dyeOnly);
+        applySplatBatch(ctx, splatQueue, useFuse, dyeOnly, skipParentDye);
         if (!useFuse) {
           if (!dyeOnly) runSyncVel(ctx);
-          runSyncDye(ctx);
+          if (!skipParentDye) runSyncDye(ctx);
         }
       } else {
         for (let i = 0; i < splatQueue.length; i++) {
-          applySplatPacket(ctx, splatQueue[i], dyeOnly);
+          applySplatPacket(ctx, splatQueue[i], dyeOnly, skipParentDye);
         }
         if (!dyeOnly) runSyncVel(ctx);
-        runSyncDye(ctx);
+        if (!skipParentDye) runSyncDye(ctx);
       }
       if (hasActiveCusps) {
         if (useBatchSplat && typeof cuspGL.applySplatBatch === 'function') {
@@ -1269,7 +1275,6 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
   const dyeOnly = !!(stepOpts && stepOpts.dyeOnly !== undefined ? stepOpts.dyeOnly : ctx.dyeOnly);
   if (stepOpts && typeof stepOpts.dyeOnly === 'boolean') ctx.dyeOnly = stepOpts.dyeOnly;
   ctx.lastStepDt = dt;
-  ctx.simTime += dt;
 
   stepStateScratch.isPlaying = isPlaying;
   stepStateScratch.isPainting = isPainting;
@@ -1280,9 +1285,40 @@ export function stepFluidFrame(ctx, dtSec = 1 / 60, stepOpts = null) {
   stepStateScratch.forceStep = forceStep;
   stepStateScratch.dyeOnly = dyeOnly;
 
-  const ok = ctx.currentDomain.kind === 'S'
-    ? stepSphereFrame(ctx, dt, stepOpts, stepStateScratch)
-    : stepTwoDFrame(ctx, dt, stepOpts, stepStateScratch);
+  const nSub = (ctx.currentDomain.kind !== 'S' && !dyeOnly)
+    ? fluidSubstepsForQueue(ctx.splatQueue, ctx.currentDomain, dt)
+    : 1;
+
+  let ok = false;
+  if (nSub <= 1) {
+    ctx.simTime += dt;
+    ok = ctx.currentDomain.kind === 'S'
+      ? stepSphereFrame(ctx, dt, stepOpts, stepStateScratch)
+      : stepTwoDFrame(ctx, dt, stepOpts, stepStateScratch);
+  } else {
+    const origQueue = ctx.splatQueue.slice();
+    const subDt = dt / nSub;
+    const subScale = 1 / nSub;
+    const baseIters = (stepOpts && Number.isFinite(stepOpts.pressureIters)) ? stepOpts.pressureIters : ctx.PRESSURE_ITERS;
+    const subIters = Math.max(8, Math.ceil(baseIters * 0.6));
+    const subOpts0 = stepOpts ? { ...stepOpts, pressureIters: subIters, velOnlySubstep: true } : { pressureIters: subIters, velOnlySubstep: true };
+    const subOpts1 = stepOpts ? { ...stepOpts, pressureIters: subIters, velOnlySubstep: false } : { pressureIters: subIters, velOnlySubstep: false };
+    for (let sub = 0; sub < nSub; sub++) {
+      ctx.simTime += subDt;
+      ctx.splatQueue.length = 0;
+      const subQ = buildSubstepSplatQueue(origQueue, subScale, sub === nSub - 1);
+      for (let i = 0; i < subQ.length; i++) ctx.splatQueue.push(subQ[i]);
+      if (sub > 0) stepStateScratch.forceStep = true;
+      const stepped = stepTwoDFrame(ctx, subDt, sub === 0 ? subOpts0 : subOpts1, stepStateScratch);
+      if (stepped) {
+        ok = true;
+      } else if (sub === 0) {
+        ctx.splatQueue.length = 0;
+        for (let i = 0; i < origQueue.length; i++) ctx.splatQueue.push(origQueue[i]);
+        break;
+      }
+    }
+  }
 
   ctx.gpuMonitor.snapshot(false);
   return ok;

@@ -17,8 +17,8 @@
 // the piece meets: in a cusp l·p = 1 / y, with y the distance from the horizon in the half-plane in which once round
 // the surface's cusp is x → x + 1 (the height is s = ln y); beyond a cuff r·p = −sinh(the distance from it).
 
-/** The heights in a cusp between which the ink goes out, as the display has them for the surface's own piece. */
-export const TIP_INK = [0.60, 0.95];
+/** The heights in a cusp between which the ink goes out, within `CORE_S_MAX` (1.25) so `tc` cusps do not clip at the 0.60..0.95 handoff band. */
+export const TIP_INK = [0.95, 1.25];
 
 /** The last stretch before `flare` over which the ink goes out in a funnel. */
 export const FLARE_FADE = 0.5;
