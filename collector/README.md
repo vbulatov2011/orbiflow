@@ -1,11 +1,11 @@
-# Fenchel–Nielsen Telemetry Collector & Dashboard
+# Orbiflow Telemetry Collector & Dashboard
 
 Moved here on Sat 12 Dec 2026, at his word ("yes, [the telemetry] collector should move to Orbiflow"), from
 [`animated-groups-fable`, `standalone/fenchel-nielsen-telemetry`](https://github.com/yaroslavvb/animated-groups-fable/tree/4ee71834/standalone/fenchel-nielsen-telemetry)
 at `4ee71834`, which has its history until then. The Worker, its address, its database and its keys did not change. The
 frozen Fenchel–Nielsen page still reports to it (`app: 'cut'`).
 
-Cloudflare Worker + D1 backend for Fenchel–Nielsen operations and frame-skip telemetry (`fn-telemetry`).
+Cloudflare Worker + D1 backend for Orbiflow operations and frame-skip telemetry (`fn-telemetry`).
 
 **Two pages report here.** The frozen Fenchel–Nielsen page of `animated-groups-fable` sends `app: 'cut'` (its simplified page
 `'simple'`). Orbiflow, the same page in a repository of its own since Fri 11 Dec 2026

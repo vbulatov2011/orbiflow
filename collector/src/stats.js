@@ -1,5 +1,5 @@
 // stats.js — barrel re-exporting normalization, episode, swipe, and report helpers
-// for the Fenchel-Nielsen operations & skip telemetry Worker.
+// for the Orbiflow operations & skip telemetry Worker.
 
 export {
   DEFAULT_LIMIT,

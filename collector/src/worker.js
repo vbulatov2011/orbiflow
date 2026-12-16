@@ -1,4 +1,4 @@
-// worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
+// worker.js — Cloudflare Worker + D1 backend for Orbiflow operations & skip telemetry.
 
 import { countRows, d1Busy, readD1Snapshot, writeD1Snapshot } from './kept-count.js';
 import {
@@ -167,7 +167,7 @@ function renderLoginGateHtml(errorMsg = '') {
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Telemetry Access</title>
+  <title>Orbiflow Telemetry Access</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -203,7 +203,7 @@ function renderLoginGateHtml(errorMsg = '') {
 </head>
 <body>
   <main class="gate-card">
-    <h1>Telemetry Dashboard</h1>
+    <h1>Orbiflow Telemetry Dashboard</h1>
     <p>Unrecognized device. Enter the dashboard password to unlock this browser.</p>
     <form id="gate-form" method="POST" action="/api/auth">
       <label for="gate-password">Password</label>

@@ -1207,7 +1207,10 @@ async function run() {
 
     if (req.method === 'GET' && u.pathname === '/api/export') {
       res.writeHead(200, { 'Content-Type': 'text/markdown; charset=utf-8' });
-      res.end('# Fenchel-Nielsen Perf Brief\nTotal Skips: 9 across 4 episodes.\n');
+      const title = u.searchParams.get('app') === 'cut'
+        ? '# Fenchel–Nielsen Telemetry Perf Brief'
+        : '# Orbiflow Telemetry Perf Brief';
+      res.end(`${title}\nTotal Skips: 9 across 4 episodes.\n`);
       return;
     }
 
@@ -1315,6 +1318,10 @@ async function run() {
 
     // 1. Verify KPIs, Cloudflare quota strip, Operations Log default view, IP/Location column, and Device dropdown
     await page.waitForFunction(() => document.getElementById('kpi-skips')?.textContent?.trim() === '9');
+    assert.equal(await page.title(), 'Orbiflow Operations & Skip Telemetry');
+    assert.equal((await page.textContent('header.topbar h1')).trim(), 'Orbiflow Operations & Skip Telemetry');
+    assert.equal((await page.textContent('#app-pills [data-app="orbiflow"]')).trim(), 'Orbiflow');
+    assert.equal((await page.textContent('#app-pills [data-app="cut"]')).trim(), 'Fenchel–Nielsen');
     assert.ok((await page.textContent('#last-ingested')).includes('Last ingested'), 'Header must display Last ingested freshness indicator');
     assert.ok(requests.some((r) => r.path === '/api/summary' && /[?&]_live=1(&|$)/.test(r.query)), 'Initial dashboard load must pass _live=1');
     assert.equal(await page.locator('#devices-drawer').count(), 0, 'Devices pill drawer must be removed');
@@ -1338,6 +1345,10 @@ async function run() {
         assert.ok(await use.evaluate(el => el.scrollWidth <= el.clientWidth), `During use fits ${profile.id} · ${theme}`);
         assert.ok(await page.locator('#kpi-anomalies-sub').evaluate(el => el.scrollWidth <= el.clientWidth),
           `Visual labels fit ${profile.id} · ${theme}`);
+        assert.ok(await page.locator('header.topbar').evaluate(el => el.scrollWidth <= el.clientWidth),
+          `Topbar fits ${profile.id} · ${theme}`);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+          `Page fits ${profile.id} · ${theme}`);
         if (profile.id === phone.id || profile.id === laptop.id) {
           await use.screenshot({ path: path.join(SCREENSHOT_DIR, `during-use-${profile.id}-${theme}.png`) });
         }

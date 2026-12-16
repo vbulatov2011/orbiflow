@@ -1321,11 +1321,16 @@ function pressureBrief(p) {
   return p ? [`- **CPU pressure** · ${p.observedEpisodes} episodes observed, ${p.unknownEpisodes} unknown. ${p.confoundedEpisodes} serious or critical episodes contain ${p.confoundedSkips} skips already in totals. Compare under lighter load before attributing them.`] : [];
 }
 
+function isLegacyFenchelNielsenApp(app) {
+  const a = String(app || '').trim().toLowerCase();
+  return a === 'cut' || a === 'simple';
+}
+
 export function buildExportMarkdown(summary, episodes, filters = {}) {
   const k = summary.kpis;
-  const briefTitle = filters.app === 'orbiflow'
-    ? '# Orbiflow Telemetry Perf Brief'
-    : '# Fenchel–Nielsen Telemetry Perf Brief';
+  const briefTitle = isLegacyFenchelNielsenApp(filters.app)
+    ? '# Fenchel–Nielsen Telemetry Perf Brief'
+    : '# Orbiflow Telemetry Perf Brief';
   const lines = [
     briefTitle,
     '',
@@ -1594,9 +1599,9 @@ export function buildAgentReport({
     generatedAt: new Date(now).toISOString(),
     generatedAtMs: now,
     service: {
-      name: filters.app === 'orbiflow'
-        ? 'Orbiflow Operations & Skip Telemetry'
-        : 'Fenchel-Nielsen Operations & Skip Telemetry',
+      name: isLegacyFenchelNielsenApp(filters.app)
+        ? 'Fenchel-Nielsen Operations & Skip Telemetry'
+        : 'Orbiflow Operations & Skip Telemetry',
       description: 'Frame timing, visual detector evidence and gesture traces from real user devices. A visual change can occur with zero recorded skips.',
       dashboardUrl: `${cleanBase}/`,
       targetUrls: {
@@ -2121,9 +2126,9 @@ export function buildAgentMarkdown(report) {
   const f = report.filters || {};
   const near = k.interaction;
   const anomKindStr = kindCounts(k.anomalyKinds);
-  const reportTitle = f.app === 'orbiflow'
-    ? '# Orbiflow Agent Performance Report'
-    : '# Fenchel–Nielsen Agent Performance Report';
+  const reportTitle = isLegacyFenchelNielsenApp(f.app)
+    ? '# Fenchel–Nielsen Agent Performance Report'
+    : '# Orbiflow Agent Performance Report';
   const lines = [
     reportTitle,
     '',

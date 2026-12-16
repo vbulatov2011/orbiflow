@@ -778,8 +778,10 @@ test('GET /api/summary, /api/episodes, /reports, and /api/export filtering & agg
   assert.equal(mdExport.status, 200);
   assert.match(mdExport.headers.get('content-type'), /text\/markdown/);
   const mdExportText = await mdExport.text();
-  assert.match(mdExportText, /Fenchel–Nielsen Telemetry Perf Brief/);
+  assert.match(mdExportText, /# Orbiflow Telemetry Perf Brief/);
   assert.match(mdExportText, /\*432/);
+  const cutExportText = await (await callApi(worker, env, '/api/export?format=md&window=all&app=cut')).text();
+  assert.match(cutExportText, /# Fenchel–Nielsen Telemetry Perf Brief/);
 });
 
 test('DELETE /api/episodes requires confirm=1, removes orphans, and updates device counts', async () => {
@@ -971,7 +973,7 @@ test('GET /agent.json, /agent.md, /llms.txt, and /api/agent machine-readable opt
     assert.match(mdRes.headers.get('content-type'), /text\/markdown/);
     assert.equal(mdRes.headers.get('cache-control'), 'no-store');
     const txt = await mdRes.text();
-    assert.match(txt, /# Fenchel–Nielsen Agent Performance Report/);
+    assert.match(txt, /# Orbiflow Agent Performance Report/);
     assert.match(txt, /Pixel 10 Pro XL/);
     assert.match(txt, /repro-episode\.mjs 1/);
   }
@@ -1104,7 +1106,7 @@ test('v2 troubleshooting metrics: pops, nearMissPops, tierEvents, filters, sorts
   assert.match(csvTxt, /maxPopScore/);
   assert.match(csvTxt, /abc1234@20261207-0900/);
   const mdTxt = await (await callApi(worker, env, '/api/export?format=md')).text();
-  assert.match(mdTxt, /# Fenchel–Nielsen Telemetry Perf Brief/);
+  assert.match(mdTxt, /# Orbiflow Telemetry Perf Brief/);
   const agentMdTxt = await (await callApi(worker, env, '/agent.md')).text();
   assert.match(agentMdTxt, /Pops & Quality/);
 
@@ -4526,9 +4528,13 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.equal(sqlSum.skipBreakdown.unknown, 2);
   assert.equal(sqlSum.kpis.slowEpisodes, 1);
 
-  // 6. /agent.json and /agent.md surface zero-skip slow episodes & use Orbiflow titles for app=orbiflow
+  // 6. /agent.json and /agent.md surface zero-skip slow episodes & use Orbiflow titles by default (and Fenchel–Nielsen only for app=cut/simple)
   const agentJson = await (await callApi(worker, env, '/agent.json?app=orbiflow')).json();
   assert.equal(agentJson.service.name, 'Orbiflow Operations & Skip Telemetry');
+  const defaultAgentJson = await (await callApi(worker, env, '/agent.json')).json();
+  assert.equal(defaultAgentJson.service.name, 'Orbiflow Operations & Skip Telemetry');
+  const cutAgentJson = await (await callApi(worker, env, '/agent.json?app=cut')).json();
+  assert.equal(cutAgentJson.service.name, 'Fenchel-Nielsen Operations & Skip Telemetry');
   assert.equal(agentJson.kpis.slowEpisodes, 1);
   assert.equal(agentJson.skipBreakdown.unknown, 2);
   assert.ok(agentJson.recentIssueEpisodes.some((e) => e.id === idSlow));
@@ -4542,6 +4548,8 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
 
   const agentMd = await (await callApi(worker, env, '/agent.md?app=orbiflow')).text();
   assert.match(agentMd, /^# Orbiflow Agent Performance Report/);
+  assert.match(await (await callApi(worker, env, '/agent.md')).text(), /^# Orbiflow Agent Performance Report/);
+  assert.match(await (await callApi(worker, env, '/agent.md?app=cut')).text(), /^# Fenchel–Nielsen Agent Performance Report/);
   assert.match(agentMd, /1 slow\/stalled/);
   assert.match(agentMd, /unknown=2/);
   assert.match(agentMd, /## Recent Slow \/ Stalled Episodes \(0 skips\)/);
@@ -4549,6 +4557,9 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
 
   const expMd = await (await callApi(worker, env, '/api/export?format=md&app=orbiflow')).text();
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
+  assert.match(await (await callApi(worker, env, '/api/export?format=md')).text(), /^# Orbiflow Telemetry Perf Brief/);
+  assert.match(await (await callApi(worker, env, '/api/export?format=md&app=cut')).text(), /^# Fenchel–Nielsen Telemetry Perf Brief/);
+  assert.match(await (await callApi(worker, env, '/api/export?format=md&app=simple')).text(), /^# Fenchel–Nielsen Telemetry Perf Brief/);
 });
 
 test('handover split accepts zero and only measured callback lags within the handover', async () => {

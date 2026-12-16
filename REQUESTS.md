@@ -20512,3 +20512,22 @@ The class is proper graph/coset pebble coloring across every orbifold family (Eu
 - Principle 7. Checked across `devices.mjs` profiles in headless Chromium (SwiftShader) and macOS WebKit; physical iPad/Android hardware, Safari on iPad, and full `npm run gate` were not run.
 
 **Waiting for his look** · [Original f* UHP Voronoi (ep 20780)](https://yaroslavvb.github.io/orbiflow/#k=f*&c=2.4_0_1&chart=uhp&print=chain&marks=0&v=0_-0.1344382923_1.731491017_0.8918554831&eye=-1.743_-0.411_1_0.412) · iPad (M4) Chrome
+
+## Tue 15 Dec 2026 · n-1215-161953 · Rename telemetry title and headings from Fenchel–Nielsen to Orbiflow
+
+> the telemetry still refers to Fenchel Nielsen; it should be called OrbiFlow telemetry instead.
+
+**The class.** Every user-facing title, heading, report/brief header, access gate title, and collector doc heading for the telemetry service (`collector/public/index.html`, `collector/src/stats-reports.js`, `collector/src/worker.js`, `collector/src/stats.js`, `collector/README.md`), while preserving legacy `app=cut` / `app=simple` labels, the `Fenchel–Nielsen` page filter pill, and `animated-groups-fable` repro addresses where specifically referring to the frozen Fenchel–Nielsen page.
+
+**Built.**
+
+- `collector/public/index.html`: updated `<title>` and `<h1>` to `Orbiflow Operations & Skip Telemetry`; kept the `data-app="cut"` filter pill labeled `Fenchel–Nielsen` and legacy repro links intact.
+- `collector/src/stats-reports.js`: added `isLegacyFenchelNielsenApp(app)` so default (`all`, omitted `app`, or `orbiflow`) reports and briefs use `# Orbiflow Telemetry Perf Brief`, `Orbiflow Operations & Skip Telemetry`, and `# Orbiflow Agent Performance Report`, while `app=cut` / `app=simple` keep the legacy Fenchel–Nielsen headings.
+- `collector/src/worker.js`, `collector/src/stats.js`, `collector/README.md`: updated login gate `<title>` (`Orbiflow Telemetry Access`) and `<h1>` (`Orbiflow Telemetry Dashboard`), header comments, and `collector/README.md` title/tagline to Orbiflow while keeping legacy `app=cut` documentation accurate.
+- `collector/test/worker.test.js`, `collector/test/dashboard.test.js`: updated default report/brief title expectations to Orbiflow, added explicit assertions for default/`all` vs `app=orbiflow` vs `app=cut`/`app=simple`, and verified dashboard `<title>`, `<h1>`, `#app-pills`, and topbar/page fit across all `devices.mjs` profiles in dark and light themes.
+- Principle 0. Updated every user-facing telemetry heading across the dashboard, Markdown export/agent briefs, `/agent.json` service metadata, access gate, and collector README while scoping Fenchel–Nielsen strictly to `app=cut` / `app=simple`.
+- Principle 1. Tested `app` modes (`all`, omitted, `orbiflow`, `cut`, `simple`) across `/api/export?format=md`, `/agent.json`, `/agent.md`, `/llms.txt`, and `/api/agent?format=md`.
+- Principle 9. Verified dashboard `<title>`, `<h1>`, and `#app-pills` fit with zero horizontal overflow across all 9 `devices.mjs` profiles (`laptop`, `ipad-chrome`, `ipad-safari`, `pixel-10`, `pixel-9`, and Spacesheep frame profiles) in dark and light themes in guarded headless Chromium.
+- Principle 11. Collector suite (`node --test collector/test/*.test.js`): 142/142 pass; `test/collector-guard.test.js`: 10/11 pass (1 skipped: Playwright WebKit not installed). Not run: `wrangler deploy` (pending integration from `origin/main`), live collector checks, physical devices, Safari, or full `npm run gate`.
+
+**Waiting for his look** · [Orbiflow Telemetry Dashboard](https://fn-telemetry.mathornament.workers.dev/) (once deployed from `main`) · laptop and phone
