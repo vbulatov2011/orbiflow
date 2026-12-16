@@ -63,7 +63,7 @@ const NONE = Object.freeze([]);
 /** The projective disc and Lambert's equal-area disc (sphereGeom's chartId 3 and 4): drawn by sphere-draw.js's compat projection. */
 const isCompatSphere = (Gs) => Gs.chartId === 3 || Gs.chartId === 4;
 
-export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, onZoom = () => {}, isWheelZoomKey = () => false, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {} } = {}) {
+export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEnd = () => {}, onReset = () => {}, onMotion = () => {}, onTurn = () => {}, onZoom = () => {}, isWheelZoomKey = () => false, isPainting = () => false, onPaintStart = () => {}, onPaintMove = () => {}, onPaintEnd = () => {}, asyncCompile = false, onShadersReady = null } = {}) {
   const clampPatZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(0.35, Math.min(D.kind === 'H' ? 32.0 : 8.0, z)) : 1);
   const collarWmax = (poly) => (poly.wmax || 11) * Math.max(1, D.zoom);
   const baseCtx = canvas.getContext('2d');
@@ -85,13 +85,13 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   let prevDrawChart = '';
   let prevDrawModel = null;
   let prevDrawAt = 0;
-  const chainGL = createChainGL(canvas);
+  const chainGL = createChainGL(canvas, { asyncCompile, onReady: onShadersReady });
   let domainGLPass = null;
   /** The folding pass did not draw this frame: its last options and answer are forgotten (redrawGL and blurInfo read them). */
   const forgetDomain = () => { drew.domainOpts = null; drew.domainInfo = null; };
   const ensureDomainGLPass = () => {
     if (!domainGLPass && chainGL && chainGL.isReady()) {
-      domainGLPass = createDomainGLPass(chainGL.getGL(), chainGL.getEmptyVao(), chainGL);
+      domainGLPass = createDomainGLPass(chainGL.getGL(), chainGL.getEmptyVao(), chainGL, { asyncCompile, onReady: onShadersReady });
     }
     return domainGLPass;
   };

@@ -1226,6 +1226,23 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 @media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-setchip { padding: 0 10px; } .tc-gdiag { width: 19px; height: 19px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-foot { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-pchip { padding: 0 9px; } .tc-pdot { width: 11px; height: 11px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }
 
+/* Non-blocking shader compilation progress overlay */
+.shader-progress { position: absolute; left: 50%; bottom: max(16px, calc(12px + var(--lift, 0px))); z-index: 8; transform: translateX(-50%); width: min(320px, calc(100% - 28px)); padding: 10px 13px 11px; border: 1px solid var(--hairline); border-radius: 11px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.18); pointer-events: none; opacity: 1; transition: opacity 0.18s ease; }
+@supports (background: color-mix(in srgb, red 50%, blue)) { .shader-progress { background: color-mix(in srgb, var(--ground) 92%, transparent); } }
+.shader-progress[data-fading="1"] { opacity: 0; }
+.shader-progress-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 0 0 7px; font-size: 12.5px; line-height: 1.25; }
+.shader-progress-label { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 560; color: var(--ink); }
+.shader-progress-meta { flex: none; font-variant-numeric: tabular-nums; color: var(--muted); white-space: nowrap; }
+.shader-progress-track { position: relative; height: 6px; border-radius: 999px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hairline); overflow: hidden; }
+.shader-progress-fill { width: 100%; height: 100%; border-radius: inherit; background: var(--accent); transform-origin: 0 50%; transform: scaleX(0); transition: transform 0.16s ease-out; }
+.shader-progress[data-active="1"] .shader-progress-track::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.28) 50%, transparent 100%); transform: translateX(-100%); animation: shader-progress-sheen 1.4s ease-in-out infinite; }
+:root[data-theme="light"] .shader-progress[data-active="1"] .shader-progress-track::after { background: linear-gradient(90deg, transparent 0%, rgba(255,255,255,0.55) 50%, transparent 100%); }
+@keyframes shader-progress-sheen { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+@media (prefers-reduced-motion: reduce) {
+  .shader-progress, .shader-progress-fill { transition: none; }
+  .shader-progress[data-active="1"] .shader-progress-track::after { animation: none; display: none; }
+}
+
 /* A wide window: the picture is all of it, and the title, the field and the keys stand over its top right corner on a
    card. His notes of Fri 11 Dec 2026, from the iPad, 16:38: "redesign the layout on, horizontal surfaces like iPad to
    use the whole space ... the OrbiFlow, control can be on the top right, maybe with the opacity similar to the opacity

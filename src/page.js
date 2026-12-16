@@ -70,6 +70,8 @@ import { createSurfaceViews } from './page-surface-views.js';
 import { createGuestKinds } from './page-guest-kinds.js';
 import { installPageApi } from './page-api.js';
 import { createPageState } from './page-state.js';
+import { shaderCompile } from './shader-compile.js';
+import { createShaderProgressUI } from './shader-progress-ui.js';
 
 const $ = (id) => document.getElementById(id);
 const INITIAL_SEARCH = typeof location !== 'undefined' ? (location.search || '') : '';
@@ -339,7 +341,11 @@ let eyeAt = null, guestEye = null, guestFrame = null, guestFigure = null, guestO
 let inTick = false, lastPanAddrAt = -Infinity, lastWheelAt = -Infinity, lastInputAt = 0, lastGestureTouch = false;
 const activeTouchPtrs = new Set(), activeAllPtrs = new Set();
 
+createShaderProgressUI($('shader-progress'), shaderCompile);
+
 const stage = createStage3($('c3'), $('labels3'), {
+  asyncCompile: true,
+  onShadersReady: () => { dirty3 = true; request(); },
   sideKeysShift: () => bookWalks(),
   onTap: (end) => { if (!decomposing) return; choose(end ? promote(endOf(end)) : null); },
   onChange: () => {
@@ -360,6 +366,7 @@ const stage = createStage3($('c3'), $('labels3'), {
 });
 
 fluid = createFluidLoop({
+  asyncCompile: true,
   getTorusCell: () => pageLoop?.torusPrint?.fluidCell,
   canvas: $('c2'),
   stage2,
@@ -396,6 +403,8 @@ tcSetLiveTest(() => takesTc(print.kind));
 
 let disc = null;
 disc = createDisc($('c2'), {
+  asyncCompile: true,
+  onShadersReady: () => { dirty2 = true; request(); },
   onTap: (p, unit) => { if (!decomposing) { if (!goCaught) playAt(p, unit); return; } const hit = hitAt(p, unit); choose(hit ? promote(hit) : null); },
   onPan: (from, to, batch = false, anew = false, source = 'drag') => {
     const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction(source);

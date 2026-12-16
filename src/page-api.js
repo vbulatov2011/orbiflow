@@ -17,6 +17,7 @@ import { geoWorker } from './geo-worker-client.js';
 import { createReproRunner } from './repro.js';
 import { tcSigOf, tcAddressText } from './fluid-domain.js';
 import { tcGet, tcSet, tcClear, tcParse, tcInfo, tcLive } from './tc-store.js';
+import { shaderCompile } from './shader-compile.js';
 
 export function installPageApi(deps) {
   const {
@@ -494,6 +495,8 @@ export function installPageApi(deps) {
     place: () => apply(page.view.gone, ORIGIN),
     paneGap,
     times: getTimes(),
+    shaders: () => shaderCompile.getState(),
+    waitShaders: () => shaderCompile.whenIdle(),
     coi: () => coiCtrl.getState(),
   });
 

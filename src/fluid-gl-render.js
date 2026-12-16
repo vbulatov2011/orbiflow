@@ -981,7 +981,7 @@ export function renderSphericalBranch(ctx, frame) {
 
   ctx.lastSceneTex = null;
   const sg = ctx.ensureSphereGL();
-  if (!sg) return false;
+  if (!sg || (typeof sg.isReady === 'function' && !sg.isReady())) return false;
   const fitW = frame.args && frame.args.fitW ? frame.args.fitW : W;
   const Gs = sphereChartGeom(chart, W, H, picToDom && picToDom.peircePan, zoom, fitW);
   const cx = frame.args && frame.args.cx !== undefined ? frame.args.cx : Gs.cx;
