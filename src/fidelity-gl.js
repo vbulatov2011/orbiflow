@@ -344,11 +344,12 @@ export function createFidelityGL({
       g.uniform2f(redLocShift, sx, sy); g.uniform1f(redLocZoom, warpZoom);
       if (redLocRot !== null) g.uniform1f(redLocRot, Number.isFinite(opts.rotRad) ? opts.rotRad : 0);
       if (redLocAspect !== null) g.uniform1f(redLocAspect, curAspect);
-      if (redLocDiscMask !== null && typeof g.uniform3f === 'function') {
-        g.uniform3f(redLocDiscMask,
+      if (redLocDiscMask !== null && typeof g.uniform4f === 'function') {
+        g.uniform4f(redLocDiscMask,
           curDiscMask && Number.isFinite(curDiscMask[0]) ? curDiscMask[0] : 0,
           curDiscMask && Number.isFinite(curDiscMask[1]) ? curDiscMask[1] : 0,
-          curDiscMask && Number.isFinite(curDiscMask[2]) ? curDiscMask[2] : 0);
+          curDiscMask && Number.isFinite(curDiscMask[2]) ? curDiscMask[2] : 0,
+          curDiscMask && Number.isFinite(curDiscMask[3]) ? curDiscMask[3] : 0.5);
       }
       g.drawArrays(g.TRIANGLES, 0, 3);
 

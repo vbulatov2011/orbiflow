@@ -12,7 +12,7 @@ import { createDiscRimTracker, paintRim, rimRegion } from './disc-rim-gap.js';
 import { createLatencyMeter, fmtFps, fmtMs } from './latency.js';
 import { createSyncMonitor, createPresentationProbe, syncMark, syncTitle, pageTimingOnly, screenRateNote, parseSyncConfig, STEADY_SLOW_SHARE } from './vsync.js';
 import { createScreenLink } from './screen.js';
-import { createFidelityTracker, fidelityMark, fidelityTitle } from './fidelity.js';
+import { createFidelityTracker, discMaskFor, fidelityMark, fidelityTitle } from './fidelity.js';
 import { OWNER_DEVICE_IDS, SKIP_LOG_DEVICE_ID_KEY, readParam, gpuTimerMs } from './skip-log-format.js';
 
 export { OWNER_DEVICE_IDS };
@@ -423,7 +423,7 @@ export function createPageMeter(deps) {
             // The initial, settled look has no camera movement metadata.
             // Recover its radius from the disc's cached geometry.
             const radius = disc.Rpx?.(), box = !ctx2d.discMask && disc.rect?.();
-            const mask = ctx2d.discMask || (box && [radius / box.width, radius / box.height, 1]);
+            const mask = ctx2d.discMask || (box && discMaskFor(radius, box.width, box.height, 1, disc.fitW?.()));
             const region = rimRegion(mask, radius, ctx2d.generation, source);
             if (region && (!discRim.ready(region, now) || now - lastRimRef >= 4000)) {
               // A second, infrequent asynchronous look. Never force a read

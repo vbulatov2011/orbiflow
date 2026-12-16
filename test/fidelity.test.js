@@ -2147,6 +2147,27 @@ test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, 
   meter.fidelity.dispose();
 });
 
+test('the ground sample follows the fitted disc and still sees a brightness change inside it', () => {
+  const w = 64, h = 64;
+  for (const [kind, chart] of [['H', 'disc'], ['H', 'klein'], ['E', 'riemann'], ['E', 'proj'], ['S', 'globe']]) {
+    for (const fitW of [1376, 1016]) {
+      const { discMask } = computeCameraFidelityMotion({ kind, chart, W: 1376, H: 894, fitW, Rpx: 420 });
+      assert.equal(discMask[3], fitW / (2 * 1376), chart);
+      const ground = (value, outside) => {
+        const bytes = new Uint8Array(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const d = Math.hypot((x + 0.5) * 1376 / w - fitW / 2, (y + 0.5) * 894 / h - 447);
+          const l = d < 420 ? value : outside;
+          bytes.set([l, l, l, 255], (y * w + x) * 4);
+        }
+        return analyzePixelGrid(bytes, w, h, { discMask }).bgLuma;
+      };
+      assert.equal(ground(19, 19), ground(19, 0), chart);
+      assert.ok(ground(65, 0) - ground(19, 0) > 0.17, chart);
+    }
+  }
+});
+
 test('analyzePixelGrid computes motion-invariant descriptors, flipY, discMask, anisotropy, and tightened center-seam', () => {
   const w = 32;
   const h = 32;
