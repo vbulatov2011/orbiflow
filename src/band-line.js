@@ -1,0 +1,219 @@
+// band-line.js — which line of a surface the band (chart.js) is laid on, and how the picture is brought to it.
+//
+// His note of Sat 12 Dec 2026, 22:03, on `of`: "Maybe there is a surface uniquely suited for OF, symmetry". A funnel's
+// symmetry is the going round it, a slide along its waist. With the waist for the band's middle line that slide is a slide
+// of the whole sheet: the picture is a frieze, the funnel's empty side above its waist and the pattern below.
+//
+// The line, the first of these that the surface has:
+//   funnel   the waist of an open funnel (of a half-funnel: the line its two mirrors stand on)
+//   cut      the waist of its shortest cut that closes up
+//   mirror   a mirror along which the pattern repeats within MIRROR_MOST, the one with the shortest repeat
+//   loop     the line of its shortest closed loop
+//   middle   no loop at all (a cone or a cusp, and one funnel): the line across the middle of the picture
+// Everything is told in the coordinates of the picture as it stands: { kind, n (the line, its normal to the side that is to
+// be up), len (the repeat along it; 0: none), off (how far from the middle) }.
+
+import { ORIGIN, apply, dist, footOn, frameAt, frameToward, inv, mcross, mdot, mul, neg, rot, tx, unitPt } from './hyp.js';
+import { closedLines, funnelAt, funnelled, isFunnel, isHalfFunnel } from './tree.js';
+import { scene } from './pattern.js';
+import { settle, shift } from './model.js';
+
+/** Two lines this near are one (the larger of the differences of their normals, for lines near the middle). */
+const SAME = 1e-4;
+/** The longest repeat of a mirror that is taken: a square picture, a phone's, shows pi of the strip, and a whole repeat is to be in sight (a mirror of *552 repeats after 5.9, its shortest loop after 1.5). */
+export const MIRROR_MOST = 3.1;
+const offOf = (n) => Math.abs(Math.asinh(n[2]));
+const sameLine = (a, b) => { const d = Math.max(Math.abs(a[0] - b[0]), Math.abs(a[1] - b[1]), Math.abs(a[2] - b[2])), e = Math.max(Math.abs(a[0] + b[0]), Math.abs(a[1] + b[1]), Math.abs(a[2] + b[2])); return Math.min(d, e) < SAME * (1 + Math.abs(a[2])); };
+/** Is the plane just beyond the line, on the side its normal shows, an open funnel? */
+const opens = (geo, n) => { const f = footOn(ORIGIN, n), c = Math.cosh(0.08), s = Math.sinh(0.08); return !!funnelAt(geo, unitPt([c * f[0] + s * n[0], c * f[1] + s * n[1], c * f[2] + s * n[2]])); };
+
+/** The lines of the surface that a shorter look finds, then a longer one: 237 has a few hundred copies of its piece in 3.4 and five thousand in 5.5. */
+const REACH = [2.4, 3.4, 4.4, 5.5, 7];
+/** How far from its own middle the surface's piece goes, where it is one piece (a triangle's, its double's); more than any look for the rest. */
+const cellOf = (geo) => (geo.hc && geo.hc.length === 1 ? geo.hc[0].radius : 9);
+/** How far a look must go for every loop of the length len that passes the piece. */
+const reachFor = (geo, len) => 2 * Math.asinh(Math.sinh(len / 2) * Math.cosh(Math.min(4, cellOf(geo) + 0.1)));
+
+/** The mirrors near the middle of the picture, as lines. */
+function wallsOf(near) {
+  const out = [];
+  for (const s of near.segs || []) {
+    const a = s.a || s[0], b = s.b || s[1];
+    if (!a || !b || !(dist(a, b) > 1e-6)) continue;
+    const t = mcross(a, b), q = mdot(t, t);
+    if (q > 1e-18) { const k = 1 / Math.sqrt(q); out.push([t[0] * k, t[1] * k, t[2] * k]); }
+  }
+  for (const l of near.lines || []) if (l.mirror) out.push(l.n);
+  return out;
+}
+
+/**
+ * The surface's lines of the first kind it has, near the middle of the picture; all of one length, but for funnels'. Their
+ * `loops`: every closed line the look has found, of any kind.
+ */
+export function bandLines(model) {
+  const { st, geo } = model;
+  if (st.elementary) {
+    const n = apply(st.view, [0, 1, 0]), up = n[1] < 0 ? neg(n) : n;
+    const only = [{ kind: 'funnel', n: up, len: st.cuts[1].len, off: offOf(up) }];
+    return Object.assign(only, { loops: only });
+  }
+  const open = funnelled(st), cutIds = Object.keys(st.cuts).filter((c) => !isFunnel(st, c) && !isHalfFunnel(st, c));
+  const mirrored = !!st.mirrorDouble || (st.B || 0) > 0 || (st.corners || []).length > 0;
+  // (an address rounds a surface's lengths to five places: loops that are as long as each other are told so for all that)
+  const shortest = (list) => { const least = Math.min(...list.map((l) => l.len)); return list.filter((l) => l.len < least + 2e-4 * (1 + least)); };
+  const least = (list) => (list.length ? Math.min(...list.map((l) => l.len)) : Infinity);
+  let near = null, walls = null, loops = [];
+  const pick = () => {
+    if (open) {
+      const out = [];
+      for (const l of loops) { const a = opens(geo, l.n), b = opens(geo, neg(l.n)); if (a || b) out.push({ kind: 'funnel', ...l, n: a ? l.n : neg(l.n), both: a && b }); }
+      return out;
+    }
+    if (cutIds.length) return loops.filter((l) => near.lines.some((q) => q.c !== undefined && cutIds.includes(String(q.c)) && sameLine(q.n, l.n))).map((l) => ({ kind: 'cut', ...l }));
+    if (mirrored) return loops.filter((l) => l.len <= MIRROR_MOST && walls.some((w) => sameLine(w, l.n))).map((l) => ({ kind: 'mirror', ...l }));
+    return loops.map((l) => ({ kind: 'loop', ...l }));
+  };
+  const look = (reach) => {
+    loops = closedLines(geo, reach).map((l) => ({ n: l.n, len: l.len, off: offOf(l.n) }));
+    if (!open && (cutIds.length || mirrored) && !near) { near = scene(model, cutIds.length ? 3.6 : 2.6, { cache: false }); walls = wallsOf(near); }
+    return pick();
+  };
+  let got = [], went = 0;
+  for (const reach of REACH) {
+    if (reach === 7 && !open && loops.length) break;                 // (only for a surface that shows no loop nearer)
+    got = look(reach); went = reach;
+    if (got.length) break;
+  }
+  const told = (list) => Object.assign(list, { loops });
+  if (!got.length) return told(shortest(loops).map((l) => ({ kind: 'loop', ...l })).filter((l) => Number.isFinite(l.len)));
+  // (a longer look may find a shorter loop, whose nearest copy lies to the side)
+  const full = Math.min(5.5, reachFor(geo, least(got)));
+  if (full > went + 1e-9) got = look(full);
+  return told(open ? got : shortest(got));
+}
+
+/** The line that lies level and nearest the middle of the picture: one of the surface's kind, or else any closed line; null where there is none. */
+function levelLine(model, tol = 2e-4) {
+  const found = bandLines(model);
+  for (const list of [found, found.loops || []]) {
+    let best = null;
+    for (const l of list) if (Math.abs(l.n[0]) <= tol * Math.hypot(1, l.n[2]) && (!best || l.off < best.off)) best = l;
+    if (best) return best;
+  }
+  return null;
+}
+
+/** The line the band is opened on: the nearest to the middle of the picture as it stands, or a line across the middle. */
+export function bandLineOf(model) {
+  // (the nearest; of two as near, the one that is the more level as the picture stands, then the one above: no toss)
+  const score = (l) => [l.off, Math.abs(l.n[0]) / Math.hypot(l.n[0], l.n[1]), -l.n[1], -l.n[0]];
+  let best = null, at = null;
+  for (const l of bandLines(model)) { const s = score(l); let k = 0; while (at && k < 3 && Math.abs(s[k] - at[k]) < 1e-3) k++; if (!best || s[k] < at[k]) { best = l; at = s; } }
+  return best || { kind: 'middle', n: [0, 1, 0], len: 0, off: 0 };
+}
+
+/** The motion that lays the line level, `depth` under the middle of the picture, the foot of the middle's perpendicular in its middle. */
+export function layLevel(n, depth = 0) {
+  const foot = footOn(ORIGIN, n), along = mcross(n, foot);          // (walked so that n is to its left: up)
+  const F = frameAt(foot, along), c = Math.cosh(depth), s = Math.sinh(depth);
+  return mul([1, 0, 0, 0, c, -s, 0, -s, c], inv(F));
+}
+
+/**
+ * The motion that stands the picture on the band: its line in the middle, level, the open side up. A line with no open side,
+ * or with two (22f, whose waist runs through both its cone points), has two ways up: the one that turns the picture less is
+ * taken. null: it stands so already.
+ */
+export function toBandView(model) {
+  const l = bandLineOf(model);
+  let S = layLevel(l.n);
+  if (l.kind !== 'funnel' || l.both || model.st.elementary) { const T = layLevel(neg(l.n)); if (turnIn(T) < turnIn(S) - 1e-9) S = T; }
+  const still = Math.max(...S.map((v, i) => Math.abs(v - (i % 4 === 0 ? 1 : 0))));
+  return still < 1e-9 ? null : S;
+}
+/** Stand a model that nothing is drawn from yet on the band (page.js, as it loads a surface and at Centre); the motion made, or null. */
+export function standOnBand(model) {
+  if (!model || model.kind !== 'H') return null;
+  const S = toBandView(model);
+  if (!S) return null;
+  shift(model, S);
+  if (!model.st.elementary && apply(model.geo.M[model.st.root], model.geo.hex[model.st.root].centre)[2] >= Math.cosh(2.2)) settle(model);
+  return S;
+}
+const turnIn = (M) => Math.abs(Math.atan2(M[3] - M[1], M[0] + M[4]));
+/** The line n with that side up which turns the picture the less as it is laid level. */
+export const nearerWayUp = (n) => (turnIn(layLevel(neg(n))) < turnIn(layLevel(n)) - 1e-9 ? neg(n) : n);
+/**
+ * The part f of the way to the line n lying level across the middle of the picture, as a cut's target goes there: the foot
+ * of the middle's perpendicular comes to the middle, and the picture turns about the middle as it comes. All of it at 1.
+ */
+export function layPart(n, f) {
+  const S = layLevel(n);
+  if (f >= 1) return S;
+  const foot = footOn(ORIGIN, n), d = dist(ORIGIN, foot), F = d > 1e-9 ? frameToward(ORIGIN, foot) : frameAt(ORIGIN, [1, 0, 0]);
+  const slide = (t) => mul(mul(F, tx(-t)), inv(F)), T = mul(S, inv(slide(d)));   // (T: what is left to do once the foot is in the middle, a turn about it)
+  return mul(rot(f * Math.atan2(T[3], T[0])), slide(f * d));
+}
+
+/**
+ * How far the middle of the picture stands above the line it is upright by: the line that lies level under the middle or
+ * over it (a minus), levelLine. 0 where none does: the strip's own middle line serves.
+ */
+export function bandDepthOf(model) {
+  const l = levelLine(model), d = l ? -Math.asinh(l.n[2]) * Math.sign(l.n[1] || 1) : 0;
+  return Math.abs(d) < 1e-6 ? 0 : d;
+}
+
+/** Play on the band goes along the line the picture stands by while it lies this near the middle. */
+export const PLAY_NEAR = 0.9;
+/**
+ * What Play slides the band's sheet along: { F (a frame on the line, its heading to the left, as the pattern goes), Fi, len }.
+ * The line of the surface that lies level nearest the middle, where one is within PLAY_NEAR: after its repeat the picture is
+ * as it was. Farther down in the pattern a slide along it would turn what is in the middle round: there the whole sheet goes
+ * level along the strip's own middle line, and nothing repeats (len 0).
+ */
+export function bandPlayLine(model) {
+  const l = levelLine(model), best = l && l.off <= PLAY_NEAR ? l : null;
+  const n = best ? best.n : [0, 1, 0], foot = footOn(ORIGIN, n), t = mcross(foot, n), s = t[0] > 0 ? -1 : 1;
+  const F = frameAt(foot, [s * t[0], s * t[1], s * t[2]]);
+  return { F, Fi: inv(F), len: best ? best.len : 0 };
+}
+
+/** The copies near the middle of the waist of the surface's cut `id`. */
+const waistsOf = (model, id, depth) => scene(model, Math.min(5, 3.6 + Math.abs(depth)), { cache: false }).lines.filter((l) => !l.mirror && String(l.c) === id);
+/**
+ * Which line of the surface it is that the picture stands by, level and `depth` under the middle: { cut } the waist of that
+ * cut, { first } one of the kind the band is opened on (a funnel's waist), or null. Asked before a slider changes the
+ * surface, so that heldLevel can find the line again wherever the change has put it.
+ */
+export function levelLineIs(model, depth) {
+  const want = [0, Math.cosh(depth), -Math.sinh(depth)], level = (l) => Math.max(...want.map((v, i) => Math.abs(Math.abs(l.n[i]) - Math.abs(v)))) < 1e-3 * want[1] && (Math.abs(depth) < 1e-3 || l.n[1] * l.n[2] * want[2] > 0);
+  for (const l of scene(model, Math.min(5, 3.6 + Math.abs(depth)), { cache: false }).lines) if (!l.mirror && l.c !== undefined && level(l)) return { cut: String(l.c) };
+  return bandLines(model).some(level) ? { first: true } : null;
+}
+
+/**
+ * The surface has changed under the picture (a slider): the motion that lays its line where it lay, level and `depth` under
+ * the middle, or null where there is none. So the waist stays on the middle line while its length grows. `is` (levelLineIs)
+ * says which line: the copy of it nearest the place is taken, however far the slider went at once (until Sun 13 Dec 2026
+ * any closed line near the place was: on oo the waist grew longer than the other handle's, and a line of no name was laid
+ * level for it). Without it, the line that lies within `near` of the place.
+ */
+export function heldLevel(model, depth, is = null, near = 0.6) {
+  const want = [0, Math.cosh(depth), -Math.sinh(depth)], take = (list, most) => {
+    let best = null, bestAt = Infinity;
+    for (const l of list) {
+      for (const n of l.kind === 'funnel' && !l.both && !model.st.elementary ? [l.n] : [l.n, neg(l.n)]) {
+        const c = n[0] * want[0] + n[1] * want[1] - n[2] * want[2];            // (1: the same line, the same way up)
+        if (!(c > 0) && most < Infinity) continue;
+        const turn = Math.abs(Math.atan2(n[0], n[1])), d = Math.abs(-Math.asinh(n[2]) - depth), at = turn + d;
+        if (turn < most && d < most && at < bestAt) { best = n; bestAt = at; }
+      }
+    }
+    return best && { n: best, at: bestAt };
+  };
+  let got = is && is.cut !== undefined ? take(waistsOf(model, is.cut, depth), Infinity) : null;
+  if (!got) { const found = bandLines(model); got = is && is.first ? take(found, Infinity) : take(found.concat(found.loops || []), near); }
+  return !got || got.at < 1e-12 ? null : layLevel(got.n, depth);
+}

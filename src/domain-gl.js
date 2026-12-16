@@ -7,7 +7,7 @@ import { defineFlag, flag } from './flags.js';
 import { I3 } from './hyp.js';
 import { geometry, isGeoStale } from './tree.js';
 import { featuresOf } from './model.js';
-import { chartGeomAt } from './chart.js';
+import { chartGeomAt, straightRim, BAND_ID } from './chart.js';
 import { euclidChartGeom, euclidSubtype, defaultRiemannView } from './euclid-chart.js';
 import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
@@ -15,7 +15,7 @@ import { atlasWeave } from './flat-weave.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { isDiscChart, chartTravelPx } from './e-chart-motion.js';
-import { blurOnsetRamp, mixRgb, parseCssColor, rampedMotion, rgbaOverGroundToLin, uhpMaxTravelPx } from './chain-gl-geom.js';
+import { bandMaxTravelPx, blurOnsetRamp, mixRgb, parseCssColor, rampedMotion, rgbaOverGroundToLin, uhpMaxTravelPx } from './chain-gl-geom.js';
 import { mirrorInk4 } from './marks.js';
 import { rgbToLin, safeHexRgb, toColMajor3 } from './gl-math.js';
 import {
@@ -38,7 +38,7 @@ export function foldStepsForDomain(domain, inradiusCosh, chartId = 0) {
   const inrad = inradiusCosh > 1 ? Math.acosh(inradiusCosh) : 0;
   if (!(inrad > 0.08)) return DOMAIN_MAX_FOLD_STEPS;
   const rDom = domain.rMaxP > 0 && domain.rMaxP < 0.99 ? 2 * Math.atanh(domain.rMaxP) : 2.5;
-  const maxD = (chartId === 2 ? 4.6 : chartId === 1 ? 15.0 : 8.6) + rDom;
+  const maxD = (chartId === 2 ? 4.6 : chartId === 1 ? 15.0 : chartId === BAND_ID ? 9.6 : 8.6) + rDom;
   const est = Math.ceil((maxD / inrad) * 1.25) + 6;
   return Math.max(12, Math.min(DOMAIN_MAX_FOLD_STEPS, est));
 }
@@ -64,7 +64,7 @@ const CONVERT_BAKE_SRGB_GLSL = `if (uBakeLinear > 0.5 && uDstLinear < 0.5) {
 
 export const DOMAIN_H_FS = `${GLSL_HEAD}` + WALL_UBO_GLSL + `
 uniform sampler2D uBakeTex;
-uniform int uChart;        // 0: Disc, 1: UHP, 2: Klein
+uniform int uChart;        // 0: Disc, 1: UHP, 2: Klein, 4: Band
 uniform vec4 uUhp;         // (y0, S, cosA, sinA) in CSS px Y-down
 uniform vec2 uCenter;      // (cx, cy) in CSS px Y-down
 uniform float uRpx;
@@ -187,6 +187,16 @@ void screenToQPicWithDeriv(
     dqDy = -dqDv * invS;
     return;
   }
+  if (chart == 4) {
+    // (the band: x along its middle line, y = atan(sinh d) across; the place is (sinh x, sin y, cosh x) / cos y)
+    float invS = 1.0 / max(1e-4, uhpParam.y);
+    float x = (pos.x - center.x) * invS, y = clamp((center.y - pos.y) * invS, -1.5698, 1.5698);
+    float ic = 1.0 / cos(y), t = sin(y) * ic, ex = exp(x), sx = 0.5 * (ex - 1.0 / ex), cx = 0.5 * (ex + 1.0 / ex);
+    qPic = vec3(sx * ic, t, cx * ic);
+    dqDx = vec3(cx * ic, 0.0, sx * ic) * invS;
+    dqDy = vec3(sx * t, ic, cx * t) * (-ic * invS);
+    return;
+  }
   float invR = 1.0 / max(1e-4, rpx);
   if (chart == 2) {
     vec2 k = vec2((pos.x - center.x) * invR, -(pos.y - center.y) * invR);
@@ -230,9 +240,9 @@ int worstWall(vec3 q, int wallCount) {
 }
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
+  float distRim = uChart == 1 ? (pos.y - uUhp.x) : uChart == 4 ? abs(pos.y - uCenter.y) - (uUhp.x - uCenter.y) : (length(pos - uCenter) - uRpx);
   float rimCov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
-  if (uOpaqueRim > 0.5 && uChart != 1) {
+  if (uOpaqueRim > 0.5 && uChart != 1 && uChart != 4) {
     float padRim = 4.0 / max(1.0, uDpr);
     if (distRim > padRim) discard;
     if (distRim > -0.5 / max(1.0, uDpr)) {
@@ -289,11 +299,14 @@ void main() {
   vec2 ddx = (halfScale * dzDx) * uInvPxScale.x;
   vec2 ddy = (halfScale * dzDy) * (-uInvPxScale.y);
 
+  // (how many CSS px the plane's unit has here: in the half-plane as many as the pixel stands over the rim, on the band
+  // the strip's own measure by the cosine of how far up it is)
+  float unit = uChart == 4 ? uUhp.y * inversesqrt(1.0 + qPic.y * qPic.y) : uUhp.x - pos.y;
   vec4 c = textureGrad(uBakeTex, uv, ddx, ddy);
   if (uLines > 0) {
     // (as the other painter has them, chain-gl-shaders.js, RIBBON_WIDTH_GLSL with uThin 3; where a copy of the plane's unit
     // is under nine pixels they go, and lie by then too close to be told apart)
-    float k = max(1e-3, uUhp.x - pos.y), w0 = uLineLaw.x * k, off = lineOff(uv) * (1.0 + q.z) * k;
+    float k = max(1e-3, unit), w0 = uLineLaw.x * k, off = lineOff(uv) * (1.0 + q.z) * k;
     vec4 l = texture(uLineInk, uv) * (clamp(0.5 + (0.5 * clamp(w0, 0.8, uLineLaw.y) - off) * uDpr, 0.0, 1.0) * min(1.0, max(0.2, w0) / 0.8) * smoothstep(3.0, 9.0, k));
     c = uLines == 1 ? c + l * (1.0 - c.a) : l + c * (1.0 - l.a);
   }
@@ -302,8 +315,8 @@ void main() {
     // whose atlas has the bands at their whole width, from where the thinnest is under a pixel; on the disc, whose
     // atlas has them too thin out there, in the last pixels before the rim; on Klein's chart, where the copies are flat
     // against the rim and still long, nearer to it)
-    float k = max(1e-3, uChart == 1 ? uUhp.x - pos.y : uRpx / (uChart == 2 ? qPic.z * qPic.z : 1.0 + qPic.z));
-    float seen = uChart == 1 ? smoothstep(0.5, 0.75, 2.0 * uBandLeast * k) : uChart == 2 ? smoothstep(0.8, 1.6, k) : smoothstep(1.5, 3.0, k);
+    float k = max(1e-3, uChart == 1 || uChart == 4 ? unit : uRpx / (uChart == 2 ? qPic.z * qPic.z : 1.0 + qPic.z));
+    float seen = uChart == 1 || uChart == 4 ? smoothstep(0.5, 0.75, 2.0 * uBandLeast * k) : uChart == 2 ? smoothstep(0.8, 1.6, k) : smoothstep(1.5, 3.0, k);
     vec4 b = bandsAt(uv, k, uBandLaw.w / (1.0 + q.z), qPic, dzDx, dzDy);
     c = mix(c, b + uBandOver * c * (1.0 - b.a), uBandLaw.y * seen);
   }
@@ -322,14 +335,14 @@ void main() {
     c.rgb = ink * c.a;
   }
   c.rgb = clamp(c.rgb + gCol * (1.0 - c.a), 0.0, 1.0);
-  // The mirrors' lines at the half-plane's foot. Over its moving picture the marks are drawn from a walk of their own, which
+  // The mirrors' lines at the half-plane's foot, and at the band's two edges. Over its moving picture the marks are drawn from a walk of their own, which
   // ends where the unit has 7.5 px in the middle of a copy (pattern.js, marksOnly): deeper it would cost 27 ms a frame on
   // ∗237. So its last lines go out some three pixels over the rim, and from there on they are drawn here, from how far the
   // pixel's own copy of the domain lies from each of its mirrors: as many as there are, for nothing. Without them the gray
   // band that they make at the foot (his note of Sat 5 Dec 2026, 12:12, of ∗642 on the Pixel 10) went for as long as a
   // hand was down, and by day the last pixels flashed white.
   if (uMirror.a > 0.0) {
-    float k = uUhp.x - pos.y, low = 1.0 - smoothstep(2.5, 5.5, k);
+    float k = max(0.0, unit), low = 1.0 - smoothstep(2.5, 5.5, k);
     if (low > 0.0) {
       // (each line is laid over the others, as the other painter lays them: where they crowd the ink is nearly whole. A
       // pixel whose copy was not reached by the folding lies where nothing but lines can be told, in the last pixels of
@@ -360,7 +373,7 @@ void main() {
     c.rgb = mix(c.rgb, cosetTint, mixW);
     if (uDstLinear > 0.5) c.rgb = srgbToLin(c.rgb);
   } else ${CONVERT_BAKE_SRGB_GLSL}
-  o = (uOpaqueRim > 0.5 && uChart != 1) ? vec4(c.rgb, 1.0) : vec4(c.rgb * rimCov, rimCov);
+  o = (uOpaqueRim > 0.5 && uChart != 1 && uChart != 4) ? vec4(c.rgb, 1.0) : vec4(c.rgb * rimCov, rimCov);
 }`;
 
 export const DOMAIN_E_FS = `${GLSL_HEAD}
@@ -1074,7 +1087,7 @@ const atlasStretch = (Rpx, dpr, bakeSize, bakeZoom, domain = null) => Math.max(
  */
 export function bandLaw({ chartId, Rpx, zoom = 1, dpr, bakeSize, bakeZoom, atlasRpx, domain = null }) {
   const most = Math.max(1, zoom);
-  if (chartId === 1) return [1, 1, most, atlasRpx];
+  if (chartId === 1 || chartId === BAND_ID) return [1, 1, most, atlasRpx];
   const s = atlasStretch(Rpx, dpr, bakeSize, bakeZoom, domain), one = s / zoom, from = one < 1 ? Math.max(2 / 3, one) : 2 / 3;
   if (!(s > from) || from > 0.97) return null;
   const t = Math.min(1, (s - from) / (1 - from));
@@ -1424,7 +1437,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   function getOrBakeEntry(opts, domain, bakeSize) {
-    let bakeInputOpts = (domain.kind === 'H' && opts && opts.chart === 'uhp' && opts.marks !== false)
+    let bakeInputOpts = (domain.kind === 'H' && opts && straightRim(opts.chart) && opts.marks !== false)
       ? { ...opts, marks: false }
       : opts;
     // (a colour symmetry: the collars are baked in its three inks, which the painter then permutes)
@@ -1436,7 +1449,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     // The disc's and Klein's atlas is as it was, with the field beside it, but where it holds the marks too: what is
     // drawn over the bands in it no field has. A funnel's tint the bands do not touch: on the disc they are laid over
     // the atlas there, and are nowhere narrower than its own, which they hide)
-    const uhp = bakeInputOpts.chart === 'uhp';
+    const uhp = straightRim(bakeInputOpts.chart);   // (the band's too: both have a unit from no pixels to hundreds)
     const mayField = domain.kind === 'H' && (uhp ? !domain.hasFunnel : bakeInputOpts.marks === false) && !domain.colorSym && !bakeInputOpts.canonicalOpts && !bakeInputOpts.getCanonicalOpts && flag('domain.gl.bands');
     const wantBands = mayField && !!fieldBandsOf({ ...bakeInputOpts, cones: null }, !uhp) && canRenderField();
     // (and the half-plane's thin lines: the atlas then goes without them)
@@ -1527,7 +1540,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (G.chartId === 1) return false; // UHP top can magnify arbitrarily
       const dom = resolveDomain(opts);
       const bz = computeHypBakeZoom(dom);
-      return atlasStretch(G.Rpx, dpr, bakeSize, bz, dom) <= 1;
+      // (the band's middle line is drawn as the middle of a disc of twice its unit is)
+      return atlasStretch(G.chartId === BAND_ID ? 2 * G.S : G.Rpx, dpr, bakeSize, bz, dom) <= 1;
     }
     if (opts.kind === 'E') {
       const dom = resolveDomain(opts);
@@ -1622,7 +1636,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform4fv(u.uBandLaw, p.bandLaw);
       gl.uniform1f(u.uBandOver, entry.tinted ? 1 : 0);
     }
-    const lines = p.chartId === 1 ? entry.lines : null, held = bands ? entry.fields : lines ? [lines.way, lines.ink] : [];
+    const lines = p.chartId === 1 || p.chartId === BAND_ID ? entry.lines : null, held = bands ? entry.fields : lines ? [lines.way, lines.ink] : [];
     if (u.uLines !== undefined && u.uLines !== null) {
       gl.uniform1i(u.uLines, lines ? (lines.under ? 1 : 2) : 0);
       gl.uniform1i(u.uLineWay, lines ? 1 : 0);
@@ -1673,14 +1687,14 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
   }
 
   /**
-   * The half-plane's marks and mirrors, in no atlas (they would swell towards the top as its bands did): the still
+   * The half-plane's marks and mirrors, and the band's, in no atlas (they would swell towards the top as its bands did): the still
    * picture's own painter lays those it is given (page-scene.js, marksAlone) over the folded picture, and before the
    * shutter, so that they go through it with the print. Drawn over the finished frame they rode sharp on blurred bands,
    * against the rule he gave one layer at a time (3 Dec 2026 the mirror lines, 4 and 9 Dec the generators: "The
    * generators are exhibiting significant ghosting"; DESIGN_PRINCIPLES.md, principle 3).
    */
   function layMarks(opts, domain, G, fbo, w, h, linear) {
-    if (domain.kind !== 'H' || G.chartId !== 1 || opts.marks === false || !chainGL || typeof chainGL.renderToFbo !== 'function') return false;
+    if (domain.kind !== 'H' || !(G.chartId === 1 || G.chartId === BAND_ID) || opts.marks === false || !chainGL || typeof chainGL.renderToFbo !== 'function') return false;
     if (![opts.cones, opts.lines, opts.segs, opts.ideal, opts.funnels].some((list) => list && list.length)) return false;
     return !!chainGL.renderToFbo(fbo, w, h, {
       ...opts, clear: false, drawGround: false, srgb: linear, drawCones: true, marksOff: opts.marks === false, noFunnelFill: true,
@@ -1782,7 +1796,7 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         }
       } else {
         const rawT = psuMaxTravel(motion.X, motion.open) * (G.chartId === 1 ? G.S : G.Rpx);
-        const t0 = G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
+        const t0 = G.chartId === BAND_ID ? bandMaxTravelPx(G, W, H, motion.X, motion.open) : G.chartId === 1 ? Math.max(rawT, uhpMaxTravelPx(G, W, H, motion.X, motion.open)) : rawT;
         travel = zoomT > 0 ? Math.hypot(t0, zoomT) : t0;
         useBlur = travel >= 0.75;
       }
@@ -1867,10 +1881,10 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
         submitDomainHPass(domain, entry, {
           chartId: G.chartId, zoom: G.zoom, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
           cx: G.cx, cy: G.cy, Rpx: G.Rpx, fboDpr, W, H, invPxScaleX, invPxScaleY, dstLinear,
-          opaqueRim: (useBlur && G.chartId !== 1) ? 1.0 : 0.0,
+          opaqueRim: (useBlur && G.chartId !== 1 && G.chartId !== BAND_ID) ? 1.0 : 0.0,
           groundLin, groundSrgb, colorSym: domain.colorSym, permD,
           inkBasisD: domain.colorSym ? domain.colorSym.basis : null, dark: opts.dark,
-          mirrorInk: G.chartId === 1 && opts.marks !== false ? parseCssColor(opts.mirrorInk || null, mirrorInk4(!!opts.dark)) : null,
+          mirrorInk: (G.chartId === 1 || G.chartId === BAND_ID) && opts.marks !== false ? parseCssColor(opts.mirrorInk || null, mirrorInk4(!!opts.dark)) : null,
           // (a tint goes with the disc alone: Klein's chart is twice as large in the middle, so that there the atlas's
           // bands are the wider ones, and nothing laid over them would hide them)
           bandLaw: entry.fields && !(entry.tinted && G.chartId === 2) ? bandLaw({ chartId: G.chartId, Rpx: G.Rpx, zoom: G.zoom, dpr, bakeSize, bakeZoom: entry.bakeZoom, atlasRpx: entry.atlasRpx, domain }) : null,
@@ -1948,9 +1962,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       if (chainGL && typeof chainGL.endGpuFrame === 'function') chainGL.endGpuFrame();
     }
 
-    const marksBaked = opts.marks !== false && (marksLaid || !(domain.kind === 'H' && G.chartId === 1));
+    const marksBaked = opts.marks !== false && (marksLaid || !(domain.kind === 'H' && (G.chartId === 1 || G.chartId === BAND_ID)));
     const atlasPptRaw = domain.kind === 'H'
-      ? (G.chartId === 1 ? 0 : (0.5 * entry.size * (entry.bakeZoom || 1)) / Math.max(1, G.Rpx * dpr))
+      ? (G.chartId === 1 ? 0 : (0.5 * entry.size * (entry.bakeZoom || 1)) / Math.max(1, (G.chartId === BAND_ID ? 2 * G.S : G.Rpx) * dpr))
       : (Ge && Ge.chartId === 0 ? ((entry.bakeScaleE || 0) / Math.max(1, scaleE * dpr)) : 0);
     const atlasPpt = Number.isFinite(atlasPptRaw) ? +atlasPptRaw.toFixed(3) : 0;
     const ppt = atlasPpt > 0 ? +(1 / atlasPpt).toFixed(3) : +(1 / Math.max(0.25, drsScale)).toFixed(3);

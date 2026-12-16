@@ -63,7 +63,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     const hp = await D.evaluate(([W, { y0, S }]) => { const at = (re, im) => window.orbiflow.playable(W / 2 + S * re, y0 - S * im); return { chart: window.orbiflow.state().chart, i: at(0, 1), r: at(0.5, Math.sqrt(3) / 2), l: at(-0.5, Math.sqrt(3) / 2) }; }, [hpBox[0], uhpFrame(hpBox[0], hpBox[1])]);
     ok(hp.chart === 'uhp' && hp.i && hp.i.kind === 'turn' && Math.abs(hp.i.total - Math.PI) < 1e-9 && hp.i.d < 0.02 && [hp.r, hp.l].every((h) => h && h.kind === 'turn' && Math.abs(h.total - (2 * Math.PI) / 3) < 1e-9 && h.d < 0.02),
       'in the half-plane 23∞ is the picture of the books: its cusp at the top, the half-turn point at i, the points of order 3 at ½ ± i√3/2 either side', `(${[hp.i, hp.r, hp.l].map((h) => (h ? h.d.toExponential(1) : 'nothing')).join(', ')} from those places)`);
-    await D.evaluate(() => window.orbiflow.nextView()); await rest(D); await D.evaluate(() => window.orbiflow.nextView()); await rest(D);
+    await D.evaluate(() => window.orbiflow.setChart('disc')); await rest(D);
     // ---- a tap on a generator
     await D.click('#reset2'); await rest(D);
     const at3 = await discAt(D, 1), tri = await played(D, at3, 'turn');
@@ -176,7 +176,7 @@ section('his notes of the evening of Thu 3 Dec 2026: what the page plays', async
     await D.evaluate(() => window.orbiflow.nextView()); await waitFrames(D, 4);
     const keptChart = (await playing(D)) && (await pressed(D)) === 'true';
     await D.click('#go2'); await rest(D);
-    await D.evaluate(() => window.orbiflow.nextView()); await rest(D); await D.evaluate(() => window.orbiflow.nextView()); await rest(D);
+    await D.evaluate(() => window.orbiflow.setChart('disc')); await rest(D);
     ok(keptChart, 'Play is sticky when switching charts');
     await dc.close();
   }

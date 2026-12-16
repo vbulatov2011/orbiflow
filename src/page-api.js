@@ -24,7 +24,7 @@ export function installPageApi(deps) {
     motionPacer, playCtrl, viewsUI, sceneCtrl, pageFidelity, pageLoop, printMenuUI, catalogUI,
     chromeUI, pathUI, getPenTaps, getPenHover, getAbout, getZipView, getUnfView, getPrint, getMainTab, isDark, isShown2,
     isShown3, activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh,
-    ensureLayoutFresh, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook,
+    ensureLayoutFresh, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, bandState,
     playable, goOn, goLine, choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme,
     setMarks, setPrint, stepView, cutNow, joinNow, showCut, zipUp, unfoldUp, hitKey,
     toyDue, setToy, request, coiCtrl, getTimes,
@@ -469,6 +469,8 @@ export function installPageApi(deps) {
     disc,
     scene: () => ensureScene(),
     aim: () => ({ aims: aims(), top: aim.top, bot: aim.bot, loose: aim.loose, turns: aim.turns, off: aims() ? aimLook() : null }),
+    // (the band, chart.js: the line the picture is upright by, how far the middle is above it, and the repeat along it; null on another chart)
+    band: () => bandState(),
     model: () => page.view.m,
     collar: () => page.pane.collar,
     home: () => page.view.home.slice(),

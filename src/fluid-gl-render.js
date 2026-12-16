@@ -2,7 +2,7 @@
 // spherical cubemap branch, Euclidean display branch, hyperbolic display / static-UV /
 // Lie-group shutter composite (the even average along the step), and render telemetry.
 
-import { unproject as unprojectHyp } from './chart.js';
+import { unproject as unprojectHyp, BAND_ID } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
 import { defaultRiemannView, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
@@ -28,7 +28,7 @@ import {
   toColMajor3,
   invO21Mul,
   fillFlowTapMatsH,
-  uhpFlowTravelPx,
+  hypFlowTravelPx,
 } from './fluid-gl-programs.js';
 import {
   updateCuspVisibility,
@@ -2059,7 +2059,7 @@ function drawDisplayHPass(
   gl.uniform1i(u.uTaps, nTaps);
   gl.uniform1f(u.uOpen, shutOpen);
   gl.uniform1f(u.uTurn, turnVal);
-  if (u.uZoomLogDelta != null) gl.uniform1f(u.uZoomLogDelta, nTaps > 1 && frame.G.chartId !== 1 ? frame.before?.zoomLogDelta || 0 : 0);
+  if (u.uZoomLogDelta != null) gl.uniform1f(u.uZoomLogDelta, nTaps > 1 && frame.G.chartId !== 1 && frame.G.chartId !== BAND_ID ? frame.before?.zoomLogDelta || 0 : 0);
   if (prevM) gl.uniformMatrix3fv(u.uPicToDomPrev, false, toColMajor3(prevM, ctx.mat3Scratch));
   gl.uniform1i(u.uWallCount, wallCount);
   gl.uniform1i(u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
@@ -2125,7 +2125,7 @@ function renderHyperbolicShutterComposite(
   // Always measure the exposed step. Halving a double turn's chord can
   // make a half turn look stationary and disable the flow passes entirely.
   const sShort = flowShortPassesS;
-  const radial = shut && G.chartId !== 1 ? before.zoomLogDelta || 0 : 0;
+  const radial = shut && G.chartId !== 1 && G.chartId !== BAND_ID ? before.zoomLogDelta || 0 : 0;
   sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut;
   const { tabletUhpFlow, shortPasses } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
   let flowX = null;
@@ -2133,9 +2133,7 @@ function renderHyperbolicShutterComposite(
   if (shut && useFastShutter && before && before.M && M) {
     const Sstep = invO21Mul(M, before.M, invO21Scratch);
     flowX = genLog(so21StepToPSU(Sstep), 1.0);
-    flowTravelPx = G.chartId === 1
-      ? uhpFlowTravelPx(G, W, H, flowX, stepOpen)
-      : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, stepOpen) * Rpx;
+    flowTravelPx = hypFlowTravelPx(G, W, H, flowX, stepOpen, Rpx);
     if (radial) flowTravelPx += radialTravelPx(radial, Rpx, cx, cy, W, H) * stepOpen;
   }
   // (the hot card and the two knobs are read at every call, in their order: each read does nothing else)
@@ -2197,7 +2195,7 @@ function renderHyperbolicShutterComposite(
       n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(n0 * n1 * n2 / reachT + 1e-9), passes, jitter: false,
       tentTravel, prevTravel: frame.stepBeforePx, steps: reachT,
     };
-    const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
+    const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1 || G.chartId === BAND_ID, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
     // The disc and Klein flows stay inside the disc. Clamping a tap to the
     // viewport also stays inside when the centre is on screen. Leave room
@@ -2293,7 +2291,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const lowTierH = plan.hypLowTier(ctx.dev, hLow);
   const { hypPlan, parentGridH, hypChildOn } = syncHyperbolicChild(ctx, frame, M, lowTierH);
 
-  const isUhp = G.chartId === 1;
+  const isUhp = G.chartId === 1 || G.chartId === BAND_ID;   // (a picture that is a rectangle of the plane, and no round)
   const meshMode = isUhp ? 2 : 1;
   const meshR = isUhp ? 0 : (Rpx + 3.0 / curDpr) / COS_PI_12;
   const meshYMax = isUhp ? Math.max(0, Math.min(H, G.y0 + 3.0 / curDpr)) : H;

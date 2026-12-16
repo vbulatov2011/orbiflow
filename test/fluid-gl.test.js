@@ -16,6 +16,7 @@ import { setFlags, resetFlags } from '../src/flags.js';
 import { defineKnob, setKnob, knob, forceKnobs, clearForcedKnobs } from '../src/knobs.js';
 import { buildFluidDomain, domainShapeKey, foldPoint, picToDomMatrix, starterSplats, strokeSplats, tcSetRetryMs, tcSigOf, unimodularLatticeRemap, viewSplatRadius } from '../src/fluid-domain.js';
 import { computeBrushNormalization } from '../src/fluid-quality.js';
+import { CHARTS } from '../src/chart.js';
 import { EUCLID_WALLPAPERS, flatFit, modelOfEuclid } from '../src/euclidean.js';
 import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
@@ -440,9 +441,9 @@ test('lazy WebGL2 setup, domain baking, simulation step, render, and context los
     assert.ok(env.events.uboUploads >= 1);
     assert.equal(f.isAwake(), true);
 
-    // Step and render across all 3 charts & day/night
+    // Step and render across all the charts & day/night
     assert.equal(f.step(1 / 60), true);
-    for (const chart of ['disc', 'uhp', 'klein']) {
+    for (const chart of CHARTS) {
       for (const dark of [false, true]) {
         assert.equal(
           f.render({
@@ -1860,7 +1861,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
     assert.equal(f.stats().simRes, 256, 'desktop rosette upgrades to 256x256 sim grid');
     assert.equal(f.stats().dyeRes, 1024, 'desktop rosette upgrades to 1024x1024 dye grid');
 
-    // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS across disc, klein, and uhp with 0 new compiles
+    // 5. Fast hyperbolic scrolling uses precompiled 2-pass FLOW_FLUID_H_FS in every chart with 0 new compiles
     setFlags({ 'fluid.hypZoom': false });
     f.setDomain(d3333, { preserve: false });
     const compiledBefore = env.events.programsCompiled;
@@ -1885,7 +1886,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       if (isFlow) flowDraws.push([meshMode, count]);
       drawArrays(mode, first, count);
     };
-    for (const chart of ['klein', 'uhp', 'disc']) {
+    for (const chart of [...CHARTS.filter((c) => c !== 'disc'), 'disc']) {   // (the disc last: what follows is a zoom of it)
       flowDraws.length = 0;
       assert.equal(f.render({
         W: 1200,
@@ -1901,7 +1902,7 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       }), true, `2-pass hyperbolic flow blur renders cleanly on ${chart}`);
       const passes = f.stats().flowTaps.passes;
       assert.ok(passes >= 2);
-      assert.deepEqual(flowDraws.slice(-passes), Array(passes).fill(chart === 'uhp' ? [0, 3] : [1, 30]),
+      assert.deepEqual(flowDraws.slice(-passes), Array(passes).fill((chart === 'uhp' || chart === 'band') ? [0, 3] : [1, 30]),
         'all flow passes use the disc mesh and restore the full triangle on switching to the half-plane');
     }
     // Zoomed hyperbolic drag (zoom = 2.5) also uses 2-pass FLOW_FLUID_H_FS with 0 new shader compiles
@@ -3478,7 +3479,7 @@ test('mobile shutTaps clamp (phone <= 4, fast-drag tablet <= 6), a shutter of on
     fTab.setDomain(buildFluidDomain(mH), { preserve: false, burst: false });
     // At 175 px/step on the iPad, 30 samples left gaps of nearly six CSS pixels. A rapid spin
     // needs the finer pass, but a small turn must still draw only twice.
-    for (const chart of ['disc', 'klein', 'uhp']) for (const angle of [-0.4, -0.01, 0.01, 0.4]) {
+    for (const chart of CHARTS) for (const angle of [-0.4, -0.01, 0.01, 0.4]) {
       const c = Math.cos(angle), s = Math.sin(angle);
       const picToDom = { kind: 'H', M: [c, -s, 0, s, c, 0, 0, 0, 1], flip: false };
       capturedTapMats.length = 0;

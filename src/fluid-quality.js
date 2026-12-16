@@ -2,7 +2,7 @@
 // viewport pixels-per-texel (PPT) sampling across all H/S/E charts, child-zoom framing,
 // and brush normalization.
 
-import { chartGeom, unproject as unprojectHyp } from './chart.js';
+import { chartGeom, unproject as unprojectHyp, bandPoint, BAND_ID } from './chart.js';
 import { sphereChartGeom, sphereScaleAt, peirceToS2, peirceConformalScale } from './sphere-chart.js';
 import {
   euclidChartGeom,
@@ -118,7 +118,7 @@ function blendWithChildPpt(parentPpt, childPpt, blendWeight) {
 
 /**
  * Compute optimal child frame (C, Cinv in SO+(2,1)) and Poincaré-disc half-extent `wantHalfR`
- * for any hyperbolic chart (`disc`, `uhp`, `klein`) so UHP biases onto the upper visible region
+ * for any hyperbolic chart (`disc`, `uhp`, `klein`, `band`) so UHP biases onto the upper visible region
  * and Disc/Klein tightly frame the visible viewport without overshooting.
  */
 export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoom = 1, G = null } = {}) {
@@ -188,6 +188,13 @@ export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoo
     }
     const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * (tallOrSquare ? 1.12 : 1.03)));
     return { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * g.S * vCenter };
+  }
+
+  if (g.chartId === BAND_ID) {
+    // (about the picture's middle, as far as its sides and its head and foot go there, told in the disc: the band's
+    // middle line is the disc's level diameter, its unit twice that of a disc of the radius 2 S)
+    const along = Math.tanh(W / (4 * g.S)), up = Math.tan(Math.min(1.2, H / (2 * g.S)) / 2);
+    return { C: I3.slice(), Cinv: I3.slice(), wantHalfR: Math.max(0.015, Math.min(0.92, 1.05 * Math.max(along, up))), vCenter: 1, discPxScale: 2 * g.S };
   }
 
   if (g.chartId === 2 || g.chartId === 0) {
@@ -332,6 +339,11 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
     const pz = (r2 + 1) / (2 * v);
     qPic = [G.cosA * rx + G.sinA * ry, -G.sinA * rx + G.cosA * ry, pz];
     screenPxPerHyp = G.S * v;
+  } else if (G.chartId === BAND_ID) {
+    const y = (G.cy - sy) / G.S;
+    if (!(Math.abs(y) < 1.5)) return null;
+    qPic = bandPoint((sx - G.cx) / G.S, y);
+    screenPxPerHyp = G.S * Math.cos(y);
   } else if (G.chartId === 2) {
     const kx = (sx - G.cx) / G.Rpx;
     const ky = -(sy - G.cy) / G.Rpx;
@@ -571,7 +583,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
   }
 
-  // Hyperbolic ('H'): disc, uhp (including upper viewport y up to visible top), klein
+  // Hyperbolic ('H'): disc, uhp (including upper viewport y up to visible top), klein, band
   const G = chartGeom(chart, W, H, Number.isFinite(opts.uhpAngle) ? opts.uhpAngle : 0, zoom);
   const dh = domain && domain.domHalf ? domain.domHalf : [0.96, 0.96];
   const texDisc = (2 * Math.max(dh[0], dh[1])) / dyeRes;
@@ -586,11 +598,11 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
   const centerPpt = (rawCenter !== null ? rawCenter : (texDisc * 2 * G.originScale)) * dpr;
   const centerFlow = flow?.ppt;
 
-  const yTop = 4, yBot = G.chartId === 1 ? Math.max(8, Math.min(H - 4, G.y0 - 4)) : 0;
+  const flatRim = G.chartId === 1 || G.chartId === BAND_ID, yTop = 4, yBot = G.chartId === BAND_ID ? H - 4 : G.chartId === 1 ? Math.max(8, Math.min(H - 4, G.y0 - 4)) : 0;
   for (let iy = 0; iy < gridN; iy++) {
     for (let ix = 0; ix < gridN; ix++) {
       let sx, sy;
-      if (G.chartId === 1) {
+      if (flatRim) {
         sy = yTop + ((yBot - yTop) * iy) / (gridN - 1);
         sx = 8 + ((W - 16) * ix) / (gridN - 1);
       } else {

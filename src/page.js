@@ -20,12 +20,13 @@ import { createStage3 } from './gl3.js';
 import { parseHexRgb } from './gl-math.js';
 import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
-import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
+import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin, bandMotion, toBand, defaultUhpAngle } from './chart.js';
+import { toBandView, standOnBand, bandDepthOf, bandLineOf, bandLines, heldLevel, levelLineIs, nearerWayUp, layPart } from './band-line.js';
 import { SPHERE_CHARTS, sphereSubtype, normSphereChart, sphereChartOf } from './sphere-chart.js';
 import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, euclidChartGeom } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
-import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
-import { keyOf, cusped, funnelled } from './tree.js';
+import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, rot, tidy, turnOf, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
+import { keyOf, cusped, funnelAt, funnelled } from './tree.js';
 import { isIosThirdPartyWebKit, createIos120HzController } from './vendor/motion/ios-120hz.js';
 import { createMotionPacer, parseMotionConfig, so21StepToPSU } from './vendor/motion/motion-60hz.js';
 import { parseSoftSizes, setSoftSizes } from './exposure.js';
@@ -56,7 +57,7 @@ import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
 import { catalogAxis } from './uhp-axis.js';
 import { PLAY, createPlayController } from './play-controller.js';
-import { createViewsUI, createFunnelAim, AIM, aimedStep, funnelDragStep, nextChart, nextSphereChart } from './page-views.js';
+import { createViewsUI, createFunnelAim, AIM, aimedStep, funnelDragStep, isAimedModel, nextChart, nextSphereChart } from './page-views.js';
 import { createSceneHelper, WEAVE } from './page-scene.js';
 import { createCardsUI, escHtml } from './page-cards.js';
 import { fullAddress as buildFullAddress, lookOf as parseLookOf } from './page-address.js';
@@ -157,6 +158,7 @@ function ensureGeoFresh() {
   if (m && m.kind === 'H') {
     const oldPicToDom = fluid ? fluid.captureOldPicToDom() : null;
     refresh(m);
+    holdBand();
     if ((fluidy() || (fluid && fluid.hasDomain())) && fluid) fluid.ensureDomain(true, oldPicToDom);
   }
 }
@@ -717,6 +719,46 @@ const funnelAim = createFunnelAim({
 });
 const { aim, aims, aimTilt, aimLook, aimNow, aimKept, aimedDisc, railAlong, railUhp, uhpAngleFor } = funnelAim;
 
+// THE BAND (chart.js; his note of Sat 12 Dec 2026, 22:03). The picture stands on it by a line of the surface
+// (band-line.js): level, and bandDepth under the middle of the picture, 0 as it opens. bandLost: something else than a
+// hand has moved the picture, and where the line lies is looked up when it is next wanted. bandIs: which line of the
+// surface it is, asked as a slider is taken; undefined: not asked yet.
+let bandDepth = 0, bandLost = false, bandIs;
+const onBand = () => !!m && m.kind === 'H' && chartKind === 'band';
+const bandNow = () => { if (bandLost) { bandLost = false; bandIs = undefined; const go = playCtrl.getPlay(); bandDepth = go && go.kind === 'go' && !(go.len > 0) ? 0 : bandDepthOf(m); } return bandDepth; };
+/** For the checks: which line it is, the repeat along it, how far the middle is above it, and how far the nearest line of its kind lies off the place that says (0: it is there). */
+function bandState() {
+  if (!onBand()) return null;
+  const depth = bandNow(), want = [0, Math.cosh(depth), -Math.sinh(depth)], lines = bandLines(m), l = bandLineOf(m);
+  const off = Math.min(...lines.concat(lines.loops || []).map((q) => Math.min(...[1, -1].map((s) => Math.max(...want.map((v, i) => Math.abs(s * q.n[i] - v)))))));
+  return { kind: l.kind, len: lines.length ? lines[0].len : 0, depth, off: lines.length ? off : 0 };
+}
+/** Stand the picture on the band's line: the copy of it that is nearest, level across the middle. */
+function openBand() {
+  const S = onBand() ? toBandView(m) : null;
+  if (S) moveStep({ S }, 0, true, true);
+  bandDepth = 0; bandLost = false; bandIs = undefined;
+}
+/** A slider has changed the surface: its line stays where it lay. */
+function holdBand() {
+  if (!onBand()) return;
+  const S = heldLevel(m, bandNow(), bandIs || null);
+  if (S) moveStep({ S, depthAt: () => bandDepth }, 0, true, true);
+}
+/**
+ * Leaving the band for another chart. On the band the picture is turned so that its line lies level; every other chart has
+ * a rule of its own for how a picture stands that has been moved from its opening place, and the picture is turned about
+ * its middle to stand so ("the picture is never left turned"): as one slide from home leaves it on the disc, with the same
+ * point of the rim up where home has a point up (an aimed surface, the half-plane).
+ */
+function leaveBand(kind) {
+  if (!onBand()) return;
+  const up = kind === 'uhp' && cusped(m.st) ? defaultUhpAngle(m) : 0;
+  let a = -turnOf(gone);
+  if (kind === 'uhp' || isAimedModel(m)) { const X = apply(gone, [Math.sin(up), Math.cos(up), 1]); a = Math.PI / 2 - up - Math.atan2(X[1], X[0]); }
+  if (Number.isFinite(a) && Math.abs(Math.sin(a / 2)) > 1e-9) moveStep({ S: rot(a) }, 0, true, true);
+}
+
 function setChart(kind, quiet = false) {
   const isSphere = SPHERE_CHARTS.includes(kind), isHyp = CHARTS.includes(kind), isEuclid = EUCLID_CHARTS.includes(kind);
   if (!isSphere && !isHyp && !isEuclid) return;
@@ -740,6 +782,7 @@ function setChart(kind, quiet = false) {
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
     syncLockY();
   } else {
+    if (changed && chartKind === 'band') leaveBand(kind);
     chartKind = kind;
     if (patZoom < patZoomMin()) { setZoom(patZoomMin(), true); pageFidelity.resetFidelityZoom(patZoom); }
     if (kind !== 'uhp' && m && m.kind === 'H') {
@@ -754,6 +797,7 @@ function setChart(kind, quiet = false) {
     uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
     if (changed) openAxis();
     disc.setChart(chartKind, uhpAngle);
+    if (changed) openBand();
   }
   syncChartUI();
   syncGo();
@@ -1242,6 +1286,18 @@ function movePattern(from, to, batch = false, anew = false, sample = null) {
     }
     return false;
   }
+  if (chartKind === 'band') {
+    const depth = bandNow();
+    let step = bandMotion(depth, from, to);
+    // (as funnelDragStep does: the middle goes no further into a funnel than it may, and along its waist as far as the hand)
+    const f = step && funnelled(m.st) ? funnelAt(m.geo, apply(inv(step.S), ORIGIN)) : null;
+    if (f && f.depth > FUNNEL_DEPTH_MAX) {
+      const c = Math.cosh(FUNNEL_DEPTH_MAX), s = Math.sinh(FUNNEL_DEPTH_MAX);
+      step = bandMotion(depth, toBand(f.foot.map((x, i) => c * x - s * f.n[i])), [0, 0]);
+      if (sample && step) sample.excluded = true;
+    }
+    return step ? moveStep(step, 0, batch, false, sample) : false;
+  }
   const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
   if (!(a[2] >= 1) || !(b[2] >= 1) || !Number.isFinite(a[2] + b[2])) return false;
   const aboutSide = aimedDisc(!(to[1] - from[1] > Math.abs(to[0] - from[0])));
@@ -1295,6 +1351,7 @@ function turnPattern(p, a, free = false, own = false, rotation = null) {
     return;
   }
   if (!(p[2] >= 1)) return;
+  if (chartKind === 'band' && !free) return;                        // (the strip lies level, as a frieze does: a hand slides it and turns nothing)
   moveStep({ S: turnAbout(p, a) }, 0, true);
   home = ORIGIN.slice();
 }
@@ -1302,9 +1359,9 @@ function turnPattern(p, a, free = false, own = false, rotation = null) {
 function moveStep(step, halved = 0, batch = false, aiming = false, sample = null) {
   const S = step && step.S;
   if (!S || !S.every(Number.isFinite) || (step.mid && !step.mid.every(Number.isFinite))) return false;
-  const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) glide.p = apply(X, glide.p); };
-  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, clocksCam: clocksCam.M, trip, p: glide ? glide.p : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
-  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; clocksCam.M = was.clocksCam; trip = was.trip; paneBridge.B = was.B; if (glide) glide.p = was.p; refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
+  const ride = (X) => { if (pv && pv.a) { pv.a = apply(X, pv.a); pv.b = apply(X, pv.b); if (pv.line) pv.line = apply(X, pv.line); } if (glide) { glide.p = apply(X, glide.p); if (glide.lay) glide.lay = apply(X, glide.lay); } };
+  const was = { view: m.st.view.slice(), root: m.st.root, home, gone, clocksCam: clocksCam.M, trip, p: glide ? glide.p : null, lay: glide ? glide.lay : null, depth: cuspDepth(m), fdepth: funnelDepth(m), B: paneBridge.B, cam: m.geo && m.geo.cam ? m.geo.cam.slice() : null, camPrev: m.geo && m.geo.camPrev ? m.geo.camPrev.slice() : null, camEpoch: m.geo ? (m.geo.camEpoch || 0) : 0 };
+  const back = () => { m.st.view = was.view; m.st.root = was.root; home = was.home; gone = was.gone; clocksCam.M = was.clocksCam; trip = was.trip; paneBridge.B = was.B; if (glide) { glide.p = was.p; glide.lay = was.lay; } refreshView(m); if (m.geo) { m.geo.cam = was.cam; m.geo.camPrev = was.camPrev; m.geo.camEpoch = was.camEpoch; m.geo._expectedView = was.view.slice(); m.geo._expectedRoot = was.root; } refreshPreview(); disc.carry(inv(S)); };
   ride(S);
   disc.carry(S); movedAt = performance.now();
   shift(m, S); if (step.mid) home = step.mid; gone = tidy(mul(S, gone)); clocksCam.M = mul(S, clocksCam.M); if (!(Math.abs(gone[8]) < 1e12)) gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip += Math.acosh(Math.max(1, S[8])); moves++;
@@ -1320,11 +1377,16 @@ function moveStep(step, halved = 0, batch = false, aiming = false, sample = null
     if (halved < 3) {
       if (step.part) {
         const rootPart = step.rootPart || step.part, frac = (step.frac || 1) * 0.5;
-        return moveStep({ S: rootPart(frac), part: rootPart, rootPart, frac }, halved + 1, batch);
+        return moveStep({ S: rootPart(frac), part: rootPart, rootPart, frac, depthAt: step.depthAt }, halved + 1, batch);
       }
       if (step.F) return moveStep(partStep(step, step.d / 2), halved + 1, batch);
     }
     return false;
+  }
+  if (step.depthAt) bandDepth = step.depthAt(step.frac || 1);
+  else if (!bandLost && chartKind === 'band') {                      // (Play's own slide along the band's line leaves it where it is)
+    const c = Math.cosh(bandDepth), s = Math.sinh(bandDepth), n = apply(S, [0, c, -s]);
+    bandLost = !(Math.abs(n[0]) + Math.abs(n[1] - c) + Math.abs(n[2] + s) < 1e-7 * c);
   }
   if (playRide) playRide(S);
   const gS = step.psu || so21StepToPSU(S);
@@ -1365,7 +1427,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
   const isPlaying = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
   const ec = m && m.kind === 'E' ? activeEuclidChart() : null;
-  let beforePt = null, beforeUhp = null, box = null;
+  let beforePt = null, beforeUhp = null, beforeBand = null, box = null;
   if (!isPlaying && !lockedRosette() && Number.isFinite(x) && Number.isFinite(y) && m && m.kind !== 'B') {
     if (m.kind === 'H' && chartKind === 'uhp') {
       box = disc.rect();
@@ -1373,6 +1435,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
         const G1 = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
         beforeUhp = [(x - G1.cx) / G1.S, (G1.y0 - y) / G1.S];
       }
+    } else if (m.kind === 'H' && chartKind === 'band') {
+      const p = disc.toPoint(x, y);
+      beforeBand = p ? toBand(p.p) : null;
     } else if (m.kind === 'E' && isFrieze(m) && ec === 'plane') {
       box = disc.rect();
       beforePt = disc.toPoint(x, box && box.height > 0 ? box.height * 0.5 : y);
@@ -1397,6 +1462,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       const G2 = chartGeom('uhp', box.width, box.height, uhpAngle, nextZoom);
       const u2 = (x - G2.cx) / G2.S, v2 = (G2.y0 - y) / G2.S;
       if (beforeUhp[1] > 0.004 && v2 > 0.01) movePattern(beforeUhp, [u2, v2], true, true);
+    } else if (beforeBand) {
+      const p = disc.toPoint(x, y), after = p ? toBand(p.p) : null;
+      if (after && Math.abs(beforeBand[1]) < 1.5 && Math.abs(after[1]) < 1.5) movePattern(beforeBand, after, true, true);
     } else if (m.kind === 'H' && beforePt) {
       const afterPt = disc.toPoint(x, y), r2 = (z) => z[0] * z[0] + z[1] * z[1];
       if (afterPt && r2(beforePt.z) < 0.96 && r2(afterPt.z) < 0.96) movePattern(beforePt.z, afterPt.z, true, true);
@@ -1465,6 +1533,7 @@ function centre() {
   }
   aim.top = aim.bot = false;
   { const turned = aim.turns; aimNow(true); if (aim.turns !== turned) forgetCam(m); }
+  if (onBand()) { const S = standOnBand(m); if (S) { gone = S.slice(); forgetCam(m); } bandDepth = 0; bandLost = false; bandIs = undefined; }
   paneBuild(false, true); refreshPreview(); fluid.markDirty(); dirty2 = true; request(); address();
 }
 
@@ -1485,8 +1554,11 @@ function showCut(id) {
   for (const l of lines) if (Math.abs(l.n[2]) < Math.abs(best.n[2])) best = l;
   const foot = footOn(ORIGIN, best.n), d = dist(ORIGIN, foot) - 0.002;
   const name = cutName(id), Name = name[0].toUpperCase() + name.slice(1);
-  if (!(d > 1e-3)) { say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
-  glide = { id, p: foot, b: pointOn(frameToward(foot, ORIGIN), d), e: 0, t0: 0 };
+  // (on the band the cut's waist is laid level in the middle as well: the chart then shows what goes round that cut, and
+  // Play slides the sheet along it)
+  const lay = onBand() ? nearerWayUp(best.n) : undefined;
+  if (!(d > 1e-3) && !(lay && Math.abs(lay[0]) > 1e-6)) { say(`<b>${Name}</b> runs through the middle of the pattern already.`); return; }
+  glide = { id, p: foot, b: pointOn(frameToward(foot, ORIGIN), d), lay, e: 0, t0: 0 };
   say(`<b>${Name}</b> runs through the middle of the pattern now: its sliders move the side across it.`);
   if (still) stepGlide(Infinity);
   request();
@@ -1506,6 +1578,9 @@ function stepGlide(t, dtMs = NaN) {
       const G = chartGeom('uhp', 2, 2, uhpAngle);
       const left = uhpBorelMotion(uhpAngle, toUhp(G, g.p), toUhp(G, g.b));
       if (left) moveStep(u >= 1 ? left : { S: left.part(share), part: left.part, rootPart: left.part, frac: share });
+    } else if (g.lay) {
+      const n = g.lay, part = (f) => layPart(n, f);
+      if (moveStep({ S: part(share), part, rootPart: part, frac: share }) && u >= 1) { bandDepth = 0; bandLost = false; bandIs = { cut: String(g.id) }; }
     } else {
       if (g.about === undefined) g.about = aimedDisc(true);
       if (g.about !== null && aimedDisc(g.about === 0) === g.about) {
@@ -1868,6 +1943,7 @@ function slide(change, id = null) {
   const before = had ? had.before : (was && sc ? inSight(sc.cones) : null);
   const cutBefore = id !== null ? cutsOf(m).find((q) => q.id === id) : null;
   const prevLen = cutBefore ? cutBefore.len : 0, prevTw = cutBefore ? cutBefore.tw : 0;
+  if (onBand() && !had && !geoStale) { const depth = bandNow(); if (bandIs === undefined) bandIs = levelLineIs(m, depth); }
   change();
   if (cutBefore) {
     const cutAfter = cutsOf(m).find((q) => q.id === id);
@@ -1906,6 +1982,7 @@ function flushSlide(moving = true) {
   }
   const oldPicToDom = fluid.captureOldPicToDom();
   refresh(m); geoStale = false;
+  holdBand();
   if (print.torusMode) pageLoop.torusPrint.reset(print.torusMode, patZoom);
   if (fluidy() || fluid.hasDomain()) fluid.ensureDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();
@@ -1919,6 +1996,7 @@ function flushSlide(moving = true) {
 }
 
 function finishTopologyEdit(afterFn) {
+  bandIs = undefined;
   buildCards(); say(''); say(); paneBuild(false); address(); redrawAll();
   if (afterFn) afterFn();
 }
@@ -2081,6 +2159,16 @@ function load(model, { keepField = false, look = null, card = null, saved = fals
   disc.stop(); stage.stop(); disc.resetNames(); home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; clocksCamAnew();
   aim.top = aim.bot = aim.loose = false; aim.travel = 0; aim.turns = 0;
   if (aims()) { const off = aimLook(); aim.top = Math.abs(off.top) < AIM.TOL; aim.bot = Math.abs(off.bot) < AIM.TOL; }
+  // (the band opens on its line, unless an address says where the picture stands: its line is then where it lies)
+  const tokOpen = viewToken(m);
+  bandDepth = 0; bandLost = false; bandIs = undefined;
+  if (onBand()) {
+    if (look && look.viewed) {
+      // (how the picture has come from its opening place: another chart asks it, to stand the picture its own way, leaveBand)
+      bandLost = true;
+      try { const d = decode(encode(m)), r = m.st.root, A = m.geo.M && m.geo.M[r], B = d && d.geo.M && d.geo.M[r]; if (A && B) gone = tidy(mul(A, inv(B))); } catch { /* then from here */ }
+    } else { const S = standOnBand(m); if (S) gone = S.slice(); }
+  }
   sel = []; pv = null; phases = []; phaseAt = 0; collarFor = ''; collar = null; active = null; glide = null; playCtrl.clearPlay(); probe = null; slid = null;
   syncGo();
   sub3Html = null; statusHtml = null; statusTone = ''; statusAuto = ''; cutBtnFlash = false; openCut = null;
@@ -2131,7 +2219,7 @@ function load(model, { keepField = false, look = null, card = null, saved = fals
   else if (marksHis === null) marksHis = marksDefault();
   else if (marksHis && !jetsWere && !marksDefault()) marksHis = false;
   L = (look && look.g && layoutFrom(viewOf(), look.g, endTokens(m).end)) || build(viewOf()); now3 = L;
-  if (!look) { const base0 = encode(m), tok0 = endTokens(m); fresh = { key: base0, v: viewToken(m), g: layoutToken(L, tok0.of) }; }
+  if (!look) { const base0 = encode(m), tok0 = endTokens(m); fresh = { key: base0, v: tokOpen, g: layoutToken(L, tok0.of) }; }
   if (look) stage.view = { ...look.eye };
   pageLoop.setDraw3First(true);
   const sig = sigText(m);
@@ -2589,7 +2677,7 @@ installPageApi({
   getPatZoom: () => patZoom, getUhpAngle: () => uhpAngle, getMainTab: () => mainTab, getOpenCut: () => openCut, surfaceViews,
   getToy: () => toy, getDecomposing: () => decomposing, isDark, isShown2: shown2, isShown3: shown3,
   activeChart, figured, styleOf, figureTheta, marksOn, fullAddress, ensureGeoFresh, ensureLayoutFresh,
-  getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, playable, goOn, goLine,
+  getLayout: () => L, ensureScene, evalKagomeStatus, unfoldKey, unfoldWhy, aim, aims, aimLook, bandState, playable, goOn, goLine,
   choose, setChart, setZoom, setMain, setDecompose, setInfo, setTheme, setMarks, setPrint, stepView, cutNow, joinNow, showCut,
   zipUp, unfoldUp, setToyAsked: (v) => { toyAsked = v; }, toyDue, setToy, setDirty2: (v) => { dirty2 = v; },
   request, coiCtrl, getTimes: () => times, paneBuild, getZipSteps: () => zipSteps, getGuest: () => guestKinds.state(), tcDialog, tcOverlay, clocksView, drawView, drawUi,

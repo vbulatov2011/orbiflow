@@ -50,6 +50,8 @@ import {
   placed,
 } from './model.js';
 import { scene } from './pattern.js';
+import { straightRim } from './chart.js';
+import { bandPlayLine } from './band-line.js';
 import { weave, linesOf, cuspReach } from './weave.js';
 import { marked } from './marks.js';
 import { rosetteOfKey, ROSETTE_CELL, modelOfEuclid } from './euclidean.js';
@@ -66,6 +68,9 @@ export const PLAY = {
   PX_PER_SEC: 100,
   V: 0.45,
   UHP: 0.45,
+  // The band's middle line has 1.35 times as many pixels to the unit as the disc's middle: by this part of the pace the
+  // sheet goes as many pixels a second there as the disc's middle does.
+  BAND: 0.74,
   INK_FLAT: 2,
   // A frieze's ring under Play, as a part of the pace its numbers give. His note of Sun 6 Dec 2026, 22:19, at 2∗∞:
   // "the rotation speed on the rosette is too fast for the two-star infinity ... when I'm rotating automatically,
@@ -565,6 +570,8 @@ export function createPlayController(deps) {
     return Math.abs(path.rate) * PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
       m && m.kind === 'H' && isHalfPlane(chartKind)
         ? PLAY.UHP
+        : m && m.kind === 'H' && chartKind === 'band'
+          ? PLAY.BAND
         : (m && m.kind === 'S' && sphereChart === 'peirce')
           ? (fluidy ? 1.6 : 0.9)
           : isRosette
@@ -582,6 +589,7 @@ export function createPlayController(deps) {
     if (axis) return cloneCachedPlayLine(axis);
     const ck = playCacheKey(m, chartKey, uhpAngle);
     if (ck && prewarmCache.has(ck)) return cloneCachedPlayLine(prewarmCache.get(ck));
+    if (chartKey === 'band') return null;                                   // (the lines made with the build are the disc's and the half-plane's)
     const staticEntry = PLAY_CACHE[encode(m)];
     if (staticEntry && staticEntry.v === vSig) {
       if (m.kind === 'H') {
@@ -684,7 +692,10 @@ export function createPlayController(deps) {
   function pathLineTicks() {
     const m = deps.page.view.m;
     if (!m || m.kind === 'B') return [];
-    if (m.kind === 'H') return isHalfPlane(deps.page.view.chartKind) ? [] : dirTicks(hypLineDirs(m));
+    if (m.kind === 'H') {
+      if (deps.page.view.chartKind === 'band') return [0, 180];
+      return isHalfPlane(deps.page.view.chartKind) ? [] : dirTicks(hypLineDirs(m));
+    }
     if (m.kind === 'E') {
       if (deps.isRosette(m)) return [];
       if (deps.isFrieze(m)) return [0, 180];
@@ -696,6 +707,7 @@ export function createPlayController(deps) {
     const m = deps.page.view.m;
     if (!m || m.kind === 'B') return [];
     if (m.kind === 'H') {
+      if (deps.page.view.chartKind === 'band') return [0, 180];
       if (isHalfPlane(deps.page.view.chartKind)) return CANONICAL_4.slice();
       return [...new Set([...CANONICAL_8, ...dirTicks(hypLineDirs(m))])].sort((a, b) => a - b);
     }
@@ -810,6 +822,11 @@ export function createPlayController(deps) {
           const F = frameAt(ORIGIN, [tx0, ty0, 0]);
           const vLen = Math.abs(ux) < 1e-3 ? verticalPeriodAtOrigin(m, uhpAngle) : 0;
           return { F, Fi: inv(F), len: vLen };
+        }
+        if (chartKind === 'band') {
+          const bLine = bandPlayLine(m);
+          if (!bLine || !bLine.F) return null;
+          return ux >= 0 ? bLine : { ...reversed(bLine.F, bLine.Fi || inv(bLine.F)), len: bLine.len };
         }
         const hDirs = hypLineDirs(m);
         let best = null;
@@ -1140,6 +1157,8 @@ export function createPlayController(deps) {
       const a = top ? top.p : [0, 1, 0], sg = a[1] > 0 ? -1 : 1;
       return cacheRet({ axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) });
     }
+    // (on the band the sheet slides along the strip: by the line the picture stands on, whose repeat is the picture's)
+    if (m.kind === 'H' && chartKind === 'band') return cacheRet(bandPlayLine(m));
     if (m.kind === 'H' && isHalfPlane(chartKind)) {
       // High in the pointed end even the closest closed line can be several units
       // sideways. Come back down the cusp first, then look for the upright circuit.
@@ -2050,7 +2069,7 @@ export function createPlayController(deps) {
     if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : riemannizeLine({ t: [-1, 0], len: 0 }, m));
     const chartKind = deps.page.view.chartKind;
     const uhpAngle = deps.page.view.uhpAngle;
-    if (m.kind === 'H' && !isHalfPlane(chartKind) && cusped(m.st) && line.F) {
+    if (m.kind === 'H' && !straightRim(chartKind) && cusped(m.st) && line.F) {
       const dNow = cuspDepth(m);
       if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
         const dLine = lineAt(line.F, line.Fi || inv(line.F)).d;
@@ -2202,7 +2221,7 @@ export function createPlayController(deps) {
       // Globe/Stereo/Projdisc/Lambert/Peirce, and Flat/Frieze charts, while preserving Mon 7 Dec keeping for zooms,
       // tiny pre-pinch slides, held positioning drags, and turns.
       if (swInfo && swInfo.steering && swInfo.dir && swInfo.seq !== q.handledSwipeSeq) {
-        if (m.kind === 'H' && !isUhp && !q.lead && q.resync && q.why === 'hand') {
+        if (m.kind === 'H' && !isUhp && chartKind !== 'band' && !q.lead && q.resync && q.why === 'hand') {
           q.steered = true;
           q.swipeSeq = swInfo.seq;
           q.swipeDir = swInfo.dir.slice();
@@ -2303,7 +2322,7 @@ export function createPlayController(deps) {
           // descent must come down the cusp even if the picture had been heading up it)
           if (why !== 'path' && !isUhp && path.dir === null) line = inSenseOf(line, q.F);
           const cand = kept ? { F: kept.F, Fi: kept.Fi, len: q.len } : line;
-          if (flat && !q.lead && cusped(m.st) && cand && cand.F) {
+          if (flat && chartKind !== 'band' && !q.lead && cusped(m.st) && cand && cand.F) {
             const dNow = cuspDepth(m);
             const dLine = lineAt(cand.F, cand.Fi || inv(cand.F)).d;
             if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45 || dLine > PLAY.CUSP_FAR_LINE) {
@@ -2451,7 +2470,7 @@ export function createPlayController(deps) {
       }
       const by = Math.min((q.v * stride) / 1000, q.until - q.done);
       if (!(by > 0)) { stopPlay(); return false; }
-      if (m.kind === 'H' && !isUhp && !q.blend && q.F && cusped(m.st)) {
+      if (m.kind === 'H' && !straightRim(chartKind) && !q.blend && q.F && cusped(m.st)) {
         const dNow = cuspDepth(m);
         if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
           if (dNow > PLAY.CUSP_AVOID_DEPTH || !(q._probeSkip > 0)) {

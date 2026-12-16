@@ -2,7 +2,8 @@
 
 import { SCENE_FRINGE_GLSL } from './scene-fringe.js';
 import { SCENE_BANDS_GLSL } from './jet-bands.js';
-import { chartGeom, projectInto, unproject } from './chart.js';
+import { chartGeom, projectInto, unproject, BAND_ID } from './chart.js';
+import { bandMaxTravelPx } from './chain-gl-geom.js';
 import { sphereChartGeom, isSphereDiscChart, wrapPeirceDelta } from './sphere-chart.js';
 import { euclidChartGeom } from './euclid-chart.js';
 import { ringOuterPx } from './euclidean.js';
@@ -528,7 +529,7 @@ export function computeCameraFidelityMotion({
       if (G.chartId === 1) { const u0 = unproject(G, G.cx, G.cy); if (u0?.p) p0 = u0.p; }
       const out = projectInto(G, apply(S, p0), [0, 0, 0]);
       if (Number.isFinite(out[0]) && Number.isFinite(out[1])) { dx = out[0] - G.cx; dy = out[1] - G.cy; }
-      const Xv = genLog(frameAccH, safeDt), hypTravelPx = psuMaxTravel(Xv, safeDt) * effRpx;
+      const Xv = genLog(frameAccH, safeDt), hypTravelPx = G.chartId === BAND_ID ? bandMaxTravelPx(G, safeW, safeH, Xv, safeDt) : psuMaxTravel(Xv, safeDt) * effRpx;
       if (G.chartId === 1) {
         const eps = Math.max(0.5, 0.01 * G.S), ux = unproject(G, G.cx + eps, G.cy);
         if (ux?.p && Number.isFinite(out[0]) && Number.isFinite(out[1])) {

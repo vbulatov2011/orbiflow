@@ -203,7 +203,7 @@ export function createKagomeCells() {
 
   function layCells(P, nls, cmax, hyp_, G_, W_, H_, scaleE_, minPx_, bendMul_, cellOf_, emit_) {
     hyp = hyp_; G = G_; W = W_; H = H_; scaleE = scaleE_; minPx = minPx_; bendMul = bendMul_; cellOf = cellOf_; emit = emit_;
-    DISC = hyp && G.chartId !== 1 && G.chartId !== 2; GR = G.Rpx; GX = G.cx; GY = G.cy;
+    DISC = hyp && G.chartId === 0; GR = G.Rpx; GX = G.cx; GY = G.cy;
     const NP = P.length, OV = new Uint8Array(NP * NP);
     for (let i = 0; i < NP; i++) for (const j of P[i].g.over || []) if (j < NP) OV[i * NP + j] = 1;
     for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) if (!OV[i * NP + j]) OV[j * NP + i] = 1;

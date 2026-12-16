@@ -198,6 +198,10 @@ export function attachPatternGestures(
       const v0 = Math.max(1e-6, a[1]), v1 = Math.max(1e-6, b[1]);
       return Math.hypot((b[0] - a[0]) / v0, Math.log(v1 / v0));
     }
+    if (D.kind === 'H' && D.chart === 'band') {
+      const c = Math.max(0.07, Math.min(Math.cos(a[1]), Math.cos(b[1])));
+      return Math.hypot(b[0] - a[0], b[1] - a[1]) / c;
+    }
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     if (D.kind === 'H') {
       const r2 = Math.max(a[0] * a[0] + a[1] * a[1], b[0] * b[0] + b[1] * b[1]);
@@ -267,10 +271,22 @@ export function attachPatternGestures(
     Rpx: getRpx(),
     ringMid: 0.54 * getRpx(),
   });
+  // THE BAND (chart.js). Its places are [along, up], the strip's own measure, and a point of the pattern stays under the
+  // hand that holds it, along the strip and across it: every step of a hand is handed on as the two places it goes
+  // between. A step with no hand on the picture, a wheel's and a coast's, is the middle's. Off the edges the hand holds
+  // the last place short of them.
+  const onBand = () => D.kind === 'H' && D.chart === 'band';
+  const BAND_EDGE = 1.5;
+  const bandAt = (x, y) => { const G = geom(); return [(x - G.cx) / G.S, Math.max(-BAND_EDGE, Math.min(BAND_EDGE, (G.cy - y) / G.S))]; };
+  /** Where the middle's point comes to that goes sx along the strip and sy up, in the plane's own unit. */
+  const bandStep = (sx, sy) => [sx, Math.atan(Math.sinh(sy))];
+  /** How much faster the middle goes up and down than a hand at the height y does that carries the pattern. */
+  const bandRise = (y) => { const G = geom(); return Math.min(2.5, 1 / Math.max(0.1, Math.cos((G.cy - y) / G.S))); };
   const activeChart = () => (D.kind === 'S' ? (D.sphereChart || 'globe') : D.kind === 'E' ? (D.euclidChart || 'plane') : D.chart);
   const coordAt = (at, x, y) => {
     if (!at) return null;
     if (D.kind === 'H' && D.chart === 'uhp') { const G = geom(); return [(x - G.cx) / G.S, (G.y0 - y) / G.S]; }
+    if (onBand()) return bandAt(x, y);
     if (D.kind === 'S') {
       if (D.sphereChart === 'stereo' || D.sphereChart === 'projdisc' || D.sphereChart === 'lambert') return at.p;
       if (D.sphereChart === 'peirce') return at.pq || at.z;
@@ -518,7 +534,12 @@ export function attachPatternGestures(
       recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lx, ly);
       return false;
     }
-    if (direct && !isSoft && D.kind === 'H' && first.p && end.p) {
+    if (onBand()) {
+      // (along the strip the whole sheet goes as the hand does; up and down the middle goes faster than a hand near an edge)
+      const ry = direct ? end.y : end.y - getRect().top;
+      vy *= bandRise(ry);
+      s = Math.hypot(vx, vy);
+    } else if (direct && !isSoft && D.kind === 'H' && first.p && end.p) {
       const G = geom();
       const dScr = Math.hypot(end.x - first.x, end.y - first.y) / G.originScale;
       const dHyp = dist(first.p, end.p);
@@ -693,7 +714,7 @@ export function attachPatternGestures(
   let softLastX = 0, softLastY = 0, softFrames = 0;
   const initSoftPos = (x, y) => {
     softPos.has = true; softPos.active = false;
-    softPos.fresh = D.kind === 'H' && D.chart !== 'uhp' && Math.hypot(x - getCx(), y - getCy()) <= 0.25 * getRpx();
+    softPos.fresh = D.kind === 'H' && D.chart !== 'uhp' && D.chart !== 'band' && Math.hypot(x - getCx(), y - getCy()) <= 0.25 * getRpx();
     softPos.seenInside = !!D.toPoint(x, y);
     softPos.x = x; softPos.y = y;
     softPos.rx = 0; softPos.ry = 0; softPos.lx = 0; softPos.ly = 0;
@@ -945,7 +966,7 @@ export function attachPatternGestures(
     if (D.kind === 'H') {
       const G = geom();
       wayGoes(dx, dy, when);
-      if (D.chart === 'uhp') {
+      if (D.chart === 'uhp' || D.chart === 'band') {
         vx = -dx / G.S; vy = dy / G.S;
       } else if (D.chart === 'klein') {
         vx = -dx / G.Rpx; vy = dy / G.Rpx;
@@ -1068,8 +1089,9 @@ export function attachPatternGestures(
       // 0.43 with the pointer where his was, a fifth of the pane under the middle; the README has the table). So a
       // mouse's wheel zooms those about the middle, where nothing has to slide. Fingers keep the point between them
       // as they did: a pinch on a trackpad, which holds the pointer still, and on the glass.
-      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp') || (D.kind === 'S' && D.sphereChart !== 'peirce') || (D.kind === 'E' && (D.euclidChart === 'proj' || D.euclidChart === 'riemann')));
-      const [ax, ay] = !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
+      const rolls = mouse && ((D.kind === 'H' && D.chart !== 'uhp' && D.chart !== 'band') || (D.kind === 'S' && D.sphereChart !== 'peirce') || (D.kind === 'E' && (D.euclidChart === 'proj' || D.euclidChart === 'riemann')));
+      // (the band zooms about the pointer's place along the strip: the sheet slides there and nothing rolls)
+      const [ax, ay] = mouse && onBand() ? [bx, getCy()] : !rolls && D.toPoint(bx, by) ? [bx, D.lockY ? getCy() : by] : [getCx(), getCy()];
       if (mouse) gest.turn = 0;
       run = null;
       queueZoom(dLogZ, ax, ay, smoothMouse ? 1 : steppedShare(tWheel, does));
@@ -1331,6 +1353,7 @@ export function attachPatternGestures(
         if (sx || sy) {
           let blocked = false;
           if (D.chart === 'uhp') blocked = onPan([0, 1], [sx, Math.exp(sy)], false, true) === false;
+          else if (onBand()) blocked = onPan([0, 0], bandStep(sx, sy), false, true) === false;
           else {
             const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
             for (let i = 0; i < parts; i++) if (onPan([0, 0], fingerAt([sx / parts, sy / parts]), i + 1 < parts, true) === false) blocked = true;
@@ -1397,8 +1420,12 @@ export function attachPatternGestures(
     const rawLogZ = apart ? Math.log(d1 / d0) : 0;
     const dLogZ = Math.abs(rawLogZ) > 1e-6 ? Math.max(-0.5, Math.min(0.5, rawLogZ)) : 0;
     if (!dx && !dy && !turn && !dLogZ) return false;
-    if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
     const r = getRect();
+    if (onBand() && (dx || dy)) {
+      wayEnds();
+      const x0 = (was[0][0] + was[1][0]) / 2 - r.left, y0 = (was[0][1] + was[1][1]) / 2 - r.top;
+      onPan(bandAt(x0, y0), bandAt(x0 + dx, y0 + dy), true, true);
+    } else if (D.kind !== 'B' && (dx || dy)) { wayEnds(); slideBy(dx, dy); }
     const mx = (now[0][0] + now[1][0]) / 2 - r.left, my = D.lockY ? getCy() : (now[0][1] + now[1][1]) / 2 - r.top;
     if (dLogZ) { wayEnds(); const took = onZoom(Math.exp(dLogZ), mx, my, true) !== false; zoomWall = took ? 0 : (dLogZ > 0 ? 1 : -1); }
     if (D.kind !== 'B' && !D.lockY && turn) {
@@ -1434,6 +1461,7 @@ export function attachPatternGestures(
     }
     const G = geom();
     if (D.chart === 'uhp') { onPan([0, 1], [dx / G.S, Math.exp(-dy / G.S)], true, true); return; }
+    if (onBand()) { onPan([0, 0], bandStep(dx / G.S, -dy / G.S), true, true); return; }
     const k = (D.chart === 'klein' ? 1 : 2) / G.Rpx;
     let sx = dx * k, sy = -dy * k;
     const sd = Math.hypot(sx, sy);
@@ -1581,6 +1609,12 @@ export function attachPatternGestures(
     if (wheelKind === 'H') {
       if (wheelChart === 'uhp') {
         if (sx || sy) onPan([0, 1], [sx, Math.exp(sy)], false, true, panSource);
+      } else if (wheelChart === 'band') {
+        // (one finger on the glass: what is under it goes with it. D.hand is where the finger was when it made the part
+        // of its way that is played now)
+        const one = pts.size === 1 && !twin ? [...pts.values()][0] : null, h = one && one.soft && !one.painting ? D.hand() : null;
+        if (h && (sx || sy)) { const S = geom().S; onPan(bandAt(h.x - sx * S, h.y + sy * S), bandAt(h.x, h.y), false, true, panSource); }
+        else if (sx || sy) onPan([0, 0], bandStep(sx, sy), false, true, panSource);
       } else {
         const parts = Math.max(1, Math.ceil(Math.hypot(sx, sy)));
         if (sx || sy) {

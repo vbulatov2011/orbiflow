@@ -12,9 +12,57 @@ uniform int uChart;
 uniform vec4 uUhp;
 `;
 
+// The band (uChart == 4, chart.js): the half-plane whose point at infinity is the strip's right end, through a logarithm,
+// w = e^(x + i y) turned by a quarter. uUhp is (its lower edge, the px of a unit, 0, 1). What is worked out in a
+// half-plane's own coordinates (how far a place is from a line, from a curve beside it) is worked out there too, of a
+// normal turned as the half-plane's is, and goes over into px by the logarithm's own stretch.
+const BAND_W_GLSL = `
+vec2 bandW(vec2 css) {
+  vec2 z = vec2(css.x - uCenter.x, uCenter.y - css.y) / uUhp.y;
+  return exp(z.x) * vec2(-sin(z.y), cos(z.y));
+}
+/** CSS px to a unit of the coordinates uv that lines are told in. */
+float pxOfUv(vec2 uv) { return uChart == 1 ? uUhp.y : uChart == 4 ? uUhp.y / max(1e-12, length(uv)) : uRpx; }`;
+
+// A line of the plane as the band shows it, and the curves beside it: the place at u, which runs from -pi/2 to pi/2 over
+// the whole line. (p0: the line's point nearest the middle, v: the way along it, n: its normal; ch, sh: of the distance
+// beside it.) bandRun: the part of it, as sines of u, that lies in the picture from side to side.
+const BAND_LINE_GLSL = `
+vec2 bandAt(vec3 p0, vec3 v, vec3 n, float ch, float sh, float u) {
+  float s = sin(u), w = max(1e-6, cos(u));
+  vec3 P = (p0 + v * s) * ch + n * (sh * w);
+  return vec2(uCenter.x + uUhp.y * asinh(P.x / max(1e-6, length(vec2(w, P.y)))), uCenter.y - uUhp.y * atan(P.y, w));
+}
+vec2 bandRun(vec3 p0, vec3 v, float padPx) {
+  float T = tanh(min(8.0, (0.5 * uSize.x + padPx) / uUhp.y));
+  if (abs(v.x) < 1e-6) return abs(p0.x) <= T * p0.z ? vec2(-1.0, 1.0) : vec2(2.0, 2.0);
+  float a = (-T * p0.z - p0.x) / v.x, b = (T * p0.z - p0.x) / v.x;
+  vec2 r = vec2(max(-1.0, min(a, b)), min(1.0, max(a, b)));
+  return r.x < r.y ? r : vec2(2.0, 2.0);
+}
+// A strip along such a curve, seg pieces long: its corner at f (0 to 1 along it) on the side sd, padPx px beyond the
+// curve and as much again as the pieces' chords lie inside it.
+vec2 bandStrip(vec3 p0, vec3 v, vec3 n, float ch, float sh, float u0, float u1, float seg, float f, float sd, float padPx) {
+  float h = (u1 - u0) / seg, u = mix(u0, u1, f), lo = min(u0, u1), hi = max(u0, u1);
+  vec2 P = bandAt(p0, v, n, ch, sh, u), A = bandAt(p0, v, n, ch, sh, clamp(u - h, lo, hi)), B = bandAt(p0, v, n, ch, sh, clamp(u + h, lo, hi));
+  vec2 ma = bandAt(p0, v, n, ch, sh, clamp(u - 0.5 * h, lo, hi)), mb = bandAt(p0, v, n, ch, sh, clamp(u + 0.5 * h, lo, hi));
+  float sag = max(distance(ma, 0.5 * (A + P)), distance(mb, 0.5 * (B + P)));
+  vec2 a = P - A, b = B - P;
+  float la = length(a), lb = length(b);
+  a = la > 1e-4 ? a / la : (lb > 1e-4 ? b / lb : vec2(1.0, 0.0));
+  b = lb > 1e-4 ? b / lb : a;
+  vec2 t = a + b;
+  float lt = length(t);
+  t = lt > 1e-3 ? t / lt : a;
+  vec2 m = vec2(-t.y, t.x);
+  float over = f < 0.001 ? -1.0 : f > 0.999 ? 1.0 : 0.0;   // (the strip's two ends reach a little on)
+  return P + m * (sd * (padPx + 1.2 * sag) / max(0.35, dot(t, a))) + t * (over * padPx);
+}`;
+
 const CHART_RIM_COV_GLSL = `
 float chartRimCov(vec2 cssPos) {
   if (uChart == 3) return 1.0;
+  if (uChart == 4) return clamp(0.5 - (abs(cssPos.y - uCenter.y) - (uUhp.x - uCenter.y)) * uDpr, 0.0, 1.0);
   return uChart == 1
     ? clamp(0.5 - (cssPos.y - uUhp.x) * uDpr, 0.0, 1.0)
     : clamp(0.5 - (length(cssPos - uCenter) - uRpx) * uDpr, 0.0, 1.0);
@@ -34,6 +82,11 @@ vec2 proj(vec3 p, out float k) {
   if (uChart == 1) {
     k = uUhp.y / max(1e-9, p.z);
     return vec2(uCenter.x + k * p.x, uUhp.x - k);
+  }
+  if (uChart == 4) {
+    float c = inversesqrt(1.0 + p.y * p.y);
+    k = uUhp.y * c;
+    return vec2(uCenter.x + uUhp.y * asinh(p.x * c), uCenter.y - uUhp.y * atan(p.y));
   }
   if (uChart == 2) {
     float z = max(1.0, p.z);
@@ -63,13 +116,13 @@ void ribbonWidthAndVis(float kWidth, float zRef, out float halfW, out float aaPa
   halfW = 0.5 * (w + add);
   aaPad = halfW + 1.0 / uDpr;
   float thinFade = uThin > 2.5 ? min(1.0, max(0.2, w0) / 0.8) : (uThin > 0.5 ? min(1.0, w0 / 0.5) : 1.0);
-  float edgeFade = (uChart != 1 && uChart != 3 && uFadeZ.y > uFadeZ.x) ? (1.0 - smoothstep(uFadeZ.x, uFadeZ.y, zRef)) : 1.0;
+  float edgeFade = (uChart != 1 && uChart != 3 && uChart != 4 && uFadeZ.y > uFadeZ.x) ? (1.0 - smoothstep(uFadeZ.x, uFadeZ.y, zRef)) : 1.0;
   vis = smoothstep(1.05, 1.28, kWidth) * thinFade * edgeFade;
 }`;
 
-const FUNNEL_DIST_GLSL = `
+const FUNNEL_DIST_GLSL = BAND_W_GLSL + `
 float funnelDist(vec2 uv, vec3 n, float s) {
-  if (uChart == 1) {
+  if (uChart == 1 || uChart == 4) {
     float a = n.z - n.y;
     float b = n.z + n.y;
     float Q = a * dot(uv, uv) - 2.0 * n.x * uv.x - 2.0 * s * uv.y + b;
@@ -105,8 +158,8 @@ void main() {
     o = vec4(uGround, 1.0);
     return;
   }
-  float d = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
-  if (uChart != 1 && uOpaqueRim > 0.5) {
+  float d = uChart == 1 ? (pos.y - uUhp.x) : uChart == 4 ? abs(pos.y - uCenter.y) - (uUhp.x - uCenter.y) : (length(pos - uCenter) - uRpx);
+  if (uChart != 1 && uChart != 4 && uOpaqueRim > 0.5) {
     float padRim = 4.0 / max(1.0, uDpr);
     if (d > padRim) discard;
     o = vec4(uGround, 1.0);
@@ -416,6 +469,22 @@ void main() {
       pos = mix(vec2(0.0), uSize, 0.5 * aCorner + 0.5);
     }
     uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
+  } else if (uChart == 4) {
+    // (the box of the cap that the line cuts off at one edge of the strip; the whole picture where it cuts off none, or
+    // the funnel is the other side of it)
+    vec3 n = vec3(aNorm.y, -aNorm.x, aNorm.z);
+    vec2 lo = vec2(0.0), hi = uSize;
+    if (n.z < 0.0 && abs(n.y) > 1.0001) {
+      float padPx = 3.5 + 1.0 / uDpr, xc = atanh(clamp(n.x / n.z, -0.999999, 0.999999)), w = atanh(min(0.999999, 1.0 / abs(n.y))) + 0.01;
+      float yc = asin(sqrt(max(0.0, 1.0 - 1.0 / (n.y * n.y))));
+      lo.x = uCenter.x + uUhp.y * (xc - w) - padPx;
+      hi.x = uCenter.x + uUhp.y * (xc + w) + padPx;
+      if (n.y < 0.0) hi.y = uCenter.y - uUhp.y * yc + padPx; else lo.y = uCenter.y + uUhp.y * yc - padPx;
+      lo = clamp(lo, vec2(0.0), uSize);
+      hi = max(lo, min(hi, uSize));
+    }
+    pos = mix(lo, hi, 0.5 * aCorner + 0.5);
+    uv = vec2(0.0);
   } else {
     float pad = (3.5 + 1.0 / uDpr) / uRpx;
     vec2 lo = vec2(-1.0 - pad), hi = vec2(1.0 + pad);
@@ -459,8 +528,9 @@ export const FUNNEL_FS = `${funnelFsHead('in vec4 vTint;\n', '')}
 void main() {
   float rimCov = chartRimCov(vCssPos);
   if (rimCov <= 0.002) discard;
-  float scalePx = uChart == 1 ? uUhp.y : uRpx;
-  float sd0Px = funnelDist(vUv, vNorm.xyz, 0.0) * scalePx;
+  vec2 uv = uChart == 4 ? bandW(vCssPos) : vUv;
+  float scalePx = pxOfUv(uv);
+  float sd0Px = funnelDist(uv, vNorm.xyz, 0.0) * scalePx;
   float areaCov = clamp(0.5 + sd0Px * uDpr, 0.0, 1.0);
   float fillA = vTint.a * areaCov;
   vec4 outC = vec4(vTint.rgb * fillA, fillA);
@@ -468,7 +538,7 @@ void main() {
     const float SINH_L[6] = float[6](0.521095305, 1.175201194, 2.129279455, 3.626860408, 6.050204481, 10.017874927);
     const float FADE_L[6] = float[6](1.0, 0.74, 0.5476, 0.405224, 0.29986576, 0.221900662);
     for (int j = 0; j < 6; j++) {
-      float dPx = abs(funnelDist(vUv, vNorm.xyz, SINH_L[j])) * scalePx;
+      float dPx = abs(funnelDist(uv, vNorm.xyz, SINH_L[j])) * scalePx;
       float la = vMeta.y * FADE_L[j] * clamp(0.5 - (dPx - 0.5) * uDpr, 0.0, 1.0);
       outC = vec4(vCol.rgb * la, la) + outC * (1.0 - la);
     }
@@ -482,7 +552,8 @@ export const FUNNEL_CUFF_FS = `${funnelFsHead('', 'uniform vec4 uHiCol;\n')}
 void main() {
   float rimCov = chartRimCov(vCssPos);
   if (rimCov <= 0.002) discard;
-  float d0Px = abs(funnelDist(vUv, vNorm.xyz, 0.0)) * (uChart == 1 ? uUhp.y : uRpx);
+  vec2 uv = uChart == 4 ? bandW(vCssPos) : vUv;
+  float d0Px = abs(funnelDist(uv, vNorm.xyz, 0.0)) * pxOfUv(uv);
   vec4 outC = vec4(0.0);
   if (vMeta.x > 0.5) {
     float hiCov = clamp(0.5 - (d0Px - 3.0) * uDpr, 0.0, 1.0) * uHiCol.a;
@@ -523,6 +594,22 @@ void main() {
       pos = mix(vec2(0.0), hi, 0.5 * aCorner + 0.5);
     }
     uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
+  } else if (uChart == 4) {
+    float padPx = 2.0 / uDpr;
+    vec2 lo = vec2(0.0), hi = uSize;
+    float ay = abs(aNorm.y);
+    if (ay > 1e-4) {
+      float xc = atanh(clamp(aNorm.x / max(1e-6, aNorm.z), -0.999999, 0.999999)), w = asinh(1.0 / ay) + 0.01;
+      float sy = (ay * ay - 1.0) / (ay * ay + 1.0), yc = asin(clamp(sy, -1.0, 1.0));
+      lo.x = uCenter.x + uUhp.y * (xc - w) - padPx;
+      hi.x = uCenter.x + uUhp.y * (xc + w) + padPx;
+      if (aNorm.y > 0.0) hi.y = uCenter.y - uUhp.y * yc + padPx;
+      else lo.y = uCenter.y + uUhp.y * yc - padPx;
+      lo = clamp(lo, vec2(0.0), uSize);
+      hi = max(lo, min(hi, uSize));
+    }
+    pos = mix(lo, hi, 0.5 * aCorner + 0.5);
+    uv = vec2(0.0);
   } else {
     float pad = 2.0 / max(1.0, uRpx * uDpr);
     vec2 lo, hi;
@@ -551,20 +638,21 @@ in vec4 vNorm;
 in vec4 vTint;
 ${CHART_RIM_UNIFORMS}uniform vec2 uFadeZ;
 out vec4 o;
-${CHART_RIM_COV_GLSL}${HYP_EDGE_FADE_GLSL}
+${CHART_RIM_COV_GLSL}${BAND_W_GLSL}${HYP_EDGE_FADE_GLSL}
 void main() {
   float rimCov = chartRimCov(vCssPos);
   if (rimCov <= 0.002) discard;
   float sd;
-  if (uChart == 1) {
-    float rx = uUhp.z * vNorm.x - uUhp.w * vNorm.y;
-    float ry = uUhp.w * vNorm.x + uUhp.z * vNorm.y;
+  vec2 uv = uChart == 4 ? bandW(vCssPos) : vUv;
+  if (uChart == 1 || uChart == 4) {
+    float rx = uChart == 4 ? -vNorm.y : (uUhp.z * vNorm.x - uUhp.w * vNorm.y);
+    float ry = uChart == 4 ? vNorm.x : (uUhp.w * vNorm.x + uUhp.z * vNorm.y);
     float a = vNorm.z - ry;
     if (a > 1e-5) {
       float rc = 1.0 / a;
-      sd = rc - length(vUv - vec2(rx * rc, rc));
+      sd = rc - length(uv - vec2(rx * rc, rc));
     } else {
-      sd = vUv.y - 0.5 * (vNorm.z + ry);
+      sd = uv.y - 0.5 * (vNorm.z + ry);
     }
   } else if (uChart == 2) {
     float L = vNorm.z - dot(vNorm.xy, vUv);
@@ -574,7 +662,7 @@ void main() {
     float rc = 1.0 / (1.0 + vNorm.z);
     sd = rc - length(vUv - vNorm.xy * rc);
   }
-  float areaCov = clamp(0.5 + sd * (uChart == 1 ? uUhp.y : uRpx) * uDpr, 0.0, 1.0);
+  float areaCov = clamp(0.5 + sd * pxOfUv(uv) * uDpr, 0.0, 1.0);
   float a = areaCov * rimCov * vTint.a * hypEdgeFade();
   if (a <= 0.002) discard;
   o = vec4(vTint.rgb * a, a);
@@ -601,7 +689,12 @@ out vec4 vTip1;
 out vec2 vTipLeast;
 out vec4 vArcInfo;
 out vec2 vArcDir;
-${NDC_GLSL}
+${NDC_GLSL}${BAND_LINE_GLSL}
+// (where along the line a place of the picture lies, as bandAt counts it)
+float bandU(vec3 v, vec2 css) {
+  vec2 z = vec2(css.x - uCenter.x, uCenter.y - css.y) / uUhp.y;
+  return atan(v.x * sinh(z.x) + v.y * sin(z.y), max(1e-6, cos(z.y)));
+}
 vec2 obbQuad(vec2 A, vec2 B, float padPx) {
   vec2 d = B - A;
   float len = length(d);
@@ -641,6 +734,19 @@ void main() {
 
   if (uChart == 2 || uChart == 3) {
     pos = obbQuad(aEndA.xy, aEndA.zw, padPx);
+  } else if (uChart == 4) {
+    vec3 n = vec3(aP0.y, -aP0.x, aP0.z);
+    float h = length(n.xy);
+    vec3 p0 = vec3(n.z * n.xy / h, h), v = vec3(n.y / h, -n.x / h, 0.0);
+    vec2 run = bandRun(p0, v, padPx + 4.0);
+    float u0 = asin(clamp(run.x, -1.0, 1.0)), u1 = asin(clamp(run.y, -1.0, 1.0));
+    if (aDash.z > 0.5) {
+      float a = bandU(v, aEndA.xy), b = bandU(v, aEndA.zw);
+      u0 = max(u0, min(a, b));
+      u1 = min(u1, max(a, b));
+    }
+    if (run.x > 1.5 || u0 >= u1) pos = vec2(-1e4);
+    else pos = bandStrip(p0, v, n, 1.0, 0.0, u0, u1, 8.0, 0.5 * aCorner.x + 0.5, aCorner.y, padPx);
   } else if (uChart == 1) {
     float a = aP0.z - aP0.y;
     if (abs(a) > 1e-4) {
@@ -742,15 +848,16 @@ void main() {
   float rimCov = vDash.w < 0.5 ? 1.0 : chartRimCov(vCssPos);
   if (rimCov <= 0.002) discard;
 
-  float dPerp, sPx = 0.0;
+  float dPerp, sPx = 0.0, sMul = 1.0;
   if (uChart == 2 || uChart == 3) {
     vec2 pa = vCssPos - vEndA.xy, ba = vEndA.zw - vEndA.xy;
     float ba2 = max(1e-8, dot(ba, ba)), projT = dot(pa, ba);
     dPerp = length(pa - ba * clamp(projT / ba2, 0.0, 1.0));
     if (vDash.x > 0.0) sPx = projT / sqrt(ba2);
   } else {
-    float scalePx = uChart == 1 ? uUhp.y : uRpx;
-    dPerp = abs(funnelDist(vUv, vP0.xyz, 0.0)) * scalePx;
+    vec2 uv = uChart == 4 ? bandW(vCssPos) : vUv;
+    float scalePx = pxOfUv(uv);
+    dPerp = abs(funnelDist(uv, vP0.xyz, 0.0)) * scalePx;
     if (vDash.z > 0.5) {
       if (vArcInfo.w > 0.5) {
         if (dot(normalize(vUv - vArcInfo.xy), vArcDir) < vArcInfo.z) {
@@ -764,7 +871,12 @@ void main() {
       }
     }
     if (vDash.x > 0.0) {
-      if (vArcInfo.w > 0.5) {
+      if (uChart == 4) {
+        // (a dash is as long as the plane's unit is there: the dashes go with the pattern, and close up at the rim with it)
+        vec2 z = vec2(vCssPos.x - uCenter.x, uCenter.y - vCssPos.y) / uUhp.y, nh = normalize(vP0.xy);
+        sMul = cos(z.y);
+        sPx = uUhp.y * asinh((-nh.x * sinh(z.x) - nh.y * sin(z.y)) / max(1e-5, sMul));
+      } else if (vArcInfo.w > 0.5) {
         float Rc = uChart == 1 ? 1.0 / abs(vP0.z - vP0.y) : 1.0 / abs(vP0.z);
         vec2 uP = normalize(vUv - vArcInfo.xy);
         sPx = Rc * scalePx * atan(vArcDir.x * uP.y - vArcDir.y * uP.x, dot(vArcDir, uP));
@@ -776,7 +888,7 @@ void main() {
   }
 
   float d = vDash.x > 0.0
-    ? (length(vec2(max(0.0, abs(mod(sPx - 0.5 * vDash.x + 0.5 * (vDash.x + vDash.y), vDash.x + vDash.y) - 0.5 * (vDash.x + vDash.y)) - 0.5 * vDash.x), dPerp)) - vP0.w)
+    ? (length(vec2(sMul * max(0.0, abs(mod(sPx - 0.5 * vDash.x + 0.5 * (vDash.x + vDash.y), vDash.x + vDash.y) - 0.5 * (vDash.x + vDash.y)) - 0.5 * vDash.x), dPerp)) - vP0.w)
     : (dPerp - vP0.w);
 
   float cov = clamp(0.5 - d * uDpr, 0.0, 1.0);
@@ -807,7 +919,7 @@ out vec2 vUv;
 out vec2 vCssPos;
 out vec3 vN;
 out float vSh;
-${NDC_GLSL}
+${NDC_GLSL}${BAND_LINE_GLSL}
 void main() {
   vec2 pos, uv = vec2(0.0);
   vec3 vn = aBand.xyz;
@@ -826,7 +938,15 @@ void main() {
     float halfW = aBand.w * uHalfMul + uHalfAdd;
     float ch = cosh(halfW), sh = sinh(halfW);
     vsh = sh;
-    if (uChart == 1) {
+    if (uChart == 4) {
+      vec3 n = vec3(vn.y, -vn.x, vn.z);
+      float h = length(n.xy), padPx = 2.0 / uDpr + 1.0;
+      vec3 p0 = vec3(n.z * n.xy / h, h), v = vec3(n.y / h, -n.x / h, 0.0);
+      vec2 run = bandRun(p0, v, uUhp.y * halfW + 8.0);
+      // (the strip's two sides are the two curves beside the line, each a little further out than it is)
+      if (run.x > 1.5) pos = vec2(-1e4);
+      else pos = bandStrip(p0, v, n, ch, aStrip.y * sh, asin(run.x), asin(run.y), 16.0, 0.5 * aStrip.x + 0.5, -aStrip.y, padPx);
+    } else if (uChart == 1) {
       float a = vn.z - vn.y, b = vn.z + vn.y, padCss = 2.0 / uDpr + 2.5;
       if (aSpan.x > -50.0) {
         float absA = abs(a), uc = vn.x / a, rE = ch / absA, alpha = atan(sh), sgn = aStrip.y;
@@ -880,8 +1000,8 @@ void main() {
     float L = vN.z - dot(vN.xy, vUv), r2 = dot(vUv, vUv), s2 = vSh * vSh;
     sd = ((s2 * (1.0 - r2) - L * L) / (2.0 * max(1e-5, length(L * vN.xy - s2 * vUv)))) * uRpx;
   } else {
-    float scalePx = uChart == 1 ? uUhp.y : uRpx;
-    sd = min(funnelDist(vUv, vN, -vSh), funnelDist(vUv, -vN, -vSh)) * scalePx;
+    vec2 uv = uChart == 4 ? bandW(vCssPos) : vUv;
+    sd = min(funnelDist(uv, vN, -vSh), funnelDist(uv, -vN, -vSh)) * pxOfUv(uv);
   }
   float a = clamp(0.5 + sd * uDpr, 0.0, 1.0) * rimCov * uColor.a * hypEdgeFade();
   if (a <= 0.002) discard;
@@ -935,7 +1055,7 @@ void main() { vAlpha = aAlpha; vCssPos = aPos; gl_Position = toNdc(aPos, uSize);
 
 export const KAGOME_POLY_FS = COMMA_FS;
 
-// Chart-aware 2-pass exact Lie-group flow blur for UHP (uChart == 1) and Klein disc (uChart == 2).
+// Chart-aware 2-pass exact Lie-group flow blur for UHP (uChart == 1), Klein disc (uChart == 2) and the band (uChart == 4).
 export const FLOW_CHART_VS = QUAD_VS;
 
 const FLOW_COMMON_HEAD = `${GLSL_HEAD}uniform sampler2D uSrc;
@@ -984,7 +1104,14 @@ vec2 uhpMobApply(vec4 m, vec2 z) {
   float invD = 1.0 / max(1e-20, dr * dr + di * di);
   return vec2(((m.x * z.x + m.y) * dr + m.x * z.y * di) * invD, z.y * invD);
 }
+// (the band in the half-plane's coordinates: the strip's middle is at uRect.xy, up is up, and zs is a zoom about it)
+vec2 bandToW(vec2 css) { vec2 z = (css - uRect.xy) / uUhp.y; return exp(z.x) * vec2(-sin(z.y), cos(z.y)); }
+vec2 bandFromW(vec2 w, float zs) { return uRect.xy + vec2(0.5 * log(max(1e-20, dot(w, w))), atan(-w.x, w.y)) * (zs * uUhp.y); }
 vec2 discToChartCss(vec2 w) {
+  if (uChart == 4) {
+    float m = dot(w, w);
+    return uRect.xy + vec2(atanh(clamp(2.0 * w.x / (1.0 + m), -0.9999999, 0.9999999)), atan(2.0 * w.y, 1.0 - m)) * uUhp.y;
+  }
   if (uChart == 1) {
     vec2 wr = vec2(uUhp.z * w.x - uUhp.w * w.y, uUhp.w * w.x + uUhp.z * w.y);
     float d = max(1e-8, wr.x * wr.x + (1.0 - wr.y) * (1.0 - wr.y));
@@ -1001,6 +1128,30 @@ void main() {
 
   if (uFast == 1 && uLabGate.y <= 0.0) {
     vec2 invCss = 1.0 / uCssSize;
+    if (uChart == 4) {
+      if (abs(cssPos.y - uRect.y) >= 1.5706 * uUhp.y) { o = encodeOut(sampleLin(uv0)); return; }
+      vec2 w = bandToW(cssPos);
+      if (uJit.x > 0.5) {
+        vec4 gs = labExp((uLabSpan.y - uLabSpan.x) * ph * invN);
+        w = uhpMobApply(vec4(gs.x + gs.z, gs.y - gs.w, -gs.y - gs.w, gs.x - gs.z), w);
+      }
+      bool plain = uJit.x <= 0.5 && abs(uZoomSpan.x) + abs(uZoomSpan.y) <= 1e-6;
+      vec4 acc = vec4(0.0);
+      float wSum = 0.0;
+      for (int j = 0; j < ${FLOW_MAX_TAPS}; j++) {
+        if (j >= uTaps) break;
+        // (a slide along the strip, the sheet's own: every place goes as far, and needs no logarithm)
+        vec4 m = uTapsMat[j];
+        vec2 posj = plain && abs(m.y) + abs(m.z) < 1e-6 ? cssPos + vec2(log(m.x / m.w) * uUhp.y, 0.0)
+          : bandFromW(uhpMobApply(m, w), exp(mix(uZoomSpan.x, uZoomSpan.y, (float(j) + ph) * invN)));
+        if (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= 0.0 && posj.y <= uCssSize.y) {
+          acc += sampleLin(clamp(posj * invCss, vec2(0.0), vec2(1.0)));
+          wSum += 1.0;
+        }
+      }
+      o = wSum > 0.0 ? encodeOut(acc / wSum) : encodeOut(sampleLin(uv0));
+      return;
+    }
     if (uChart == 1) {
       vec2 uhp = (cssPos - vec2(uRect.x, uUhp.x)) / uUhp.y;
       if (uhp.y <= 0.0001) { o = encodeOut(sampleLin(uv0)); return; }
@@ -1075,7 +1226,11 @@ void main() {
 
   vec2 w;
   float rimCovK = 1.0;
-  if (uChart == 1) {
+  if (uChart == 4) {
+    vec2 z = (cssPos - uRect.xy) / uUhp.y;
+    if (abs(z.y) >= 1.5706) { o = encodeOut(sampleLin(uv0)); return; }
+    w = vec2(sinh(z.x), sin(z.y)) / (cosh(z.x) + cos(z.y));
+  } else if (uChart == 1) {
     vec2 uhp = (cssPos - vec2(uRect.x, uUhp.x)) / uUhp.y;
     if (uhp.y <= 0.0001) { o = encodeOut(sampleLin(uv0)); return; }
     float d = uhp.x * uhp.x + (uhp.y + 1.0) * (uhp.y + 1.0);
@@ -1106,7 +1261,7 @@ void main() {
     if (j >= uTaps) break;
     float tau = mix(uLabSpan.x, uLabSpan.y, (float(j) + ph) * invN) * g;
     vec2 posj = discToChartCss(labApply(labExp(tau), w));
-    if (uChart == 2 || (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= uUhp.x && posj.y <= uCssSize.y)) {
+    if (uChart == 2 || (posj.x >= 0.0 && posj.x <= uCssSize.x && posj.y >= (uChart == 4 ? 0.0 : uUhp.x) && posj.y <= uCssSize.y)) {
       acc += sampleLin(clamp(posj / uCssSize, vec2(0.0), vec2(1.0)));
       wSum += 1.0;
     }

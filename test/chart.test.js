@@ -57,13 +57,15 @@ function checkSO21(S, label = '') {
 }
 
 test('CHARTS, CHART_NAMES, and chartOf parse hash/query parameters with disc default', () => {
-  assert.deepEqual(CHARTS, ['disc', 'uhp', 'klein']);
+  assert.deepEqual(CHARTS, ['disc', 'uhp', 'klein', 'band']);
   assert.equal(CHART_NAMES.disc, 'Poincaré disc');
   assert.equal(CHART_NAMES.uhp, 'Upper half-plane');
   assert.equal(CHART_NAMES.klein, 'Klein disc');
+  assert.equal(CHART_NAMES.band, 'Band');
 
   assert.equal(chartOf('#k=3333&chart=uhp'), 'uhp');
   assert.equal(chartOf('#chart=klein'), 'klein');
+  assert.equal(chartOf('#k=of&chart=band'), 'band');
   assert.equal(chartOf('?chart=uhp#k=23i'), 'uhp');
   assert.equal(chartOf('?k=3333&chart=klein'), 'klein');
   assert.equal(chartOf('#k=3333&chart=disc'), 'disc');
@@ -73,7 +75,7 @@ test('CHARTS, CHART_NAMES, and chartOf parse hash/query parameters with disc def
   assert.equal(chartOf(null), 'disc');
 });
 
-test('project / unproject round-trips across all 3 charts and multiple uhpAngle values', () => {
+test('project / unproject round-trips across all the charts and multiple uhpAngle values', () => {
   const angles = [0, 0.37, -1.25, Math.PI / 2, Math.PI];
   const pts = [
     ORIGIN,
@@ -414,16 +416,16 @@ test('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, so it
 });
 
 test('unprojectNearRim maps points on or just outside hyperbolic horizons into valid interior points', () => {
-  for (const chart of ['disc', 'klein', 'uhp']) {
+  for (const chart of CHARTS) {
     const G = chartGeom(chart, 1024, 768, chart === 'uhp' ? 0.35 : 0, 1);
     assert.equal(unprojectNearRim(G, G.cx, G.cy - 40), null, `${chart}: interior point returns null`);
-    const onRim = chart === 'uhp' ? [G.cx + 50, G.y0] : [G.cx + G.Rpx, G.cy];
+    const onRim = chart === 'uhp' ? [G.cx + 50, G.y0] : chart === 'band' ? [G.cx + 50, G.yTop] : [G.cx + G.Rpx, G.cy];
     assert.equal(unproject(G, onRim[0], onRim[1]), null, `${chart}: strict unproject on rim returns null`);
     const near = unprojectNearRim(G, onRim[0], onRim[1]);
     assert.ok(near && near.p && near.p.every(Number.isFinite) && near.p[2] > 1, `${chart}: rim center resolves`);
-    const justOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 4] : [G.cx + G.Rpx + 4, G.cy];
+    const justOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 4] : chart === 'band' ? [G.cx + 50, G.yTop - 4] : [G.cx + G.Rpx + 4, G.cy];
     assert.ok(unprojectNearRim(G, justOut[0], justOut[1]), `${chart}: within 8px outside rim resolves`);
-    const farOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 20] : [G.cx + G.Rpx + 20, G.cy];
+    const farOut = chart === 'uhp' ? [G.cx + 50, G.y0 + 20] : chart === 'band' ? [G.cx + 50, G.yTop - 20] : [G.cx + G.Rpx + 20, G.cy];
     assert.equal(unprojectNearRim(G, farOut[0], farOut[1]), null, `${chart}: well outside rim returns null`);
   }
 });

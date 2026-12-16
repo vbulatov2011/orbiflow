@@ -8,7 +8,7 @@ import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
 import { WEAVE, euclidGroupsOf } from './flat-weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME } from './weaving.js';
 import { framesOf, fixedEuclidFigures } from './commas.js';
-import { chartGeom } from './chart.js';
+import { straightRim, chartGeom } from './chart.js';
 import { riemannConeRadius, riemannLineRadius } from './euclid-chart.js';
 import { keyOf } from './tree.js';
 
@@ -183,7 +183,7 @@ export function createSceneHelper(deps) {
     // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
     // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
     // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
-    const glPad = print.kind === 'chain' && disc.hasChainGL() && !isHalfPlane(deps.page.view.chartKind) ? 0.35 : 0;
+    const glPad = print.kind === 'chain' && disc.hasChainGL() && !straightRim(deps.page.view.chartKind) ? 0.35 : 0;
     // (a band, or a figure, comes into a corner of the picture from a copy whose middle is further out by its reach; and
     // the copies fade over the scene's last 0.65, chain-gl-layers.js, setFadeZUniform. While the corners lie outside the
     // disc all that happens at its rim. Zoomed in until they lie inside, it happened in the picture: on 3333 at zoom 2.5,
@@ -341,7 +341,8 @@ export function createSceneHelper(deps) {
       // so fast WebGL2 Voronoi/chainmail never pops outer rings when grabbing a Twist or Length slider.
       rBase = rBase <= 4.6 ? rBase : 4.6 + 0.65 * Math.tanh((rBase - 4.6) / 0.65);
     }
-    const useDirCull = m.kind === 'H' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
+    // (the band reaches as far behind a slide as before it, at the size its middle has: no side of it is left out)
+    const useDirCull = m.kind === 'H' && chartKind !== 'band' && !m.st.elementary && !preRaw && !paneOn && lodGov.jsEma > 4.5 && lodGov.lod >= 0.25 && lodGov.hasDir;
     let dirCull = null;
     if (useDirCull) {
       const jsLod = lodGov.jsEma > 3.5 ? Math.min(1, (lodGov.jsEma - 3.5) / 5.0) : 0;
@@ -350,18 +351,19 @@ export function createSceneHelper(deps) {
       dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: deps.getProtoStats() };
     }
     let uhpCull = null;
-    if (m.kind === 'H' && !preRaw && !paneOn && isHalfPlane(chartKind) && !inLodStill) {
+    if (m.kind === 'H' && !preRaw && !paneOn && straightRim(chartKind) && !inLodStill) {
       const box = disc.rect();
       if (box && box.width > 0 && box.height > 0) {
-        const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);
+        const G = chartGeom(chartKind, box.width, box.height, uhpAngle, patZoom), band = chartKind === 'band';
         let maxReach = 0, fromFrame = 0;
         if (!marksAlone && deps.strandy() && collar) for (let i = 0; i < collar.length; i++) if (collar[i]) { if (collar[i].reach > maxReach) maxReach = collar[i].reach; fromFrame = Math.max(fromFrame, frameReach(collar[i])); }
         const marksOnly = !!marksAlone || (deps.fluidy() && !deps.strandy());
         const reach = maxReach > 0 ? maxReach : marksOnly ? 0.12 : 1.6;
         const er = Math.exp(reach + (marksOnly ? 0.15 : 0.6));
         uhpCull = {
-          cosA: G.cosA,
-          sinA: G.sinA,
+          ...(band ? { band: true } : null),
+          cosA: band ? 1 : G.cosA,
+          sinA: band ? 0 : G.sinA,
           maxDen: Math.max(10, (G.S * er) / (marksOnly ? 8.0 : (moving ? 2.5 : 1.0))),
           uMax: G.W / (2 * G.S) + er * 0.65 + 1.5,
           // (how far a band goes from the place its copy is told by, for the walk until the pane has measured it)

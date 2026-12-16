@@ -8,6 +8,7 @@
 import { buildFluidDomain, domainShapeKey, tcAddressText, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
 import { torusRaster } from './torus-raster.js';
 import { euclidSubtype } from './euclid-chart.js';
+import { chartGeom } from './chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { createStrokeRound, strokePeriod, BRUSH_SLOTS } from './stroke-round.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
@@ -1033,7 +1034,9 @@ export function createFluidLoop(deps) {
     // (gapScale). `open` alone does not say it: a frame one tick late on a 120 Hz screen has a step of a frame and a
     // half under a shutter of two frames, open 1.33, which read as "half of open" left the last third of the step out.
     const exposed = Math.min(1, p.openSec / p.stepSec) * gapScale;
-    const chartScale = (pic.kind === 'H' && chartKind === 'klein') ? 2.0 : 1.0;
+    const rpxNow = (disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H);
+    // (the band's middle line is drawn as a disc's of twice its unit is)
+    const chartScale = pic.kind === 'H' && chartKind === 'klein' ? 2.0 : pic.kind === 'H' && chartKind === 'band' ? (2 * chartGeom('band', W, H, 0, zoom).S) / rpxNow : 1.0;
     let px = 0;
     if (pic.kind === 'E' && chartKind === 'ring') {
       const Ge = disc && typeof disc.euclidGeom === 'function' ? disc.euclidGeom() : null;

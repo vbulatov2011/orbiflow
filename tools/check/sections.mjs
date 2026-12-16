@@ -274,5 +274,6 @@ export const FILES = [
   'motion/play-way-dial-every-surface.mjs',
   'motion/sphere-switch-zoom-and-play-no-skips.mjs',
   'scrolls/clocks-paint-overlay-and-nearest-scroll-colour.mjs',
+  'pane/the-band-hyperbolic-strip.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

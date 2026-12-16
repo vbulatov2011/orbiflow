@@ -70,8 +70,8 @@ test('a view\'s name has a capital for its first letter and for a person\'s name
     const inLine = f === 'H' ? CHART_NEXT[id] : f.startsWith('S_') ? SPHERE_CHART_NEXT[id] : euclidChartNext(id, f);
     assert.ok(words(inLine).every(low), `${f}/${id}, in a sentence: "${inLine}"`);
   }
-  assert.equal(said.length, 18);
-  assert.deepEqual(said.slice(0, 6), ['Poincaré disc', 'Upper half-plane', 'Klein disc', '3D globe', 'Stereographic', 'Peirce quincuncial']);
+  assert.equal(said.length, 19);
+  assert.deepEqual(said.slice(0, 7), ['Poincaré disc', 'Upper half-plane', 'Klein disc', 'Band', '3D globe', 'Stereographic', 'Peirce quincuncial']);
 });
 
 test('viewRows: the page\'s order and the charts\' names, with one row in front', () => {

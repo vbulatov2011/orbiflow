@@ -26,7 +26,7 @@ import { UPRIGHT } from '../src/play-line.js';
 import { createPlayMotion } from '../src/play-motion.js';
 import { stepSphere } from '../src/sphere.js';
 import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
-import { defaultUhpAngle } from '../src/chart.js';
+import { CHARTS, defaultUhpAngle } from '../src/chart.js';
 import { FAMOUS } from '../src/famous-data.js';
 import { installPathPop } from '../src/page-ui-input.js';
 import { createSkipLogger } from '../src/skip-log.js';
@@ -583,7 +583,7 @@ test('every Play slide, spin and turn eases from the current picture to the requ
   for (const entry of FAMOUS.entries) {
     const sig = entry.ascii || entry.id || entry.sig, m = makeModel(parseSignature(sig));
     if (m.kind === 'B') continue;
-    for (const chartKind of m.kind === 'H' ? ['disc', 'klein', 'uhp'] : ['disc']) {
+    for (const chartKind of m.kind === 'H' ? CHARTS : ['disc']) {
       const { ctrl } = makePageRig(sig, { chartKind, angle: defaultUhpAngle(m) });
       ctrl.goOn(true);
       const q = ctrl.getPlay(), msg = sig + ' ' + chartKind;

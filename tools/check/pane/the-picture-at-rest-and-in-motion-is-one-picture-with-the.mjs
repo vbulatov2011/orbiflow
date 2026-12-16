@@ -40,9 +40,9 @@ section('the picture at rest and in motion is one picture: with the scissors on 
     ok(got.every((g) => g.went > 1e-3 && g.back < 2e-4) && worst < 1, `${name}: as a motion ends the picture is the one at rest, with the scissors off and on`, `(${got.map((g) => `${g.is} ${g.pct.toFixed(2)} %`).join(', ')}${got.some((g) => g.back >= 2e-4) ? '; NOT BACK' : ''})`);
     await sc.close();
   }
-  for (const chart of ['klein', 'uhp']) {
+  for (const chart of ['klein', 'uhp', 'band']) {
     const { sc, P } = await at(`k=2345&print=chain&chart=${chart}&dec=1`), g = await seam(P);
-    ok(g.went > 1e-3 && g.back < 2e-4 && g.pct < 1, `2345 with the scissors on, ${chart === 'klein' ? "Klein's chart" : 'the half-plane'}: the same`, `(${g.pct.toFixed(2)} %)`);
+    ok(g.went > 1e-3 && g.back < 2e-4 && g.pct < 1, `2345 with the scissors on, ${chart === 'klein' ? "Klein's chart" : chart === 'band' ? 'the band' : 'the half-plane'}: the same`, `(${g.pct.toFixed(2)} %)`);
     await sc.close();
   }
   {

@@ -1,6 +1,8 @@
 // marks.js — crystallographic order marks (2-lens, 3..9 n-gons, >=10 ring/badge) and shared mirror ink palette.
 // Angles follow each copy's frame (`framesOf`), so orientations evolve continuously under sliders and re-cutting.
 
+import { BAND_ID, bandCurve, bandLineScale } from './chart.js';
+
 const TAU = 2 * Math.PI;
 /** Max mark screen radius (px). */
 export const MARK_MAX = 5;
@@ -369,6 +371,12 @@ export function hypLineScreenRuns(G, W, H, cx, cy, Rpx, isUhp, isKlein, n, orien
     if (cur && cur.length >= 2) runs.push(cur);
     return runs;
   };
+  if (G && G.chartId === BAND_ID) {
+    if (!bandLineScale(G, [n0, n1, n2], 24)) return [];
+    const pts = bandCurve(G, [n0, n1, n2], 0, 24);
+    if (sgn < 0) pts.reverse();
+    return splitRuns(pts);
+  }
   if (isUhp) {
     const nx = G.cosA * n0 - G.sinA * n1, ny = G.sinA * n0 + G.cosA * n1, nz = n2;
     const a = nz - ny, b = nz + ny;

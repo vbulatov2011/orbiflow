@@ -7,6 +7,7 @@ import { cullHypBall } from '../src/chain-gl-layers.js';
 import { chartGeom, projectInto } from '../src/chart.js';
 import { psuMaxTravel } from '../src/vendor/motion/motion-60hz.js';
 import { softEnd } from '../src/exposure.js';
+import { CHARTS, straightRim } from '../src/chart.js';
 import { fakeCanvas, swapGlobals } from './_dom.js';
 
 function makeChainMock() {
@@ -90,14 +91,14 @@ function makeChainMock() {
 }
 
 // How far behind the pose each tap of a recorded pass stands, in seconds, read back from the matrices the shader was
-// handed: a boost of rate `b` in the disc and in Klein's chart, the same as a Möbius map in the half-plane, a shift of
+// handed: a boost of rate `b` in the disc and in Klein's chart, the same as a Möbius map in the half-plane and the band, a shift of
 // `b * scalePx` pixels a second on the plane.
 function tapTausOf(pass, { b, chart = 'disc', scalePx = 1 }) {
   const n = pass.uniforms.uTaps, m = pass.uniforms.uTapsMat, out = [];
   for (let j = 0; j < n; j++) {
     const o = j * 4;
     if (chart === 'plane') out.push(m[o + 2] / (b * scalePx));
-    else if (chart === 'uhp') out.push(Math.asinh(Math.hypot(0.5 * (m[o + 1] + m[o + 2]), 0.5 * (m[o] - m[o + 3]))) / b);
+    else if (straightRim(chart)) out.push(Math.asinh(Math.hypot(0.5 * (m[o + 1] + m[o + 2]), 0.5 * (m[o] - m[o + 3]))) / b);
     else out.push(Math.asinh(Math.hypot(m[o + 2], m[o + 3])) / b);
   }
   return out;
@@ -234,8 +235,8 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
     assert.equal(discBox.passes, 2);
     assert.equal(discBox.effectiveTaps, expectEven('disc, plain two passes', 2, { b: 1.2 }, 1 / 60));
 
-    // 3. UHP / Klein chart blur (runChartBlurPass): the same contract
-    for (const chart of ['uhp', 'klein']) {
+    // 3. The blur of the other charts (runChartBlurPass): the same contract
+    for (const chart of CHARTS.filter((c) => c !== 'disc')) {
       for (const tent of [true, false]) {
         fromRest();
         const res = chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
@@ -250,7 +251,7 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
 
     // The two lists prepared for Play must not carry over a changed line, pole or
     // a warp that has to go back to a different anchor.
-    for (const chart of ['disc', 'klein', 'uhp']) {
+    for (const chart of CHARTS) {
       const run = (br, angle, reprojPsu = null) => {
         fromRest();
         chain.applyBlurToFbo(target.sharpTex, null, 1800, 1400, {
@@ -265,7 +266,7 @@ test('chain-gl blur passes are strictly unidirectional trailing (tau >= 0, zero 
       assert.ok(chain.blurInfo().preparedTaps > prepared);
       assert.notDeepEqual(run(-1.31, 0.3), first);
       if (chart === 'uhp') assert.notDeepEqual(run(1.31, 0.6), first);
-      else assert.notDeepEqual(run(1.31, 0.3, [1.1, 0, 0.45, 0]), first);
+      else if (!straightRim(chart)) assert.notDeepEqual(run(1.31, 0.3, [1.1, 0, 0.45, 0]), first);   // (a picture with a straight rim is drawn afresh, never warped from an older one)
       assert.deepEqual(run(1.31, 0.3), first);
     }
 

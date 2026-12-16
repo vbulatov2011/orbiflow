@@ -855,6 +855,18 @@ function geoMaxHexR(geo) {
 }
 
 /**
+ * The window of the band (chart.js), for the same walks: `xHalf` to either side along its line, `maxDen` up and down (the
+ * height of a place over the line, as sinh of its distance), and `slack`, how far from its middle a tile may reach. The
+ * tests are those of the half-plane's window with other numbers in them: `den` is a place's height z itself, and what is
+ * held under maxDen is its distance from the line. A tile's middle at (a, n, z) is let in where a <= T z + sh, T the tanh
+ * of xHalf: it is then within `slack` of the upright line at xHalf, or on this side of it.
+ */
+function bandWindow(xHalf, slack, maxDen, coreZ) {
+  const T = Math.tanh(xHalf);
+  return { band: true, cosA: 1, sinA: 0, xHalf, slack, xMin: -T, xMax: T, maxDen, sh: Math.sinh(slack) / Math.cosh(xHalf), coreZ };
+}
+
+/**
  * Normalize a UHP viewport frustum spec into fast hyperboloid-space rejection bounds:
  *   den = cz - ry <= maxDen  AND  xMin * den - sh <= rx <= xMax * den + sh
  * where (rx, ry) = rot(uhpAngle) * (cx, cy).
@@ -864,6 +876,7 @@ function geoMaxHexR(geo) {
  */
 function normalizeUhpFrustum(raw, geo) {
   if (!raw || !flag('uhp.frustumPrune')) return null;
+  if (raw.band) return bandWindow(raw.xHalf, raw.slack, raw.maxDen, raw.coreZ || 0);
   let cosA = 1, sinA = 0, xMin = -Infinity, xMax = Infinity, maxDen = Infinity, sh = 0, coreZ = 0;
   if (Array.isArray(raw)) {
     xMin = Number.isFinite(raw[0]) ? raw[0] : -Infinity;
@@ -898,13 +911,14 @@ function uhpPointInFrustum(uf, cx, cy, cz) {
   if (uf.coreZ > 0 && cz <= uf.coreZ) return true;
   const rx = uf.cosA * cx - uf.sinA * cy;
   const ry = uf.sinA * cx + uf.cosA * cy;
-  const den = cz - ry;
-  return den <= uf.maxDen && rx >= uf.xMin * den - uf.sh && rx <= uf.xMax * den + uf.sh;
+  const den = uf.band ? cz : cz - ry;
+  return (uf.band ? Math.abs(ry) : den) <= uf.maxDen && rx >= uf.xMin * den - uf.sh && rx <= uf.xMax * den + uf.sh;
 }
 
 function uhpFrustumCovers(prev, next) {
   if (!prev && !next) return true;
-  if (!prev || !next) return false;
+  if (!prev || !next || !prev.band !== !next.band) return false;
+  if (prev.band) return next.xHalf <= prev.xHalf + 0.04 && next.slack <= prev.slack + 0.04 && next.maxDen <= prev.maxDen * 1.04 && (next.coreZ || 0) <= (prev.coreZ || 0) * 1.02 + 1e-6;
   return Math.abs(prev.cosA - next.cosA) < 1e-5
     && Math.abs(prev.sinA - next.sinA) < 1e-5
     && next.xMin >= prev.xMin - 0.04
@@ -916,7 +930,8 @@ function uhpFrustumCovers(prev, next) {
 
 function uhpFrustumEqual(a, b) {
   if (!a && !b) return true;
-  if (!a || !b) return false;
+  if (!a || !b || !a.band !== !b.band) return false;
+  if (a.band) return Math.abs(a.xHalf - b.xHalf) < 0.02 && Math.abs(a.slack - b.slack) < 0.02 && Math.abs(a.maxDen - b.maxDen) <= 0.02 * Math.max(1, a.maxDen) && Math.abs((a.coreZ || 0) - (b.coreZ || 0)) <= 0.02 * Math.max(1, a.coreZ || 0);
   return Math.abs(a.cosA - b.cosA) < 1e-5
     && Math.abs(a.sinA - b.sinA) < 1e-5
     && Math.abs(a.xMin - b.xMin) < 0.02
@@ -949,7 +964,7 @@ export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000,
     if (uf && !uhpPointInFrustum(uf, scx, scy, scz)) uf = null;
     const uCos = uf ? uf.cosA : 0, uSin = uf ? uf.sinA : 0;
     const uXMin = uf ? uf.xMin : -Infinity, uXMax = uf ? uf.xMax : Infinity;
-    const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0, uCoreZ = uf ? uf.coreZ : 0;
+    const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0, uCoreZ = uf ? uf.coreZ : 0, uBand = !!uf && !!uf.band;
     seen.addXYZ(start.y, start.par, scx, scy, scz);
     for (let q = 0; q < out.length && out.length < max; q++) {
       const t = out[q], list = nb[t.y][t.par], a = t.M;
@@ -973,8 +988,8 @@ export function tilesWithin(geo, zmax, { from = null, cross = null, max = 60000,
         if (uf && cz > uCoreZ) {
           const rx = uCos * cx - uSin * cy;
           const ry = uSin * cx + uCos * cy;
-          const den = cz - ry;
-          if (den > uMaxDen || rx < uXMin * den - uSh || rx > uXMax * den + uSh) continue;
+          const den = uBand ? cz : cz - ry;
+          if ((uBand ? Math.abs(ry) : den) > uMaxDen || rx < uXMin * den - uSh || rx > uXMax * den + uSh) continue;
         }
         if (!seen.addXYZ(r.y, r.par, cx, cy, cz)) continue;
         out.push({ y: r.y, par: r.par, M: mul(a, r.M) });
@@ -1107,7 +1122,7 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
   if (uf && !uhpPointInFrustum(uf, firstMc[2], firstMc[5], firstMc[8])) uf = null;
   const uCos = uf ? uf.cosA : 0, uSin = uf ? uf.sinA : 0;
   const uXMin = uf ? uf.xMin : -Infinity, uXMax = uf ? uf.xMax : Infinity;
-  const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0, uCoreZ = uf ? uf.coreZ : 0;
+  const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0, uCoreZ = uf ? uf.coreZ : 0, uBand = !!uf && !!uf.band;
   const first = { y: start.y, par: start.par, M: start.M, Mc: firstMc }, out = [first];
   try {
     seen.addXYZ(first.y, first.par, firstMc[2], firstMc[5], firstMc[8]);
@@ -1153,8 +1168,8 @@ export function tilesNear(geo, R, { from = null, max = 60000, dirCull = null, uh
           }
           const rx = uCos * cx - uSin * cy;
           const ryU = uSin * cx + uCos * cy;
-          const den = cz - ryU;
-          if (den > uMaxDen || rx < uXMin * den - uSh || rx > uXMax * den + uSh) continue;
+          const den = uBand ? cz : cz - ryU;
+          if ((uBand ? Math.abs(ryU) : den) > uMaxDen || rx < uXMin * den - uSh || rx > uXMax * den + uSh) continue;
         }
         if (!haveXY) {
           cx = a0 * b2 + a1 * b5 + a2 * b8;
@@ -1350,6 +1365,7 @@ export function createIncrementalTiler() {
     const chA = Math.cosh(AHEAD_MARGIN), shA = Math.sinh(AHEAD_MARGIN);
     const scale = Math.exp(AHEAD_MARGIN);
     const coreZ = uf.coreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uf.coreZ)) + AHEAD_MARGIN) : 0;
+    if (uf.band) return bandWindow(uf.xHalf + AHEAD_MARGIN, uf.slack, uf.maxDen * scale, coreZ);
     return {
       cosA: uf.cosA,
       sinA: uf.sinA,
@@ -1422,7 +1438,7 @@ export function createIncrementalTiler() {
     const uCos = useUf ? useUf.cosA : 0, uSin = useUf ? useUf.sinA : 0;
     const uXMin = useUf ? useUf.xMin : -Infinity, uXMax = useUf ? useUf.xMax : Infinity;
     const uMaxDen = useUf ? useUf.maxDen : Infinity, uSh = useUf ? useUf.sh : 0;
-    const uCoreZ = useUf ? useUf.coreZ : 0;
+    const uCoreZ = useUf ? useUf.coreZ : 0, uBand = !!useUf && !!useUf.band;
     let q = job.q, processed = 0;
     for (; q < into.length && into.length < max; q++) {
       const t = into[q], list = nb[t.y][t.par], a = t.Mca;
@@ -1440,9 +1456,9 @@ export function createIncrementalTiler() {
           haveXY = true;
           const rx = uCos * cx - uSin * cy;
           const ryU = uSin * cx + uCos * cy;
-          const den = cz - ryU;
+          const den = uBand ? cz : cz - ryU;
           const coreBit = cz <= uCoreNearZ ? 1 : 0;
-          if (den > uMaxDen) { bMask |= 2 | coreBit; continue; }
+          if ((uBand ? Math.abs(ryU) : den) > uMaxDen) { bMask |= 2 | coreBit; continue; }
           if (rx < uXMin * den - uSh) { bMask |= 4 | coreBit; continue; }
           if (rx > uXMax * den + uSh) { bMask |= 8 | coreBit; continue; }
         }
@@ -1748,13 +1764,14 @@ export function createIncrementalTiler() {
     const uCos = uf ? uf.cosA : 0, uSin = uf ? uf.sinA : 0;
     const uXMin = uf ? uf.xMin : -Infinity, uXMax = uf ? uf.xMax : Infinity;
     const uMaxDen = uf ? uf.maxDen : Infinity, uSh = uf ? uf.sh : 0;
-    const uCoreZ = uf ? uf.coreZ : 0;
+    const uCoreZ = uf ? uf.coreZ : 0, uBand = !!uf && !!uf.band;
+    const evBand = uBand ? bandWindow(uf.xHalf + 0.15, uf.slack + 0.1, uf.maxDen, 0) : null;
     const evCoreZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 0.15) : 0;
     const uCoreNearZ = uCoreZ > 0 ? Math.cosh(Math.acosh(Math.max(1, uCoreZ)) + 2 * maxHexR + 0.15) : 0;
-    const evXMin = uf ? (Number.isFinite(uXMin) ? uXMin - 0.12 : -Infinity) : -Infinity;
-    const evXMax = uf ? (Number.isFinite(uXMax) ? uXMax + 0.12 : Infinity) : Infinity;
+    const evXMin = evBand ? evBand.xMin : uf ? (Number.isFinite(uXMin) ? uXMin - 0.12 : -Infinity) : -Infinity;
+    const evXMax = evBand ? evBand.xMax : uf ? (Number.isFinite(uXMax) ? uXMax + 0.12 : Infinity) : Infinity;
     const evMaxDen = uf ? uMaxDen * 1.161834242728283 : Infinity;
-    const evSh = uf ? uSh * 1.161834242728283 + 0.15 : 0;
+    const evSh = evBand ? evBand.sh : uf ? uSh * 1.161834242728283 + 0.15 : 0;
 
     evicted.length = 0;
     let write = 0, reusedCount = 0, minGap = Infinity;
@@ -1776,13 +1793,13 @@ export function createIncrementalTiler() {
         } else {
           const rx = uCos * mc2 - uSin * mc5;
           const ryU = uSin * mc2 + uCos * mc5;
-          const den = m8 - ryU;
-          if (m8 > evCoreZ && (den > evMaxDen || rx < evXMin * den - evSh || rx > evXMax * den + evSh)) {
+          const den = uBand ? m8 : m8 - ryU, far = uBand ? Math.abs(ryU) : den;
+          if (m8 > evCoreZ && (far > evMaxDen || rx < evXMin * den - evSh || rx > evXMax * den + evSh)) {
             activeSet.deleteAt(ty, t.par, a2, a5, a8, i);
             evicted.push(t);
             continue;
           }
-          inFrustum = den <= uMaxDen && rx >= uXMin * den - uSh && rx <= uXMax * den + uSh;
+          inFrustum = far <= uMaxDen && rx >= uXMin * den - uSh && rx <= uXMax * den + uSh;
         }
       }
       const m6 = rv6 * a0 + rv7 * a3 + rv8 * a6;
@@ -1863,7 +1880,7 @@ export function createIncrementalTiler() {
       for (let i = 0; i < existingCount; i++) {
         if (active[i].isBoundary) queue.push(active[i]);
       }
-    } else if (uf && !swapped && !rShrinkDrop && !fShrank && (stepDist > 1e-11 || stepRot > 1e-11)) {
+    } else if (uf && !uBand && !swapped && !rShrinkDrop && !fShrank && (stepDist > 1e-11 || stepRot > 1e-11)) {
       const si0 = stepInv[0], si1 = stepInv[1], si2 = stepInv[2];
       const si3 = stepInv[3], si4 = stepInv[4], si5 = stepInv[5];
       const si6 = stepInv[6], si7 = stepInv[7], si8 = stepInv[8];
@@ -1940,9 +1957,9 @@ export function createIncrementalTiler() {
           haveCmXY = true;
           const rx = uCos * cm2 - uSin * cm5;
           const ryU = uSin * cm2 + uCos * cm5;
-          const den = cm8 - ryU;
+          const den = uBand ? cm8 : cm8 - ryU;
           const coreBit = cm8 <= uCoreNearZ ? 1 : 0;
-          if (den > uMaxDen) { bMask |= 2 | coreBit; continue; }
+          if ((uBand ? Math.abs(ryU) : den) > uMaxDen) { bMask |= 2 | coreBit; continue; }
           if (rx < uXMin * den - uSh) { bMask |= 4 | coreBit; continue; }
           if (rx > uXMax * den + uSh) { bMask |= 8 | coreBit; continue; }
         }

@@ -10,7 +10,7 @@ import assert from 'node:assert/strict';
 import { makeModel, parseSignature, featuresOf } from '../src/model.js';
 import { scene } from '../src/pattern.js';
 import { printOf } from '../src/prints.js';
-import { chartGeom } from '../src/chart.js';
+import { CHARTS, chartGeom } from '../src/chart.js';
 import { drawRibbonsLayer } from '../src/chain-gl-layers.js';
 import { parseHexRgb } from '../src/gl-math.js';
 
@@ -83,7 +83,7 @@ test('a pebble\'s rim is drawn by the rim\'s own copies, wherever the picture st
   }
   for (const sig of ['237', '*2345', '2345', '23oo', '*237', 'oo', '222i']) {
     const m = makeModel(parseSignature(sig)), sc = scene(m, 5.2);
-    for (const chart of ['disc', 'uhp', 'klein']) for (const zoom of [1, 1.7, 2.5]) same(m, sc, { chart, zoom }, `${sig} in the ${chart} at zoom ${zoom}`);
+    for (const chart of CHARTS) for (const zoom of [1, 1.7, 2.5]) same(m, sc, { chart, zoom }, `${sig} in the ${chart} at zoom ${zoom}`);
   }
   assert.ok(looked > 150 && unlike > 60, `the two lists differ in many of the pictures looked at (${unlike} of ${looked})`);
 });

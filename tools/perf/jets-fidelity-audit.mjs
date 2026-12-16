@@ -66,6 +66,8 @@ function sphereChartsForCompat(subtype) {
  *   - Hyperbolic `uhp`: default center stands at `y = 1` where `G.S = 0.38 * min(W, H) * zoom`; `dz_P / dz_UHP = 1/2`
  *     at `i` (`w = (z - i)/(z + i)` has `|dw/dz| = 1/2`), so 1 Poincaré unit = `2 * G.S * dpr` phys px at `y = 1`
  *     (and grows linearly as `2 * G.S * y * dpr` toward the top of UHP!).
+ *   - Hyperbolic `band`: the strip is `pi` units of the plane across the picture's height, so `G.S = H / pi * zoom`, and as in the
+ *     half-plane 1 Poincaré unit = `2 * G.S * dpr` phys px, on the middle line (and fewer toward the two edges, by the cosine).
  *   - Spherical `globe` / `stereo` / `peirce` / `projdisc` / `lambert`: cubemap face spans `[-1, 1]` (= 2 units = `pi/2` rad across center)
  *     over `cubeFaceRes` texels -> 1 texel at face center is `2 / cubeFaceRes` rad.
  *     On `globe` (radius `Rpx * zoom`), 1 rad at center = `Rpx * zoom * dpr` phys px.
@@ -101,7 +103,7 @@ export function computeCenterPpt(domain, chart, {
     const adaptiveHi = !isPhone && (
       z >= 1.75
       || (chart === 'klein' && hMax >= 0.72)
-      || (chart === 'uhp' && hMax >= 0.85)
+      || ((chart === 'uhp' || chart === 'band') && hMax >= 0.85)
     );
     const dRes = dyeRes || (isPhone ? 256 : (adaptiveHi ? 1024 : 512));
     const sRes = simRes || (isPhone ? 128 : 160);
@@ -111,6 +113,8 @@ export function computeCenterPpt(domain, chart, {
     } else if (chart === 'uhp') {
       const S = 0.38 * minDim * z;
       poincareUnitPhysPx = 2.0 * S * Math.max(0.25, uhpY) * dpr;
+    } else if (chart === 'band') {
+      poincareUnitPhysPx = 2.0 * (height / Math.PI) * z * dpr;
     } else {
       // disc (Poincaré)
       poincareUnitPhysPx = Rpx * dpr * z;
@@ -275,7 +279,7 @@ export function measureRoiPixelation(rgba, w, h) {
 
 /**
  * Run the exact analytic fidelity audit across all 99 famous orbifolds (plus any extra signatures)
- * and all supported charts for each geometry (`H`: disc/uhp/klein; `S`: globe/stereo/peirce + projdisc/lambert by subtype; `E`: plane/frieze).
+ * and all supported charts for each geometry (`H`: disc/uhp/klein/band; `S`: globe/stereo/peirce + projdisc/lambert by subtype; `E`: plane/frieze).
  */
 export function auditAllFamousAnalytic(opts = {}) {
   const rows = [];
@@ -291,7 +295,7 @@ export function auditAllFamousAnalytic(opts = {}) {
     }
     if (!domain) continue;
     const charts = domain.kind === 'H'
-      ? ['disc', 'uhp', 'klein']
+      ? ['disc', 'uhp', 'klein', 'band']
       : domain.kind === 'S'
         ? sphereChartsForCompat(sphereSubtypeCompat(model))
         : [domain.frieze ? 'frieze' : 'plane'];

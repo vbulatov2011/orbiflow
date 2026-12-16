@@ -1,6 +1,7 @@
 // fluid-gl-cusps.js — Hyperbolic cusp visibility probing and adaptive pacing schedule for fluid-gl.js.
 
 import { flag } from './flags.js';
+import { bandPoint, toBand, BAND_ID } from './chart.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { deviceView } from './device-profile.js';
 import { cuspCadence, cuspZoomedNext } from './plan-fluid-parts.js';
@@ -92,6 +93,11 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
         qPicZ = (r2 + 1) / (2 * uy);
         qPicX = G.cosA * rx + G.sinA * ry;
         qPicY = -G.sinA * rx + G.cosA * ry;
+      } else if (chartId === BAND_ID) {
+        const by = (cy - py) / G.S;
+        if (!(Math.abs(by) < 1.56)) continue;
+        const p = bandPoint((px - cx) / G.S, by);
+        qPicX = p[0]; qPicY = p[1]; qPicZ = p[2];
       } else if (chartId === 2) {
         const kx = (px - cx) / Rpx;
         const ky = -(py - cy) / Rpx;
@@ -189,6 +195,10 @@ export function updateCuspVisibility(state, domain, G, cx, cy, Rpx, W, H, M, inr
         sx = cx + ux * G.S;
         sy = G.y0 - uy * G.S;
       }
+    } else if (chartId === BAND_ID) {
+      const b = toBand([pxH, pyH, pzH]);
+      sx = cx + b[0] * G.S;
+      sy = cy - b[1] * G.S;
     } else if (chartId === 2) {
       sx = cx + (pxH / pzH) * Rpx;
       sy = cy - (pyH / pzH) * Rpx;

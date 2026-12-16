@@ -5,7 +5,7 @@ import {
   markRadius, marked, markAngle, MARK_UNIT, MARK_FADE, mirrorInk4, transInk4,
   clipSegmentRect, hypLineScreenRuns, polylineArrowPlacements, cuspArcParams,
 } from './marks.js';
-import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen, funnelView } from './chart.js';
+import { projectInto, scaleMax, markAngleChart, projectIdeal, uhpReachSeen, funnelView, bandReachSeen, bandLineScale, BAND_ID } from './chart.js';
 import { discLine } from './arcs.js';
 import {
   rgbaOverGroundToLin, inkAsInLight,
@@ -54,7 +54,7 @@ const toColor4Over = (rgba, sharpLinear, gRgb, gCol) => (
 
 function setFadeZUniform(gl, uFadeZ, isEuclid, G, sceneR, open = false) {
   if (uFadeZ === undefined || uFadeZ === null) return;
-  if (!isEuclid && G.chartId !== 1 && sceneR > 2.5 && !open) {
+  if (!isEuclid && G.chartId !== 1 && G.chartId !== BAND_ID && sceneR > 2.5 && !open) {
     gl.uniform2f(uFadeZ, Math.cosh(sceneR - 0.65), Math.cosh(sceneR - 0.03));
   } else {
     gl.uniform2f(uFadeZ, 0.0, 0.0);
@@ -108,14 +108,27 @@ function writeConeInst(buf, idx, px, py, r, sw, fill, stroke, nn = 0, ang = 0) {
 
 /** Hyp Disc/UHP/Klein ball-bound frustum/scale cull; returns k0 (>= 0) or -1 if culled. */
 export function cullHypBall(frame, entry, T, minScale, pad = 0) {
-  const { G, W, isDisc, isUhp, isKlein, useCull } = frame;
+  const { G, W, isDisc, isUhp, isBand, isKlein, useCull } = frame;
   if (!useCull || frame.isEuclid || T[8] < 1) return 0;
   const chartId = isUhp ? 1 : isKlein ? 2 : isDisc ? 0 : G?.chartId;
-  if (chartId !== 0 && chartId !== 1 && chartId !== 2) return 0;
+  if (chartId !== 0 && chartId !== 1 && chartId !== 2 && chartId !== BAND_ID) return 0;
   const p0x = T[2], p0y = T[5], p0z = T[8];
   const H = frame.H ?? G.H;
   const hasBox = Number.isFinite(W) && W > 0 && Number.isFinite(H) && H > 0;
   const coshMaxR = entry.coshMaxR ?? 0.5 * (entry.maxScaleMul + entry.expNegMaxR);
+  if (isBand || chartId === BAND_ID) {
+    const c = 1 / Math.sqrt(1 + p0y * p0y), k0 = G.S * c;
+    if (k0 * entry.maxScaleMul <= minScale) return -1;
+    if (hasBox) {
+      const sx0 = G.cx + G.S * Math.asinh(p0x * c), rx = G.S * Math.asinh(entry.sinhMaxR * c) + pad;
+      if (sx0 + rx < 0 || sx0 - rx > W) return -1;
+      if (G.yTop < 0 || G.y0 > H) {
+        const d0 = Math.asinh(p0y), r = Math.asinh(entry.sinhMaxR);
+        if (G.cy - G.S * Math.atan(Math.sinh(d0 - r)) + pad < 0 || G.cy - G.S * Math.atan(Math.sinh(d0 + r)) - pad > H) return -1;
+      }
+    }
+    return k0;
+  }
   if (chartId === 0) {
     const k0 = G.Rpx / (1 + p0z);
     if (k0 * entry.maxScaleMul <= minScale) return -1;
@@ -155,7 +168,7 @@ export function cullHypBall(frame, entry, T, minScale, pad = 0) {
 
 /** Project a model point `p` to CSS `(out[0], out[1])` and scale `out[2]`; returns false if culled. */
 function projectPointCulled(ctx, frame, p, euMargin, hypMargin, out) {
-  const { isEuclid, isDisc, isUhp, scaleE, G, W, H, useCull } = frame;
+  const { isEuclid, isDisc, isUhp, isBand, scaleE, G, W, H, useCull } = frame;
   if (isEuclid) {
     const px = G.cx + scaleE * p[0], py = G.cy - scaleE * p[1];
     if (px < -euMargin || px > W + euMargin || py < -euMargin || py > H + euMargin) return false;
@@ -169,7 +182,7 @@ function projectPointCulled(ctx, frame, p, euMargin, hypMargin, out) {
     projectInto(G, p, out);
   }
   if (useCull && Number.isFinite(W) && W > 0 && Number.isFinite(H) && H > 0) {
-    const yMax = isUhp ? G.y0 : H;
+    const yMax = isUhp || isBand ? G.y0 : H;
     if (out[0] < -hypMargin || out[0] > W + hypMargin || out[1] < -hypMargin || out[1] > yMax + hypMargin) return false;
   }
   return true;
@@ -185,7 +198,7 @@ function drawGroundLayer(ctx, frame) {
   bindChartProgram(ctx, frame, groundP, emptyVao);
   gl.uniform2f(groundP.u.uInvPxScale, W / targetW, H / targetH);
   if (groundP.u.uOpaqueRim !== undefined && groundP.u.uOpaqueRim !== null) {
-    gl.uniform1f(groundP.u.uOpaqueRim, (frame.useBlur && !isEuclid && G.chartId !== 1) ? 1.0 : 0.0);
+    gl.uniform1f(groundP.u.uOpaqueRim, (frame.useBlur && !isEuclid && G.chartId !== 1 && G.chartId !== BAND_ID) ? 1.0 : 0.0);
   }
   gl.uniform3f(groundP.u.uGround, gCol[0], gCol[1], gCol[2]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -249,6 +262,10 @@ function drawFunnelTintLayer(ctx, frame) {
     if (G.chartId === 1) {
       nx = G.cosA * fn[0] - G.sinA * fn[1];
       ny = G.sinA * fn[0] + G.cosA * fn[1];
+    } else if (G.chartId === BAND_ID) {
+      // (told turned as the half-plane's whose logarithm the band is: chain-gl-shaders.js, bandW)
+      nx = -fn[1];
+      ny = fn[0];
     }
     const on = selC.has(l.f);
     const fcRgb = safeHexRgb(colors[l.f], gRgb);
@@ -275,7 +292,7 @@ function drawFunnelTintLayer(ctx, frame) {
 // ---- 4. Native WebGL2 smooth Commas ----
 
 function drawCommasLayer(ctx, frame) {
-  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, scaleE, G, W, H, colors, sharpLinear, edgeRgb, fboDpr } = frame;
+  const { commas, n, rimByF, byF, isEuclid, isDisc, isUhp, isBand, scaleE, G, W, H, colors, sharpLinear, edgeRgb, fboDpr } = frame;
   if (!commas || !commas.polys) return;
   const { gl, commaP, instVbo, loInstVbo, _p3 } = ctx;
 
@@ -309,7 +326,7 @@ function drawCommasLayer(ctx, frame) {
         k = _p3[2];
         // (left out by how far it reaches. Until Sun 13 Dec 2026 by its middle, 320 px outside the picture at most: zoomed
         // to 2.5 a scroll of 3333 stood in the corner while the hand moved the picture, and was gone when it stopped)
-        if (isUhp && !uhpReachSeen(G, _p3[0], k, far, 4)) continue;
+        if (isUhp ? !uhpReachSeen(G, _p3[0], k, far, 4) : isBand && !bandReachSeen(G, _p3[0], _p3[1], k, far, 4)) continue;
       }
       if (k * size * Math.max(1, fboDpr) < 1.4) continue;
       const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 3.5;
@@ -341,7 +358,7 @@ function isUhpBandHidden(G, W, rx, ry, nz, half) {
 }
 
 function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
-  const { isEuclid, isUhp, isKlein, G, W, H, scaleE } = frame;
+  const { isEuclid, isUhp, isBand, isKlein, G, W, H, scaleE } = frame;
   const uMinW = isUhp ? (-24 - G.cx) / G.S : 0;
   const uMaxW = isUhp ? (W + 24 - G.cx) / G.S : 0;
   const bigE = isEuclid ? Math.hypot(W, H) / Math.max(1e-6, scaleE) + 2 : 0;
@@ -376,7 +393,12 @@ function packWeaveLines(ctx, frame, ls, maxMul, skipHyp = null) {
       if (!(nn > 1e-9)) continue;
       n0 /= nn; n1 /= nn; n2 /= nn;
       if (skipHyp && skipHyp(n0, n1, n2)) continue;
-      if (isUhp) {
+      if (isBand) {
+        if (2 * l.half * bandLineScale(G, [n0, n1, n2], 60) < WEAVE_BAND_MIN) continue;
+        weaveBuf[o] = -n1; weaveBuf[o + 1] = n0; weaveBuf[o + 2] = n2; weaveBuf[o + 3] = l.half;
+        weaveBuf[o + 4] = 0; weaveBuf[o + 5] = 0; weaveBuf[o + 6] = 0; weaveBuf[o + 7] = 0;
+        cnt++;
+      } else if (isUhp) {
         const rx = G.cosA * n0 - G.sinA * n1, ry = G.sinA * n0 + G.cosA * n1;
         n0 = rx; n1 = ry;
         if (isUhpBandHidden(G, W, n0, n1, n2, l.half)) continue;
@@ -440,7 +462,7 @@ function drawPlainWeaveLayer(ctx, frame) {
 
 function drawKagomeWeaveLayer(ctx, frame) {
   const {
-    weave, isEuclid, isUhp, isKlein, gap, scaleE, funnels, G, W, H,
+    weave, isEuclid, isUhp, isBand, isKlein, gap, scaleE, funnels, G, W, H,
     sharpLinear, edgeRgb, gCol, hiCol, useBlur, travel, fboDpr,
   } = frame;
   const {
@@ -466,6 +488,7 @@ function drawKagomeWeaveLayer(ctx, frame) {
       const rx = G.cosA * l.n[0] - G.sinA * l.n[1], ry = G.sinA * l.n[0] + G.cosA * l.n[1];
       return isUhpBandHidden(G, W, rx, ry, l.n[2], l.half);
     }
+    if (isBand) return 2 * l.half * bandLineScale(G, l.n, 60) < WEAVE_BAND_MIN;
     return 2 * l.half * G.Rpx < WEAVE_BAND_MIN * ((isKlein ? 0 : 1) + Math.sqrt(1 + l.n[2] * l.n[2]));
   };
   const P = weave.map((g) => {
@@ -1040,7 +1063,7 @@ function writeLineTip(buf, o, rOff, lOff, tip) {
 function drawLinesAndIdealLayer(ctx, frame) {
   if (!frame.drawLines) return;
   const {
-    W, H, G, isEuclid, isUhp, isKlein, scaleE, chartScale,
+    W, H, G, isEuclid, isDisc, isUhp, isBand, isKlein, scaleE, chartScale,
     dark, sharpLinear, gRgb, gCol, hiCol, mirrorInk, inkLin,
     lines, segs, glides, ideal, selC, selK, useCull, pen,
   } = frame;
@@ -1131,6 +1154,10 @@ function drawLinesAndIdealLayer(ctx, frame) {
         pushLineInst(n0, n1, n2, halfW, sx + rPx, G.y0, sx - rPx, G.y0, col, dashOn, dashOff, 0, 1);
         return;
       }
+      if (isBand) {
+        if (bandLineScale(G, [n0, n1, n2])) pushLineInst(-n1, n0, n2, halfW, 0, 0, 0, 0, col, dashOn, dashOff, 0, 1);
+        return;
+      }
       if (isKlein) {
         const h = Math.hypot(n0, n1);
         if (!(h > 1e-9)) return;
@@ -1201,7 +1228,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
         if (!T) return null;
         const pt = projectIdeal(G, T);
         if (pt.atInf) return { atInf: true, r1: 0 };
-        const r1 = !isUhp && !isKlein ? Math.sqrt((4 * G.Rpx * FADE_HI) / T[2]) : Math.sqrt(4 * pt.rad * FADE_HI);
+        const r1 = isDisc ? Math.sqrt((4 * G.Rpx * FADE_HI) / T[2]) : Math.sqrt(4 * pt.rad * FADE_HI);
         if (!(r1 > SMALL)) return { atInf: false, r1: 0 };
         const least = r1 >= 2 * SMALL ? 0 : Math.round(FADE_LEVELS * (2 - r1 / SMALL)) / FADE_LEVELS;
         return { atInf: false, x: pt.x, y: pt.y, r0: r1 * FADE_SCALE, r1, least };
@@ -1225,6 +1252,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
             if (sxU + rU < -10 || sxU - rU > W + 10 || rU < 0.3) continue;
           }
         }
+        if (isBand) { const t = n0; n0 = -n1; n1 = t; }
         projectInto(G, a, _pA);
         projectInto(G, b, _pB);
         let ax = _pA[0], ay = _pA[1], bx = _pB[0], by = _pB[1];
@@ -1268,13 +1296,15 @@ function drawLinesAndIdealLayer(ctx, frame) {
     const inkItems = [], cuspArrows = [];
     for (let i = 0; i < ideal.length; i++) {
       const c = ideal[i], pt = projectIdeal(G, c.X);
-      if (pt.atInf || pt.rad < 2.5 || (useCull && (pt.x < -32 || pt.x > W + 32 || pt.y < -32 || pt.y > (isUhp ? G.y0 : H) + 32))) continue;
+      if (pt.atInf || pt.rad < 2.5 || (useCull && (pt.x < -32 || pt.x > W + 32 || pt.y < (isBand ? G.yTop - 32 : -32) || pt.y > (isUhp || isBand ? G.y0 : H) + 32))) continue;
       const on = selC.has(c.f);
       if (on) hiCount++;
       inkItems.push(pt.x, pt.y, Math.max(1.3, Math.min(3.6, 0.2 * pt.rad)), on ? 1 : 0);
       if (!frame.marksOff && pt.rad >= 5) {
         let ix = 0, iy = -1;
-        if (!isUhp) {
+        if (isBand) {
+          iy = pt.up;
+        } else if (!isUhp) {
           const dx = G.cx - pt.x, dy = G.cy - pt.y, d = Math.hypot(dx, dy);
           if (d > 1e-3) { ix = dx / d; iy = dy / d; }
         }
@@ -1389,13 +1419,13 @@ export function renderSceneContent(ctx, params) {
   Object.assign(frame, {
     W: params.W, H: params.H, targetW: params.targetW, targetH: params.targetH,
     fboDpr: params.fboDpr, G, isEuclid,
-    isDisc: !isEuclid && G.chartId === 0, isUhp: !isEuclid && G.chartId === 1, isKlein: !isEuclid && G.chartId === 2,
+    isDisc: !isEuclid && G.chartId === 0, isUhp: !isEuclid && G.chartId === 1, isKlein: !isEuclid && G.chartId === 2, isBand: !isEuclid && G.chartId === BAND_ID,
     // (pen: what a pixel of the picture at zoom 1 is here. A wallpaper's zoom is a magnifying glass: at zoom 2 a band,
     // a mark and a mirror are twice as wide, and at a half, half, as they are in the atlas the other painter lays out,
     // so that nothing changes its size where a zoom goes from one painter to the other. Elsewhere a mark and a mirror
     // keep their pixels, and the widest band grows with the zoom and does not shrink with it)
     sharpLinear, pen: params.magnify && zoom > 0 ? zoom : 1, zWmax: params.wholeBands ? 1e4 : params.magnify && zoom > 0 ? zoom : Math.max(1, Number.isFinite(zoom) && zoom > 0 ? zoom : 1),
-    chartScale: isEuclid ? scaleE : (G.chartId === 1 ? G.S : G.Rpx), chartRpx: isEuclid ? scaleE : G.Rpx,
+    chartScale: isEuclid ? scaleE : (G.chartId === 1 || G.chartId === BAND_ID ? G.S : G.Rpx), chartRpx: isEuclid ? scaleE : G.Rpx,
     gRgb, gCol, edgeRgb, hiCol, inkRgb, inkLin, rimByF,
     dark: params.dark, ribbon: params.ribbon, collar: params.collar, byF: params.byF,
     colors: params.colors, selC: params.selC, selK: params.selK, litBands: params.litBands || params.selC, n,

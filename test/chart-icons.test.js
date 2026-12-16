@@ -3,7 +3,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ICON, chartIcons, planeTriangle, strip, projTriangle, ball, wheel } from '../tools/chart-icons.mjs';
+import { ICON, chartIcons, bandTriangle, planeTriangle, strip, projTriangle, ball, wheel } from '../tools/chart-icons.mjs';
+import { CHARTS, bandCurve, chartGeom } from '../src/chart.js';
 import {
   EUCLID_CHARTS, EUCLID_CHART_IDS, EUCLID_RING_COPIES, RING_KAPPA, projectEuclidInto, defaultRiemannView,
 } from '../src/euclid-chart.js';
@@ -23,17 +24,38 @@ const offEllipse = (x, y, a, b, rot) => {
 
 test('the page holds each flat chart\'s icon as the tool computes it, in the frame of the hyperbolic ones', () => {
   const icons = chartIcons();
-  assert.deepEqual(Object.keys(icons).sort(), ['plane', 'proj', 'riemann', 'ring', 'strip']);
+  assert.deepEqual(Object.keys(icons).sort(), ['band', 'plane', 'proj', 'riemann', 'ring', 'strip']);
   for (const [name, body] of Object.entries(icons)) {
     assert.ok(template.includes(HEAD(name) + body + '</svg>'), `ic-${name} is not the computed icon`);
     assert.equal(template.split(`ic-${name}"`).length, 2, `ic-${name} stands once`);
   }
   // (every chart a flat surface can be shown in has an icon, and so have the hyperbolic and the round ones: the frame is one)
-  for (const name of [...EUCLID_CHARTS, 'disc', 'uhp', 'klein', ...SPHERE_CHARTS]) {
+  for (const name of [...EUCLID_CHARTS, ...CHARTS, ...SPHERE_CHARTS]) {
     assert.ok(template.includes(HEAD(name)), `no icon for ${name}`);
     assert.equal(template.split(`ic-${name}"`).length, 2, `ic-${name} stands once`);
     assert.ok(css.includes(`.chart-cycle[data-chart="${name}"] .ic-${name}`), `no rule shows ic-${name}`);
   }
+});
+
+test('band: the icon\'s three sides are the band\'s own lines between three points of its edges', () => {
+  const { scale, w, arch, d } = bandTriangle(), { bandTop: t, bandFoot: b } = ICON;
+  const G = { ...chartGeom('band', 20, 20, 0, 1), S: scale, SBase: scale, cx: C, cy: (t + b) / 2, y0: b, yTop: t };
+  near(b - t, Math.PI * scale, 1e-9, 'the strip is pi across');
+  // (the line between the ends of the strip's points (x, y) on the rim: its normal is across both of them)
+  const rim = (x, up) => [Math.sinh(x), up, Math.cosh(x)];
+  const line = (p, q) => { const n = [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], -(p[0] * q[1] - p[1] * q[0])], k = 1 / Math.sqrt(n[0] ** 2 + n[1] ** 2 - n[2] ** 2); return n.map((v) => v * k); };
+  const u = w / scale, sides = [line(rim(-u, -1), rim(u, -1)), line(rim(-u, -1), rim(0, 1)), line(rim(u, -1), rim(0, 1))];
+  const cubics = [...d.matchAll(/M([-\d.]+) ([-\d.]+)C([-\d. ]+)/g)].map((m) => [[+m[1], +m[2]], ...m[3].trim().split(/\s+/).map(Number).reduce((a, v, i, l) => (i % 2 ? a : [...a, [v, l[i + 1]]]), [])]);
+  assert.equal(cubics.length, 3);
+  cubics.forEach((c, i) => {
+    const on = bandCurve(G, sides[i]);
+    for (let k = 1; k < 20; k++) {
+      const s = k / 20, v = 1 - s, at = [0, 1].map((j) => v ** 3 * c[0][j] + 3 * v * v * s * c[1][j] + 3 * v * s * s * c[2][j] + s ** 3 * c[3][j]);
+      const off = Math.min(...on.slice(1).map((q, j) => { const p = on[j], dx = q[0] - p[0], dy = q[1] - p[1], f = Math.max(0, Math.min(1, ((at[0] - p[0]) * dx + (at[1] - p[1]) * dy) / (dx * dx + dy * dy || 1))); return Math.hypot(p[0] + f * dx - at[0], p[1] + f * dy - at[1]); }));
+      assert.ok(off < 0.35, `side ${i} at ${s}: ${off.toFixed(2)} off the band's line`);
+    }
+  });
+  near(arch, scale * Math.atan(Math.sinh(u)), 1e-9, 'the arch is as high as the band draws it');
 });
 
 test('a frieze\'s flat strip has the strip\'s icon, and no other chart has it', () => {

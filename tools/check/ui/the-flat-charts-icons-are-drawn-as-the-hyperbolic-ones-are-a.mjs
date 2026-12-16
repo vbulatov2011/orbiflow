@@ -42,7 +42,7 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his notes of 19:38 that day and o
     const { ctx, page: P } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=3333');
     await rest(P);
     const want = [
-      ['3333', ['disc:ic-disc', 'uhp:ic-uhp', 'klein:ic-klein']],
+      ['3333', ['disc:ic-disc', 'uhp:ic-uhp', 'klein:ic-klein', 'band:ic-band']],
       ['532', ['globe:ic-globe', 'stereo:ic-stereo', 'peirce:ic-peirce', 'lambert:ic-lambert']],
       ['*532', ['globe:ic-globe', 'stereo:ic-stereo', 'peirce:ic-peirce', 'projdisc:ic-projdisc']],
       ['333', ['plane:ic-plane', 'proj:ic-proj', 'riemann:ic-riemann']],

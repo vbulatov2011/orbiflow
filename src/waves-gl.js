@@ -20,6 +20,7 @@
 //   render({ W, H, dpr, dark, set, t, domain, picToDom, view, tier })   view: disc.js's paintView()
 
 import { PEIRCE_GLSL } from './sphere-chart.js';
+import { BAND_ID } from './chart.js';
 import { WAVE_ROOM, WAVE_TUNE, packWaves } from './waves.js';
 import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
@@ -163,6 +164,12 @@ vec3 screenToQPic(vec2 pos) {
     float pz = (r2 + 1.0) / (2.0 * uhp.y);
     return vec3(uUhp.z * rx + uUhp.w * ry, -uUhp.w * rx + uUhp.z * ry, pz);
   }
+  if (uChart == 4) {
+    // (the band, chart.js: x along its middle line, y = atan(sinh d) across)
+    vec2 b = vec2(pos.x - uCenter.x, uCenter.y - pos.y) / uUhp.y;
+    b.y = clamp(b.y, -1.5688, 1.5688);
+    return vec3(sinh(b.x), sin(b.y), cosh(b.x)) / cos(b.y);
+  }
   if (uChart == 2) {
     vec2 k = vec2((pos.x - uCenter.x) / uRpx, -(pos.y - uCenter.y) / uRpx);
     float r2 = dot(k, k);
@@ -216,7 +223,7 @@ int worstWall(vec3 q) {
   ) + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
-  float distRim = uChart == 1 ? (pos.y - uUhp.x) : (length(pos - uCenter) - uRpx);
+  float distRim = uChart == 1 ? (pos.y - uUhp.x) : uChart == 4 ? abs(pos.y - uCenter.y) - (uUhp.x - uCenter.y) : (length(pos - uCenter) - uRpx);
   float cov = clamp(0.5 - distRim * uDpr, 0.0, 1.0);
   if (cov <= 0.002) discard;
   float soft = smoothstep(0.0, 2.0, -distRim * uDpr);
@@ -224,6 +231,8 @@ void main() {
   float upp;
   if (uChart == 1) {
     upp = 1.0 / (max(0.5, uUhp.x - pos.y) * uDpr);
+  } else if (uChart == 4) {
+    upp = 1.0 / (max(0.5, uUhp.y * cos(min(1.5707, abs(pos.y - uCenter.y) / uUhp.y))) * uDpr);
   } else {
     vec2 z = (pos - uCenter) / uRpx;
     float left = max(5e-4, 1.0 - dot(z, z));
@@ -506,6 +515,8 @@ ${HYP_SCREEN_TO_Q_GLSL}`,
       float ux = rx * uy;
       if (uy <= 0.002) ok = 0.0;
       posAt = vec2(uCenter.x + ux * uUhp.y, uUhp.x - uy * uUhp.y);
+    } else if (uChart == 4) {
+      posAt = uCenter + vec2(asinh(qt.x * inversesqrt(1.0 + qt.y * qt.y)), -atan(qt.y)) * uUhp.y;
     } else if (uChart == 2) {
       vec2 k = qt.xy / max(1.0, qt.z);
       if (dot(k, k) >= 0.999) ok = 0.0;
@@ -1055,7 +1066,7 @@ export function createWavesGL(overlayCanvas) {
           gl.uniformMatrix3fv(bu.uPrevFromNow, false, colMajor(scratchB));
           const d0 = Math.acosh(Math.max(1, scratchB[8]));
           const dRot = Math.abs(Math.atan2(scratchB[3] - scratchB[1], scratchB[0] + scratchB[4]));
-          travelPx = (d0 + dRot) * (G.chartId === 1 ? G.S : G.Rpx) * tentT;
+          travelPx = (d0 + dRot) * (G.chartId === 1 || G.chartId === BAND_ID ? G.S : G.Rpx) * tentT;
         } else if (K === 'E') {
           const Ge = view.euclidGeom, Vi = picToDom.Vi, Vb = bef.Vi || Vi;
           setEuclidUniforms(bu, view, Ge);

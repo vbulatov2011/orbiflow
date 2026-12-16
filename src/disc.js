@@ -14,7 +14,7 @@
 // be drawn as dark belts on top, a tick box: he asked for it to go.)
 
 import { apply, mdot } from './hyp.js';
-import { chartGeom, scaleAt as chartScaleAt, project, unproject, unprojectNearRim, viewRadius, cornerRadius, sightOf } from './chart.js';
+import { chartGeom, scaleAt as chartScaleAt, project, unproject, unprojectNearRim, viewRadius, cornerRadius, sightOf, normChart } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphere, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
 import { projectSphereCompat, scaleSphereCompat } from './sphere-draw.js';
 import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
@@ -290,7 +290,10 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     });
   };
   function syncUhpViewport(G0 = null) {
-    if (hypChart() === 'uhp' && W > 2 && H > 2) {
+    if (hypChart() === 'band' && W > 2 && H > 2) {
+      const G = G0 || geom();
+      setUhpViewport({ band: true, W: G.W, H: G.H, cx: G.cx, S: G.S, cosA: 1, sinA: 0, xHalf: G.W / (2 * G.S), cMin: Math.cos(Math.min(Math.PI / 2, G.H / (2 * G.S))) });
+    } else if (hypChart() === 'uhp' && W > 2 && H > 2) {
       const G = G0 || geom();
       setUhpViewport({
         W: G.W, H: G.H, cx: G.cx, y0: G.y0, S: G.S, cosA: G.cosA, sinA: G.sinA,
@@ -320,7 +323,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       syncCenter();
       return;
     }
-    D.chart = chart === 'uhp' || chart === 'klein' ? chart : 'disc';
+    D.chart = normChart(chart);
     D.uhpAngle = Number.isFinite(uhpAngle) ? uhpAngle : 0;
     syncCenter();
     drawG = null;
@@ -518,7 +521,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       if (Math.abs(zoomLog) > 1e-4) {
         const zoomVisR = kind === 'E'
           ? 0.46 * Math.hypot(fitWidth(), H)
-          : Math.min(chartKey === 'uhp' ? Math.hypot(0.5 * W, H) : Rpx, 0.46 * Math.hypot(fitWidth(), H));
+          : Math.min(chartKey === 'uhp' ? Math.hypot(0.5 * W, H) : chartKey === 'band' ? Math.hypot(0.5 * W, 0.5 * H) : Rpx, 0.46 * Math.hypot(fitWidth(), H));
         const zoomTravelPx = Math.abs(1 - Math.exp(-zoomLog)) * zoomVisR;
         if (zoomTravelPx >= 1.5) {
           out = motion && motion.open > 0
@@ -558,7 +561,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * what it asks chain-gl to draw.
    */
   const f = {
-    G: null, lod: 0, drsTier: 0, fastLod: false, chart: '', uhpAngle: 0, isUhp: false, isKlein: false, isDisc: false,
+    G: null, lod: 0, drsTier: 0, fastLod: false, chart: '', uhpAngle: 0, isUhp: false, isBand: false, isKlein: false, isDisc: false,
     dark: false, ground: '', ink: '', edge: '', isFluid: false, marksOff: false, effMotion: null, underPaint: null,
     over: false, sc: null, n: 0, selC: null, selK: null, byF: null, chosen: false, conesShown: null, linesShown: null,
     segsShown: null, glidesShown: null, idealShown: null, RIB: 0, hasAnyWeaveE: false, hasAnyCollarE: false,
@@ -616,7 +619,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (o.chart !== undefined) {
       if (isSphereChartName(o.chart)) D.sphereChart = o.chart;
       else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) setEuclidChart(o.chart);
-      else D.chart = o.chart === 'uhp' || o.chart === 'klein' ? o.chart : 'disc';
+      else D.chart = normChart(o.chart);
     }
     if (o.euclidChart !== undefined) setEuclidChart(o.euclidChart);
     if (o.sphereChart !== undefined) D.sphereChart = (o.sphereChart === 'projdisc' || o.sphereChart === 'lambert') ? o.sphereChart : normSphereChart(o.sphereChart);
@@ -635,7 +638,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     drew.lod = lod;
     drew.drsTier = drsTier;
     drew.coarseCollar = collarFast || !!o.coarseCollar;
-    const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein;
+    const chart = hypChart(), uhpAngle = hypAngle(), isUhp = chart === 'uhp', isBand = chart === 'band', isKlein = chart === 'klein', isDisc = !isUhp && !isKlein && !isBand;
     const { dark, ground, ink, edge } = themePalette(o);
     const isFluid = !!o.fluid;
     const marksOff = o.marks === false;
@@ -643,7 +646,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     const zoomShuts = !isFluid && !o.over && !o.captureSharp && (o.kind === 'H' || (o.kind === 'E' && D.euclidChart === 'plane'));
     const effMotion = withZoomStep(o.motion || null, zoomShuts, o.kind, activeChartKey, o.model || null);
     f.G = G; f.lod = lod; f.drsTier = drsTier; f.fastLod = fastLod; f.chart = chart; f.uhpAngle = uhpAngle;
-    f.isUhp = isUhp; f.isKlein = isKlein; f.isDisc = isDisc; f.dark = dark; f.ground = ground; f.ink = ink;
+    f.isUhp = isUhp; f.isBand = isBand; f.isKlein = isKlein; f.isDisc = isDisc; f.dark = dark; f.ground = ground; f.ink = ink;
     f.edge = edge; f.isFluid = isFluid; f.marksOff = marksOff; f.effMotion = effMotion; f.o = o;
     // which world draws, and the bad orbifold's and the sphere's painters in turn (src/plan-pane.js planPane)
     view.kind = o.kind; view.euclidChart = D.euclidChart; view.isFluid = isFluid; view.sphereCanonScene = !!o.sphereCanonScene;
@@ -1026,7 +1029,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * (drawPlane2D).
    */
   function drawPlane(o, f) {
-    const { G, lod, drsTier, chart, uhpAngle, isUhp, dark, ground, ink, edge, marksOff, effMotion } = f;
+    const { G, lod, drsTier, chart, uhpAngle, isUhp, isBand, dark, ground, ink, edge, marksOff, effMotion } = f;
     const { underPaint, over, sc, n, selC, selK, byF, chosen, conesShown, linesShown, segsShown, glidesShown } = f;
     const { idealShown, RIB } = f;
     let usedGL = false;
@@ -1071,7 +1074,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       if (!usedGL) {
         view.woven = o.woven; view.weaveGl = !!flag('weave.gl'); view.commasGlRest = !!flag('commas.glRest');
-        view.effMotion = effMotion; view.chartScale = isUhp ? G.S : Rpx;
+        view.effMotion = effMotion; view.chartScale = isUhp || isBand ? G.S : Rpx;
         const strands = ask(planStrands(view), questions);
         glWeave = strands.glWeave;
         glCommas = strands.glCommas;
@@ -1096,7 +1099,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     f.hasRingOrder = hasRingOrder; f.glInfo = glInfo; f.glDrewCones = glDrewCones; f.glDrewLines = glDrewLines;
     f.glDrewSegs = glDrewSegs; f.glDrewIdeal = glDrewIdeal;
 
-    if (o.kind === 'H' && isUhp && !over && sc && sc.tiles) {
+    if (o.kind === 'H' && (isUhp || isBand) && !over && sc && sc.tiles) {
       const info = uhpCollarInfo(o, sc, byF, n, RIB, usedGL, uhpCollarInfoCache);
       if (info) setUhpCollarForTiles(sc.tiles, info);
     }
@@ -1168,7 +1171,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * overlay to lay, where the plan says so. Its lines as they stood in D.draw; it answers true where D.draw returned.
    */
   function planeRimOnly(o, f) {
-    const { G, chart, uhpAngle, isUhp, isDisc, dark, marksOff, over, selC, selK, conesShown, linesShown } = f;
+    const { G, chart, uhpAngle, isUhp, isBand, isDisc, dark, marksOff, over, selC, selK, conesShown, linesShown } = f;
     const { segsShown, glidesShown, idealShown, usedGL, showRungs, hasRingOrder, glInfo, glDrewCones, glDrewLines } = f;
     const { glDrewSegs, glDrewIdeal } = f;
     if (usedGL && glDrewCones) {
@@ -1179,6 +1182,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         hypK: o.kind === 'H',
         isDisc,
         isUhp,
+        isBand,
         G,
         W,
         cx,
@@ -1214,7 +1218,8 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         if (o.kind === 'H' && !over) {
           // (strokeRim's stroke, disc-paint-2d.js, written out: test/pane-tape.test.js spoils these two lines' text)
           baseCtx.beginPath();
-          if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
+          if (isBand) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); baseCtx.moveTo(0, G.yTop); baseCtx.lineTo(W, G.yTop); }
+          else if (isUhp) { baseCtx.moveTo(0, G.y0); baseCtx.lineTo(W, G.y0); } else baseCtx.arc(cx, cy, Rpx, 0, TAU);
           baseCtx.lineWidth = 1.2; baseCtx.strokeStyle = dark ? '#5d6b68' : '#7d8a87'; baseCtx.stroke();
         }
         c2RimKey = rimKey;
@@ -1233,7 +1238,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
    * overlay. Its lines as they stood in D.draw.
    */
   function drawPlane2D(o, f) {
-    const { G, lod, drsTier, fastLod, chart, uhpAngle, isUhp, isKlein, isDisc, dark, ground, ink, edge, isFluid } = f;
+    const { G, lod, drsTier, fastLod, chart, uhpAngle, isUhp, isBand, isKlein, isDisc, dark, ground, ink, edge, isFluid } = f;
     const { marksOff, underPaint, over, sc, n, selC, selK, byF, conesShown, linesShown, segsShown, glidesShown } = f;
     const { idealShown, RIB, usedGL, glWeave, glCommas, funnels, showRungs, hasRingOrder, glDrewCones } = f;
     const { glDrewLines, glDrewSegs, glDrewIdeal } = f;
@@ -1241,7 +1246,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     resetBaseCtx();
     ctx = baseCtx;
 
-    const chartScale = isUhp ? G.S : Rpx;
+    const chartScale = isUhp || isBand ? G.S : Rpx;
     // the picture through chain-gl's 2D shutter, or on #c2 (src/plan-pane.js planShutter)
     view.exposeGenerators = o.exposeGenerators; view.usedGL = usedGL; view.motion = o.motion; view.chartScale = chartScale;
     const { wants2DBlur, twoD } = ask(planShutter(view), questions);
@@ -1261,7 +1266,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     if (!glDrewCones) drew.markStats = { n: {}, big: {}, dots: 0 };
     const p2d = {
       o, G, W, H, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom,
-      chart, uhpAngle, isUhp, isKlein, isDisc, chartScale,
+      chart, uhpAngle, isUhp, isBand, isKlein, isDisc, chartScale,
       baseS: G.SBase || G.S, baseR: G.RpxBase || Rpx, collarWmax,
       dark, ground, ink, edge, isFluid, over, marksOff, lod, fastLod,
       sc, n, byF, selC, selK, RIB,
@@ -1282,7 +1287,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       }
       ctx.save();
       ctx.beginPath();
-      if (o.kind === 'H') { if (isUhp) ctx.rect(0, 0, W, G.y0); else ctx.arc(cx, cy, Rpx, 0, TAU); } else ctx.rect(0, 0, W, H);
+      if (o.kind === 'H') { if (isUhp) ctx.rect(0, 0, W, G.y0); else if (isBand) ctx.rect(0, G.yTop, W, G.y0 - G.yTop); else ctx.arc(cx, cy, Rpx, 0, TAU); } else ctx.rect(0, 0, W, H);
       ctx.clip();
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
     }

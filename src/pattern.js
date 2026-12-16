@@ -571,6 +571,12 @@ const TILER_OPTS = { needM: false, defer: sceneDefer, warm: defaultWarmTile, uhp
 export function setSceneDefer(fn) { sceneDefer = fn || null; TILER_OPTS.defer = sceneDefer; }
 
 let _uhpViewport = null;
+// The band's window (chart.js; tree.js, bandWindow) is cut out by the half-plane's tests with other numbers in them: `den`
+// is the place's own height z, and what may not pass the bound is its distance from the band's line, the second of its
+// three numbers. While a scene of the band is listed _bandRow is the row that gives that number in the kept features'
+// coordinates, [0, 1, 0] where they are the picture's own; null otherwise.
+let _bandRow = null;
+const OWN_ROW = [0, 1, 0];
 const _tilesGeoMap = new WeakMap();
 /**
  * Sync the current Upper Half-Plane viewport geometry from disc.js so scene() can prune tiles and features
@@ -880,18 +886,20 @@ function ingestTileIntoCache(fc, tf) {
 }
 
 function uhpOk(px, py, pz, uCos, uSin, uXMin, uXMax, uMinDen, maxDen, sh) {
-  const rx = uCos * px - uSin * py, den = pz - (uSin * px + uCos * py);
+  const rx = uCos * px - uSin * py, den = _bandRow ? pz : pz - (uSin * px + uCos * py);
+  if (_bandRow) return Math.abs(py) <= maxDen && rx >= uXMin * den - sh && rx <= uXMax * den + sh;
   return den <= maxDen && den >= uMinDen && rx >= uXMin * den - sh && rx <= uXMax * den + sh;
 }
 
 function idealOk(ix, iy, iz, uCos, uSin, uXMin, uXMax, idealMaxDen) {
+  if (_bandRow) return Math.abs(iy) <= idealMaxDen && ix >= uXMin * iz && ix <= uXMax * iz;
   const rx = uCos * ix - uSin * iy, den = iz - (uSin * ix + uCos * iy);
   return !(den > 1e-6 * iz && (den > idealMaxDen || rx < uXMin * den || rx > uXMax * den));
 }
 
 function cachedUhpOk(a0, a1, a2, ud0, ud1, ud2, ur0, ur1, ur2, uXMin, uXMax, uMinDen, maxDen, sh) {
   const den = ud0 * a0 + ud1 * a1 + ud2 * a2;
-  if (den > maxDen || den < uMinDen) return false;
+  if (_bandRow ? Math.abs(_bandRow[0] * a0 + _bandRow[1] * a1 + _bandRow[2] * a2) > maxDen : den > maxDen || den < uMinDen) return false;
   const rx = ur0 * a0 + ur1 * a1 + ur2 * a2;
   return rx >= uXMin * den - sh && rx <= uXMax * den + sh;
 }
@@ -906,7 +914,7 @@ function emitCachedIdeal(
     if (hasIdealCull) {
       const den = ud0 * a0 + ud1 * a1 + ud2 * a2;
       if (den > 1e-6 * iz) {
-        if (den > idealMaxDen) continue;
+        if ((_bandRow ? Math.abs(_bandRow[0] * a0 + _bandRow[1] * a1 + _bandRow[2] * a2) : den) > idealMaxDen) continue;
         const rx = ur0 * a0 + ur1 * a1 + ur2 * a2;
         if (rx < uXMin * den || rx > uXMax * den) continue;
       }
@@ -1135,7 +1143,7 @@ export function scene(model, R, opts = null) {
       uSin = uhpCull.sinA;
       geo._lastUhpCullMaxDen = uhpCull.maxDen;
       geo._lastUhpCullS = 0;
-      const vp = pruneOn && _uhpViewport
+      const vp = pruneOn && _uhpViewport && !!_uhpViewport.band === !!uhpCull.band
         && Math.abs(_uhpViewport.cosA - uCos) < 1e-4
         && Math.abs(_uhpViewport.sinA - uSin) < 1e-4
         ? _uhpViewport : null;
@@ -1206,7 +1214,18 @@ export function scene(model, R, opts = null) {
           ? Math.min(uTileMaxDen, (S / 7.5) * Math.exp(segSlackR))
           : Math.min(uTileMaxDen, (S / 0.45) * Math.exp(segSlackR));
         uSegSh = Math.sinh(segSlackR);
-        tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
+        if (uhpCull.band) {
+          // (the same reaches, as the band counts them: along its line by the tanh of how far the picture goes, and every
+          // slack less by its cosh)
+          const X = Math.max(vp.cx, vp.W - vp.cx) / S + padPx / S, T = Math.tanh(X), ch = Math.cosh(X);
+          uXMin = -T; uXMax = T;
+          tileFrustum = { band: true, xHalf: X, slack: Math.asinh(uTileSh), maxDen: uTileMaxDen, coreZ: uTileCoreZ };
+          uFeatSh /= ch; uTileSh /= ch; uSegSh /= ch;
+          if (coneSh) for (let i = 0; i < coneSh.length; i++) coneSh[i] /= ch;
+          if (cuspSh) for (let i = 0; i < cuspSh.length; i++) cuspSh[i] /= ch;
+        } else tileFrustum = { cosA: uCos, sinA: uSin, xMin: uXMin, xMax: uXMax, maxDen: uTileMaxDen, sh: uTileSh, coreZ: uTileCoreZ };
+      } else if (uhpCull.band) {
+        hasUhp = false;                                              // (no word of the picture's size: the whole round is walked)
       } else {
         uXMin = -uhpCull.uMax;
         uXMax = uhpCull.uMax;
@@ -1224,6 +1243,8 @@ export function scene(model, R, opts = null) {
     }
   }
   const hasIdealCull = hasUhp && Number.isFinite(idealMaxDen);
+  const inBand = hasUhp && !!uhpCull && !!uhpCull.band;
+  _bandRow = inBand ? OWN_ROW : null;
   // Conformal disc scale pruning (`k = Rpx / (1 + pz)`): skips sub-pixel tiles/edges/cones in Disc/Klein fallbacks.
   const hasScaleCull = !hasUhp && !!scaleCullOpt;
   let rWalk = R, zFeatMax = zmax, zSegMax = zmax, rFeatEff = rEff, rSegEff = rEff, tileScaleZMax = Infinity;
@@ -1355,9 +1376,9 @@ export function scene(model, R, opts = null) {
             const by = m3 * b[0] + m4 * b[1] + m5 * b[2];
             const plain = !sg.Xa && !sg.Xb && !sg.aExt && !sg.bExt;
             if (hasUhp && plain && az > uCoreZ && bz > uCoreZ) {
-              const rxA = uCos * ax - uSin * ay, denA = az - (uSin * ax + uCos * ay);
-              const rxB = uCos * bx - uSin * by, denB = bz - (uSin * bx + uCos * by);
-              if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
+              const rxA = uCos * ax - uSin * ay, denA = inBand ? az : az - (uSin * ax + uCos * ay);
+              const rxB = uCos * bx - uSin * by, denB = inBand ? bz : bz - (uSin * bx + uCos * by);
+              if (inBand ? Math.min(Math.abs(ay), Math.abs(by)) > uSegMaxDen && ay * by > 0 : denA > uSegMaxDen && denB > uSegMaxDen) continue;
               if ((rxA < uXMin * denA - uSegSh && rxB < uXMin * denB - uSegSh)
                 || (rxA > uXMax * denA + uSegSh && rxB > uXMax * denB + uSegSh)) continue;
             }
@@ -1517,9 +1538,11 @@ export function scene(model, R, opts = null) {
     const ur0 = hasUhp ? (rvIsId ? uCos : (uCos * rv0 - uSin * rv3)) : 0;
     const ur1 = hasUhp ? (rvIsId ? -uSin : (uCos * rv1 - uSin * rv4)) : 0;
     const ur2 = hasUhp ? (rvIsId ? 0 : (uCos * rv2 - uSin * rv5)) : 0;
-    const ud0 = hasUhp ? (rvIsId ? -uSin : (rv6 - (uSin * rv0 + uCos * rv3))) : 0;
-    const ud1 = hasUhp ? (rvIsId ? -uCos : (rv7 - (uSin * rv1 + uCos * rv4))) : 0;
-    const ud2 = hasUhp ? (rvIsId ? 1 : (rv8 - (uSin * rv2 + uCos * rv5))) : 0;
+    const ud0 = hasUhp ? (inBand ? (rvIsId ? 0 : rv6) : rvIsId ? -uSin : (rv6 - (uSin * rv0 + uCos * rv3))) : 0;
+    const ud1 = hasUhp ? (inBand ? (rvIsId ? 0 : rv7) : rvIsId ? -uCos : (rv7 - (uSin * rv1 + uCos * rv4))) : 0;
+    const ud2 = hasUhp ? (inBand ? (rvIsId ? 1 : rv8) : rvIsId ? 1 : (rv8 - (uSin * rv2 + uCos * rv5))) : 0;
+    if (inBand && !rvIsId) _bandRow = [rv3, rv4, rv5];
+    const bw0 = inBand ? _bandRow[0] : 0, bw1 = inBand ? _bandRow[1] : 0, bw2 = inBand ? _bandRow[2] : 0;
 
     if (fc.hasSegs && !skipSegs) {
       const fcSegs = fc.segs;
@@ -1532,7 +1555,10 @@ export function scene(model, R, opts = null) {
         if (hasUhp && plain && az > uCoreZ && bz > uCoreZ) {
           const denA = ud0 * a[0] + ud1 * a[1] + ud2 * a[2];
           const denB = ud0 * b[0] + ud1 * b[1] + ud2 * b[2];
-          if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
+          if (inBand) {
+            const hA = bw0 * a[0] + bw1 * a[1] + bw2 * a[2], hB = bw0 * b[0] + bw1 * b[1] + bw2 * b[2];
+            if (Math.min(Math.abs(hA), Math.abs(hB)) > uSegMaxDen && hA * hB > 0) continue;
+          } else if (denA > uSegMaxDen && denB > uSegMaxDen) continue;
           const rxA = ur0 * a[0] + ur1 * a[1] + ur2 * a[2];
           const rxB = ur0 * b[0] + ur1 * b[1] + ur2 * b[2];
           if ((rxA < uXMin * denA - uSegSh && rxB < uXMin * denB - uSegSh)

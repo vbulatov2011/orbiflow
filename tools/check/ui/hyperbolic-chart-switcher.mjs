@@ -5,17 +5,17 @@ import { CHART } from '../helpers/chart.mjs';
 import { HY } from '../helpers/hy.mjs';
 import { uhpFrame } from '../helpers/uhp-frame.mjs';
 
-// ---- hyperbolic chart switcher (disc / uhp / klein). Three words in a bar chose the chart until the evening of Thu
+// ---- hyperbolic chart switcher (disc / uhp / klein / band). Three words in a bar chose the chart until the evening of Thu
 // 3 Dec 2026 (his note: "instead of a drop-down selecting Klein, one of three things, so maybe I should have some
 // icons which I click, it alternates between the different types of visualizers. So there's three of them. So
 // instead of a drop-down, it should be icons, and as I click through them, it cycles through the different
 // visualization types"); then one icon at the top, whose press went to the next of the three. Since his notes of Mon
-// 7 Dec 2026, 11:29 and 16:54, the icon is the key under the picture, and opens the list of the three; the page's own
+// 7 Dec 2026, 11:29 and 16:54, the icon is the key under the picture, and opens the list of them; the page's own
 // step to the next one (orbiflow.nextView) goes through them in that order.
 section('hyperbolic chart switcher', async () => {
-  /** Step the chart on until it is `kind` (three steps at the most). */
+  /** Step the chart on until it is `kind` (four steps at the most: the band is the fourth since Sun 13 Dec 2026). */
   const toChart = async (pg, kind) => {
-    for (let i = 0; i < 3 && (await pg.evaluate(() => window.orbiflow.state().chart)) !== kind; i++) { await pg.evaluate(() => window.orbiflow.nextView()); await waitFrames(pg, 1); }
+    for (let i = 0; i < 4 && (await pg.evaluate(() => window.orbiflow.state().chart)) !== kind; i++) { await pg.evaluate(() => window.orbiflow.nextView()); await waitFrames(pg, 1); }
     await pg.waitForFunction((k) => window.orbiflow.state().chart === k, kind);
   };
   const barGeo = (pg) => pg.evaluate(() => {
@@ -52,6 +52,7 @@ section('hyperbolic chart switcher', async () => {
         const z = Math.max(1, p[2]);
         return [r.left + cx + (Rpx * p[0]) / z, r.top + cy - (Rpx * p[1]) / z, Rpx / (z * Math.sqrt(z))];
       }
+      if (st.chart === 'band') { const s = r.height / Math.PI, c = Math.hypot(1, p[1]); return [r.left + r.width / 2 + s * Math.asinh(p[0] / c), r.top + r.height / 2 - s * Math.atan(p[1]), s / c]; }
       const k = Rpx / (1 + p[2]);
       return [r.left + cx + k * p[0], r.top + cy - k * p[1], k];
     };
@@ -240,7 +241,7 @@ section('hyperbolic chart switcher', async () => {
   await rest(C);
   await C.evaluate(() => window.orbiflow.setDecompose(true));
   await waitFrames(C, 2);
-  for (const ch of ['disc', 'uhp', 'klein']) {
+  for (const ch of ['disc', 'uhp', 'klein', 'band']) {
     await toChart(C, ch);
     await rest(C);
     await C.keyboard.press('Escape');
@@ -254,11 +255,15 @@ section('hyperbolic chart switcher', async () => {
     await waitFrames(C, 2);
   }
 
-  // (round again: from the Klein disc a press is the Poincaré disc, with no chart= in the address; two more, Klein)
+  // (round again: from the Klein disc a press is the band, and from the band the Poincaré disc, with no chart= in the
+  // address. The band is the fourth since his note of Sat 12 Dec 2026, 22:03, "maybe add some extra interesting views")
   await toChart(C, 'klein'); await rest(C);
   await C.evaluate(() => window.orbiflow.nextView()); await rest(C);
   stC = await state(C); iC = await viewsKeyOf(C);
-  ok(stC.chart === 'disc' && !/chart=/.test(stC.address) && iC.chart === 'disc' && iC.shown === 'ic-disc' && iC.label === 'View: Poincaré disc', 'a third press comes round to the Poincaré disc again, and the address drops its chart=', `(${stC.address.replace(/^.*[&]c=[^&]*/, '…')})`);
+  ok(stC.chart === 'band' && /&chart=band/.test(stC.address) && iC.chart === 'band' && iC.shown === 'ic-band' && iC.label === 'View: Band' && iC.title === 'Band', 'a third press goes on to the band, and the address says so', `(${stC.address}; "${iC.label}")`);
+  await C.evaluate(() => window.orbiflow.nextView()); await rest(C);
+  stC = await state(C); iC = await viewsKeyOf(C);
+  ok(stC.chart === 'disc' && !/chart=/.test(stC.address) && iC.chart === 'disc' && iC.shown === 'ic-disc' && iC.label === 'View: Poincaré disc', 'a fourth press comes round to the Poincaré disc again, and the address drops its chart=', `(${stC.address.replace(/^.*[&]c=[^&]*/, '…')})`);
   await toChart(C, 'klein');
   await rest(C);
   await pick(C, '2222');
