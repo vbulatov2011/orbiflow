@@ -433,16 +433,67 @@ function pouchPlan(scene, pose, feats) {
 function crosscapPlan(scene, pose) {
   const ball = pose.pieces.length === 1 ? pose.pieces[0] : null;
   const fold = scene.fold.homeFold || scene.fold, f = fold.frame, map = fold.finalMap;
-  if (!ball || !ball.ends || ball.ends.length !== 3 || !f || !map || map.design !== 'cleft') return null;
+  if (!ball || !ball.ends || ball.shape || !f || !map || map.design !== 'cleft') return null;
   const cap = ball.ends.find((e) => e.kind === 'cross'), spikes = ball.ends.filter((e) => e.kind === 'spike' && !e.cusp);
-  if (!cap || !cap.front || spikes.length !== 2 || Math.abs(cap.dir[1]) > 1e-6 || cap.front[1] < 0.99999) return null;
-  const axis = cap.dir, across = [axis[2], 0, -axis[0]], along = spikes.map((e) => dot(e.dir, across));
-  if (along[0] * along[1] >= 0 || spikes.some((e) => Math.abs(e.dir[1]) > 1e-6 || dot(e.dir, axis) >= 0)) return null;
-  const right = along[0] > 0 ? spikes[0] : spikes[1], left = right === spikes[0] ? spikes[1] : spikes[0];
-  const tilt = (e) => -Math.abs(dot(e.dir, across)) / dot(e.dir, axis);
-  const kRight = tilt(right), kLeft = tilt(left);
-  const match = new Map(scene.cones.map((c) => [c.cls, (c.p[0] < f.xc ? left : right).f]));
+  if (!cap || !cap.front || spikes.length < 2 || ball.ends.length !== spikes.length + 1 || Math.abs(cap.dir[1]) > 1e-6 || cap.front[1] < 0.99999) return null;
+  if (spikes.some((e) => Math.abs(e.dir[1]) > 1e-6)) return null;
+  const axis = cap.dir, across = [axis[2], 0, -axis[0]];
   const reach = ballReach({ R: ball.R, ends: spikes }), atCap = crosscapPoint(ball, cap);
+  if (!reach) return null;
+  if (spikes.length === 2 && spikes.every((e) => dot(e.dir, axis) < 0)) {
+    const along = spikes.map((e) => dot(e.dir, across));
+    if (along[0] * along[1] >= 0) return null;
+    const right = along[0] > 0 ? spikes[0] : spikes[1], left = right === spikes[0] ? spikes[1] : spikes[0];
+    const tilt = (e) => -Math.abs(dot(e.dir, across)) / dot(e.dir, axis);
+    const kRight = tilt(right), kLeft = tilt(left);
+    const match = new Map(scene.cones.map((c) => [c.cls, (c.p[0] < f.xc ? left : right).f]));
+    return {
+      kind: 'crosscap', match,
+      make() {
+        return (x, y, z, sd, out) => {
+          const X = (x - f.xc) / f.hx, Y = (y - f.yc) / f.hy, Z = z / (f.hz * map.gamma);
+          const r = Math.hypot(X, Z);
+          if (r < 1e-6 && Y < 0.5 * (1 + map.mu)) {
+            // On the pinched line longitude is lost. Y / mu is the square of its cosine.
+            return atCap(0, Math.acos(Math.sqrt(clampNum(Y / map.mu, 0, 1))), out);
+          }
+          const cs = r ? Z / r : 0, sn = r ? X / r : 1;
+          // At this longitude the cleft begins at Y = mu cos². Choose the slope on each
+          // side so that the ray through its cone (r = Y = 1) points along that spike.
+          const mid = 0.5 * (1 + map.mu * cs * cs), slope = 0.5 * ((1 + sn) * kRight + (1 - sn) * kLeft);
+          const a = Math.atan2(r * slope * (1 - mid), mid - Y);
+          if (a < cap.thB) return atCap(Math.pow(a / cap.thB, 1 / CROSSCAP_ANGLE_POWER), Math.atan2(-sn, cs), out);
+          const ca = Math.cos(a), sa = Math.sin(a);
+          for (let i = 0; i < 3; i++) out[i] = ca * axis[i] + sa * (i === 1 ? cs : sn * across[i]);
+          const rad = reach(out);
+          for (let i = 0; i < 3; i++) out[i] = ball.c[i] + rad * out[i];
+          return out;
+        };
+      },
+    };
+  }
+  // General k >= 3 (or outer spikes past the equator): map cone points along Y = 1 smoothly onto the k spikes in the y = 0 plane.
+  const spikesSorted = spikes.map((e) => ({ e, beta: Math.atan2(dot(e.dir, across), -dot(e.dir, axis)) })).sort((a, b) => b.beta - a.beta);
+  const byCls = new Map();
+  for (const c of scene.cones) if (!byCls.has(c.cls)) byCls.set(c.cls, { cls: c.cls, X: (c.p[0] - f.xc) / f.hx });
+  const conesSorted = [...byCls.values()].sort((a, b) => b.X - a.X);
+  if (conesSorted.length !== spikesSorted.length) return null;
+  const match = new Map();
+  conesSorted.forEach((c, i) => match.set(c.cls, spikesSorted[i].e.f));
+  const betaOf = (x) => {
+    if (x >= conesSorted[0].X) return spikesSorted[0].beta;
+    const last = conesSorted.length - 1;
+    if (x <= conesSorted[last].X) return spikesSorted[last].beta;
+    for (let i = 0; i < last; i++) {
+      if (x >= conesSorted[i + 1].X) {
+        const span = conesSorted[i].X - conesSorted[i + 1].X;
+        const w = span > 1e-12 ? (conesSorted[i].X - x) / span : 0;
+        return spikesSorted[i].beta + w * (spikesSorted[i + 1].beta - spikesSorted[i].beta);
+      }
+    }
+    return spikesSorted[last].beta;
+  };
+  const k0 = 1.5;
   return {
     kind: 'crosscap', match,
     make() {
@@ -450,17 +501,18 @@ function crosscapPlan(scene, pose) {
         const X = (x - f.xc) / f.hx, Y = (y - f.yc) / f.hy, Z = z / (f.hz * map.gamma);
         const r = Math.hypot(X, Z);
         if (r < 1e-6 && Y < 0.5 * (1 + map.mu)) {
-          // On the pinched line longitude is lost. Y / mu is the square of its cosine.
           return atCap(0, Math.acos(Math.sqrt(clampNum(Y / map.mu, 0, 1))), out);
         }
         const cs = r ? Z / r : 0, sn = r ? X / r : 1;
-        // At this longitude the cleft begins at Y = mu cos². Choose the slope on each
-        // side so that the ray through its cone (r = Y = 1) points along that spike.
-        const mid = 0.5 * (1 + map.mu * cs * cs), slope = 0.5 * ((1 + sn) * kRight + (1 - sn) * kLeft);
-        const a = Math.atan2(r * slope * (1 - mid), mid - Y);
-        if (a < cap.thB) return atCap(Math.pow(a / cap.thB, 1 / CROSSCAP_ANGLE_POWER), Math.atan2(-sn, cs), out);
-        const ca = Math.cos(a), sa = Math.sin(a);
-        for (let i = 0; i < 3; i++) out[i] = ca * axis[i] + sa * (i === 1 ? cs : sn * across[i]);
+        const mid = 0.5 * (1 + map.mu * cs * cs), a0 = Math.atan2(r * k0 * (1 - mid), mid - Y);
+        const wY = smooth01((Y - mid) / (1 - mid)), xc = clampNum(X, -1, 1);
+        const dB = wY > 0 ? wY * (betaOf(xc) - Math.atan(k0 * xc)) : 0;
+        const c0 = Math.cos(a0), s0 = Math.sin(a0), v0 = c0, v1 = s0 * cs, v2 = s0 * sn;
+        const cd = Math.cos(dB), sdB = Math.sin(dB);
+        const va = v0 * cd + v2 * sdB, vc = -v0 * sdB + v2 * cd;
+        const a = Math.acos(clampNum(va, -1, 1));
+        if (a < cap.thB) return atCap(Math.pow(a / cap.thB, 1 / CROSSCAP_ANGLE_POWER), Math.atan2(-vc, v1), out);
+        for (let i = 0; i < 3; i++) out[i] = va * axis[i] + (i === 1 ? v1 : vc * across[i]);
         const rad = reach(out);
         for (let i = 0; i < 3; i++) out[i] = ball.c[i] + rad * out[i];
         return out;
@@ -918,6 +970,7 @@ export function leadPlan(scene, pose, feats, frame = null) {
   if (scene.hyp) {
     try {
       if (frame && fold === 'disc') return scene.hyp.round ? null : skirtsPlan(scene, pose, frame);
+      if (fold === 'crosscap') return crosscapPlan(scene, pose);
       if (fold !== 'hinge' || !frame) return null;
       return scene.hyp.round ? spindlePlan(scene, pose, frame) || bareConePlan(scene, pose, frame) : necksPlan(scene, pose, feats, frame) || sleevePlan(scene, pose, frame) || conedPlan(scene, pose, frame);
     } catch { return null; }

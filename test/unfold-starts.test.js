@@ -31,6 +31,7 @@ const TYPED = {
   'a plate with a cone point or a cusp, and a corner at infinity': ['3*i', '7*i', '2*ii', '3*ii', '2*iii', '2*2i', '2*3i', '3*33i', 'i*2', 'i*i', 'i*3i', 'i*23', 'i*iii', '3*22i', 'i*22i'],
   'more than six points, or corners': ['2222222', '222222222222', '*2222222'],
   'a plate of mirrors': ['*24i', '*2ii', '*i2i', '*iiii', '*222i', '*2i2i', '*iii2', '*iiiii', '*22222i', '*732', '*999', '*2,2,2,9'],
+  'a ball with cone points and a cross-cap': ['24x', '34x', '222x', '234x', '2222x'],
 };
 /** The surfaces whose sheet has a start of its own: the catalogue's, and these. */
 const MOVING = [...CATALOGUE.filter((s) => { const o = keptSurface(s); return o.S && o.pl.sets; }), ...Object.values(TYPED).flat()];

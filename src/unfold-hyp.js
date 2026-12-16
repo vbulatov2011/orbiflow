@@ -18,6 +18,7 @@ import { mouthCorners, ontoRims } from './unfold-cell.js';
 import { tubeRims } from './rim.js';
 import { canUnfoldSph, buildUnfoldSph } from './unfold-sph.js';
 import { canUnfoldOpen, buildUnfoldOpen } from './unfold-open.js';
+import { crosscapHypUnfoldKey, canUnfoldCrosscapHyp, buildUnfoldCrosscapHyp } from './unfold-crosscap-hyp.js';
 
 export { PRINT_SIZE };
 
@@ -81,7 +82,8 @@ function defOf(key) {
 }
 export function hypUnfoldKey(sig) {
   if (sig && sig.handles) return handleUnfoldKey(sig);
-  if (!sig || sig.bad || sig.cross || sig.trivial || sig.frieze || sig.rosette) return null;
+  if (sig && sig.cross) return crosscapHypUnfoldKey(sig);
+  if (!sig || sig.bad || sig.trivial || sig.frieze || sig.rosette) return null;
   const whole = (list) => Array.isArray(list) && list.every((x) => x === Infinity || (Number.isInteger(x) && x >= 2));
   const orders = sig.orders || [], mirrors = sig.mirrors || [], funnels = sig.funnels | 0, halves = sig.halfFunnels | 0;
   if (!whole(orders) || !mirrors.every(whole) || funnels < 0 || halves < 0) return null;
@@ -90,13 +92,14 @@ export function hypUnfoldKey(sig) {
   return defOf(key) ? key : null;
 }
 // (the surfaces of the sphere, and the flat ones that run on without end, come through the same doors)
-export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
+export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key) || canUnfoldCrosscapHyp(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export function buildUnfoldHyp(key) {
   if (canUnfoldSph(key)) return buildUnfoldSph(key);
   if (canUnfoldOpen(key)) return buildUnfoldOpen(key);
   if (canUnfoldHandle(key)) return buildUnfoldHandle(key);
+  if (canUnfoldCrosscapHyp(key)) return buildUnfoldCrosscapHyp(key);
   const def = canUnfoldHyp(key) ? defOf(key) : null;
   if (!def) return null;
   let O, D, mesh, fold;
