@@ -969,3 +969,63 @@ test('standard, cusped, and funnel hyperbolic tilings keep staggered non-collidi
     mapUnfold(sc, 1);
   }
 });
+
+test('Klein chart (n-1213-144039): compacts, cusps, funnels, and crosscaps fold, tile, morph, and match Klein ball coordinates', () => {
+  const KLEIN_SIGS = ['3333', '*642', '237', '*237', '3*4', '23i', '*23i', 'iii', '22*i', 'i*2', 'fff', '2f*', 'f*2', '*22*', '*|*|*', '23f', '***', '23x'];
+  const DARK_THEME = { front: [0.22, 0.56, 0.54], back: [0.68, 0.58, 0.36], ink: [0.9, 0.9, 0.92] };
+  const look = pageLook(DARK_THEME, true);
+  for (const s of KLEIN_SIGS) {
+    const k = keyOf(s);
+    assert.ok(k, `${s}: unfold key`);
+    const sd = buildUnfold(k, { chart: 'disc' });
+    const sk = buildUnfold(k, { chart: 'klein' });
+    assert.ok(sd && sk, `${s}: disc & klein scenes`);
+    assert.equal(sk.hyp.chart, 'klein', `${s}: chart set`);
+    assert.equal(sk.n, sd.n, `${s}: vertex count matches`);
+
+    // Flat tile & closed sheet match 2 / (1 + |p|^2) * p of Poincaré ball coordinates.
+    for (const t of [0, 0.5, 1]) {
+      mapUnfold(sd, t);
+      mapUnfold(sk, t);
+      assert.equal(sk.nonFinite, 0, `${s} t=${t}: finite`);
+      for (let v = 0; v < sk.n; v += Math.max(1, Math.floor(sk.n / 40))) {
+        const px = sd.pos[3 * v], py = sd.pos[3 * v + 1], pz = sd.pos[3 * v + 2];
+        const f = 2 / (1 + px * px + py * py + pz * pz);
+        near(sk.pos[3 * v], px * f, 1e-4, `${s} t=${t} v=${v}: x`);
+        near(sk.pos[3 * v + 1], py * f, 1e-4, `${s} t=${t} v=${v}: y`);
+        near(sk.pos[3 * v + 2], pz * f, 1e-4, `${s} t=${t} v=${v}: z`);
+      }
+      const ul = unfoldLines(sk, 1, look);
+      assert.ok(ul.length > 0 && ul.every((l) => finite(l.points) && l.width > 0), `${s} t=${t}: finite unfoldLines`);
+    }
+
+    // Tiling plan, vertex landing, bounding frame, and lines in Klein coordinates.
+    mapUnfold(sk, 0);
+    const T = tilingOf(sk);
+    assert.equal(T.plan.chart, 'klein', `${s}: tiling plan chart`);
+    assert.ok(T.copies.length >= 20, `${s}: Klein tiling copies (${T.copies.length})`);
+    mapTiling(sk, 0.4);
+    assert.ok(finite(T.pos) && T.frame && T.frame.radius > 0 && T.frame.radius <= 1.05, `${s} u=0.4: frame in Klein disc`);
+    const tlMid = tilingLines(sk, 0.4, 1, look);
+    assert.ok(tlMid.length > sk.edges.length && tlMid.every((l) => finite(l.points) && l.width > 0), `${s} u=0.4: finite tilingLines`);
+    mapTiling(sk, 1);
+    assert.ok(finite(T.pos));
+    for (let i = 2; i < T.pos.length; i += 3) assert.equal(T.pos[i], 0, `${s}: landed flat on z=0`);
+    const d = patternDisc(T, 1);
+    near(d[0], T.frame.center[0], 1e-5, `${s}: patternDisc x`);
+    near(d[1], T.frame.center[1], 1e-5, `${s}: patternDisc y`);
+    near(d[2], T.frame.radius, 1e-5, `${s}: patternDisc r`);
+    mapUnfold(sk, 1);
+
+    // Lead leg morph onto the page's figure in Klein coordinates without fading or NaNs.
+    const fig = figureOf(s);
+    const pl = placeOnFigure(sk, fig);
+    assert.ok(pl, `${s}: placeOnFigure`);
+    if (s !== '23x') assert.ok(pl.sets || pl.exact, `${s}: smooth morph/plate lead in Klein (${pl.kind})`);
+    for (const w of [0, 0.5, 1]) {
+      mapLead(sk, pl, w);
+      assert.ok(finite(sk.pos), `${s} lead w=${w}: finite pos`);
+    }
+    mapUnfold(sk, 1);
+  }
+});

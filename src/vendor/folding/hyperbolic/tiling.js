@@ -23,7 +23,7 @@
 //   buildTiling(O, D, plan, opts) -> T: one mesh for all the copies;  mapTiling(T, u) fills it for the progress u
 //   planCaption(plan, tau)        the words for what acts at tau
 
-import { apply, mul, onSheet, toDisc, rotationAbout, translationAlong, det, form } from './h2.js';
+import { apply, mul, onSheet, toDisc, toKlein, rotationAbout, translationAlong, det, form } from './h2.js';
 import { embed, mul4, rotLine, liftAt } from './h3.js';
 import { PointIndex } from './kaleido.js';
 import { buildMesh } from './mesh.js';
@@ -63,27 +63,33 @@ const liftArc = (s) => (s <= 0 || s >= 1 ? 0 : s < LIFT_RAMP ? ease(s / LIFT_RAM
 const gcd = (a, b) => { while (b) { const t = a % b; a = b; b = t; } return a; };
 const domeAt = (px, py, cusped) => { const r2 = px * px + py * py; return cusped ? Math.max(0, 1 - r2) : Math.max(0.2, 1 - 0.75 * r2); };
 
-/** Project hyperboloid vertex `(x, y, w)` through `M` into the Poincaré ball and apply pseudo-3D dome lift `dz`. */
-function projectMotion(M, x, y, w, dz, cusped, out, o) {
-  const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
+/** Project hyperboloid vertex `(x, y, w)` through `M` into the Poincaré (or Klein) ball and apply pseudo-3D dome lift `dz`. */
+function projectMotion(M, x, y, w, dz, cusped, out, o, isKlein = false) {
+  const k2 = 1 / ((isKlein ? 0 : 1) + M[12] * x + M[13] * y + M[15] * w);
   const px = (M[0] * x + M[1] * y + M[3] * w) * k2, py = (M[4] * x + M[5] * y + M[7] * w) * k2;
   let pz = (M[8] * x + M[9] * y + M[11] * w) * k2;
   if (dz > 0) pz += dz * domeAt(px, py, cusped);
   out[o] = px; out[o + 1] = py; out[o + 2] = pz;
 }
 
-/** The disc of the Poincaré picture that holds the hyperbolic disc about c of radius R: [x, y, radius]. */
-export function discOf(c, R) {
-  const d = Math.acosh(Math.max(1, c[2])), a = Math.tanh((d - R) / 2), b = Math.tanh((d + R) / 2);
-  const l = Math.hypot(c[0], c[1]) || 1, m = (a + b) / 2;
+/** The disc of the Poincaré (or Klein) picture that holds the hyperbolic disc about c of radius R: [x, y, radius]. */
+export function discOf(c, R, isKlein = false) {
+  const d = Math.acosh(Math.max(1, c[2])), l = Math.hypot(c[0], c[1]) || 1;
+  if (isKlein) {
+    const a = Math.tanh(d - R), b = Math.tanh(d + R), m = (a + b) / 2;
+    const shD = Math.sinh(d), chR = Math.cosh(R), shR = Math.sinh(R);
+    return [(c[0] / l) * m, (c[1] / l) * m, shR / Math.sqrt(shD * shD + chR * chR)];
+  }
+  const a = Math.tanh((d - R) / 2), b = Math.tanh((d + R) / 2), m = (a + b) / 2;
   return [(c[0] / l) * m, (c[1] / l) * m, (b - a) / 2];
 }
 
 export function buildPlan(O, D, limits = {}) {
-  const lim = { ...LIMITS, ...limits }, n = D.edges.length;
+  const lim = { ...LIMITS, ...limits }, n = D.edges.length, isKlein = lim.chart === 'klein';
   // (a tile that reaches the rim: is one of the copy's needles NEEDLE long in the picture, from its middle d to the rim?)
   const needle = lim.needle > 0 ? lim.needle : NEEDLE;
-  const longNeedle = !D.cusped ? null : (g, d) => {
+  const longNeedle = !D.cusped ? null : (g, c) => {
+    const d = isKlein ? toKlein(c) : toDisc(c);
     for (const x of D.xi) {
       if (!x) continue;
       const w = g[6] * x[0] + g[7] * x[1] + g[8] * x[2], ex = (g[0] * x[0] + g[1] * x[1] + g[2] * x[2]) / w - d[0], ey = (g[3] * x[0] + g[4] * x[1] + g[5] * x[2]) / w - d[1];
@@ -109,7 +115,7 @@ export function buildPlan(O, D, limits = {}) {
         for (let i = 0; i < n; i++) {
           if (!D.edges[i].g) continue;                           // (an open edge, a funnel's waist: no copy lies across it)
           const g = mul(h.g, D.edges[i].g), c = onSheet(apply(g, c0)), d = toDisc(c), r = Math.hypot(d[0], d[1]);
-          if (r > rim && !(longNeedle && longNeedle(g, d)) && !(inReach && inReach(g))) continue;
+          if (r > rim && !(longNeedle && longNeedle(g, c)) && !(inReach && inReach(g))) continue;
           if (index.find(c) >= 0) continue;
           const key = Math.round(c[0] * 1e5) + ',' + Math.round(c[1] * 1e5);
           const was = found.get(key);
@@ -176,8 +182,9 @@ export function buildPlan(O, D, limits = {}) {
   let fill = null;
   if (!own && !(D.O && D.O.opened) && lim.fill !== false && layers >= 2 && rim > 0 && rim < 1) {
     const reachR = D.cusped ? D.body : D.radius;
-    let inner = Math.tanh(Math.atanh(rim) - reachR / 2);
-    if (D.cusped) inner = Math.min(inner, rim - 1.1 * needle);
+    let inner = isKlein ? Math.tanh(2 * Math.atanh(rim) - reachR) : Math.tanh(Math.atanh(rim) - reachR / 2);
+    const rimPic = isKlein ? (2 * rim) / (1 + rim * rim) : rim;
+    if (D.cusped) inner = Math.min(inner, rimPic - 1.1 * needle);
     if (inner > 0.6) fill = { inner };
   }
   // Stagger individual copies within each phase (ordered counter-clockwise round the disc) and assign
@@ -219,9 +226,9 @@ export function buildPlan(O, D, limits = {}) {
   copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1; copies[0].lift = 0;
   const total = Math.max(t, 0.5);
   // the bounding disc of every copy in the picture
-  for (const c of copies) c.disc = discOf(c.centre, D.radius);
+  for (const c of copies) c.disc = discOf(c.centre, D.radius, isKlein);
   const stops = phases.slice(0, -1).map((ph) => ({ t: ph.t1 / total, label: '' }));
-  return { O, D, copies, layers, phases, T: total, rim, fill, over: lim.over > 0 ? lim.over : 0, stops };
+  return { O, D, copies, layers, phases, T: total, rim, fill, over: lim.over > 0 ? lim.over : 0, stops, chart: isKlein ? 'klein' : 'disc' };
 }
 
 /**
@@ -421,18 +428,19 @@ function rimOf(D, L) {
  * by the hyperbolic length e moves in the picture by e (1 − r²) / 2, r its distance from the middle of the disc. So
  * an end of that chord has to move by d / ((1 − r²) / 2), and each vertex takes GROW times the most its chords ask.
  */
-export function grownOutline(D, L, g) {
+export function grownOutline(D, L, g, isKlein = false) {
   const R = L.rim || (L.rim = rimOf(D, L)), need = L.need || (L.need = new Float64Array(L.nv)), A = L.seg, V = L.chordV;
   need.fill(0);
+  const base = isKlein ? 0 : 1;
   for (let i = 0, o = 0; i < L.ns; i++, o += 9) {
-    const wa = 1 / (1 + g[6] * A[o] + g[7] * A[o + 1] + g[8] * A[o + 2]);
+    const wa = 1 / (base + g[6] * A[o] + g[7] * A[o + 1] + g[8] * A[o + 2]);
     const ax = (g[0] * A[o] + g[1] * A[o + 1] + g[2] * A[o + 2]) * wa, ay = (g[3] * A[o] + g[4] * A[o + 1] + g[5] * A[o + 2]) * wa;
-    const wb = 1 / (1 + g[6] * A[o + 3] + g[7] * A[o + 4] + g[8] * A[o + 5]);
+    const wb = 1 / (base + g[6] * A[o + 3] + g[7] * A[o + 4] + g[8] * A[o + 5]);
     const bx = (g[0] * A[o + 3] + g[1] * A[o + 4] + g[2] * A[o + 5]) * wb, by = (g[3] * A[o + 3] + g[4] * A[o + 4] + g[5] * A[o + 5]) * wb;
-    const wm = 1 / (1 + g[6] * A[o + 6] + g[7] * A[o + 7] + g[8] * A[o + 8]);
+    const wm = 1 / (base + g[6] * A[o + 6] + g[7] * A[o + 7] + g[8] * A[o + 8]);
     const mx = (g[0] * A[o + 6] + g[1] * A[o + 7] + g[2] * A[o + 8]) * wm, my = (g[3] * A[o + 6] + g[4] * A[o + 7] + g[5] * A[o + 8]) * wm;
     const dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy), d = l > 1e-300 ? Math.abs((mx - ax) * dy - (my - ay) * dx) / l : 0;
-    // ((1 − r²) / 2 of a point of the hyperboloid is 1 / (1 + w): wa, wb)
+    // ((1 − r²) / 2 of a point of the hyperboloid is 1 / (1 + w): wa, wb; in Klein geodesics are straight so d ≈ 0)
     const va = V[2 * i], vb = V[2 * i + 1], na = d / wa, nb = d / wb;
     if (na > need[va]) need[va] = na;
     if (nb > need[vb]) need[vb] = nb;
@@ -500,7 +508,7 @@ function makeRim(D, inner, first, tri, uv) {
  *          frame, shown, u, tolerance }
  */
 export function buildTiling(O, D, plan, opts = {}) {
-  const copies = plan.copies, K = copies.length;
+  const copies = plan.copies, K = copies.length, isKlein = (opts.chart || plan.chart) === 'klein';
   // (opts.meshOf: another maker of the tile's meshes by their density, for a tile that is not a kaleidoscope's)
   const meshOf = opts.meshOf || ((density) => buildMesh(O, D, { density, edgeStep: 0.06 }));
   const ladder = (opts.densities || DENSITIES).map((density) => makeLevel(D, meshOf(density), true));
@@ -541,7 +549,7 @@ export function buildTiling(O, D, plan, opts = {}) {
     for (let i = 0; i < t.length; i++) tri[o + i] = t[i] + b;
     o += t.length;
     if (rims && k > 0) {
-      const G = grownOutline(D, L, copies[k].g);
+      const G = grownOutline(D, L, copies[k].g, isKlein);
       rims[k] = G;
       for (let j = 0; j < G.v.length; j++) { uv[2 * (b + G.v[j])] = G.uv[2 * j]; uv[2 * (b + G.v[j]) + 1] = G.uv[2 * j + 1]; }
     }
@@ -549,7 +557,7 @@ export function buildTiling(O, D, plan, opts = {}) {
     // picture bends: where a copy lies, three corners of such a triangle can stand the other way round than in the
     // tile, and it would show the paper's other side, a speck of the wrong colour. So each copy's triangles are
     // named in the order they have in the picture where the copy lies (clockwise for a copy that is turned over).
-    if (rims) turned += windAsDrawn(L, rims[k], copies[k].g, tri, o - t.length);
+    if (rims) turned += windAsDrawn(L, rims[k], copies[k].g, tri, o - t.length, isKlein);
   }
   // Outlines for every edge large enough in the disc to stay readable (measured by the edge's own disc span,
   // not the copy's centre, which lies near the rim on cusped, funnel, and handled tiles). Always keep first-layer
@@ -557,24 +565,24 @@ export function buildTiling(O, D, plan, opts = {}) {
   // nearer of the two (`dup`: the copy that draws it instead; the tile draws its own edges).
   const keyOf = (q) => Math.round(q[0] * 2e4) + ',' + Math.round(q[1] * 2e4);
   const at = new Map(copies.map((c) => [keyOf(c.centre), c.index]));
-  const rim = fine.mesh.boundary;
+  const rim = fine.mesh.boundary, base = isKlein ? 0 : 1;
   const edgeSpan = (g, b) => {
     const m = b.X.length / 3, step = Math.max(1, Math.floor(m / 12));
     let len = 0, px = 0, py = 0;
     for (let i = 0; i < m; i += step) {
       const x = b.X[3 * i], y = b.X[3 * i + 1], w = b.X[3 * i + 2];
-      const d = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+      const d = 1 / (base + g[6] * x + g[7] * y + g[8] * w);
       const dx = (g[0] * x + g[1] * y + g[2] * w) * d, dy = (g[3] * x + g[4] * y + g[5] * w) * d;
       if (i > 0) len += Math.hypot(dx - px, dy - py);
       px = dx; py = dy;
     }
     const li = m - 1, lx = b.X[3 * li], ly = b.X[3 * li + 1], lw = b.X[3 * li + 2];
-    const ld = 1 / (1 + g[6] * lx + g[7] * ly + g[8] * lw);
+    const ld = 1 / (base + g[6] * lx + g[7] * ly + g[8] * lw);
     len += Math.hypot((g[0] * lx + g[1] * ly + g[2] * lw) * ld - px, (g[3] * lx + g[4] * ly + g[5] * lw) * ld - py);
     // Symmetric midpoint between floor((m-1)/2) and ceil((m-1)/2) so reversed mate edges match exactly.
     const ia = (m - 1) >> 1, ib = m >> 1;
     const xm = 0.5 * (b.X[3 * ia] + b.X[3 * ib]), ym = 0.5 * (b.X[3 * ia + 1] + b.X[3 * ib + 1]), wm = 0.5 * (b.X[3 * ia + 2] + b.X[3 * ib + 2]);
-    const dm = 1 / (1 + g[6] * xm + g[7] * ym + g[8] * wm);
+    const dm = 1 / (base + g[6] * xm + g[7] * ym + g[8] * wm);
     return { len, mx: (g[0] * xm + g[1] * ym + g[2] * wm) * dm, my: (g[3] * xm + g[4] * ym + g[5] * wm) * dm };
   };
   const cands = [];
@@ -629,8 +637,9 @@ const M16 = new Array(16);
 /** The pattern at the progress u (0 the tile alone, 1 every copy made): fills T.pos, the outlines and T.frame. */
 export function mapTiling(T, u) {
   const { plan, levels, level, off, pos, state, discs, sOf, rims } = T, copies = plan.copies, D = plan.D;
+  const isKlein = !!(plan && plan.chart === 'klein'), base = isKlein ? 0 : 1;
   const tau = Math.max(0, Math.min(1, u)) * plan.T;
-  const hd = toDisc(D.centre);
+  const hd = isKlein ? toKlein(D.centre) : toDisc(D.centre);
   if (T.rimPoints && (u >= 1) !== (T.u >= 1)) {
     if (u >= 1) pos.set(T.rimPoints, 3 * off[copies.length]);
     else pos.fill(0, 3 * off[copies.length]);
@@ -656,24 +665,24 @@ export function mapTiling(T, u) {
       const g = c.g;
       for (let v = 0; v < nv; v++, o += 3) {
         const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
-        const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+        const k2 = 1 / (base + g[6] * x + g[7] * y + g[8] * w);
         pos[o] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[o + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[o + 2] = 0;
       }
       if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) {
         const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], q = b + 3 * G.v[j];
-        const k2 = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+        const k2 = 1 / (base + g[6] * x + g[7] * y + g[8] * w);
         pos[q] = (g[0] * x + g[1] * y + g[2] * w) * k2; pos[q + 1] = (g[3] * x + g[4] * y + g[5] * w) * k2; pos[q + 2] = 0;
       }
       continue;
     }
     const M = placement(plan, c, s, M16);
     const dz = c.lift > 0 ? c.lift * liftArc(s) : 0, cusped = !!(D && D.cusped);
-    for (let v = 0; v < nv; v++, o += 3) projectMotion(M, X[3 * v], X[3 * v + 1], X[3 * v + 2], dz, cusped, pos, o);
-    if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) projectMotion(M, G.X[3 * j], G.X[3 * j + 1], G.X[3 * j + 2], dz, cusped, pos, b + 3 * G.v[j]);
+    for (let v = 0; v < nv; v++, o += 3) projectMotion(M, X[3 * v], X[3 * v + 1], X[3 * v + 2], dz, cusped, pos, o, isKlein);
+    if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) projectMotion(M, G.X[3 * j], G.X[3 * j + 1], G.X[3 * j + 2], dz, cusped, pos, b + 3 * G.v[j], isKlein);
   }
   // the frame: a disc about a point that goes from the tile's middle to the disc's as the pattern grows; every copy
   // counts by how far it has come (so the frame is continuous in u)
-  const reach = (c, cx, cy) => { const d = discs[c.index]; return Math.hypot(d[0] - cx, d[1] - cy) + d[2]; };
+  const reach = (c, cx, cy) => { const d = discs[c.index], r = Math.hypot(d[0] - cx, d[1] - cy) + d[2]; return isKlein ? Math.min(r, Math.hypot(cx, cy) + 1) : r; };
   for (let k = 0; k < copies.length; k++) {
     if (!state[k]) continue;
     const c = copies[k], s = sOf[k], own = reach(c, 0, 0);
@@ -706,7 +715,7 @@ export function mapTiling(T, u) {
     const c = copies[k], s = code === 2 ? 1 : sOf[k], M = placement(plan, c, s, M16), p = L.X, o = L.out;
     const dz = code === 1 && c.lift > 0 ? c.lift * liftArc(s) : 0, cusped = !!(D && D.cusped);
     L.under = code === 1 && (D.edges[c.edge].motion.kind === 'reflection' || D.edges[c.edge].motion.kind === 'glide');
-    for (let i = 0, kk = p.length / 3; i < kk; i++) projectMotion(M, p[3 * i], p[3 * i + 1], p[3 * i + 2], dz, cusped, o, 3 * i);
+    for (let i = 0, kk = p.length / 3; i < kk; i++) projectMotion(M, p[3 * i], p[3 * i + 1], p[3 * i + 2], dz, cusped, o, 3 * i, isKlein);
   }
   T.shown = shown; T.u = u; T.tau = tau;
   return T;
@@ -718,16 +727,16 @@ export function mapTiling(T, u) {
  * than the copy does has two of its corners exchanged in `tri` (from `at`, the copy's first index). -> how many.
  */
 const XY = { a: new Float64Array(0) };
-function windAsDrawn(L, G, g, tri, at) {
-  const nv = L.nv, X = L.X0;
+function windAsDrawn(L, G, g, tri, at, isKlein = false) {
+  const nv = L.nv, X = L.X0, base = isKlein ? 0 : 1;
   if (XY.a.length < 2 * nv) XY.a = new Float64Array(2 * nv);
   const xy = XY.a;
   for (let v = 0; v < nv; v++) {
-    const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2], k = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+    const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2], k = 1 / (base + g[6] * x + g[7] * y + g[8] * w);
     xy[2 * v] = (g[0] * x + g[1] * y + g[2] * w) * k; xy[2 * v + 1] = (g[3] * x + g[4] * y + g[5] * w) * k;
   }
   if (G) for (let j = 0; j < G.v.length; j++) {
-    const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], k = 1 / (1 + g[6] * x + g[7] * y + g[8] * w), v = G.v[j];
+    const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], k = 1 / (base + g[6] * x + g[7] * y + g[8] * w), v = G.v[j];
     xy[2 * v] = (g[0] * x + g[1] * y + g[2] * w) * k; xy[2 * v + 1] = (g[3] * x + g[4] * y + g[5] * w) * k;
   }
   const want = det(g) < 0 ? -1 : 1, t = L.tri;

@@ -13,6 +13,7 @@ import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BAC
 import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, CREASE_GONE,
   EYE_PACE, EYE_STEPS, pushBaseEdges, finalizeEyeWay, growEyeWay, smoothEyeWay, evalEyeFrame, handleLeadSets,
+  toKleinPt, fromKleinPt,
 } from './unfold-handle.js';
 import { leadPlan, leastTurn } from './unfold-lead.js';
 import { turnAbout } from './unfold-cell.js';
@@ -126,11 +127,11 @@ function coneClasses(group, cones) {
  * in The Folding (its first preset), the mesh, the fold, the print, and the points of every line and mark with the
  * piece each belongs to. null for a surface that is not one of the seventeen.
  */
-export function buildUnfold(id, { pattern = DEFAULT_PATTERN } = {}) {
+export function buildUnfold(id, { pattern = DEFAULT_PATTERN, chart = 'disc' } = {}) {
   if (!canUnfold(id)) return null;
   if (canUnfoldHyp(id)) {
     // (a hyperbolic surface: unfold-hyp.js makes the scene; it is left closed, as the view opens on it)
-    const sc = buildUnfoldHyp(id);
+    const sc = buildUnfoldHyp(id, { chart });
     if (!sc) return null;
     mapUnfold(sc, 1);
     sc.seenTop = seenTop(sc);
@@ -1126,6 +1127,8 @@ function fitOnFigure(scene, fig) {
     const ay = [-st * PLANE_U[0] + ct * PLANE_V[0], -st * PLANE_U[1] + ct * PLANE_V[1], -st * PLANE_U[2] + ct * PLANE_V[2]];
     return { kind: kind2, sc, turn, cf, cw, ...makeXform(sc, ax, ay, cf, cw), home, match, id: scene.id, err: M ? M.fit.err : 0, sets: null };
   };
+  const isKleinHyp = !!(scene.hyp && scene.hyp.chart === 'klein' && !round && !scene.hyp.open);
+  const toKleinToWorld = (fn) => (p, out) => fn(toKleinPt(p[0], p[1], p[2] || 0), out);
   if (!M && (!scene.hyp || round) && one && one.shape === 'plate' && one.plate && scene.group.fold === 'hinge') {
     const pl = one.plate, cps = (pl.cornerPts || []).filter((cp) => !cp.ideal), ics = pl.interiorCones || [], contour = pl.contour;
     const mir = corners.filter((c) => c.onMirror), con = corners.filter((c) => !c.onMirror);
@@ -1231,7 +1234,8 @@ function fitOnFigure(scene, fig) {
     /** Where on the plate a point of the closed sheet starts, in the world. */
     const startW = (x, y, sd, z, out) => {
       // (the paper's point under this point of the ball's picture: hyperbolic/fold.js lifts a point off the paper at right angles)
-      const r2 = x * x + y * y + z * z, f = r2 < 1 ? 1 / (1 - r2) : 0, q0 = 2 * x * f, q1 = 2 * y * f, q2 = (1 + r2) * f, l = Math.sqrt(Math.max(1e-300, q2 * q2 - q0 * q0 - q1 * q1));
+      const r2 = x * x + y * y + z * z, f = r2 < 1 ? (isKleinHyp ? 1 / Math.sqrt(1 - r2) : 1 / (1 - r2)) : 0;
+      const q0 = (isKleinHyp ? x : 2 * x) * f, q1 = (isKleinHyp ? y : 2 * y) * f, q2 = (isKleinHyp ? 1 : 1 + r2) * f, l = Math.sqrt(Math.max(1e-300, q2 * q2 - q0 * q0 - q1 * q1));
       Q[0] = q0 / l; Q[1] = q1 / l; Q[2] = q2 / l;
       applyH(Bi, Q, P);
       const re = Math.hypot(P[0], P[1]) / (1 + P[2]);
@@ -1285,9 +1289,12 @@ function fitOnFigure(scene, fig) {
     // tube opens where the handle has its waist.
     // (a ball with necks, of the hyperbolic plane: a mirror's rim or a funnel beside cone points and cusps. It is
     //  given the picture's plane and the horn's numbers, which are this file's)
-    const plan = leadPlan(scene, pose, feats, { U: PLANE_U, V: PLANE_V, N: PLANE_N, horn: { LOG: HORN_LOG, TOP: HORN_TOP, BLEND: HORN_BLEND } });
     const base = standIn();
+    const wrapKlein = isKleinHyp && !scene.hyp.handle;
+    if (wrapKlein) { scene.hyp.chart = 'disc'; mapUnfold(scene, 1); }
+    const plan = leadPlan(scene, pose, feats, { U: PLANE_U, V: PLANE_V, N: PLANE_N, horn: { LOG: HORN_LOG, TOP: HORN_TOP, BLEND: HORN_BLEND } });
     if (!plan) {
+      if (wrapKlein) { scene.hyp.chart = 'klein'; mapUnfold(scene, 1); }
       if (scene.hyp && scene.hyp.handle) {
         const sets = handleLeadSets(scene, base, pose);
         if (sets) base.sets = sets;
@@ -1300,7 +1307,8 @@ function fitOnFigure(scene, fig) {
     else if (plan.marks) {
       let S = 0, C = 0;
       for (const mk of plan.marks) {
-        const a = [(mk.a[0] - base.cf[0]) * base.sc, (mk.a[1] - base.cf[1]) * base.sc], b = planar(mk.b, base.cw);
+        const mkA = wrapKlein ? toKleinPt(mk.a[0], mk.a[1], 0) : mk.a;
+        const a = [(mkA[0] - base.cf[0]) * base.sc, (mkA[1] - base.cf[1]) * base.sc], b = planar(mk.b, base.cw);
         S += cross2(a, b); C += a[0] * b[0] + a[1] * b[1];
       }
       if (Math.hypot(S, C) > 1e-9) turn = Math.atan2(S, C);
@@ -1322,14 +1330,24 @@ function fitOnFigure(scene, fig) {
     if (plan.least) {
       // (a start that stays where it is, and asks the closed sheet to turn to where its points have the least way to go;
       //  a point that goes round an axle, from where it stands unturned)
-      const still = similarity(plan.kind, base.sc, 0, base.cf, base.cw), at = plan.make(still), r = at && at.round;
-      if (at) turn = -leastTurn(scene, still, base.cw, { U: PLANE_U, V: PLANE_V }, r ? (x, y, z, sd, out) => turnAbout(r.axles[r.at.i], -r.at.by, at(x, y, z, sd, out)) : at);
+      const still = similarity(plan.kind, base.sc, 0, base.cf, base.cw);
+      const stillIn = wrapKlein ? { ...still, toWorld: toKleinToWorld(still.toWorld) } : still;
+      const at = plan.make(stillIn), r = at && at.round;
+      if (at) turn = -leastTurn(scene, stillIn, base.cw, { U: PLANE_U, V: PLANE_V }, r ? (x, y, z, sd, out) => turnAbout(r.axles[r.at.i], -r.at.by, at(x, y, z, sd, out)) : at);
     }
-    const sim = similarity(plan.kind, base.sc, turn, base.cf, base.cw), startW = plan.make(sim);
+    const sim = similarity(plan.kind, base.sc, turn, base.cf, base.cw);
+    const simIn = wrapKlein ? { ...sim, toWorld: toKleinToWorld(sim.toWorld) } : sim;
+    const startW = plan.make(simIn);
+    if (wrapKlein) { scene.hyp.chart = 'klein'; mapUnfold(scene, 1); }
     if (!startW) return base;
     const W0 = [0, 0, 0];
     const round = startW.round ? { at: startW.round.at, axles: startW.round.axles.map(({ o, d }) => { const a = sim.toFold(o), b = sim.toFold([o[0] + d[0], o[1] + d[1], o[2] + d[2]]); return { o: a, d: [0, 1, 2].map((i) => (b[i] - a[i]) * sim.sc) }; }) } : null;
-    sim.sets = makeStartSets((x, y, sd, out, z, fx, fy) => sim.toFold(startW(x, y, z, sd, W0, fx, fy), out), !!plan.flat, startW.past, round);
+    const rawPast = startW.past;
+    const pastWrap = wrapKlein && rawPast ? (x, y, z) => { const p = fromKleinPt(x, y, z || 0); return rawPast(p[0], p[1], p[2]); } : rawPast;
+    const startWrap = wrapKlein
+      ? (x, y, sd, out, z, fx, fy) => { const p = fromKleinPt(x, y, z || 0); return sim.toFold(startW(p[0], p[1], p[2], sd, W0, fx, fy), out); }
+      : (x, y, sd, out, z, fx, fy) => sim.toFold(startW(x, y, z, sd, W0, fx, fy), out);
+    sim.sets = makeStartSets(startWrap, !!plan.flat, pastWrap, round);
     if (round) sim.axles = round.axles;
     sim.oneSided = !!plan.oneSided;
     if (plan.flat) cutSquares(scene, sim.sets[0].from);
@@ -1350,6 +1368,7 @@ function fitOnFigure(scene, fig) {
   const eyeIn = round && scene.hyp.globe ? scene.hyp.globe.centre : null;
   const straight = !ball || !scene.hyp ? (x, y) => [x, y]
     : eyeIn ? (x, y, z) => { const k = 1 / Math.max(1e-6, z - eyeIn[2]); return [(x - eyeIn[0]) * k, (y - eyeIn[1]) * k]; }
+    : isKleinHyp ? (x, y) => [x, y]
     : (x, y, z) => { const k = 2 / (1 + x * x + y * y + z * z); return [k * x, k * y]; };
   const pts = corners.map((c) => straight(c.xy[0], c.xy[1], c.z)), src = sectorsOf(pts), at = { k: 0, al: 0, be: 0 };
   if (!src.convex) return standIn();
@@ -1408,7 +1427,8 @@ function fitOnFigure(scene, fig) {
       const d = [cs * PLANE_N[0] + sn * (ca * PLANE_U[0] + sa * PLANE_V[0]), cs * PLANE_N[1] + sn * (ca * PLANE_U[1] + sa * PLANE_V[1]), cs * PLANE_N[2] + sn * (ca * PLANE_U[2] + sa * PLANE_V[2])];
       if (horns.length) {
         // (the point of the paper under this point of the ball's picture, up to a factor: the two forms' ratio and their sum are all that is read)
-        const r2 = x * x + y * y + z * z, f = r2 < 1 ? 1 / (1 - r2) : 0, P0 = 2 * x * f, P1 = 2 * y * f, P2 = (1 + r2) * f;
+        const r2 = x * x + y * y + z * z, f = r2 < 1 ? (isKleinHyp ? 1 / Math.sqrt(1 - r2) : 1 / (1 - r2)) : 0;
+        const P0 = (isKleinHyp ? x : 2 * x) * f, P1 = (isKleinHyp ? y : 2 * y) * f, P2 = (isKleinHyp ? 1 : 1 + r2) * f;
         for (const H of horns) {
           const a = Math.max(0, P0 * H.n1[0] + P1 * H.n1[1] - P2 * H.n1[2]), b = Math.max(0, P0 * H.n2[0] + P1 * H.n2[1] - P2 * H.n2[2]);
           const t = f > 0 ? (a + b) / H.mouth : 0;
@@ -1435,9 +1455,16 @@ function fitOnFigure(scene, fig) {
     // (as high as the page's plate stands there. In the hyperbolic plane a plate's mirrors are bowed, and one may run
     //  on up a horn, ∗∞∞∞: the sheet's go along them)
     const frame = { U: PLANE_U, V: PLANE_V, N: PLANE_N }, face = plateFace(pose, plate, frame);
-    const up = scene.hyp ? mirrorsStart(scene, pose, face, frame, (cls) => M.perm[corners.findIndex((c) => c.cls === cls)], place.toWorld) : null;
-    past = up ? up.past : null;
-    start = up ? (x, y, sd, out, z = 0) => toFold(up(x, y, z, sd, W), out) : (x, y, sd, out) => {
+    if (isKleinHyp) { scene.hyp.chart = 'disc'; mapUnfold(scene, 1); }
+    const up = scene.hyp ? mirrorsStart(scene, pose, face, frame, (cls) => M.perm[corners.findIndex((c) => c.cls === cls)], isKleinHyp ? toKleinToWorld(place.toWorld) : place.toWorld) : null;
+    if (isKleinHyp) { scene.hyp.chart = 'klein'; mapUnfold(scene, 1); }
+    const rawPast = up ? up.past : null;
+    past = isKleinHyp && rawPast ? (x, y, z) => { const p = fromKleinPt(x, y, z || 0); return rawPast(p[0], p[1], p[2]); } : rawPast;
+    start = up
+      ? isKleinHyp
+        ? (x, y, sd, out, z = 0) => { const p = fromKleinPt(x, y, z); return toFold(up(p[0], p[1], p[2], sd, W), out); }
+        : (x, y, sd, out, z = 0) => toFold(up(x, y, z, sd, W), out)
+      : (x, y, sd, out) => {
       src.at(x, y, at);
       const P = T[at.k], Q = T[(at.k + 1) % T.length];
       const px = tc[0] + at.al * (P[0] - tc[0]) + at.be * (Q[0] - tc[0]), py = tc[1] + at.al * (P[1] - tc[1]) + at.be * (Q[1] - tc[1]);

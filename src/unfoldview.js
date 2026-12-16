@@ -104,6 +104,15 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   const exposure = () => scene?.printed ? host.exposure?.() : R?.blurInfo?.() ?? null;
   const lookNow = () => pageLook((host.theme && host.theme()) || { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] }, !!isDark());
   const boxOf = () => ({ w: els.canvas.clientWidth || 1, h: els.canvas.clientHeight || 1 });
+  const hypChartOf = () => (host.chart && host.chart() === 'klein' ? 'klein' : 'disc');
+  const isHypChartScene = (sc) => !!(sc && !sc.printed && sc.hyp && !sc.hyp.round && !sc.hyp.open);
+  function syncPopChart(chart) {
+    if (!els.pop) return;
+    for (const p of els.pop.querySelectorAll('p[data-geo="h"]')) {
+      if (p.dataset.discHtml === undefined) p.dataset.discHtml = p.innerHTML;
+      p.innerHTML = chart === 'klein' ? p.dataset.discHtml.replace(/Poincaré disc/g, 'Klein disc') : p.dataset.discHtml;
+    }
+  }
 
   // ---- the picture --------------------------------------------------------------------------------------------
   function setPaper(t, look, tone) {
@@ -536,11 +545,12 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
      */
     open(key, { at = null, from = null } = {}) {
       const asked = performance.now();
+      const chart = hypChartOf();
       const drawing = ({ o: 'torus', 'h:oo': 'double', '**': 'cylinder' })[key];
       const printed = drawing && !!host.torus?.();
       const next = printed ? { printed, drawing, group: { shape: drawing === 'double' ? 'double torus' : drawing, fold: drawing },
         duration: key === 'h:oo' ? 8 : 6, cones: [], edges: [] }
-        : scene && !scene.printed && id === key ? scene : buildUnfold(key);
+        : scene && !scene.printed && id === key && (scene.hyp?.chart || 'disc') === chart ? scene : buildUnfold(key, { chart });
       if (!next) return false;
       ensure(printed);
       cancelHold();
@@ -574,6 +584,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       els.root.dataset.far = scene.cones.some((c) => c.ideal) ? '1' : '0';   // (and a paragraph more where the surface has a point at infinity)
       els.root.dataset.open = scene.hyp && (scene.hyp.open || scene.hyp.funnels) ? '1' : '0';   // (or runs on without end: a rosette, a frieze, a funnel)
       els.root.dataset.lead = scene.printed ? scene.drawing : place ? place.kind : 'none';
+      els.root.dataset.chart = isHypChartScene(scene) ? (scene.hyp.chart || 'disc') : '';
+      syncPopChart(isHypChartScene(scene) ? (scene.hyp.chart || 'disc') : 'disc');
       els.range.setAttribute('aria-label', 'From the surface, through its ' + tileWords() + ', to the pattern');
       els.root.hidden = false; open = true;
       if (els.host) els.host.dataset.guest = 'unf';
@@ -629,6 +641,44 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     eye() { syncEye(false); },
     /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
     blurInfo: exposure,
+    /** Switch the active hyperbolic chart ('disc' | 'klein') while open, preserving journey progress. */
+    setChart(nextChart) {
+      if (!open || !scene) return false;
+      const chart = nextChart === 'klein' ? 'klein' : 'disc';
+      const drawing = ({ o: 'torus', 'h:oo': 'double', '**': 'cylinder' })[id];
+      const wantPrinted = !!(drawing && host.torus?.());
+      if (wantPrinted !== !!scene.printed) return api.open(id, { at: timeline.get(), from: back });
+      if (!isHypChartScene(scene)) return false;
+      if ((scene.hyp.chart || 'disc') === chart) {
+        els.root.dataset.chart = chart;
+        syncPopChart(chart);
+        return false;
+      }
+      const rebuilt = buildUnfold(id, { chart });
+      if (!rebuilt) return false;
+      const j = timeline.get();
+      scene = rebuilt;
+      if (gather) { gather = null; host.figureAt(null); }
+      const fig = host.figure ? host.figure() : null, fades = (p) => p.kind === 'fade' && !p.sets && !p.exact;
+      feats = (fig && fig.feats) || [];
+      place = fig && fig.pose && host.camera && host.camera() ? placeOnFigure(scene, fig) : null;
+      if (place && fades(place) && host.gather) {
+        const g = host.gather(), whole = g ? placeOnFigure(scene, { pose: g.pose, feats }) : null;
+        if (whole && !fades(whole)) { place = whole; gather = g; }
+      }
+      L = layoutOf(scene, leadSecondsOf(place) + (gather ? gather.seconds : 0));
+      lay = L.lay;
+      timeline.setStops(L.stops);
+      els.scrub.style.setProperty('--a', String(lay.a));
+      els.root.dataset.lead = place ? place.kind : 'none';
+      els.root.dataset.chart = chart;
+      syncPopChart(chart);
+      loaded = null; paperKey = ''; printKey = ''; eyeKey = ''; submitted = null;
+      applyJourney(j);
+      say();
+      onChange();
+      return true;
+    },
     /** The page turned to night or to day: the sheet, the lines and the marks follow. */
     theme() { if (open && scene) { paperKey = ''; draw(); } },
     /** For the checks: where it stands and what it shows. */
@@ -641,7 +691,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: scene.printed ? scene.drawing : place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, resting, through: !!flag('unfold.through'), going, plays, draws,
         fold: els.fold ? word(els.fold.dataset.state) : '', next: word(els.next.dataset.state),
         foldOff: els.fold ? !!els.fold.disabled : true, foldQuiet: els.fold ? els.fold.hasAttribute('data-quiet') : true, nextQuiet: els.next.hasAttribute('data-quiet'),
-        shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place), leadExact: !!(place && place.exact), gather: gather ? state.g : 1, gatherSeconds: gather ? gather.seconds : 0,
+        shape: scene.group.shape, foldType: scene.group.fold, chart: scene.printed ? (host.chart?.() || 'disc') : isHypChartScene(scene) ? (scene.hyp.chart || 'disc') : '', seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place), leadExact: !!(place && place.exact), gather: gather ? state.g : 1, gatherSeconds: gather ? gather.seconds : 0,
         print: scene.printed ? host.torus() : scene.print ? scene.print.kind : '', nonFinite: scene.printed ? 0 : scene.nonFinite, vertices: scene.n,
         edges: scene.edges.length, mirrors: scene.edges.filter((e) => e.mirror).length, cones: scene.cones.length,
         copies: T ? T.copies.length : 0, shown: T && state.t === 0 && state.tile > 0 ? T.shown : 0, layers: T ? T.layers : 0,

@@ -684,6 +684,7 @@ const viewsUI = createViewsUI({
   viewsKey: $('views-key'), viewsNote: $('views-note'), viewsHeadEl: $('views-head'), viewsRowsEl: $('views-rows'), viewsNowName: $('views-now-name'),
   still, getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart,
   getWorkEl: () => $('work'), getC2El: () => $('c2'), getTabPatternEl: () => $('tab-pattern'),
+  isUnfoldOpen: () => !!(unfView && unfView.isOpen()),
   setChart: (kind) => setChart(kind), closePrintMenu: (r) => closePrintMenu(r), hostFoot: () => chromeUI.hostFoot(),
   onViewsNoteChange: (open) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordEvent('views-note', { to: open ? 'open' : 'close' }); },
   page,
@@ -754,6 +755,7 @@ function setChart(kind, quiet = false) {
   }
   syncChartUI();
   syncGo();
+  if (!isSphere && !isEuclid && m && m.kind === 'H' && unfView && unfView.isOpen()) unfView.setChart(chartKind);
   if (m) { if (aimTilt() !== upWas) { aim.top = aim.bot = false; } aimNow(true); }
   if (!changed && quiet) return;
   endStreak();
@@ -774,7 +776,7 @@ function setChart(kind, quiet = false) {
   if (typeof fidelity.resetMetrics === 'function') fidelity.resetMetrics();
   markViewSwitch();
 }
-const stepView = () => setChart(m && m.kind === 'S' ? nextSphereChart(activeSphereChart(), sphereSubtype(m)) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : nextChart(chartKind));
+const stepView = () => setChart(m && m.kind === 'S' ? nextSphereChart(activeSphereChart(), sphereSubtype(m)) : m && m.kind === 'E' ? nextEuclidChart(activeEuclidChart(), euclidSubtype(m)) : m && m.kind === 'H' && unfView && unfView.isOpen() ? (chartKind === 'klein' ? 'disc' : 'klein') : nextChart(chartKind));
 
 const workEl = $('work'), slotMain = $('slot-main'), slotSmall = $('slot-small'), stage3El = $('c3').parentElement;
 const wideMq = workEl && typeof window.matchMedia === 'function' ? window.matchMedia('(min-width: 900px)') : null;
@@ -1074,11 +1076,13 @@ function unfoldUp(at = null, quiet = false) {
   guestStage(quiet);
   finishMoves();
   if (!unfView) {
+    let wasUnfOpen = false;
     unfView = createUnfoldView({ root, host: stage3El, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), nav: $('unf-nav'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), help: $('unf-help'), pop: $('unf-pop'), key: unfOpenBtn, bar: decBtn ? decBtn.parentElement : null, under: [$('c3'), $('labels3')] }, {
       isDark,
       host: {
+        chart: () => chartKind,
         inspectSeams: pageFidelity.inspectUnfoldSeams,
-        torus: () => stage.setTorusUnfold && surfaceViews.now() && surfaceViews.now() === printedShape(m) && (print.unpainted ? 'plane' : print.kind),
+        torus: () => chartKind !== 'klein' && stage.setTorusUnfold && surfaceViews.now() && surfaceViews.now() === printedShape(m) && (print.unpainted ? 'plane' : print.kind),
         exposure: () => stage.blurInfo?.(),
         unroll: (journey) => {
           pageLoop.torusPrint.unfold(journey);
@@ -1104,7 +1108,17 @@ function unfoldUp(at = null, quiet = false) {
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
         resetView: () => stage.resetView(),
       },
-      onChange: () => { guestKinds.sync(); syncTorus(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
+      onChange: () => {
+        const nowOpen = !!(unfView && unfView.isOpen());
+        guestKinds.sync();
+        syncTorus();
+        if (nowOpen !== wasUnfOpen) {
+          wasUnfOpen = nowOpen;
+          syncChartUI();
+          if (!nowOpen) closeViewsNote(false);
+        }
+        if (m && !addrQuiet) address();
+      }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
     });
     guestEye = () => unfView.eye();
   }

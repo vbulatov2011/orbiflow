@@ -12,7 +12,7 @@ import { form, apply } from './vendor/folding/hyperbolic/h2.js';
 import {
   handleUnfoldKey, canUnfoldHandle, buildUnfoldHandle,
   clamp01, smooth, frameOf, PRINT_SIZE, FUNNEL_FADE, UNFOLD_WIDTHS, CREASE_GONE,
-  EYE_STEPS, bakeDiscSize, initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
+  EYE_STEPS, bakeDiscSize, initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame, toKleinInPlace,
 } from './unfold-handle.js';
 import { mouthCorners, ontoRims } from './unfold-cell.js';
 import { tubeRims } from './rim.js';
@@ -93,11 +93,17 @@ export function hypUnfoldKey(sig) {
 export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key) || canUnfoldCrosscapHyp(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
-export function buildUnfoldHyp(key) {
+export function buildUnfoldHyp(key, { chart = 'disc' } = {}) {
   if (canUnfoldSph(key)) return buildUnfoldSph(key);
   if (canUnfoldOpen(key)) return buildUnfoldOpen(key);
-  if (canUnfoldHandle(key)) return buildUnfoldHandle(key);
-  if (canUnfoldCrosscapHyp(key)) return buildUnfoldCrosscapHyp(key);
+  const hypChart = chart === 'klein' ? 'klein' : 'disc';
+  if (canUnfoldHandle(key)) return buildUnfoldHandle(key, { chart: hypChart });
+  if (canUnfoldCrosscapHyp(key)) {
+    const sc = buildUnfoldCrosscapHyp(key);
+    if (!sc) return null;
+    sc.hyp.chart = hypChart;
+    return hypChart === 'klein' ? initHypScene(sc, mapUnfoldHyp) : sc;
+  }
   const def = canUnfoldHyp(key) ? defOf(key) : null;
   if (!def) return null;
   let O, D, mesh, fold;
@@ -161,20 +167,29 @@ export function buildUnfoldHyp(key) {
     // (a funnel: beyond its waist the sheet runs on in a collar and pales, vertex by vertex: mesh.js COLLAR; the
     // renderer's fade of mode 3, as far as the page's own figures pale: gl3.js)
     fade: mesh.fade ? { mode: 3, p: [0, 0, 0], q: [0, 0, 0], k: [0, 1, FUNNEL_FADE] } : null,
-    hyp: { O, D, mesh, fold, def, flat: null, cusps, tips, funnels: O.opened },
+    hyp: { chart: hypChart, O, D, mesh, fold, def, flat: null, cusps, tips, funnels: O.opened },
   };
   return initHypScene(scene, mapUnfoldHyp);
 }
 
 export function mapUnfoldHyp(scene, t) {
-  if (scene.hyp.map) return scene.hyp.map(scene, t);
+  if (scene.hyp.map) {
+    const out = scene.hyp.map(scene, t);
+    if (scene.hyp.crosscap && scene.hyp.chart === 'klein') {
+      toKleinInPlace(out.pos);
+      for (const e of out.edges) toKleinInPlace(e.out);
+      for (const c of out.creases) toKleinInPlace(c.out);
+      for (const c of out.cones) toKleinInPlace(c.p);
+      for (const a of out.axis) toKleinInPlace(a);
+      out.frame = frameOf(out.pos, out.n, out.size);
+    }
+    return out;
+  }
   t = clamp01(t);
   const { fold } = scene.hyp, { pos, n } = scene, x = [0, 0, 0];
   fold.fill(t, pos);
   const pose = fold.poser(t);
   let bad = 0;
-  for (let k = 0; k < 3 * n; k++) if (!Number.isFinite(pos[k])) { bad++; pos[k] = 0; }
-  scene.frame = frameOf(pos, n, scene.size);
   const put = (X, i, piece, h, out, o) => {
     x[0] = X[3 * i]; x[1] = X[3 * i + 1]; x[2] = X[3 * i + 2];
     pose(x, piece, h, out, o);
@@ -183,6 +198,14 @@ export function mapUnfoldHyp(scene, t) {
   for (const e of scene.edges) for (let i = 0, k = e.h.length; i < k; i++) put(e.X, i, e.cells[i], e.h[i], e.out, 3 * i);
   for (const c of scene.creases) for (let i = 0, k = c.X.length / 3; i < k; i++) put(c.X, i, c.cell, 0, c.out, 3 * i);
   for (const c of scene.cones) { pose(c.q, c.cell, c.h, c.p, 0); if (!Number.isFinite(c.p[0] + c.p[1] + c.p[2])) { bad++; c.p[0] = c.p[1] = c.p[2] = 0; } }
+  if (scene.hyp.chart === 'klein') {
+    toKleinInPlace(pos);
+    for (const e of scene.edges) toKleinInPlace(e.out);
+    for (const c of scene.creases) toKleinInPlace(c.out);
+    for (const c of scene.cones) toKleinInPlace(c.p);
+  }
+  for (let k = 0; k < 3 * n; k++) if (!Number.isFinite(pos[k])) { bad++; pos[k] = 0; }
+  scene.frame = frameOf(pos, n, scene.size);
   scene.axis = [];
   scene.nonFinite = bad;
   scene.t = t;
@@ -193,9 +216,9 @@ export function mapUnfoldHyp(scene, t) {
 export function tilingOfHyp(scene) {
   if (scene.tiling) return scene.tiling;
   if (scene.hyp.own) return scene.hyp.own.tilingOf(scene);
-  const { O, D, mesh, flat } = scene.hyp;
-  const plan = buildPlan(O, D, scene.hyp.limits || {});
-  const T = buildTiling(O, D, plan, { tileMesh: mesh, tileDisc: [flat.center[0], flat.center[1], flat.radius], meshOf: scene.hyp.meshOf });
+  const { O, D, mesh, flat } = scene.hyp, chart = scene.hyp.chart || 'disc';
+  const plan = buildPlan(O, D, { ...(scene.hyp.limits || {}), chart });
+  const T = buildTiling(O, D, plan, { tileMesh: mesh, tileDisc: [flat.center[0], flat.center[1], flat.radius], meshOf: scene.hyp.meshOf, chart });
   T.radius = flat.radius;
   T.copies = plan.copies; T.layers = plan.layers;
   scene.tiling = T;
@@ -260,7 +283,8 @@ export function patternDisc(T, u) {
   }
   // (a tile that reaches the rim: tiling.js, rimFrame)
   if (T.D && T.D.cusped) { const f = rimFrame(discs[0], S); return [f[0], f[1], f[2]]; }
-  const reach = (k, cx, cy) => { const d = discs[k]; return Math.hypot(d[0] - cx, d[1] - cy) + d[2]; };
+  const isKlein = !!(plan && plan.chart === 'klein');
+  const reach = (k, cx, cy) => { const d = discs[k], r = Math.hypot(d[0] - cx, d[1] - cy) + d[2]; return isKlein ? Math.min(r, Math.hypot(cx, cy) + 1) : r; };
   const most = (cx, cy) => {
     let m = 0;
     for (let k = 0; k < K; k++) {

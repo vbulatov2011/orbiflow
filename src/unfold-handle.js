@@ -13,6 +13,14 @@ import { ballReach } from './unfold-lead.js';
 
 const PI = Math.PI;
 export const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
+export const toKleinPt = (x, y, z = 0) => { const k = 2 / (1 + x * x + y * y + z * z); return [x * k, y * k, z * k]; };
+export const fromKleinPt = (x, y, z = 0) => { const r2 = x * x + y * y + z * z, k = 1 / (1 + (r2 >= 1 ? 0 : Math.sqrt(1 - r2))); return [x * k, y * k, z * k]; };
+export function toKleinInPlace(arr) {
+  for (let i = 0; i < arr.length; i += 3) {
+    const x = arr[i], y = arr[i + 1], z = arr[i + 2], k = 2 / (1 + x * x + y * y + z * z);
+    arr[i] = x * k; arr[i + 1] = y * k; arr[i + 2] = z * k;
+  }
+}
 export const smooth = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 const smoother = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * x * (10 + x * (6 * x - 15)));
 const wrap = (a) => { let x = a % (2 * PI); if (x > PI) x -= 2 * PI; else if (x <= -PI) x += 2 * PI; return x; };
@@ -875,9 +883,11 @@ function bakePrintOf(W, size, hold = null) {
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export const ringsFor = (k) => Math.max(RINGS.least, Math.min(RINGS.most, Math.round(RINGS.per / Math.sqrt(k))));
 
-export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
+export function buildUnfoldHandle(key, { bakePrint = true, chart = 'disc' } = {}) {
   const W = handleWorld(key);
   if (!W) return null;
+  const hypChart = chart === 'klein' ? 'klein' : 'disc';
+  const xyOf = (x, y) => { if (hypChart !== 'klein') return [x, y]; const k = 2 / (1 + x * x + y * y); return [x * k, y * k]; };
   const { D, O, cell } = W, k = cell.k;
   const mesh = foldMesh(W, ringsFor(k)), n = mesh.n;
   const recs = new Array(n);
@@ -922,10 +932,11 @@ export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
     fade: mesh.fade ? { mode: 3, p: [0, 0, 0], q: [0, 0, 0], k: [0, 1, FUNNEL_FADE] } : null,
     standTurn: PI / 2,
     anchors: [
-      ...W.units.map((u) => ({ kind: 'handle', xy: [u.apex[0], u.apex[1]] })),
-      ...W.crosses.map((m) => ({ kind: 'cross', xy: [m.p1x[NF], m.p1y[NF]] })),
+      ...W.units.map((u) => ({ kind: 'handle', xy: xyOf(u.apex[0], u.apex[1]) })),
+      ...W.crosses.map((m) => ({ kind: 'cross', xy: xyOf(m.p1x[NF], m.p1y[NF]) })),
     ],
     hyp: {
+      chart: hypChart,
       O, D, mesh, def: { shape: W.shape }, flat: null, fold: null, funnels: W.funnels.length > 0,
       handle: { W, recs, state: newState(), axes },
       map: mapUnfoldHandle,
@@ -960,8 +971,6 @@ export function mapUnfoldHandle(scene, t) {
   stateAt(W, t, state);
   let bad = 0;
   for (let v = 0; v < n; v++) put(W, recs[v], state, pos, 3 * v);
-  for (let k = 0; k < 3 * n; k++) if (!Number.isFinite(pos[k])) { bad++; pos[k] = 0; }
-  scene.frame = frameOf(pos, n, scene.size);
   const putZero = (rec, arr, o) => {
     put(W, rec, state, arr, o);
     if (!Number.isFinite(arr[o] + arr[o + 1] + arr[o + 2])) { bad++; arr[o] = arr[o + 1] = arr[o + 2] = 0; }
@@ -970,6 +979,15 @@ export function mapUnfoldHandle(scene, t) {
   for (const c of scene.creases) for (let i = 0; i < c.recs.length; i++) putZero(c.recs[i], c.out, 3 * i);
   for (const c of scene.cones) putZero(c.rec, c.p, 0);
   scene.axis = doubleLines(W, state, axes);
+  if (scene.hyp.chart === 'klein') {
+    toKleinInPlace(pos);
+    for (const e of scene.edges) toKleinInPlace(e.out);
+    for (const c of scene.creases) toKleinInPlace(c.out);
+    for (const c of scene.cones) toKleinInPlace(c.p);
+    for (const a of scene.axis) toKleinInPlace(a);
+  }
+  for (let k = 0; k < 3 * n; k++) if (!Number.isFinite(pos[k])) { bad++; pos[k] = 0; }
+  scene.frame = frameOf(pos, n, scene.size);
   scene.nonFinite = bad;
   scene.t = t;
   return scene;
@@ -989,6 +1007,8 @@ export function handleLeadSets(scene, place, pose) {
   if (!ball || ball.shape || tubes.length !== W.units.length || crossEnds.length !== W.crosses.length || funnelEnds.length !== W.funnels.length || !(ball.R > 0)) return null;
   const reach = ballReach({ R: ball.R, ends: (ball.ends || []).filter((e) => e.kind !== 'cross') });
   if (!reach) return null;
+  const isKlein = scene.hyp.chart === 'klein';
+  const toFoldPt = (x, y, z = 0) => (isKlein ? toKleinPt(x, y, z) : [x, y, z]);
   const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
   const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -1024,7 +1044,7 @@ export function handleLeadSets(scene, place, pose) {
   const usedT = new Array(tubes.length).fill(false);
   const unitTube = new Array(W.units.length);
   for (let u = 0; u < W.units.length; u++) {
-    const aw = place.toWorld([W.units[u].apex[0], W.units[u].apex[1], 0]);
+    const aw = place.toWorld(toFoldPt(W.units[u].apex[0], W.units[u].apex[1], 0));
     let best = -1, bd = Infinity;
     for (let ti = 0; ti < tubes.length; ti++) {
       if (usedT[ti]) continue;
@@ -1045,7 +1065,7 @@ export function handleLeadSets(scene, place, pose) {
     const Ma = W.mouths.find((m) => m.unit === u && m.role === 'a');
     const Mb = W.mouths.find((m) => m.unit === u && m.role === 'b');
     if (!Ma || !Mb || !tb.a || !tb.b) return null;
-    const wa = place.toWorld([Ma.c0x[0], Ma.c0y[0], 0]), wb = place.toWorld([Mb.c0x[0], Mb.c0y[0], 0]);
+    const wa = place.toWorld(toFoldPt(Ma.c0x[0], Ma.c0y[0], 0)), wb = place.toWorld(toFoldPt(Mb.c0x[0], Mb.c0y[0], 0));
     const swap = (dist3(wa, tb.b.rimC) + dist3(wb, tb.a.rimC)) < (dist3(wa, tb.a.rimC) + dist3(wb, tb.b.rimC));
     azAnchors.push({ src: foldAz(Ma.c0x[0], Ma.c0y[0]), dst: worldAz((swap ? tb.b : tb.a).dir) });
     azAnchors.push({ src: foldAz(Mb.c0x[0], Mb.c0y[0]), dst: worldAz((swap ? tb.a : tb.b).dir) });
@@ -1094,7 +1114,7 @@ export function handleLeadSets(scene, place, pose) {
   const usedC = new Array(crossEnds.length).fill(false);
   const pairedCross = new Array(W.crosses.length);
   for (let j = 0; j < W.crosses.length; j++) {
-    const M = W.crosses[j], mw = place.toWorld([M.p1x[NF], M.p1y[NF], 0]);
+    const M = W.crosses[j], mw = place.toWorld(toFoldPt(M.p1x[NF], M.p1y[NF], 0));
     let best = -1, bd = Infinity;
     for (let ci = 0; ci < crossEnds.length; ci++) {
       if (usedC[ci]) continue;
@@ -1112,7 +1132,7 @@ export function handleLeadSets(scene, place, pose) {
     const e1 = unit3([fr[0] - fdot * e.dir[0], fr[1] - fdot * e.dir[1], fr[2] - fdot * e.dir[2]]);
     const e2 = unit3(cross3(e.dir, e1));
     const qi = toDisc(apply(W.Rc, M.Pin)), qo = toDisc(apply(W.Rc, M.Pout));
-    const wN = sub3(place.toWorld([qo[0], qo[1], 0]), place.toWorld([qi[0], qi[1], 0]));
+    const wN = sub3(place.toWorld(toFoldPt(qo[0], qo[1], 0)), place.toWorld(toFoldPt(qi[0], qi[1], 0)));
     const sE2 = dot3(wN, e2) >= 0 ? 1 : -1;
     mouthEval[M.index] = (uFrac, sig, piece) => atCap(clamp01(1 - uFrac), sE2 * (piece ? PI * sig - PI / 2 : -PI / 2 - PI * sig), [0, 0, 0]);
     azAnchors.push({ src: foldAz(M.c0x[NF], M.c0y[NF]), dst: worldAz(e.dir) });
@@ -1122,7 +1142,7 @@ export function handleLeadSets(scene, place, pose) {
   const usedF = new Array(funnelEnds.length).fill(false);
   const funnelEval = new Array(W.funnels.length);
   for (let j = 0; j < W.funnels.length; j++) {
-    const F = W.funnels[j], fw = place.toWorld([F.midDisc[0], F.midDisc[1], 0]);
+    const F = W.funnels[j], fw = place.toWorld(toFoldPt(F.midDisc[0], F.midDisc[1], 0));
     let best = -1, bd = Infinity;
     for (let fi = 0; fi < funnelEnds.length; fi++) {
       if (usedF[fi]) continue;

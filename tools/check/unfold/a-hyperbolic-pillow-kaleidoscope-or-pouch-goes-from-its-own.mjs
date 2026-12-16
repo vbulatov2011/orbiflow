@@ -1,4 +1,4 @@
-import { section, errors, ok, waitFrames, baseFor, open } from '../harness.mjs';
+import { section, errors, ok, waitFrames, baseFor, open, rest } from '../harness.mjs';
 import { gvCorner } from '../helpers/gv-corner.mjs';
 
 section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperbolic surfaces ... get some of the hyperbolic surfaces in the mix"): a hyperbolic pillow, kaleidoscope or pouch goes from its own figure to its pattern in the Poincaré disc with no jump', async () => {
@@ -88,6 +88,60 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   const flat = await P.evaluate(() => ({ geo: document.getElementById('unfview').dataset.geo, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   ok(flat.geo === 'e' && flat.note.length === 2 && /^A sheet of paper/.test(flat.note[0]) && !flat.note.some((t) => /hyperbolic|Poincaré/.test(t)),
     'a flat surface\'s note is its own: a sheet of paper, two lines, no word of the hyperbolic plane', `(${flat.geo}; ${flat.note.length} paragraphs; "${(flat.note[0] || '').slice(0, 44)}")`);
+
+  // -- n-1213-144039: Unfold inherits the hyperbolic chart selector (disc vs klein), syncs with Pattern, and renders Klein disc across hyperbolic classes
+  await P.goto(baseFor() + '#k=3333&print=jets&chart=klein&tab=pattern'); await P.reload();
+  await rest(P);
+  await P.click('#tab-surface'); await waitFrames(P, 2);
+  await P.click('#unf-open');
+  const inhUp = await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.open && window.orbiflow.unfold.state().drawn, null, { timeout: 25000 }).then(() => true, () => false);
+  await P.evaluate(() => window.orbiflow.unfold.to(0.424));
+  await waitFrames(P, 2);
+  const inh = await P.evaluate(() => {
+    const k = document.getElementById('views-key'), kr = k.getBoundingClientRect();
+    const v = window.orbiflow.views(), s = window.orbiflow.state(), u = window.orbiflow.unfold.state();
+    const note = [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim());
+    return {
+      chart: s.chart, uChart: u.chart, nonFinite: u.nonFinite, addr: s.address,
+      vis: getComputedStyle(k).display !== 'none' && kr.width > 20 && kr.height > 20,
+      vFamily: v.family, vNow: v.now, vIds: v.rows.map((r) => r.id).join(','),
+      noteHasKlein: note.some((t) => /Klein disc/.test(t)) && !note.some((t) => /Poincaré disc/.test(t)),
+    };
+  });
+  // Live toggle Klein -> Poincaré via #views-key while Unfold is open
+  await P.click('#views-key');
+  await P.waitForFunction(() => window.orbiflow.views().open);
+  const vList = await P.evaluate(() => window.orbiflow.views().rows.map((r) => r.id).join(','));
+  await P.click('#views-rows .views-row[data-view="disc"]');
+  await P.waitForFunction(() => window.orbiflow.unfold.state().chart === 'disc');
+  await waitFrames(P, 2);
+  const toggled = await P.evaluate(() => ({
+    chart: window.orbiflow.state().chart,
+    uChart: window.orbiflow.unfold.state().chart,
+    j: window.orbiflow.unfold.state().j,
+    nonFinite: window.orbiflow.unfold.state().nonFinite,
+    addr: window.orbiflow.state().address,
+  }));
+  await P.keyboard.press('Escape'); await waitFrames(P, 2);
+  await P.click('#tab-pattern'); await waitFrames(P, 2);
+  const patSynced = await P.evaluate(() => window.orbiflow.state().chart);
+
+  // Sweep compacts (3333, *642), handles (oo), cusps (23i), and funnels (f*2) in Klein Unfold at the pattern
+  const kBad = [];
+  for (const [sig, extra] of [['3333', ''], ['*642', ''], ['oo', '&sv=figure'], ['23i', ''], ['f*2', '']]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + extra + '&chart=klein&tab=surface&unf=1'); await P.reload();
+    const okUp = await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.open && window.orbiflow.unfold.state().drawn, null, { timeout: 25000 }).then(() => true, () => false);
+    if (!okUp) { kBad.push(`${sig}: failed to open`); continue; }
+    await waitFrames(P, 2);
+    const ku = await us();
+    if (!(ku.chart === 'klein' && ku.nonFinite === 0 && ku.shown === ku.copies && ku.copies >= 20 && ku.stats?.triangles > 0)) {
+      kBad.push(`${sig}: chart=${ku.chart}, bad=${ku.nonFinite}, shown=${ku.shown}/${ku.copies}`);
+    }
+  }
+  ok(inhUp && inh.chart === 'klein' && inh.uChart === 'klein' && inh.nonFinite === 0 && inh.vis && inh.vNow === 'klein' && vList === 'disc,klein' && inh.noteHasKlein && toggled.chart === 'disc' && toggled.uChart === 'disc' && Math.abs(toggled.j - 0.424) < 1e-3 && toggled.nonFinite === 0 && patSynced === 'disc' && kBad.length === 0,
+    'n-1213-144039: Unfold inherits the active hyperbolic chart (disc/klein), shows a 2-choice view selector while open, syncs with Pattern, and renders Klein disc across compacts, handles, cusps, and funnels',
+    `(${inh.uChart}, list=${vList}, toggled=${toggled.uChart}@${toggled.j.toFixed(3)}->pat=${patSynced}, bad=${kBad.join('; ') || 'none'})`);
+
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 14);

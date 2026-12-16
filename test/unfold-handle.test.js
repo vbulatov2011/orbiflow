@@ -629,3 +629,39 @@ test('staggered unfolding tiles and pseudo-3D z tiers prevent crossing across ha
     mapUnfold(sc, 1);
   }
 });
+
+test('Klein chart (n-1213-144039): handle, funnel, and cross-cap handle scenes fold, tile, and morph in Klein coordinates', () => {
+  const near = (a, b, eps, msg) => assert.ok(Math.abs(a - b) <= eps, `${msg || ''} ${a} vs ${b}`);
+  for (const s of ['oo', 'oooo', 'of', 'ox']) {
+    const k = keyOf(s);
+    const sd = buildUnfold(k, { chart: 'disc' });
+    const sk = buildUnfold(k, { chart: 'klein' });
+    assert.ok(sd && sk && sk.hyp.chart === 'klein', `${s}: Klein handle scene`);
+    for (const t of [0, 0.6, 1]) {
+      mapUnfold(sd, t);
+      mapUnfold(sk, t);
+      assert.equal(sk.nonFinite, 0, `${s} t=${t}: finite`);
+      for (let v = 0; v < sk.n; v += Math.max(1, Math.floor(sk.n / 40))) {
+        const px = sd.pos[3 * v], py = sd.pos[3 * v + 1], pz = sd.pos[3 * v + 2];
+        const f = 2 / (1 + px * px + py * py + pz * pz);
+        near(sk.pos[3 * v], px * f, 1e-4, `${s} t=${t} v=${v}: x`);
+        near(sk.pos[3 * v + 1], py * f, 1e-4, `${s} t=${t} v=${v}: y`);
+        near(sk.pos[3 * v + 2], pz * f, 1e-4, `${s} t=${t} v=${v}: z`);
+      }
+    }
+    mapUnfold(sk, 0);
+    const T = tilingOf(sk);
+    assert.equal(T.plan.chart, 'klein', `${s}: Klein handle plan`);
+    assert.ok(T.copies.length >= 100, `${s}: copies (${T.copies.length})`);
+    mapTiling(sk, 0.35);
+    assert.ok(finite(T.pos) && T.frame.radius > 0);
+    mapTiling(sk, 1);
+    for (let i = 2; i < T.pos.length; i += 3) assert.equal(T.pos[i], 0, `${s}: landed flat`);
+    mapUnfold(sk, 1);
+    const pl = placeOnFigure(sk, figureOf(s));
+    assert.ok(pl && pl.sets, `${s}: handleLeadSets in Klein`);
+    mapLead(sk, pl, 0);
+    assert.ok(finite(sk.pos), `${s}: finite lead w=0`);
+    mapUnfold(sk, 1);
+  }
+});
