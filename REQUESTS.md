@@ -20000,3 +20000,19 @@ The original detail window was centered on twelve o'clock. Its horizontal span w
 - Principle 8. The same fine texture now gives 256 samples per strip unit around the ring, trading some of the former top density for coverage. No extra simulation.
 - Principle 10. All 192 GPU probes receive fine samples once the child is active. The meter skips the hole and outside of the strip. Catalog estimates are parent-grid predictions at the previous openings, not hardware measurements.
 - Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the conformal ring](https://yaroslavvb.github.io/orbiflow/#k=*22i&chart=ring&print=jets&tc=p3.021.102.012_t2.0.0.1&v=0.2508167_0_0&z=1.037).
+
+## Tue 15 Dec 2026 · n-1215-174242-1 · Hub #253 · Sampling in observer coordinates
+
+<!-- orbiflow-report visual 2026-12-15T17:42:42-08:00 -->
+> Let's make sure that in the future, the samples per unit are uniform towards pixel space in observer coordinates. I also observed some of the half-plane things being sharp at the bottom and fuzzy at the top, where things are stretched out.
+
+Time approximate. No verified episode. The survey of 86 hyperbolic openings on the laptop profile estimates medians of 2.36 CSS pixels per parent dye sample at the top versus 0.35 at the bottom. The edge of the half-plane can display arbitrarily many tiles. The useful target is an upper bound on visible spacing without throwing away available detail. Added the observer-space rule to principle 10 and separate screen regions to the renderer.
+
+## Tue 15 Dec 2026 · n-1215-174420-1 · Hub #253 · Disc center with twelve copies
+
+<!-- orbiflow-report visual 2026-12-15T17:44:20-08:00 -->
+> Also, as another example of blurriness, here is another one. [23×](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&tc=c3.1.2_t4.0.3&v=0_1.6312854294_0.3283567691_1.783246655_f&dec=0) Attached is a screenshot from the middle, showing it to be quite blurry in the center
+
+Recording at 17:44:11, dfb064a, matching disc camera but no confirmation the screenshot fell within the recording. The 1024 dye grid and 224 velocity grid had fine detail active in that recording. A fresh load at laptop size also showed the case where detail stays off.
+
+10. Measure the coarse grid before changing it. At the laptop preset, a sample in the central half of the disc spans up to 2.38 backing pixels versus 0.42 below. The test covers both charts at the original twelve-copy color and timing.

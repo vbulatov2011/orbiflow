@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { regionPpt, computeViewportPptGrid } from '../src/fluid-quality.js';
+import { decode } from '../src/model.js';
+import { buildFluidDomain, picToDomMatrix, tcSigOf } from '../src/fluid-domain.js';
+import { tcClear, tcSet, tcParse } from '../src/tc-store.js';
+import { pick } from '../tools/lib/devices.mjs';
+
+test('screen regions retain local peaks, excluding offscreen samples and gaps', () => {
+  const grid = [[1,1,3],[2,51,1],[91,50,4],[40,91,2],[44,47,5],[50,50,1],[101,40,90],[1,0,Infinity]];
+  const samples = grid.map(([sx, sy, ppt]) => ({ sx, sy, ppt }));
+  assert.deepEqual(regionPpt(samples, 100, 100), { top: 3, left: 3, right: 4, bottom: 2, center: 5 });
+  assert.equal(regionPpt([], 100, 100).center, 0);
+});
+
+test('23x twelve-copy disc center and top half-plane are coarser than the bottom', t => {
+  const m = decode('k=23x&p=01a&c=2.4_0_1_x0&print=jets&tc=c3.1.2_t4.0.3&v=0_1.6312854294_0.3283567691_1.783246655_f&dec=0');
+  tcSet({ ...tcParse('c3.1.2_t4.0.3'), sig: tcSigOf(m) });
+  const d = buildFluidDomain(m);
+  tcClear();
+  assert.equal(d.tc.N, 12);
+  const { viewport: { width: W, height: H }, dpr } = pick('laptop')[0];
+  const opts = { W, H, dpr, dyeRes: 1024, ...picToDomMatrix(m, d) };
+  for (const chart of ['disc', 'uhp']) {
+    const { samples } = computeViewportPptGrid(d, chart, opts);
+    const r = regionPpt(samples, W, H);
+    t.diagnostic(chart + ' ' + JSON.stringify(r));
+    if (chart === 'disc') assert.ok(r.center > 2 && r.center > r.bottom);
+    else assert.ok(r.top > 2 * r.bottom);
+  }
+});

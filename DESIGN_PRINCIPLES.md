@@ -185,6 +185,14 @@ that is a bug of the same rank. A new print, pane or layer is wired into every m
 or soft, quality) and into the telemetry's record of where he was, or it does not ship. A count he reads on the
 page is a fault to close, not a figure to show.
 
+**Sharpness is measured where the observer sees it.** Aim for uniform sampling in screen pixels after the
+chart projection and render scale. Check both directions of local stretch at the center, top, bottom and
+sides. Put finer simulation samples where one sample spans too many pixels. Preserve detail where it is
+already sufficient. Check equal radii around a ring, both high corners of a half-plane and the center of
+the disc. Report each region separately, with the screen size and grid limits. A single viewport average
+can hide a soft region. See [The State of Sharpness](https://spacesheep.dev/@yaroslavvb/the-state-of-sharpness)
+and the [catalog survey](tools/jets-sharpness.mjs), 15 Dec 2026.
+
 *Because* 34 of these notes fell in the two days after honest instrumentation became a gate. *"There's obvious
 skips, but there's no skips being registered."* (7 Dec) [The record](#why-10)
 

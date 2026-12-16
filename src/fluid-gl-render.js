@@ -16,7 +16,7 @@ import {
   SPHERE_CHILD_PPT_THRESHOLD,
   computeHypChildPlan,
   computeSphereChildPlan,
-  computeViewportPptGrid,
+  computeViewportPptGrid, regionPpt,
   movingScale,
   softFlowPlan,
 } from './fluid-quality.js';
@@ -654,7 +654,8 @@ function isFastBloom(ctx, frame, childActive = false) {
   return plan.bloomFast(frame.devNow, s);
 }
 
-function setFidelityOut(out, grid, parentGrid, childActive, childSpan) {
+function setFidelityOut(out, grid, parentGrid, childActive, childSpan, W, H) {
+  out.fidelityRegionPpt = regionPpt(grid.samples, W, H);
   out.fidelityChildActive = childActive;
   out.fidelityChildSpan = childSpan;
   out.fidelityCenterPpt = grid.centerPpt;
@@ -1160,6 +1161,7 @@ export function renderSphericalBranch(ctx, frame) {
     fidelityGridS.worstPpt,
     'fluid-s'
   );
+  ctx.lastFidelityMetrics.regionPpt = regionPpt(fidelityGridS.samples, frame.W, frame.H);
   ctx.lastFidelityMetrics.dyeFootprintCssPx = sChildActive
     ? fidelityGridS.dyeFootprintCssPx
     : parentGridS.dyeFootprintCssPx * pptGridOptsS.dyeFaceRes / faceRes;
@@ -1772,7 +1774,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         euclidChild: { active: true, ...zoomGL.rect(), dyeRes: zoomGL.dyeRes, blendWeight: zoomGL.blendWeight() },
       })
     : parentGridE;
-  setFidelityOut(out, fidelityGridE, parentGridE, eChildActive, eChildActive ? zoomGL.rect().span : 0);
+  setFidelityOut(out, fidelityGridE, parentGridE, eChildActive, eChildActive ? zoomGL.rect().span : 0, W, H);
 }
 
 // (what the hyperbolic fine window's levers read, filled before each call)
@@ -2281,7 +2283,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
         },
       })
     : parentGridH;
-  setFidelityOut(out, fidelityGridH, parentGridH, hChildActive, hChildActive ? 2 * hypZoomGL.halfR() : 0);
+  setFidelityOut(out, fidelityGridH, parentGridH, hChildActive, hChildActive ? 2 * hypZoomGL.halfR() : 0, W, H);
 }
 
 export function finishTwoDRender(ctx, frame, out) {

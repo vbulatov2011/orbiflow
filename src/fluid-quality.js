@@ -81,6 +81,23 @@ function computePercentile95(values) {
   return sorted[lo] * (1 - frac) + sorted[hi] * frac;
 }
 
+// Keep the projected spacing in observer coordinates. A sharp edge
+// outside a blurry zone cannot conceal the coarsest sample inside it.
+// Zero means the visible chart supplied no samples to that region.
+export function regionPpt(samples, W, H) {
+  const r = { top: 0, bottom: 0, left: 0, right: 0, center: 0 };
+  const x0 = W * .25, x1 = W * .75, y0 = H * .25, y1 = H * .75;
+  for (const { sx, sy, ppt } of samples) {
+    if (sx < 0 || sy < 0 || sx > W || sy > H || !(ppt > 0 && Number.isFinite(ppt))) continue;
+    if (sy < y0) r.top = Math.max(r.top, ppt);
+    if (sy > y1) r.bottom = Math.max(r.bottom, ppt);
+    if (sx < x0) r.left = Math.max(r.left, ppt);
+    if (sx > x1) r.right = Math.max(r.right, ppt);
+    if (sx >= x0 && sx <= x1 && sy >= y0 && sy <= y1) r.center = Math.max(r.center, ppt);
+  }
+  return r;
+}
+
 function blendWithChildPpt(parentPpt, childPpt, blendWeight) {
   if (!(childPpt > 0) || !(blendWeight > 0.05)) return parentPpt;
   const target = Math.min(parentPpt, childPpt);
