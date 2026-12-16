@@ -35,6 +35,9 @@ test('center infinity only on visible wallpaper, including a zoom with a cropped
     if (Math.hypot(i % 32 - 15.5, (i >> 5) - 15.5) < 6) averaged[i * 4] = 105;
   }
   assert.deepEqual(poleContrast(averaged), { inner: 0, outer: 210, hole: false });
+  const sparse = crop(true, true);
+  sparse[4 * (16 * 32 + 29)] = 200;
+  assert.deepEqual(poleContrast(sparse), { inner: 0, outer: 200, hole: false });
   assert.equal(poleContrast(crop(false)).hole, false);
   assert.equal(poleContrast(crop(true, true)).hole, false);
   assert.equal(poleContrast(new Uint8Array(4096)), null);

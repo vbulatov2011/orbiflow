@@ -51,8 +51,10 @@ export function poleContrast(pixels, region) {
   // allowed to be uniform. A blank cap instead drops to the background.
   const mean = sum.slice(0, 3).map(v => v / seen);
   const paper = Math.max(...mean) <= 28 || Math.min(...mean) >= 225;
-  const different = mean.some((v, c) => Math.abs(v - sum[c + 3] / rim) > 0.3 * outer);
-  return { inner, outer, hole: inner <= 5 && outer >= 32 && (paper || different) };
+  // A few isolated sparks on otherwise empty paper give a large range
+  // but don't establish that the center is missing a populated pattern.
+  const different = mean.some((v, c) => Math.abs(v - sum[c + 3] / rim) > (paper ? 0.065 : 0.3) * outer);
+  return { inner, outer, hole: inner <= 5 && outer >= 32 && different };
 }
 
 function sourceFor(canvas, fluid, waves) {
