@@ -152,6 +152,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     // How far the picture went over the step of the frame drawn last, CSS px, and when that was drawn: the soft end of
     // the next frame's exposure reaches no further back than that (exposure.js). 0 for a frame drawn sharp.
     stepNowPx: 0,
+    stepZoomDelta: 0,
     stepNowAt: -Infinity,
     lastStepDt: 1 / 60,
     jetGrid: null, jetRadius: 0,
@@ -1939,6 +1940,11 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         //  the pane's own shutter takes for rest, chain-gl.js stepBefore)
         const drawnAt = typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
         renderFrame.stepBeforePx = drawnAt - ctx.stepNowAt <= 6.5 * 1000 / 60 ? ctx.stepNowPx : 0;
+        // The soft end looks back along this step. A pinch reversal or a
+        // transition between zoom and pan cannot extend into the old path.
+        const stepZoom = shut ? before.zoomLogDelta || 0 : 0;
+        if ((stepZoom || ctx.stepZoomDelta) && stepZoom * ctx.stepZoomDelta <= 0) renderFrame.stepBeforePx = 0;
+        ctx.stepZoomDelta = stepZoom;
         renderFrame.shutFrames = shut && shutter > 0 ? shutter : 0;
         ctx.stepNowPx = 0;
         ctx.stepNowAt = drawnAt;

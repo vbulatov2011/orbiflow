@@ -653,6 +653,49 @@ test('the one-pass charts on a touch screen: from half a step of soft end on, as
   assert.ok((seen.desktop || []).length > 0 && seen.desktop.every((r) => r === 1), `desktop: ${JSON.stringify(seen.desktop)}`);
 });
 
+test('disc and Klein zoom passes reconstruct the exposed radii and stop at reversals', () => {
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+      const draw = (chart, delta, pan = I3) => {
+        draws.length = 0;
+        assert.ok(f.render({ W, H, dpr: 2, chart, zoom: 1.29,
+          picToDom: { kind: 'H', M: I3 }, before: { kind: 'H', M: pan, zoomLogDelta: delta },
+          open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: device !== 'desktop' }));
+        return f.stats().flowTaps;
+      };
+      for (const chart of ['disc', 'klein']) {
+        for (const delta of [0.15, -0.15]) {
+          assert.equal(draw(chart, delta).steps, 1, 'no history after a reversal or an unrelated move');
+          const ft = draw(chart, delta);
+          assert.ok(ft.steps > 1.5 && ft.steps <= 2);
+          const passes = draws.filter(d => d.u.uTapsMat && !d.clip).map(d => d.u);
+          assert.equal(passes.length, ft.passes);
+          // All combinations in the two or three passes are consecutive
+          // midpoints on the log-radius interval, in either direction.
+          let span = ft.steps, start = 0;
+          for (const u of passes.reverse()) {
+            assert.equal(u.uRect[3], delta);
+            const [gain, ratio] = u.uRadiusStep;
+            span /= u.uTaps;
+            assert.ok(Math.abs(Math.log(gain) - delta * (start + span / 2)) < 1e-6);
+            assert.ok(Math.abs(Math.log(ratio) - delta * span) < 1e-6);
+            start = -span / 2;
+          }
+        }
+        assert.equal(draw(chart, 0, boost(0.16, 0)).steps, 1);
+        assert.ok(draws.filter(d => d.u.uTapsMat).every(d => !d.u.uRect[3]));
+        setFlags({ 'fluid.fastShutter': false });
+        assert.equal(draw(chart, -0.1).passes, 1);
+        assert.ok(draws.some(d => d.u.uZoomLogDelta === -0.1 && d.u.uTaps > 1));
+        resetFlags();
+      }
+    } finally { resetFlags(); restore(); }
+  }
+});
+
 test('Riemann zoom strides compose to the previous radius and mixed turns leave the sheet', () => {
   const Vi = [1, 0, 0, 0, 1, 0], V = defaultRiemannView('wallpaper');
   for (const device of ['phone', 'tablet', 'desktop']) {

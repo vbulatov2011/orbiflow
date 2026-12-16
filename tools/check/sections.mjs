@@ -233,6 +233,8 @@ export const FILES = [
   'fluid/a-moving-picture-of-the-jets-is-the-mean-as-light-of-the.mjs',
   'fluid/while-riemanns-sphere-turns-the-jets-are-read-from-one-sheet.mjs',
   'fluid/riemann-jets-zoom.mjs',
+  'fluid/disc-jets-pinch.mjs',
+  'fluid/disc-jets-zoom.mjs',
   'draw/at-each-of-his-screens-draws-bar-is-under-the-hand-and.mjs',
   'draw/at-each-of-his-screens-the-bar-is-under-the-hand-it-covers.mjs',
   'draw/draw-many-strokes-are-laid-from-tiles-the-picture-is-the.mjs',

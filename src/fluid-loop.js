@@ -979,10 +979,12 @@ export function createFluidLoop(deps) {
     const exactStep = exactStepForPic(pic, frameMotion);
     if (!was && exactStep === null) { lastShutHold = null; return null; }
     const dZoom = was ? Math.log(zoom / Math.max(1e-6, was.zoom)) : 0;
-    // A Riemann pinch or wheel changes the sphere's radius even when the plane stands still.
+    // A pinch or wheel can change the projected radius without a pan or turn.
     // Only expose the step the gesture actually made. A reset, a new address or a missed frame
     // can put the previous picture at a different zoom. Ripples has its own fixed-radius shader.
-    const zoomStep = dZoom !== 0 && pic.kind === 'E' && chartKind === 'riemann' && !isWaves()
+    const zoomStep = dZoom !== 0 && !isWaves()
+      && ((pic.kind === 'E' && chartKind === 'riemann') ||
+          (pic.kind === 'H' && (chartKind === 'disc' || chartKind === 'klein')))
       && Number.isFinite(frameMotion?.zoomLogDelta) && frameMotion.zoomLogDelta !== 0
       && Math.abs(frameMotion.zoomLogDelta - dZoom) < 1e-8;
     const allowZoomChange = zoomStep || (exactStep !== null && Math.abs(dZoom) < 0.12);
@@ -1012,18 +1014,16 @@ export function createFluidLoop(deps) {
       if (!before && camPx > 0 && (!was.pic || !was.pic.Vi || (pic.Vi && Math.hypot(pic.Vi[2] - was.pic.Vi[2], pic.Vi[5] - was.pic.Vi[5]) < 1e-6))) {
         before = { kind: 'E', Vi: pic.Vi, travel: 0 };
       }
-      if (zoomStep) {
-        const Ge = disc.euclidGeom?.();
-        const radius = Ge?.Rpx || disc.Rpx?.() || 0.47 * Math.min(W, H) * zoom;
-        const farthest = Number.isFinite(Ge?.cx) && Number.isFinite(Ge?.cy)
-          ? Math.hypot(Math.max(Ge.cx, W - Ge.cx), Math.max(Ge.cy, H - Ge.cy)) : radius;
-        camPx += Math.abs(dZoom) * Math.min(radius, farthest);
-      }
     }
     if (!before) { fluidShutLog.apart++; lastShutHold = null; return null; }
-    if (pic.kind === 'E') {
-      before = { ...before, riemannView: was ? was.riemannView : null };
-      if (zoomStep) before.zoomLogDelta = dZoom;
+    if (pic.kind === 'E') before = { ...before, riemannView: was ? was.riemannView : null };
+    if (zoomStep) {
+      const Ge = pic.kind === 'E' ? disc.euclidGeom?.() : null;
+      const radius = Ge?.Rpx || disc.Rpx?.() || 0.47 * Math.min(W, H) * zoom;
+      const farthest = Number.isFinite(Ge?.cx) && Number.isFinite(Ge?.cy)
+        ? Math.hypot(Math.max(Ge.cx, W - Ge.cx), Math.max(Ge.cy, H - Ge.cy)) : radius;
+      camPx += Math.abs(dZoom) * Math.min(radius, farthest);
+      before.zoomLogDelta = dZoom;
     }
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
     const gapScale = (!exactMotion && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;

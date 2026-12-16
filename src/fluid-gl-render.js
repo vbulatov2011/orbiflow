@@ -557,13 +557,18 @@ function ensureEuclidChartShutP(gl, display, exposing) {
   }
 }
 
+function radialTravelPx(delta, radius, cx, cy, W, H) {
+  const corner = Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+  return Math.abs(delta) * Math.min(radius, corner);
+}
+
 function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
   if (!Ge || !before || !(open > 0)) return 0;
   const Rpx = Ge.Rpx || Math.min(W, H) * 0.44;
   const cx = Ge.cx != null ? Ge.cx : 0.5 * W;
   const cy = Ge.cy != null ? Ge.cy : 0.5 * H;
   const zoomPx = euclidChartId === 2 && before.zoomLogDelta
-    ? Math.abs(before.zoomLogDelta) * Math.min(Rpx, Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy))) * open
+    ? radialTravelPx(before.zoomLogDelta, Rpx, cx, cy, W, H) * open
     : 0;
   let travelPx = 0;
   if (euclidChartId === 2 && Array.isArray(before.riemannView) && before.riemannView.length === 9) {
@@ -2054,6 +2059,7 @@ function drawDisplayHPass(
   gl.uniform1i(u.uTaps, nTaps);
   gl.uniform1f(u.uOpen, shutOpen);
   gl.uniform1f(u.uTurn, turnVal);
+  if (u.uZoomLogDelta != null) gl.uniform1f(u.uZoomLogDelta, nTaps > 1 && frame.G.chartId !== 1 ? frame.before?.zoomLogDelta || 0 : 0);
   if (prevM) gl.uniformMatrix3fv(u.uPicToDomPrev, false, toColMajor3(prevM, ctx.mat3Scratch));
   gl.uniform1i(u.uWallCount, wallCount);
   gl.uniform1i(u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
@@ -2095,6 +2101,7 @@ function renderHyperbolicShutterComposite(
   // Always measure the exposed step. Halving a double turn's chord can
   // make a half turn look stationary and disable the flow passes entirely.
   const sShort = flowShortPassesS;
+  const radial = shut && G.chartId !== 1 ? before.zoomLogDelta || 0 : 0;
   sShort.G = G; sShort.fastTouchShut = frame.fastTouchShut;
   const { tabletUhpFlow, shortPasses } = plan.flowShortPasses(frame.devNow, sShort, flowShortPassesOut);
   let flowX = null;
@@ -2105,6 +2112,7 @@ function renderHyperbolicShutterComposite(
     flowTravelPx = G.chartId === 1
       ? uhpFlowTravelPx(G, W, H, flowX, stepOpen)
       : (G.chartId === 2 ? 2.0 : 1.0) * psuMaxTravel(flowX, stepOpen) * Rpx;
+    if (radial) flowTravelPx += radialTravelPx(radial, Rpx, cx, cy, W, H) * stepOpen;
   }
   // (the hot card and the two knobs are read at every call, in their order: each read does nothing else)
   const sBlur = hypFlowLowBlurS;
@@ -2174,7 +2182,7 @@ function renderHyperbolicShutterComposite(
     const guard = 4 * Math.max(W / shutW, H / shutH, 1 / curDpr);
     setMeshUniforms(gl, fu, cx, cy, W, H, boundDisc ? meshMode : 0, (Rpx + guard) / COS_PI_12, H);
     gl.uniform1i(fu.uChart, G.chartId);
-    gl.uniform4f(fu.uRect, cx, H - cy, Rpx, 0);
+    gl.uniform4f(fu.uRect, cx, H - cy, Rpx, radial);
     gl.uniform4f(fu.uUhp, H - G.y0, G.S, G.cosA, G.sinA);
     gl.uniform2f(fu.uCssSize, W, H);
     if (fu.uSrcScale != null) gl.uniform2f(fu.uSrcScale, shutW / baseW, shutH / baseH);
@@ -2192,6 +2200,12 @@ function renderHyperbolicShutterComposite(
       gl.uniform1f(fu.uApplyRim, rim);
       gl.uniform1i(fu.uTaps, tapsCount);
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
+      if (radial) {
+        // Same midpoints as the camera matrices. Centre the inner passes
+        // on zero so their scales multiply to the full exposure's scale.
+        const stride = radial * (tau1 - tau0) / tapsCount;
+        gl.uniform2f(fu.uRadiusStep, Math.exp(radial * tau0 + stride / 2), Math.exp(stride));
+      }
       gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
       bindTapLight(ctx, fu, tapsCount, softNow);
       gl.drawArrays(gl.TRIANGLES, 0, boundDisc ? drawVerts : 3);

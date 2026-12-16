@@ -21275,3 +21275,24 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. 179 unit checks and 29 focused browser checks passed on the mini. No physical mobile devices, Safari or full gate. Comparable real M5 gestures on the released build are still needed.
 
 **Waiting for his look** · M5 Chrome, pinch in and out on [442 Jets](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=jets&ball=0.9585849_0.2845909_-0.0013655_0.0110099&z=1.823).
+
+## Wed 16 Dec 2026 · Hub #267 · Zoom on the disc and Klein, and fast wheel accelerations
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** In M5 ∗642 Jets episodes 25446 and 25447 on 2727288, the page counted 50 flagged frames in 184 moving ones. A 141 px step had no exposure. A 36 px step was exposed over only the 3.71 px of camera travel the renderer saw. The old flow traced the pan and missed the change of radius.
+
+**Separate finding on 3333.** In nine M5 wheel and drag episodes on 30cca27, all 2,003 moving frames had exposure. 121 were flagged. All 23 recorded examples hit the warning threshold from the exposure shape alone. In 21 the preceding step was less than half as long. In 25518 a 3.54 px step before a 74.2 px step allowed only 1.048 steps of trailing light, despite 419 effective samples per step. The meter assumes repeated motion over a sharp edge. It cannot tell whether this acceleration showed separate outlines. Kept the timing of the hand, the true start of the trail and the thresholds. Still to check with a moving edge against the recorded acceleration and reversals.
+
+**Change.** The disc and Klein shutters now change scale at the midpoint of each sample before applying the camera move. A sample outside the earlier disc contributes no ink. A one-pass fallback folds points at their earlier radius. A reversal or transition between zoom and pan cuts off the previous trail, including in the Riemann chart. This change does not address ordinary pan reversals.
+
+- Principle 0. Tested both directions, simultaneous pan and zoom, centred and off-centre gestures, both disc projections and Riemann. The half-plane and Ripples keep their paths.
+- Principle 2. The same wheel events still give 16 increasing and 13 decreasing zoom steps on each disc. Their exposure tracked 0 and 1 of those 29 steps before the change and 29 on both afterwards.
+- Principle 3. In nine views, linear-light RMS difference from 72 independent sharp frames was 0.10–0.89% versus 4.42–14.03% with a single sharp frame. Tested ∗642 in both projections, plus a moving 3333 disc. The 3333 Klein centre was too uniform for an outward zoom reference. Kept that signature in the full gesture check.
+- Principle 4. Tested the scale of the visible portion in CSS pixels and the spacing of samples at different drawing resolutions. Inspected 80 Chromium stills in two themes and six extra at laptop and Pixel 10 sizes.
+- Principle 7. Used the existing per-device sample budgets and render targets. Checked both the fallback uniforms and the multi-pass strides, including a reversal.
+- Principle 8. The first M5 comparison showed a small extra cost on ordinary pans. Moved the zoom decision outside the sampling loop. At 2650×2164 the old and final 16-tap disc and Klein passes each measured 0.8 ms median over 19 warmed samples, including a one-pixel read. Both outputs matched byte for byte. This measures a synthetic pan input. End-to-end frame timing remains open.
+- Principle 10. The existing meter went from 29 to 2 flagged frames in each 30-frame replay and from 10% to 100% coverage. No simulated data went to the collector.
+- Principle 11. 221 focused unit passes. Four browser sections passed across the batch. Repeated the 117 relevant units and six disc browser checks after the loop change. No full gate, physical mobile or Safari. Comparable live hand gestures are still needed.
+
+**Waiting for his look** · M5 Chrome, zoom [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&z=1.29) and [3333 Klein](https://yaroslavvb.github.io/orbiflow/#k=3333&chart=klein&print=jets&z=1.29).

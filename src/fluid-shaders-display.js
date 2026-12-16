@@ -717,6 +717,7 @@ uniform sampler2D uDye;
 ` + H_SCREEN_UNIFORMS_GLSL + `
 uniform mat3 uPicToDom;
 uniform mat3 uPicToDomPrev;
+uniform float uZoomLogDelta;
 uniform float uOpen;
 uniform int uTaps;
 uniform float uTurn;
@@ -822,13 +823,40 @@ const hypFoldTapGLSL = (qVar, permVar) => `      for (int step = 0; step < 48; s
         if (uColorSym != 0) ${permVar} = stepColorPerm(${permVar}, best);
       }`;
 
+// When the multi-pass program is unavailable, fold each visible moment
+// at its own radius. Keep the current pixel when the rim has just crossed it.
+const zoomDyeH = `
+    float ph = tapPhase();
+    float distancePx = length(pos - uCenter);
+    int used = 0;
+    for (int j = 0; j < 8; j++) {
+      if (j >= taps) break;
+      float t = uOpen * (float(j) + ph) / float(taps);
+      float radius = uRpx * exp(-uZoomLogDelta * t);
+      if (distancePx > radius) {
+        if (j > 0) break;
+        t = 0.0;
+        radius = uRpx;
+      }
+      vec3 p = screenToFoldQ(pos, uChart, uUhp, uCenter, radius);
+      vec3 qj = mix(uPicToDom * p, uPicToDomPrev * p, t);
+      qj.z = sqrt(1.0 + dot(qj.xy, qj.xy));
+      ivec3 permJ = ivec3(uColorPerm0 + 0.5);
+      ${hypFoldTapGLSL('qj', 'permJ')}
+      ${blendTapH('qj', 'permJ')}
+      used++;
+    }
+    dye = applyHypChild(dye / float(used), pos, 0.0);`;
+
 export const DISPLAY_H_FS = DISPLAY_H_HEADER_GLSL + `
 out vec4 o;
 ` + DISPLAY_H_COMMON_GLSL + `
 void main() {` + rimSetupH(false, true) + `
   int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
   vec4 dye = vec4(0.0);
-  if (taps > 1) {
+  if (taps > 1 && uZoomLogDelta != 0.0) {
+    ${zoomDyeH}
+  } else if (taps > 1) {
     float ph = tapPhase();
     vec3 qPic = screenToFoldQ(pos, uChart, uUhp, uCenter, uRpx);
     vec3 q0 = uPicToDom * qPic;
@@ -892,7 +920,9 @@ vec4 flowExpH(float tau) {
 void main() {` + rimSetupH(true, true) + `
   int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
   vec4 dye = vec4(0.0);
-  if (taps > 1) {
+  if (taps > 1 && uZoomLogDelta != 0.0) {
+    ${zoomDyeH}
+  } else if (taps > 1) {
     float ph = tapPhase();
     vec3 qPic = screenToFoldQ(pos, uChart, uUhp, uCenter, uRpx);
     vec3 q = uPicToDom * qPic;
@@ -968,6 +998,19 @@ void main() {` + rimSetupH(true, true) + `
   o = maybeLinearOut(shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, 0.0, shutLod), uDstLinear);
 }`;
 
+// Keep the radius decision outside the hot pan loop. Both paths use the
+// same inverse camera move, visibility weights and linear-light average.
+const discFlowTap = `vec2 wj = mobiusApplyH(uTapsMat[j], w);
+      vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
+      vec2 posj = uRect.xy + pj * uRect.z;
+      float weight = cropped ? visibleTap(posj, prev, j, vec2(0.0)) : 1.0;
+      if (uShaped > 0.5) weight *= uTapW[j];
+      prev = posj;
+      if (weight > 0.0) {
+        acc += weight * sampleLin(clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));
+        wSum += weight;
+      }`;
+
 // Lazy-compiled exact Lie-group hyperbolic flow blur for Fluid/Jets (Disc, UHP, Klein).
 // Renders 1 sharp pass into shutSharpFbo and averages it over the moments of uTapsMat along exact PSU(1,1) /
 // PSL(2,R) flow curves (fluid-gl-render.js lays them in two or three passes, evenly over the step from the pose of the frame
@@ -980,7 +1023,8 @@ uniform float uSrcFlipY;
 uniform float uSrcLinear;
 uniform float uDstLinear;
 uniform int uChart;      // 0: Disc, 1: UHP, 2: Klein
-uniform vec4 uRect;      // (cx, H - cy, Rpx, 0) in Y-up CSS px
+uniform vec4 uRect;      // (cx, H - cy, Rpx, log radius change) in Y-up CSS px
+uniform vec2 uRadiusStep; // First projected scale and factor per tap in this pass
 uniform vec4 uUhp;       // (H - y0, S, cosA, sinA) in Y-up CSS px
 uniform vec2 uCssSize;   // (W, H) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -1059,22 +1103,28 @@ void main() {
     q *= inversesqrt(max(1e-8, r2)) * sqrt(0.9995);
     r2 = 0.9995;
   }
-  vec2 w = uChart == 2 ? (q / (1.0 + sqrt(max(0.0, 1.0 - r2)))) : q;
   float wSum = 0.0;
   // An uncropped disc stays inside its source rectangle under every isometry.
   vec2 inset = min(uRect.xy, uCssSize - uRect.xy);
   bool cropped = uRect.z > min(inset.x, inset.y);
-  for (int j = 0; j < 24; j++) {
-    if (j >= uTaps) break;
-    vec2 wj = mobiusApplyH(uTapsMat[j], w);
-    vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
-    vec2 posj = uRect.xy + pj * uRect.z;
-    float weight = cropped ? visibleTap(posj, prev, j, vec2(0.0)) : 1.0;
-    if (uShaped > 0.5) weight *= uTapW[j];
-    prev = posj;
-    if (weight > 0.0) {
-      acc += weight * sampleLin(clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));
-      wSum += weight;
+  if (uRect.w == 0.0) {
+    vec2 w = uChart == 2 ? (q / (1.0 + sqrt(max(0.0, 1.0 - r2)))) : q;
+    for (int j = 0; j < 24; j++) {
+      if (j >= uTaps) break;
+      ${discFlowTap}
+    }
+  } else {
+    float gain = uRadiusStep.x;
+    for (int j = 0; j < 24; j++) {
+      if (j >= uTaps) break;
+      // Scale in the displayed chart before the inverse camera move.
+      // A centred inner pass may re-enter the visible disc at later taps.
+      vec2 qt = q * gain;
+      gain *= uRadiusStep.y;
+      float rr = dot(qt, qt);
+      if (rr >= 1.0) continue;
+      vec2 w = uChart == 2 ? qt / (1.0 + sqrt(1.0 - rr)) : qt;
+      ${discFlowTap}
     }
   }
   vec4 res = finishFlow(acc, wSum, uv0Src);
