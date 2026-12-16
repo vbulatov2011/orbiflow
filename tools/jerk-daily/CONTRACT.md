@@ -408,6 +408,14 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
   in the main history can link commits. A typed `requestedView` combines the
   approved Orbiflow host and a checked view hash. It remains distinct from a
   measured view and never fills in an unknown device or recording.
+- The page step passes a local `loadVoice(date, throughMs)` to the interim
+  list. Keep the 03:00 Pacific boundary and stop at the refresh time. Only
+  spoken reports with a page cue and daily coverage eligibility can appear.
+  A pending voice row carries only `id`, `ts`, `text`, `source: 'voice'`
+  and `pendingChecks`. Mask and escape text for display. Keep the raw clip,
+  alternate readings, private diagnostics and guesses about the visit out
+  of the page. Preserve the dated archive and embedded scores. At rollover
+  the ordinary daily join owns the same ID.
 - For a viewport report, compare the CSS size at the event, falling back to
   episode size when the event has no dimensions. Keep another host, embedding,
   unknown window or size change separate. A fit is sampled evidence for the

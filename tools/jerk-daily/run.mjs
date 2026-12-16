@@ -914,8 +914,11 @@ async function runDay(env, { date, steps, mode }) {
       let html = archived;
       if (addDays(date, 1) === today) {
         const { reportsAfterCutoff } = await part('recent-reports');
+        const { readNotes } = await part('notes');
         const recent = await reportsAfterCutoff({
           date, config, markdown: await requestsText(), now: now(), spawnImpl: env.gitSpawn,
+          loadVoice: (day, throughMs) => fixtures ? readFixtureNotes(fixtures, day, config)
+            : readNotes({ date: day, config, throughMs, spawnImpl: deps.notesSpawnImpl }),
           history: env.noGit ? async () => [] : undefined,
           loadEpisodes: notes => {
             const times = notes.filter(n => n.pin).map(n => n.ts);
@@ -927,7 +930,8 @@ async function runDay(env, { date, steps, mode }) {
           },
         });
         for (const warning of recent.warnings) say(warning);
-        if (recent.rows.length) html = P.renderPage({ summary, history, config, recentReports: recent.rows });
+        if (recent.rows.length || recent.warnings.length) html = P.renderPage({ summary, history, config,
+          recentReports: recent.rows, recentIncomplete: recent.warnings.length > 0 });
       }
       const headline = String(P.headline(summary) ?? '').replace(/\s+/g, ' ').trim();
       writeAtomic(join(dataRoot, 'out', 'index.html'), html);

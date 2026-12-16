@@ -138,14 +138,17 @@ function noteId(ms, config, taken) {
 // recording's stem, to find the audio). The date's own read failing throws (an empty list would read as "he said
 // nothing"); the next date's failing is a warning. The result carries non-enumerable `warnings` and `headers` (the
 // tool's `_note` lines) for the run log.
-export async function readNotes({ date, config, spawnImpl = defaultSpawn } = {}) {
+export async function readNotes({ date, config, spawnImpl = defaultSpawn, throughMs = Infinity } = {}) {
   if (!/^\d{4}-\d\d-\d\d$/.test(String(date))) throw new Error(`readNotes: date must be YYYY-MM-DD, got ${date}`);
   const cmd = expandHome(config.notes.recentCheckins);
   const { fromMs, toMs } = dayBounds(date, config);
   const rows = new Map();
   const warnings = [];
   const headers = [];
+  // A live refresh need not ask for tomorrow's clips before midnight.
+  const lastDate = Number.isFinite(throughMs) ? pacific(throughMs, config).slice(0, 10) : null;
   for (const d of [date, addDays(date, 1)]) {
+    if (lastDate && d > lastDate) break;
     const args = ['--date', d, '--json', '--max-bytes', '0'];
     const res = await runChild(spawnImpl, cmd, args);
     if (res.error || res.status !== 0) {
@@ -163,7 +166,7 @@ export async function readNotes({ date, config, spawnImpl = defaultSpawn } = {})
       if (typeof r._note === 'string') { headers.push(r._note); continue; }
       if (!r.ts) continue;
       const ts = checkinMs(r.ts, config);
-      if (!Number.isFinite(ts) || ts < fromMs || ts >= toMs) continue;
+      if (!Number.isFinite(ts) || ts < fromMs || ts >= toMs || ts > throughMs) continue;
       const raw = typeof r.text === 'string' ? r.text : '';
       const text = cleanNote(raw);
       if (!text) continue;
@@ -253,7 +256,7 @@ export function forAnotherProject(text) {
     const s = r.replace(/^(?:\[[^\]|]*\]\s*)+/, '');
     const after = openingCue(s);
     if (after !== null) return OTHER_PROJECT.test(after) && !OPEN_SURE.test(s) && !OPEN_NIELSEN_STRICT.test(s);
-    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?requests?\b[\s,.:;!-]*/i.exec(s);
+    const m = /^(?:[\s,.:;!-]*[a-z']+[\s,.:;!-]+){0,3}?(?:requests?|questions?)\b[\s,.:;!-]*/i.exec(s);
     return Boolean(m && OTHER_PROJECT.test(s.slice(m[0].length)) && !OPEN_SURE.test(s) && !OPEN_NIELSEN_STRICT.test(s));
   });
 }

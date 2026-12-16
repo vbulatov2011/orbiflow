@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../lib/day.mjs';
 import { reportsAfterCutoff } from '../lib/recent-reports.mjs';
+import { readNotes, spawnFromFixture } from '../lib/notes.mjs';
 import { linkFixes, primaryChange } from '../lib/recheck.mjs';
 import { renderPage, recentSection } from '../lib/page.mjs';
 
@@ -20,6 +21,73 @@ const probe = { sha: 'a'.repeat(40), ts: ts + 30000, subject: 'Measure', body: '
 const fix = { sha: 'b'.repeat(40), ts: ts + 65000, subject: 'Draw the detail', body: 'Answers: ' + id };
 const credit = { sha: 'c'.repeat(40), ts: ts + 80000, body: 'Answers: ' + id + ' fixed in ' + fix.sha };
 const history = async () => [probe, fix, credit];
+
+test('the interim voice list uses the daily reader and leaves unrelated speech, requests and raw fields behind', async () => {
+  const seen = [];
+  const read = spawnFromFixture({ '2026-12-15': [
+    { ts: '2026-12-15T02:59:59', text: 'Feedback for Orbiflow. Earlier blur.' },
+    { ts: '2026-12-15T03:00:00', text: 'Feedback for Orbiflow. The jets are blurry in the center.' },
+    { ts: '2026-12-15T04:00:00', text: 'Feedback for gyroscope. Private chart is blurry.' },
+    { ts: '2026-12-15T04:01:00', text: 'Question for gyroscope. Private tablet jerks.' },
+    { ts: '2026-12-15T04:01:30', text: 'Scratch that, feedback for Orbi Flow. The projective disk.' },
+    { ts: '2026-12-15T04:02:00', text: 'Feedback for Orbi Flow. Please add a new button.' },
+    { ts: '2026-12-15T04:03:00', text: 'Feedback for Orbi Flow. The rim is blurry. Never mind.' },
+    { ts: '2026-12-15T04:04:00', text: 'Private family video is jerky.' },
+    { ts: '2026-12-15T17:44:20', text: '[Okay|Feedback for Orbiflow] The picture is jerky.', stem: 'private-stem' },
+    { ts: '2026-12-15T17:44:20', text: 'Orbiflow. White flashes and blurry Jets.', stem: 'private-second' },
+    { ts: '2026-12-15T18:59:59', text: 'Feedback for Orbiflow. Future blur.' },
+  ], '2026-12-16': [
+    { ts: '2026-12-16T00:00:05', text: 'Feedback for Orbiflow. After midnight, the scrolls are jerky.' },
+  ] });
+  const loadVoice = (date, throughMs) => readNotes({ date, throughMs, config,
+    spawnImpl(cmd, args) { seen.push(args[1]); return read(cmd, args); } });
+  let extra = false;
+  const absent = () => { extra = true; return []; };
+  const input = { date, config, now, loadVoice, loadEpisodes: absent, history: absent };
+  const { rows, warnings } = await reportsAfterCutoff(input);
+  assert.deepEqual(warnings, []);
+  assert.deepEqual(seen, ['2026-12-15']);
+  assert.equal(extra, false);
+  assert.deepEqual(rows.map(r => r.id), ['n-1215-030000', 'n-1215-174420', 'n-1215-174420b']);
+  assert.ok(rows.every(r => r.source === 'voice' && Object.keys(r).sort().join() === 'id,pendingChecks,source,text,ts'));
+  assert.ok(rows[0].pendingChecks.includes('dye spacing at center'));
+  assert.doesNotMatch(JSON.stringify(rows), /private|earlier|future|never mind|second|\|Feedback/i);
+  const later = await reportsAfterCutoff({ ...input, markdown, now: Date.parse('2026-12-16T00:10:00-08:00'), history });
+  assert.deepEqual(seen.slice(1), ['2026-12-15', '2026-12-16']);
+  assert.deepEqual(later.rows.map(r => r.id), ['n-1215-030000', id, 'n-1215-174420', 'n-1215-174420b',
+    'n-1215-185959', 'n-1216-000005']);
+  assert.equal(later.rows[1].recheck.fixSha, fix.sha);
+});
+
+test('only typed pins can attach evidence, even to a report in the same second as speech', async () => {
+  const voice = { id: 'n-1215-174420', ts, text: 'Feedback for Orbiflow. The picture is jerky. <em>redactme</em> recording /home/alice/view' };
+  let ids;
+  const { rows } = await reportsAfterCutoff({ date, config, now, history, loadVoice: () => [voice],
+    markdown: mark(id, '2026-12-15T17:44:20', ' 7 abcdef1'), loadEpisodes: batch => {
+      ids = batch.map(r => r.id);
+      return [];
+    } });
+  assert.deepEqual(ids, [id]);
+  const row = rows[1];
+  const injected = { ...row, pin: { id: 7, build: 'abcdef1' }, episodeId: 7, episodeTs: ts, build: 'abcdef1',
+    reading: { episodeId: 7, episodeTs: ts, build: 'abcdef1', checks: [{ label: 'hidden', detail: 'private-evidence' }] } };
+  const html = recentSection([injected, row, { ...row, id }, { ...row, source: 'typed' }], { date },
+    { ...config, private: { refuse: ['redactme'] } });
+  assert.match(html, /Spoken report.*&lt;em&gt;.*Awaiting daily episode matching.*paired browser timestamps/s);
+  assert.equal(html.match(/id="report-/g).length, 1);
+  assert.doesNotMatch(html, /recording|alice|redactme|<em>|private-evidence|episode=|CPU pressure|Typed report/i);
+  assert.equal(recentSection(rows.slice(1), { date, notes: { items: [voice] } }, config), '');
+});
+
+test('failure in one recent source does not hide the other or expose reader diagnostics', async () => {
+  const input = { date, config, now, history, markdown, loadVoice: () => { throw Error('privileged path'); } };
+  const { rows, warnings } = await reportsAfterCutoff(input);
+  assert.deepEqual(rows.map(r => r.id), [id]);
+  assert.deepEqual(warnings, ['Some recent spoken reports could not be read']);
+  const html = recentSection([], { date }, config, true);
+  assert.match(html, /reports or their supporting evidence could not be read/);
+  assert.doesNotMatch(html, /privileged/);
+});
 
 test('a validated display credit selects the later fix while citations stay chronological', async () => {
   const notes = [{ source: 'typed', id, ts }];

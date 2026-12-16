@@ -20251,3 +20251,17 @@ Follow-up to n-1215-172220-1 at about 17:22. No confirmed original episode. The 
 - Principle 11. On the mini, 591 distinct focused checks passed after corrections and 31 checks passed across four browser sections. Inspected the expanded tracker on mobile and laptop layouts. No full gate, physical Pixel, iPad, M5, Safari or nightly run. The daily device code requires renewed approval before the next device run.
 
 **Waiting for his look** · [Reported half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535) · [Daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-172220-1)
+
+## Tue 15 Dec 2026 · Hub #179 · Spoken reports between daily scores
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+The live list after 03:00 showed eight typed reports and skipped the merged voice channel. The same day's reader found five spoken reports of visual or motion trouble. On refresh, the page now includes both sources in time order. This changes the private tracker only. No new poll, device job or app telemetry.
+
+- Principle 0. Checked mixed and single sources, clips spanning midnight, same-second reports, a failed reader and the end of the scoring day. The next day's score retains the same report ID once.
+- Principle 1. All 13 recent reports fit without horizontal overflow in Chromium at Pixel 10 and laptop sizes. Inspected both layouts.
+- Principle 7. The eight typed rows, completed scores and ranked fixes stay intact. Interim speech needs a page cue. Clips that need context wait for daily review. The private scan covers new words as well as the rest of the published page.
+- Principle 10. A spoken report shows the checks still needed. No guessed episode, pressure or detector verdict appears before the daily join. A source failure is visible without exposing the reader's diagnostics.
+- Principle 11. Used synthetic rollover fixtures and the private reader on the Intel for the real count. No full gate, physical Pixel, iPad, M5, Safari or nightly run. Changes to daily device code require renewed approval before device runs.
+
+**Waiting for his look** · [Reports since the daily cutoff](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)

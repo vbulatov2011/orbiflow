@@ -3,22 +3,56 @@
 // ID can name a change even when no recording was verified.
 import { addDays, dayBounds, dayOf } from './day.mjs';
 import { typedReports } from './typed-reports.mjs';
-import { joinNotes } from './notes.mjs';
+import { forAnotherProject, joinNotes, opensForPage } from './notes.mjs';
 import { linkFixes, readCommits, typedChange } from './recheck.mjs';
 import { reportCoverage } from './report-coverage.mjs';
 
+// Keep dictation out of the history and pinned-episode readers. Until
+// the daily join, only an explicit page cue can identify a spoken report.
+// A nearby visit does not establish which picture the speaker meant.
+async function spokenReports(date, now, config, loadVoice, warnings) {
+  const { fromMs, toMs } = dayBounds(date, config);
+  const warning = 'Some recent spoken reports could not be read';
+  let clips;
+  try {
+    const raw = await loadVoice(date, now);
+    if (raw.warnings?.length) warnings.push(warning);
+    clips = raw.filter(n => n && Number.isSafeInteger(n.ts) && n.ts >= fromMs && n.ts < toMs &&
+      n.ts <= now && typeof n.text === 'string' && !n.source && /^n-\d{4}-\d{6}[b-z]?$/.test(n.id));
+  } catch {
+    // Reader diagnostics may contain private paths and parts of a clip.
+    warnings.push(warning);
+    return [];
+  }
+  const joined = joinNotes(clips, [], config, { block: false });
+  const checks = reportCoverage(date, joined, [], { rows: [] }, config).rows;
+  const wanted = new Map(checks.map(n => [n.id, n.checks.map(m => m.label)]));
+  const rows = [];
+  for (const { id, ts, text, raw } of clips) {
+    if (!wanted.has(id) || forAnotherProject(raw || text) || !(opensForPage(raw) || opensForPage(text))) continue;
+    rows.push({ id, ts, text, source: 'voice', pendingChecks: wanted.get(id) });
+    wanted.delete(id);
+  }
+  return rows;
+}
+
 export async function reportsAfterCutoff({
-  date, markdown, now, config, loadEpisodes = () => [], history = readCommits, spawnImpl,
+  date, markdown, now, config, loadVoice, loadEpisodes = () => [], history = readCommits, spawnImpl,
 }) {
   const warnings = [], notes = [];
   const end = dayOf(now, config);
   const start = addDays(date, 1);
-  if (!markdown || start > end) return { rows: [], warnings };
+  if (start > end) return { rows: [], warnings };
+  const voice = [];
+  if (loadVoice) {
+    for (let d = start; d <= end; d = addDays(d, 1))
+      voice.push(...await spokenReports(d, now, config, loadVoice, warnings));
+  }
   const { fromMs } = dayBounds(start, config);
   // Parse only days that have markers, including the previous civil
   // date for reports made between midnight and the 03:00 cutoff.
   const days = new Set();
-  for (const [, stamp] of markdown.matchAll(/^<!-- orbiflow-report (?:visual|jerk) (\S+)/gm)) {
+  for (const [, stamp] of (markdown ?? '').matchAll(/^<!-- orbiflow-report (?:visual|jerk) (\S+)/gm)) {
     const t = Date.parse(stamp);
     if (t >= fromMs && t <= now) days.add(dayOf(t, config));
   }
@@ -27,7 +61,7 @@ export async function reportsAfterCutoff({
     warnings.push(...parsed.warnings);
     notes.push(...parsed.notes.filter(n => n.ts <= now));
   }
-  if (!notes.length) return { rows: [], warnings };
+  if (!notes.length) return { rows: voice.sort((a, b) => a.ts - b.ts), warnings: [...new Set(warnings)] };
   let episodes = [], commits = [];
   if (notes.some(n => n.pin)) {
     try { episodes = await loadEpisodes(notes); }
@@ -59,5 +93,5 @@ export async function reportsAfterCutoff({
         { reading: { episodeId, episodeTs, build, checks: reading.checks, cpuPeak: reading.cpuPeak } }),
       ...(change && { recheck: change }) };
   });
-  return { rows, warnings: [...new Set(warnings)] };
+  return { rows: rows.concat(voice).sort((a, b) => a.ts - b.ts), warnings: [...new Set(warnings)] };
 }

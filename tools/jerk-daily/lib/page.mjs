@@ -566,8 +566,8 @@ function popReadings(n, config) {
 // Keep the original quote in the archive. Long view hashes make a short
 // report hard to read on a phone. Link only to a configured Orbiflow host.
 function reportQuote(n, config) {
-  if (n.source !== 'typed') return esc(n.text);
   const text = maskText(n.text, config);
+  if (n.source !== 'typed') return esc(text);
   return replaceRequestedView(text, ({ url, hash }, label) => {
     const zoom = Number(new URLSearchParams(hash.slice(1)).get('z'));
     const title = (label || 'this view') + (Number.isFinite(zoom) && zoom > 0 ? ' at ×' + zoom : '');
@@ -892,35 +892,38 @@ ${originals ? '<h4>Original measurements</h4>' + originals : ''}<ul class="evide
 // An update before the next daily run can show a newly reported issue
 // without recomputing yesterday's rates from part of a day. Only the
 // verified report can show its own measurements, never a raw episode.
-export function recentSection(rows, summary, config) {
-  if (!rows?.length) return '';
+export function recentSection(rows, summary, config, incomplete = false) {
+  if (!rows?.length && !incomplete) return '';
   const { toMs } = dayBounds(summary.date, config);
   const seen = new Set(summary.notes?.items?.map(n => n.id));
   const items = [];
-  for (const n of rows) {
-    if (n.source !== 'typed' || !Number.isSafeInteger(n.ts) || n.ts < toMs ||
-        !/^n-\d{4}-\d{6}-\d+$/.test(n.id) || seen.has(n.id)) continue;
+  for (const n of rows ?? []) {
+    const voice = n.source === 'voice' && /^n-\d{4}-\d{6}[b-z]?$/.test(n.id);
+    const typed = n.source === 'typed' && /^n-\d{4}-\d{6}-\d+$/.test(n.id);
+    if ((!voice && !typed) || !Number.isSafeInteger(n.ts) || n.ts < toMs || seen.has(n.id)) continue;
     seen.add(n.id);
     const pointer = n.inspection ?? { id: n.episodeId, ts: n.episodeTs, build: n.build };
-    const link = n.pin && n.pin.id === pointer.id && n.pin.build === pointer.build &&
+    const link = typed && n.pin && n.pin.id === pointer.id && n.pin.build === pointer.build &&
       episodeLink(pointer.id, pointer.ts, pointer.build, config);
     const r = n.reading;
     const measured = link && !n.inspection && r && r.episodeId === pointer.id &&
       r.episodeTs === pointer.ts && r.build === pointer.build && r.checks?.length;
-    const status = !link ? 'No verified episode yet' : n.inspection
+    const status = voice ? 'Awaiting daily episode matching' : !link ? 'No verified episode yet' : n.inspection
       ? 'Unfocused window · for inspection only' : measured
       ? 'CPU pressure ' + esc(r.cpuPeak || 'unknown') + ' · Awaiting the daily check'
       : 'Episode linked · awaiting the daily check';
     const change = typedChangeLink(n, n.recheck, config);
     const pending = n.pendingChecks && (!link || n.inspection)
       ? '<p class="note-why">' + (n.pendingChecks.length
-        ? 'Still needed · ' + esc(listWords(n.pendingChecks)) : 'No telemetry check for this report') + '</p>' : '';
-    items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
+        ? 'Still needed · ' + esc(maskText(listWords(n.pendingChecks), config)) : 'No telemetry check for this report') + '</p>' : '';
+    items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">${voice ? 'Spoken' : 'Typed'} report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
 <div class="meta">${link ? link + ' · ' : ''}${status}</div>${measured ? measurementText(r.checks) : pending}${change}</li>`);
   }
-  return items.length ? '<h3>Reports since the daily cutoff</h3><ul class="notes">' + items.join('') +
-    '</ul><h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';
+  const warning = incomplete ? '<p class="alert">Some recent reports or their supporting evidence could not be read.</p>' : '';
+  const list = items.length ? '<ul class="notes">' + items.join('') + '</ul>' : '';
+  return list || warning ? '<h3>Reports since the daily cutoff</h3>' + warning + list +
+    '<h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';
 }
 
 function fixSection(summary, config) {
@@ -1687,7 +1690,7 @@ export function headline(summary) {
   return maskText(parts.join(' · ').replace(/\s+/g, ' ').trim());
 }
 
-export function renderPage({ summary: rawSummary, history: rawHistory = null, config = {}, recentReports = [] }) {
+export function renderPage({ summary: rawSummary, history: rawHistory = null, config = {}, recentReports = [], recentIncomplete = false }) {
   const summary = maskRefused(rawSummary, config);
   const history = rawHistory ? maskRefused(rawHistory, config) : rawHistory;
   const devs = deviceOrder(summary, config);
@@ -1741,7 +1744,7 @@ ${section('play4x', 'Play at 4x', play4xSection(summary, config))}
 ${section('recheck', 'Waiting for your look', recheckSection(summary, config))}
 ${section('noticed', 'What you noticed', notesSection(summary, config))}
 ${summary.verdicts ? section('verdicts', 'How the meters matched your notes', coverageSection(summary, config) + verdictTable(summary.verdicts)) : ''}
-${section('fixes', 'Fix queue', recentSection(recentReports, summary, config) + fixSection(summary, config))}
+${section('fixes', 'Fix queue', recentSection(recentReports, summary, config, recentIncomplete) + fixSection(summary, config))}
 ${section('builds', 'Builds and copies', buildsSection(summary, config))}
 ${section('main', "Main's health", mainSection(summary, config))}
 ${section('cells', 'Cells', cellsSection(summary, config))}

@@ -539,6 +539,42 @@ test('typed reports enter the daily page without a voice clip or a nearby replay
   assert.deepEqual(rerun.summary.typedChanges.map(c => c.fixSha), [MAIN_SHA]);
 });
 
+test('the live page alone shows incoming speech until its own day is scored', async t => {
+  const temp = scratch(t), data = join(temp, 'data'), fixtures = join(temp, 'fixtures');
+  mkdirSync(fixtures);
+  const id = 'n-1210-030001', next = '2026-12-10';
+  const ts = zonedMs(next, 3, 0, config.day.tz) + 1000;
+  const notes = [
+    { id, ts, text: 'Feedback for Orbi Flow. The Jets have a blurry center.' },
+    { id: 'n-1210-030002', ts: ts + 1000, text: 'Feedback for gyroscope. My private video is blurry.' },
+    { id: 'n-1210-090000', ts: ts + 6 * 3600000, text: 'Feedback for Orbiflow. A future jerk.' },
+  ];
+  writeFileSync(join(fixtures, 'raw-telemetry.json'), '[]');
+  writeFileSync(join(fixtures, 'raw-notes.json'), JSON.stringify(notes));
+  const run = async (date, at) => {
+    const out = [];
+    const deps = { ...noMachine(out), notesSpawnImpl() { throw Error('never read real notes'); } };
+    if (at) deps.now = () => at;
+    const result = await main(['--date', date, '--steps', 'notes,recheck,score,page', '--fixtures', fixtures,
+      '--data', data, '--dry-run'], deps);
+    assert.equal(result.code, 0, out.join('\n'));
+    return readFileSync(join(data, 'out', 'index.html'), 'utf8');
+  };
+  const before = await run(DATE);
+  assert.match(before, /Spoken report.*blurry center.*Awaiting daily episode matching/s);
+  assert.doesNotMatch(before, /private video|future jerk/);
+  const day = join(data, 'days', DATE);
+  for (const file of ['index.html', 'notes.json', 'summary.json', 'fix-queue.md'])
+    assert.ok(!readFileSync(join(day, file), 'utf8').includes(id), file);
+  const embedded = html => html.split('id="jerk-data">')[1].split('</script>')[0];
+  assert.equal(embedded(before), embedded(readFileSync(join(day, 'index.html'), 'utf8')));
+  const after = await run(next, zonedMs('2026-12-11', 6, 5, config.day.tz));
+  assert.equal(after.split('id="report-' + id + '"').length, 2);
+  assert.doesNotMatch(after, /Awaiting daily episode matching|private video/);
+  const { rows, meterRows = [], queueOnly = [] } = JSON.parse(embedded(after)).summary.reportCoverage;
+  assert.equal([...rows, ...meterRows, ...queueOnly].filter(n => n.id === id).length, 1);
+});
+
 test('the daily lab step runs nothing on a machine: the night after the day, else his day\'s on-demand run, else the night\'s words', async t => {
   const data = join(scratch(t), 'data');
   const key = nightAfter(data);

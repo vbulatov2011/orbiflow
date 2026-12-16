@@ -1157,7 +1157,8 @@ test('notes fixes: Sat 12 Dec opensForPage, backward scratch-that linking (2026-
   for (const s of ['Feedback for Orbi Flow: slow', 'Okay, feedback for RB flow', 'In the back for orbital on the FF surface', 'Feedback for Penchell, the rim jumps']) {
     assert.equal(opensForPage(s), true, s);
   }
-  for (const s of ['Feedback for gyroscope: add a reminder', 'Request for spacesheep: check the share link']) {
+  for (const s of ['Feedback for gyroscope: add a reminder', 'Request for spacesheep: check the share link',
+    'Question for gyroscope, my iPad screen is blurry']) {
     assert.equal(opensForPage(s), false, s);
     assert.equal(forAnotherProject(s), true, s);
   }
