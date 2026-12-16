@@ -1579,6 +1579,8 @@ function playable(p, unit) {
 const playCtrl = createPlayController({
   getCatalogLine: () => zoomAxis?.line,
   deferPlay: (fn) => later('play.steps', fn, 0.35),
+  deferStop: true,
+  deferAddress: () => later('play.stop.address', () => address()),
   getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, getUhpAngle: () => uhpAngle,
   getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2, isCovered: bookOver,
   isDecomposing: () => decomposing, isStill: () => still, isInTick: () => inTick, getDisc: () => disc,

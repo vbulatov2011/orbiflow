@@ -595,13 +595,20 @@ export function createFidelityTracker({
 
       // (the Clocks under their shutter are thin outlines that a blur makes thinner or thicker with its length, which
       // is the picture's speed: from one blurred look to the next that is the shutter, and no change of thickness)
-      const blurToBlur = usesScrollLayout(srcName) && prevRenderPath === '2d-blur' && curRenderPath === '2d-blur';
+      const clocksBall = prevRenderPath === 'clocks-ball-gl' && curRenderPath === 'clocks-ball-gl';
+      const blurToBlur = usesScrollLayout(srcName) && ((prevRenderPath === '2d-blur' && curRenderPath === '2d-blur') || clocksBall);
       if (blurToBlur && bgGroundPop) { emitBgGroundPop(); prevApp2 = prevApp; prevApp = curApp; return; }
       // Spaced-out probes (>= 50 ms, >= 120 CSS px travel) during continuous blurred Clocks/Scrolls motion look at a
       // different part of the orbifold rather than a single-frame pop (e.g. rotating ×'s two giant scrolls, n-1213-090452,
       // or fast Play x16 in 3333 UHP). Ground shifts (bgGroundPop above), blank frames, path/LOD snaps, and adjacent frames
       // still fire normally.
       if (blurToBlur && !pathOrSnap && dtMs >= 50 && speedVal * (dtMs / 16.67) >= 120) {
+        prevApp2 = prevApp; prevApp = curApp; return;
+      }
+      // On Riemann's sphere/ball (clocks-ball-gl), a late frame during continuous motion turns the ball further
+      // between probes and shifts pixel turnover without any pop (n-1213-091017). Forced quality steps
+      // (pathOrSnap), blank frames, and ground shifts still fire cleanly.
+      if (clocksBall && !pathOrSnap && (meta?.moving || meta?.sliding || speedVal > 0) && (dtMs >= 40 || meta?.lateFrame)) {
         prevApp2 = prevApp; prevApp = curApp; return;
       }
       if (!isFluid && !blurToBlur && allowScalePop && (hasFg || hasInk)) {

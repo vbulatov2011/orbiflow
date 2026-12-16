@@ -247,6 +247,7 @@ export const FILES = [
   'scrolls/his-note-of-sat-12-dec-2026-on-scrolls-safari-fps-and-marks.mjs',
   'ui/dark.mjs',
   'meters/fidelity-tracking-zoom-sharpness-bloom-and-peirce.mjs',
+  'meters/stopping-play-never-costs-a-skip.mjs',
   'motion/safari-trackpad-two-finger-inertia-matches-ipad.mjs',
   'motion/play-keeps-a-trackpad-swipes-direction.mjs',
   'motion/two-fingers-keep-spinning-in-surface-view.mjs',

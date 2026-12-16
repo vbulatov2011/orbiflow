@@ -340,3 +340,63 @@ test('looks are handed on in the order of their pictures, a late one is waited f
     probe(9); assert.deepEqual(told.splice(0), [9], 'what comes after a change waits for nothing from before it');
   }
 });
+
+test('non-fluid Clocks WebGL underlayer (shutter or ball) uses lookAt with c2El overlay instead of WebGL->2D drawImage, and falls back when lookAt returns false', async (t) => {
+  const { createPageMeter } = await import('../src/page-meter.js');
+  const S = screen(t);
+  t.mock.method(globalThis, 'setTimeout', () => 0);
+  const oldDoc = globalThis.document;
+  const drawn = [];
+  const fake2d = () => ({ clearRect() {}, fillRect() {}, drawImage(src) { drawn.push(src); } });
+  globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext: fake2d }) };
+  t.after(() => { if (oldDoc) globalThis.document = oldDoc; else delete globalThis.document; });
+
+  const shutter = Object.assign(S.canvas(), { width: 900, height: 900, id: 'clocks-gl' });
+  const c2El = Object.assign(S.canvas(), {
+    width: 900, height: 900, id: 'c2',
+    parentElement: { querySelector: (sel) => (sel.includes('clocks-gl') ? shutter : null) },
+  });
+  let lookAtCalls = [], lookCalls = [];
+  let allowLookAt = true;
+  const meter = createPageMeter({
+    rootEl: { classList: { toggle() {}, add() {} } }, getFrameDrawCount: () => 0,
+    looker: {
+      lookAt(canvas, ground, done, over) {
+        lookAtCalls.push({ canvas, ground, over });
+        if (!allowLookAt) return false;
+        if (over) over(fake2d());
+        done(new Uint8ClampedArray(4096).fill(120));
+        return true;
+      },
+      look(paint, done) {
+        lookCalls.push(paint);
+        paint(fake2d());
+        done(new Uint8ClampedArray(4096).fill(90));
+        return true;
+      },
+    },
+    getModel: () => ({ kind: 'E' }), getPrint: () => ({ kind: 'clocks' }), getFluid: () => null,
+    getDisc: () => ({ isGlActive: () => false, hasGlProbePending: () => false }),
+    isShown2: () => true, isInTick: () => false, activeChart: () => 'riemann', fluidy: () => false,
+    getC2El: () => c2El,
+  });
+
+  meter.maybeScheduleNonFluidProbe({ force: true, source: 'clocks' });
+  assert.ok(meter.runNonFluidProbe());
+  assert.equal(lookAtCalls.length, 1);
+  assert.equal(lookAtCalls[0].canvas, shutter);
+  assert.equal(lookAtCalls[0].ground, null);
+  assert.equal(typeof lookAtCalls[0].over, 'function');
+  assert.equal(lookCalls.length, 0);
+  assert.ok(!drawn.includes(shutter), 'WebGL shutter/ball must not be drawImage-drawn onto 2D when lookAt succeeds');
+  assert.ok(drawn.includes(c2El), '2D marks canvas over shutter still renders into over');
+
+  // Chromium fallback: lookAt returns false -> falls back cleanly to look(paint, got)
+  allowLookAt = false;
+  drawn.length = 0;
+  meter.maybeScheduleNonFluidProbe({ force: true, source: 'clocks' });
+  assert.ok(meter.runNonFluidProbe());
+  assert.equal(lookAtCalls.length, 2);
+  assert.equal(lookCalls.length, 1);
+  assert.ok(drawn.includes(shutter), 'Chromium look fallback draws shutter onto 2D probe');
+});

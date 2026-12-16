@@ -440,6 +440,12 @@ export function createPlayController(deps) {
   let printPaused = false;                              // (the print itself held still: Space, pausePattern)
   let lastPlayHeading = null;
   let lastStoppedLine = null;
+  let pendingStop = null;
+  const flushPendingStop = () => {
+    const fn = pendingStop;
+    pendingStop = null;
+    if (fn) fn();
+  };
   const playViewKey = (m) => {
     if (!m || m.kind === 'B') return '';
     const ck = typeof deps.getChartKind === 'function' ? deps.getChartKind() : '';
@@ -1041,6 +1047,7 @@ export function createPlayController(deps) {
     // Until Wed 9 Dec 2026 any change of the path let it go, and so did every pace but the page's own (goOn): at
     // four times, or after the pace's slider had been touched, 433 set out another way at each press. His note of
     // Tue 8 Dec 2026, 13:35: "Every time I press play and stop, it starts scrolling in a different direction".
+    flushPendingStop();
     if (aimed) lastStoppedLine = null;
     else if (lastStoppedLine && turned) lastStoppedLine = { ...lastStoppedLine, ...turnedRound(lastStoppedLine) };
     // (a heading the visitor has changed himself is no flip for the record of Play's headings)
@@ -1391,8 +1398,9 @@ export function createPlayController(deps) {
   }
 
   function stopPlay() {
+    flushPendingStop();
     // (a slide that waits stops as one that goes does: its line is kept for the next press)
-    if (held) { play = held.q; held = null; if (!play) { deps.address(); syncGo(); return; } }
+    if (held) { play = held.q; held = null; if (!play) { syncGo(); if (deps.deferAddress) deps.deferAddress(); else deps.address(); return; } }
     if (!play) return;
     const prevPlay = play;
     finishMotion(prevPlay);
@@ -1432,16 +1440,34 @@ export function createPlayController(deps) {
     } else {
       lastStoppedLine = null;
     }
-    if (!deps.page.hand.inTick) deps.panePush(false);
-    deps.refreshPreview();
-    deps.fluidMarkDirty();
-    deps.markDirty2();
-    deps.request();
-    deps.address();
     syncGo();
+    const finishStop = (fromTick) => {
+      if (!fromTick) deps.panePush(false);
+      deps.refreshPreview();
+      deps.fluidMarkDirty();
+      deps.markDirty2();
+      deps.request();
+      if (deps.deferAddress) deps.deferAddress();
+      else deps.address();
+    };
+    if (!deps.page.hand.inTick && deps.deferStop) {
+      pendingStop = () => {
+        deps.panePush(false);
+        deps.refreshPreview();
+        deps.fluidMarkDirty();
+        deps.markDirty2();
+        if (deps.deferAddress) deps.deferAddress();
+        else deps.address();
+      };
+      deps.markDirty2();
+      deps.request();
+      return;
+    }
+    finishStop(deps.page.hand.inTick);
   }
 
   function handOnPlay() {
+    flushPendingStop();
     if (lastPlayHeading) lastPlayHeading.hadDrag = true;
     lastStoppedLine = null;
     if (!play) return;
@@ -2153,6 +2179,7 @@ export function createPlayController(deps) {
   }
 
   function stepPlay(t, dtMs = NaN) {
+    flushPendingStop();
     const q = play;
     if (!q) return false;
     if (!deps.isShown2() || deps.page.layout.decomposing) { if (q.kind === 'go' && !deps.page.layout.decomposing) waitNow(); else stopPlay(); return false; }
@@ -2559,7 +2586,7 @@ export function createPlayController(deps) {
   return {
     getPlay: () => play,
     pausePattern, setPrintPaused, isPrintPaused: () => printPaused,
-    clearPlay: () => { play = null; held = null; lastStoppedLine = null; },
+    clearPlay: () => { pendingStop = null; play = null; held = null; lastStoppedLine = null; },
     /** Play is on: it goes, or it waits for the pattern to be in sight. */
     isOn,
     isWaiting: () => !!held,

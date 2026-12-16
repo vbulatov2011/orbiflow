@@ -1694,3 +1694,48 @@ test('createSyncMonitor retains >24 skip events in default log ring (95 skips al
   assert.equal(st.skips, 95, `expected 95 skips, got ${st.skips}`);
   assert.equal(st.events.length, 95, 'default log ring (>= 256) must retain all 95 skip events without truncating at 24');
 });
+
+test('mr-01 canary: 8 ms and 12 ms stalls held across a refresh increment webkitBegunLate cleanly on WebKit (60 Hz and 120 Hz) and stay 0 on Chrome and clean runs', () => {
+  const runCase = ({ late, hz, div, stallMs, countStalls }) => {
+    const P = 1000 / hz;
+    const drawBeat = P * div;
+    const mon = createSyncMonitor({ late, targetHz: 60 });
+    let due = 2000;
+    const stepBeat = (tBeat, handWait = null) => {
+      mon.clock(tBeat);
+      if (handWait !== null) mon.handed(tBeat, handWait);
+      const sn = mon.frame('pattern', tBeat, hz, div);
+      mon.ended(sn, tBeat + 0.8);
+      for (let b = 1; b < div; b++) {
+        const oddBeat = due + b * P;
+        if (oddBeat > tBeat) mon.clock(oddBeat);
+      }
+      due += drawBeat;
+    };
+    for (let i = 0; i < 24; i++) stepBeat(due, i > 0 ? 0.4 : null);
+    if (countStalls) {
+      for (let k = 0; k < 12; k++) {
+        // Stall holds the next beat's arrival `stallMs` past its refresh (`due + stallMs`);
+        // handover for the preceding frame fires on that beat with `begunLateMs ≈ 0.98 * stallMs` (or wrapped over 8.33 ms on 120 Hz).
+        const handWait = div >= 2 ? 4.5 : 0.8;
+        stepBeat(due + stallMs, handWait);
+        for (let g = 0; g < 6; g++) stepBeat(due, 0.4);
+      }
+    }
+    return mon.stats();
+  };
+
+  for (const [hz, div] of [[60, 1], [120, 2]]) {
+    const clean = runCase({ late: true, hz, div, stallMs: 0, countStalls: false });
+    assert.equal(clean.webkitBegunLate, 0, `${hz} Hz WebKit clean run -> 0`);
+    assert.equal(clean.skips, 0, `${hz} Hz WebKit clean run -> 0 skips`);
+    for (const stallMs of [8, 12]) {
+      // On 120 Hz (P = 8.33 ms), 8 ms is 0.96*P (>= 0.9P snaps to next refresh in place()); test 6.5 ms intra-refresh & 12 ms cross-refresh on 120 Hz, and 8 ms & 12 ms on 60 Hz.
+      const effectiveStall = (div >= 2 && stallMs === 8) ? 6.5 : stallMs;
+      const wk = runCase({ late: true, hz, div, stallMs: effectiveStall, countStalls: true });
+      const ch = runCase({ late: false, hz, div, stallMs: effectiveStall, countStalls: true });
+      assert.ok(wk.webkitBegunLate >= 10, `${hz} Hz WebKit ${stallMs} ms stall -> expected webkitBegunLate >= 10, got ${wk.webkitBegunLate}`);
+      assert.equal(ch.webkitBegunLate, 0, `${hz} Hz Chrome ${stallMs} ms stall -> webkitBegunLate stays 0`);
+    }
+  }
+});

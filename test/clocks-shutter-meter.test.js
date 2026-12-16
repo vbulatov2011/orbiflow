@@ -227,3 +227,91 @@ test('clocks-shutter-gl reuses overlayTex via texSubImage2D and restores full vi
   assert.deepEqual(drawCalls[0], [708, 86, 1994, 1992]);
   assert.deepEqual(drawCalls[1], [0, 0, 3410, 2164]);
 });
+
+test('mr-05: clocks-ball-gl reports renderPath clocks-ball-gl (not 2d-blur), ignores late-frame rotational pops on moving ball, and still catches forced quality steps (n-1213-091017)', async () => {
+  const W = 64, H = 64;
+  const sideA = [[6, 10, 28, 54]];
+  const sideB = [[36, 10, 58, 54], [18, 18, 30, 34]];
+
+  // 1) Late frames during moving clocks-ball-gl (dtMs >= 40 or lateFrame: true) emit 0 false pops
+  {
+    let nowT = 6000;
+    const tr = createFidelityTracker({ nowFn: () => nowT });
+    for (let i = 0; i < 8; i++) {
+      const rects = i % 2 === 0 ? sideA : sideB;
+      tr.sampleCanvasPixels(makeCanvasFrame(W, H, [23, 34, 32], rects), W, H, {
+        t: nowT, source: 'clocks', renderPath: 'clocks-ball-gl', moving: true, stepPx: 14, lateFrame: i % 2 === 1,
+      });
+      nowT += i % 2 === 0 ? 45 : 32;
+    }
+    assert.equal(tr.get().pops, 0, 'late frames during moving clocks-ball-gl emit 0 false luma/sharpness/flicker pops');
+  }
+
+  // 2) Forced quality step (quality-switch / lodChanged / drsChanged) on late clocks-ball-gl STILL fires
+  {
+    let nowT = 7000;
+    const tr = createFidelityTracker({ nowFn: () => nowT });
+    tr.sampleCanvasPixels(makeCanvasFrame(W, H, [23, 34, 32], sideA), W, H, {
+      t: nowT, source: 'clocks', renderPath: 'clocks-ball-gl', moving: true, stepPx: 14,
+    });
+    nowT += 40;
+    tr.sampleCanvasPixels(makeCanvasFrame(W, H, [23, 34, 32], sideA), W, H, {
+      t: nowT, source: 'clocks', renderPath: 'clocks-ball-gl', moving: true, stepPx: 14,
+    });
+    nowT += 48;
+    tr.sampleCanvasPixels(makeCanvasFrame(W, H, [23, 34, 32], [[4, 4, 60, 60]], [180, 230, 255]), W, H, {
+      t: nowT, source: 'clocks', renderPath: 'clocks-ball-gl', moving: true, stepPx: 14,
+      lateFrame: true, lodChanged: true, causeHint: 'quality-switch',
+    });
+    assert.equal(tr.get().pops, 1, 'forced quality step on clocks-ball-gl is still caught on a late frame');
+    assert.equal(tr.get().events[0].kind, 'quality-switch');
+  }
+
+  // 3) page-fidelity resolves clocks-ball-gl from getClocksView().getGpuMetrics().source even if disc.renderPath() says 2d-blur
+  {
+    const { createPageFidelity } = await import('../src/page-fidelity.js');
+    const seenPaths = [];
+    let scheduled = null;
+    const pf = createPageFidelity({
+      rootEl: { classList: { toggle() {}, add() {} } },
+      fpsCanvas: { getContext: () => ({ setTransform() {}, clearRect() {}, fillText() {}, measureText: () => ({ width: 0 }), beginPath() {}, arc() {}, stroke() {}, fill() {} }) },
+      c2El: { width: 800, height: 800 }, c3El: null, isDark: () => true,
+      getModel: () => ({ kind: 'E', st: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] } }),
+      getPrint: () => ({ kind: 'clocks' }),
+      getDisc: () => ({
+        renderPath: () => '2d-blur', blurInfo: () => ({ blurActive: true }),
+        lodState: () => ({ scale: 1, ppt: 1, renderPath: '2d-blur' }), lodInfo: () => ({ drsScale: 1, patScale: 1 }),
+        holding: () => false, moving: () => true, rect: () => ({ width: 800, height: 800 }), clearGlFrameDrawn() {},
+        isGlActive: () => true, kickGlProbe(meta) { scheduled = meta; seenPaths.push(meta.renderPath); },
+      }),
+      getFluid: () => null,
+      getChainGl: () => null,
+      getClocksView: () => ({ getGpuMetrics: () => ({ source: 'clocks-ball-gl' }) }),
+      getMotionPacer: () => ({ hz: () => 60, div: () => 1 }),
+      getStage: () => null, getPaneBridge: () => ({ on: false, getGl: () => null }), getPane: () => null,
+      getPlayCtrl: () => ({ getPlay: () => ({ kind: 'go' }) }),
+      getFluidInitStats: () => null,
+      getFstate: () => ({ didMove: true, drewNonFluid2: true, end: {} }),
+      getLodGov: () => ({}),
+      getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
+      getSlideSettleFrames: () => 0, decSlideSettleFrames() {},
+      getFrameDrawCount: () => 1, getLastFrameBlurred: () => true, getLastWheelAt: () => 0,
+      isInTick: () => false, isShown2: () => true, isShown3: () => false,
+      fluidy: () => false, activeChart: () => 'riemann', isRosette: () => false,
+      getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => ({ q: [0, 0, 0, 1] }),
+      getTimes: () => ({}), fitMain: () => 400, request() {},
+      onKnobsRefresh() {}, onTierInvalidate() {},
+    });
+    const origSample = pf.fidelity.sampleMetrics.bind(pf.fidelity);
+    pf.fidelity.sampleMetrics = (o, e) => origSample(o, e);
+    pf.meter.maybeScheduleNonFluidProbe = (ctx) => { scheduled = ctx; seenPaths.push(ctx.renderPath); return false; };
+    pf.afterFrameFidelity({ t: 1000, dtSec: 1 / 60, handoverMs: 8, pace: { hz: 60, div: 1 } }, {
+      blurNow: true, activeDraw: true,
+      camAcc: { fid: { H: 0, E: [0, 0], slideDelta: 0, prevSphereView: null, prevPeircePan: null, prevRiemannView: null }, resetFidelity() {} },
+      cameraSnap: null,
+    });
+    assert.deepEqual(seenPaths, ['clocks-ball-gl']);
+    assert.equal(scheduled.lateFrame, true);
+    pf.fidelity.dispose();
+  }
+});

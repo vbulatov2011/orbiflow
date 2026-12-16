@@ -372,13 +372,29 @@ export function createPageMeter(deps) {
     const c2El = deps.getC2El();
     const wavesEl = isWavesNow && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.waves-gl') : null;
     // (the Clocks have a canvas of their own under the marks, clocks-view.js: the probe looks at it as it looks at the Ripples')
-    const clocksEl = !wavesEl && usesScrollLayout(source) && c2El?.parentElement?.querySelector ? c2El.parentElement.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
-    // The spherical shutter owns the whole pane (alpha:false). Neither the
+    const clocksHost = !wavesEl && usesScrollLayout(source) ? c2El?.parentElement : null;
+    const clocksEl = clocksHost?.querySelector ? clocksHost.querySelector('canvas.clocks:not(.clocks-gl):not([hidden])') : null;
+    // The spherical shutter or WebGL ball owns the whole pane (alpha:false). Neither the
     // cleared Clocks canvas nor its CSS backdrop contributes pixels below it.
-    const shutter = clocksEl?.parentElement?.querySelector('canvas.clocks-gl:not([hidden])');
+    const shutter = clocksHost?.querySelector ? clocksHost.querySelector('canvas.clocks-gl:not([hidden])') : null;
     const underEl = wavesEl || shutter || clocksEl;
     const baseEl = (underEl && underEl.width >= 32 && underEl.height >= 32) ? underEl : c2El;
     if (baseEl && baseEl.width >= 32 && baseEl.height >= 32 && typeof document !== 'undefined') {
+      const drawLayer = (g, layerEl) => {
+        if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
+        if (layerEl.width > 256 || layerEl.height > 256) {
+          if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
+          if (probe2dMidCtx) {
+            probe2dMidCtx.clearRect(0, 0, 128, 128);
+            probe2dMidCtx.drawImage(layerEl, 0, 0, 128, 128);
+            g.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
+          } else {
+            g.drawImage(layerEl, 0, 0, 32, 32);
+          }
+        } else {
+          g.drawImage(layerEl, 0, 0, 32, 32);
+        }
+      };
       let rimGround;
       const paint = (g) => {
         g.clearRect(0, 0, 32, 32);
@@ -389,30 +405,19 @@ export function createPageMeter(deps) {
             if (b && b !== 'transparent' && !/rgba\([^)]*,\s*0\)$/.test(b)) { rimGround = b; g.fillStyle = b; g.fillRect(0, 0, 32, 32); break; }
           }
         }
-        const drawLayer = (layerEl) => {
-          if (!layerEl || !(layerEl.width >= 2) || !(layerEl.height >= 2)) return;
-          if (layerEl.width > 256 || layerEl.height > 256) {
-            if (!probe2dMidCanvas) ({ canvas: probe2dMidCanvas, ctx: probe2dMidCtx } = makeProbeCanvas(128, false));
-            if (probe2dMidCtx) {
-              probe2dMidCtx.clearRect(0, 0, 128, 128);
-              probe2dMidCtx.drawImage(layerEl, 0, 0, 128, 128);
-              g.drawImage(probe2dMidCanvas, 0, 0, 32, 32);
-            } else {
-              g.drawImage(layerEl, 0, 0, 32, 32);
-            }
-          } else {
-            g.drawImage(layerEl, 0, 0, 32, 32);
-          }
-        };
-        drawLayer(baseEl);
-        if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(c2El);
+        drawLayer(g, baseEl);
+        if (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32) drawLayer(g, c2El);
       };
       const meta = { source, isHyperbolicDisc: isHypDisc, flipY: false, ...ctx2d }, here = inTurn();
       const got = (pixels) => here(() => {
         if (deps.isShown2() && source === deps.getPrint()?.kind) sampleCanvasAndSyncMeter(pixels, 32, 32, meta);
       });
+      const glUnder = Boolean((shutter && baseEl === shutter) || (wavesEl && baseEl === wavesEl));
+      const over = (baseEl !== c2El && c2El && c2El.width >= 32 && c2El.height >= 32)
+        ? (g) => { g.clearRect(0, 0, 32, 32); drawLayer(g, c2El); }
+        : null;
       try {
-        if (looker.look(paint, got)) {
+        if ((glUnder && looker.lookAt(baseEl, null, got, over)) || looker.look(paint, got)) {
           if (rimGround && isHypDisc && !ctx2d.moving && !ctx2d.zooming && !ctx2d.sliding && clocksEl && !shutter) {
             // The initial, settled look has no camera movement metadata.
             // Recover its radius from the disc's cached geometry.
@@ -476,7 +481,7 @@ export function createPageMeter(deps) {
         discMask: ctx.discMask || null, isHyperbolicDisc: !!ctx.isHyperbolicDisc,
         isUhPlane: !!ctx.isUhPlane, isCircularOrRosette: !!ctx.isCircularOrRosette,
         stepPx: Number.isFinite(ctx.stepPx) ? ctx.stepPx : 0,
-        zooming: !!ctx.zooming, sliding: !!ctx.sliding,
+        zooming: !!ctx.zooming, sliding: !!ctx.sliding, lateFrame: !!ctx.lateFrame,
         flush: !loop.isActive(), t: Number.isFinite(ctx.t) ? ctx.t : nowMs,
       };
       wantNonFluidProbe = false;
@@ -498,7 +503,7 @@ export function createPageMeter(deps) {
       } else {
         probeMeta.generation = fidelity.canvasGeneration();
         if (pending2dProbeCtx?.generation === probeMeta.generation && pending2dProbeCtx.source === probeMeta.source) {
-          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled']) {
+          for (const k of ['renderPathChanged', 'motionOnset', 'restSnap', 'blurChanged', 'drsChanged', 'lodChanged', 'zoomSettled', 'lateFrame']) {
             probeMeta[k] = probeMeta[k] || !!pending2dProbeCtx[k];
           }
           if (!probeMeta.causeHint && pending2dProbeCtx.causeHint) probeMeta.causeHint = pending2dProbeCtx.causeHint;

@@ -156,6 +156,9 @@ export function createPageFidelity(deps) {
   let prevCanvasDimsKey = '', lastWavesProbeFrame = -1, lastWavesProbeAt = -1e9;
   let wavesProbeCtx = null;
 
+  const isClocksBallActive = (printKind) => printKind === 'clocks' && getClocksView?.()?.getGpuMetrics?.()?.source === 'clocks-ball-gl';
+  const activeRenderPath = (disc, printKind) => (isClocksBallActive(printKind) ? 'clocks-ball-gl' : (disc?.renderPath?.() || ''));
+
   const isPageHiddenNow = () => (typeof document !== 'undefined' && !!document.hidden) || !!idleSleepCtrl?.isSleeping();
 
   const isMobileFidelityDevice = () => {
@@ -597,7 +600,7 @@ export function createPageFidelity(deps) {
     const sc = Number.isFinite(ls?.scale) && ls.scale > 0
       ? Math.max(0.25, ls.scale)
       : Math.max(0.25, Math.min(li.drsScale || 1, li.patScale || 1));
-    const pKind = print ? print.kind : 'chain', pathNow = ls?.renderPath || disc?.renderPath?.() || '';
+    const pKind = print ? print.kind : 'chain', pathNow = isClocksBallActive(pKind) ? 'clocks-ball-gl' : (ls?.renderPath || disc?.renderPath?.() || '');
     const bInfo = disc?.blurInfo?.() || null;
     const faceSize = bInfo?.sphereFaceSize;
     const faceSz = Number.isFinite(faceSize) ? faceSize : 0;
@@ -762,7 +765,7 @@ export function createPageFidelity(deps) {
         const marksVisibleNow = mShown
           ? (!mShown.off && ((mShown.cones || 0) + (mShown.lines || 0) + (mShown.segs || 0) + (mShown.glides || 0) + (mShown.ideal || 0) > 0))
           : Boolean(uiSnap?.marksOn);
-        const pathForGhost = disc.renderPath?.() || '';
+        const pathForGhost = activeRenderPath(disc, print?.kind);
         // Submitted geometry can be culled or come from a cached frame.
         // On fluid prints use the current overlay painter's report. Unknown
         // keeps the existing scene-based estimate, without attributing an
@@ -1051,7 +1054,7 @@ export function createPageFidelity(deps) {
         if (cStats && Number.isFinite(cStats.maxSpanFrac) && cStats.maxSpanFrac > 0.85) {
           fidelity.recordAnomaly('comma-screen-fill', { maxSpanFrac: +cStats.maxSpanFrac.toFixed(3), severity: 'high', source: print ? print.kind : '' });
         }
-        const renderPathNow = disc.renderPath?.() || '2d', bInfoNow = disc.blurInfo?.();
+        const renderPathNow = activeRenderPath(disc, print?.kind) || '2d', bInfoNow = disc.blurInfo?.();
         if (renderPathNow === 'domain-gl') {
           if (Number.isFinite(bInfoNow?.atlasPpt) && bInfoNow.atlasPpt > 0) prevDomainAtlasPpt = bInfoNow.atlasPpt;
         } else if (prevProbeRenderPath === 'domain-gl' && (renderPathNow === 'chain-gl' || renderPathNow === '2d')) {
@@ -1086,7 +1089,8 @@ export function createPageFidelity(deps) {
             discMask, isHyperbolicDisc, isUhPlane,
             isCircularOrRosette: Boolean(m && ((m.kind === 'H' && (chartNow === 'disc' || chartNow === 'klein')) || (m.kind === 'S' && isSphereDiscChart(chartNow)) || (m.kind === 'E' && (chartNow === 'riemann' || chartNow === 'proj' || isRosette(m))))),
             stepPx: camMotion ? Math.max(camMotion.flowPx || 0, camMotion.zoomPx || 0) : 0,
-            zooming: fidZoomingNow, sliding: slidingNow, t,
+            zooming: fidZoomingNow, sliding: slidingNow,
+            lateFrame: Boolean((ctx.handoverMs || 0) >= 4 || (ctx.dtSec || 0) > 0.025), t,
           });
         }
       }
