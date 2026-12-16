@@ -20736,4 +20736,24 @@ Added `handleRoom(H, end, along)` in `src/jets.js` to measure the exact hyperbol
 
 **Waiting for his look** on [3333 Jets disc](https://yaroslavvb.github.io/orbiflow/#k=3333&print=jets&chart=disc) (`1114×883` M5 Max Chrome), [∗632 Riemann](https://yaroslavvb.github.io/orbiflow/#k=*632&print=chain&chart=riemann), and [× Surface](https://yaroslavvb.github.io/orbiflow/#k=x&print=chain&tab=surface) (iPad Chrome).
 
+## Wed 16 Dec 2026 · n-1211-230026 & n-1212-220206 · Add unfolding for of, off, and handles with funnels
+
+> "The OFF doesn't have an unfolding, so maybe I need to work on that" (Fri 11 Dec 2026, 23:00, `n-1211-230026`) · "I need the unfolding for the OF shape." (Sat 12 Dec 2026, 22:02 & Mon 14 Dec 2026, 16:46, `n-1212-220206`; 3D handle smoothness landed earlier in `ab6d736`; reproduce `#k=of&p=aAb&c=2_0_1_o0/2.4_0_2_m0&chart=uhp&print=scrolls&marks=0&v=0_1.5707963268_0.4425222438_-3.1415926536&eye=-0.354_0.198_1_-0.942`).
+
+**Class.** Hyperbolic surfaces with handles and funnels ($g \ge 1$, $f \ge 1$, optional finite cone points $n_i \ge 2$ and optional cross-caps $c \ge 0$): `of`, `off`, `oof`, `ooff`, `ooof`, `2of`, `3of`, `3off`, `23of`, `oxf`, while preserving pure handle+cone (`c = 0, f = 0`), handle+crosscap (`o×`), and kaleido/funnel unfoldings.
+
+**Cause and fix.** `handleUnfoldKey` and `makeWorld` in `src/unfold-handle.js` previously rejected `sig.funnels`, leaving `of`, `off`, and all handle+funnel orbifolds without an unfolding:
+1. **Key parsing & fundamental tile (`src/unfold-handle.js`).** Extended `KEY` (`/^h:(o+)(x*)((?:\d+(?:\.\d+)*)?)(f*)$/`), `handleParts`, `handleWorld`, and `handleUnfoldKey` to support `sig.funnels`, allocating open funnel waist edges (`kind: 'open'`, `2 * f` open edges in the doubled tile `D`), using `handles -> cones -> funnels -> crosses` cyclic ordering (`hinge = 1`) when `c || f` to match `figure.js`, computing `fDepth`, setting `O.opened = true`, and updating `firstCopies` to skip `e.kind === 'open' || e.hue < 0`.
+2. **Funnel collars, `FUNNEL_FADE`, and 3D Surface lead-in (`src/unfold-handle.js`, `src/unfold-hyp.js`).** Added flared open funnel collars keeping open waists and `FUNNEL_FADE` (`0.72`, re-exported cleanly via `src/unfold-hyp.js`), and extended `handleLeadSets` so collar vertices blend smoothly onto the 3D Surface's funnel bell/waist (`ev.bell`) without crossing or seam tears while excluding collar vertices from closed-ball bounds.
+
+- Principle 0. Generalized across the full $o^g f^m$ class (`of`, `off`, `oof`, `ooff`, `ooof`, `2of`, `3of`, `3off`, `23of`, `oxf`) rather than special-casing `of`/`off`, while preserving closed handles, `o×`, and baked prints (`test/unfold-print-hash.test.js` `4/4`).
+- Principle 1. Added class unit tests in `test/unfold-handle.test.js`, `test/unfold-hyp.test.js`, and `test/unfold-starts.test.js` (`TYPED`), and extended `tools/check/unfold/a-surface-with-handles-goes-from-its-own-figure-to-its.mjs` for `of`, `off`, `2of`, and the reported `of` view.
+- Principle 4. Visually inspected BEFORE (`of` repro, `off`, `oof` with Unfold disabled) and AFTER Chromium screenshots (`of` repro, `off`, `oof`, `2of`, `3off` across `surface`, `handles cut`, `tile`, and `pattern` stops with `0` page errors): clean funnel waist rings, smooth `FUNNEL_FADE` collars, and Poincaré disc tiling without overlaps or tears.
+- Principle 6. Funnel waist edges stay `kind: 'open'` (`fill: null` in tiling), preserving natural open boundary arcs around the Poincaré disc rim.
+- Principle 7. Reused the existing `unfold-handle.js` book fold, `FUNNEL_FADE`, and `ev.bell` Surface bell geometry cleanly with zero golden frames.
+- Principle 8 & 11. Headless Chromium (`tools/lib/playwright.mjs`) and Node unit tests: `53/54` unit tests pass post-final-edit across `unfold-handle`, `unfold-hyp`, `unfold-starts`, and `collector-guard` (`1` expected Playwright-WebKit skip, `0` fail); `62/63` passed across the 6-file unfold batch including `unfold-print-hash` and `unfold-outline-check` (`1` WebKit skip); browser ratchet passed `13/13` (`"surface with handles"`) and `19/19` (`"one key on the Surface"`). Not tried: physical iPad/Pixel hardware, Safari/WebKit, full `npm run gate`.
+
+**Waiting for his look** · [of Unfold](https://yaroslavvb.github.io/orbiflow/#k=of&p=aAb&c=2_0_1_o0/2.4_0_2_m0&chart=uhp&print=scrolls&marks=0&v=0_1.5707963268_0.4425222438_-3.1415926536&eye=-0.354_0.198_1_-0.942&tab=surface&unf=1) · [off Unfold](https://yaroslavvb.github.io/orbiflow/#k=off&tab=surface&unf=1) · [oof Unfold](https://yaroslavvb.github.io/orbiflow/#k=oof&tab=surface&unf=1)
+
+
 

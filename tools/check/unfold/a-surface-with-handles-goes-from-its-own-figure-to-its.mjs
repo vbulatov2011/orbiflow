@@ -125,6 +125,50 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
   const pillow = await P.evaluate(() => ({ fold: document.getElementById('unfview').dataset.fold, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   ok(pillow.fold === 'hinge' && pillow.note.length === 2 && /^A hyperbolic sheet, folded shut/.test(pillow.note[0]) && !pillow.note.some((t) => /handle/.test(t)),
     'a pillow\'s note is its own: no word of a handle', `(${pillow.fold}; ${pillow.note.length} paragraphs; "${(pillow.note[0] || '').slice(0, 44)}")`);
+  // -- handles with funnels (of, off, 2of): unfold from the page's figure to its pattern in the Poincaré disc, plus of's reported view
+  const fBad = [], fSaid = [];
+  for (const [sig, key, g, f, k] of [['of', 'h:of', 1, 1, 0], ['off', 'h:off', 1, 2, 0], ['2of', 'h:o2f', 1, 1, 1]]) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    const up = await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
+    if (!up) { fBad.push(`${sig}: the view did not open`); continue; }
+    await waitFrames(P, 2);
+    const a = await us(), corner = await gvCorner(P), atPat = await seen();
+    const rf = await P.evaluate(() => {
+      const U = window.orbiflow.unfold, el = (id) => document.getElementById(id);
+      const strip = el('unf-nav').getBoundingClientRect().top - el('unfc').getBoundingClientRect().top;
+      const at = (j) => { U.to(j); const u = U.state(); return { j: u.j, t: u.t, page: u.page, guest: u.guest, r: u.frame.r, c: u.frame.c, bad: u.nonFinite, stop: u.stop, n: u.marks.length, shown: u.shown, low: Math.max(0, ...u.marks.map((m) => m.y - strip)), side: Math.max(0, ...u.marks.map((m) => Math.max(-m.x, m.x - u.box[0], -m.y))) }; };
+      const u0 = U.state(), A = u0.a, inAt = (u0.ticks.find((t) => t.label === 'handles cut') || { at: -1 }).at;
+      const b = at(0), closed = at(A * u0.lam), tile = at(A), end = at(1);
+      const sameHome = Math.hypot(b.c[0] - u0.home.c[0], b.c[1] - u0.home.c[1], b.c[2] - u0.home.c[2]) < 1e-9 * u0.home.r && Math.abs(b.r - u0.home.r) < 1e-9 * u0.home.r;
+      let worstBad = Math.max(b.bad, closed.bad, tile.bad, end.bad);
+      for (let i = 1; i <= 40; i++) worstBad = Math.max(worstBad, at(i / 40).bad);
+      return { b, closed, tile, end, sameHome, worstBad, inAt, lead: u0.lead, geo: el('unfview').dataset.geo, fold: el('unfview').dataset.fold };
+    });
+    const pass = a.id === key && corner.key === key && !!corner.unf && corner.unf.hit && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 100 && a.nonFinite === 0
+      && a.edges === 2 * (4 * g + 2 * f + k) - 4 && a.cones === 2 * k && a.mirrors === 0 && /^ball with /.test(a.shape) && atPat.share > 0.2
+      && rf.b.bad === 0 && rf.b.page === 1 && rf.b.guest === 0 && rf.sameHome && rf.worstBad === 0
+      && rf.closed.n === k && rf.tile.n === 2 * k && rf.tile.low <= 2 && rf.tile.side <= 0 && rf.end.low <= 2 && rf.end.side <= 0
+      && rf.lead === 'fade' && rf.geo === 'h' && rf.fold === 'handle';
+    if (!pass) fBad.push(`${sig}: key ${a.id}, ${a.shown}/${a.copies}, edges ${a.edges}, share ${atPat.share.toFixed(2)}, bad ${rf.worstBad}`);
+    fSaid.push(`${sig} (${a.edges} sides, ${a.copies} copies)`);
+  }
+  await P.goto(baseFor() + '#k=of&p=aAb&c=2_0_1_o0/2.4_0_2_m0&chart=uhp&print=scrolls&marks=0&v=0_1.5707963268_0.4425222438_-3.1415926536&eye=-0.354_0.198_1_-0.942&tab=surface');
+  await P.reload();
+  await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 });
+  await waitFrames(P, 2);
+  const rc0 = await gvCorner(P);
+  await P.click('#unf-open');
+  const rToTile = await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && !u.playing && !u.holding && u.stop === 'tile'; }, null, { timeout: 30000 }).then(() => true, () => false);
+  const rt1 = await us();
+  await P.click('#unf-next');
+  const rToPat = await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && !u.playing && u.stop === 'pattern'; }, null, { timeout: 30000 }).then(() => true, () => false);
+  const rt2 = await us();
+  await P.keyboard.press('Escape'); await waitFrames(P, 3);
+  const rt3 = await us();
+  ok(fBad.length === 0 && rc0.key === 'h:of' && !!rc0.unf && rc0.unf.hit && rToTile && rt1.nonFinite === 0 && rToPat && rt2.shown === rt2.copies && !rt3.open,
+    'handles with funnels (of, off, 2of) unfold smoothly from their own 3D figure to the Poincaré disc pattern and respond to the Unfold key',
+    fBad.length ? fBad.join('; ') : `(${fSaid.join('; ')}; repro of: tile=${rToTile}, pat=${rToPat} ${rt2.shown}/${rt2.copies})`);
+
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);

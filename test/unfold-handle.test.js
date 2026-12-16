@@ -11,7 +11,7 @@ import {
   canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldPoints, paperOf, pageLook, creaseAlpha,
   tilingOf, mapTiling, tilingLines, layoutOf, stateWithLead, wordsAt, placeOnFigure, mapLead, leadLook, frameFor, frameOverPattern, sheetIsSolid,
 } from '../src/unfold.js';
-import { hypUnfoldKey, canUnfoldHyp } from '../src/unfold-hyp.js';
+import { hypUnfoldKey, canUnfoldHyp, FUNNEL_FADE } from '../src/unfold-hyp.js';
 import { handleUnfoldKey, canUnfoldHandle, handleParts, handleWorld, buildUnfoldHandle, mapUnfoldHandle, growCopies, foldMesh, tileMesh, ringsFor, HANDLE, RINGS, SHOW, firstCopies, FIRST_ALL, FIRST_MANY, FIRST_LEAST } from '../src/unfold-handle.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
 import { build, pose } from '../src/figure.js';
@@ -34,14 +34,14 @@ test('the key: a closed surface with handles and cone points has one, by its sig
     assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
     assert.deepEqual(handleParts(key), { handles: g, cones });
   }
-  // no key: a cusp, a mirror, a funnel beside the handle; the flat torus is the plane's own
-  for (const s of ['oi', 'oii', 'o*', 'o*i', 'of', 'off', 'oof']) assert.equal(keyOf(s), null, s);
+  // no key: a cusp, a mirror; the flat torus is the plane's own
+  for (const s of ['oi', 'oii', 'o*', 'o*i']) assert.equal(keyOf(s), null, s);
   assert.equal(handleUnfoldKey({ orders: [], handles: 1, mirrors: [] }), null, 'the torus with no cone point is flat');
   assert.equal(handleUnfoldKey({ orders: [2, 3], handles: 0, mirrors: [] }), null, 'no handle');
   assert.equal(handleUnfoldKey({ orders: [2], handles: 1, mirrors: [[2]] }), null, 'a mirror');
   assert.equal(handleUnfoldKey({ orders: [Infinity], handles: 1, mirrors: [] }), null, 'a cusp');
   assert.equal(handleUnfoldKey({ orders: [2], handles: HANDLE.handlesMost + 1, mirrors: [] }), null, 'more handles than it draws');
-  for (const k of ['o', 'h:o', 'h:', 'h:o1', 'h:o2.', 'h:o.2', 'h:2o', 'h:O2', 'h:o2 ', 'h:o2*3', 'h:x2', '', null, undefined, 7, 'toString']) {
+  for (const k of ['o', 'h:o', 'h:', 'h:o1', 'h:o2.', 'h:o.2', 'h:2o', 'h:O2', 'h:o2 ', 'h:o2*3', 'h:x2', 'h:f', 'h:of2', 'h:o2.f', '', null, undefined, 7, 'toString']) {
     assert.equal(canUnfoldHandle(k), false, String(k));
     assert.equal(buildUnfoldHandle(k), null, String(k));
   }
@@ -462,6 +462,102 @@ test('o× and its class (handles with cross-caps and cone points): key, tile, gl
       if (cnt > 1) twice++;
     }
     assert.ok(hit >= 0.99 * 400 && twice === 0, `${s}: disc coverage ${hit}/400, twice ${twice}`);
+    mapUnfold(sc, 1);
+  }
+});
+
+test('a surface with handles and funnels (o^g f^m with optional cone points / cross-caps): tile, collars, fade, lead, and disc tiling', () => {
+  const FUNNEL_CASES = [
+    ['of', 'h:of', 1, 0, 1, []],
+    ['off', 'h:off', 1, 0, 2, []],
+    ['oof', 'h:oof', 2, 0, 1, []],
+    ['ooff', 'h:ooff', 2, 0, 2, []],
+    ['2of', 'h:o2f', 1, 0, 1, [2]],
+    ['3of', 'h:o3f', 1, 0, 1, [3]],
+    ['3off', 'h:o3ff', 1, 0, 2, [3]],
+    ['23of', 'h:o2.3f', 1, 0, 1, [2, 3]],
+    ['oxf', 'h:oxf', 1, 1, 1, []],
+  ];
+  for (const [s, key, g, c, f, cones] of FUNNEL_CASES) {
+    assert.equal(keyOf(s), key, s);
+    assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+    const parts = handleParts(key);
+    assert.equal(parts.handles, g, `${s}: handles`);
+    assert.equal(parts.cross || 0, c, `${s}: cross`);
+    assert.equal(parts.funnels || 0, f, `${s}: funnels`);
+    assert.deepEqual(parts.cones, cones, `${s}: cones`);
+
+    const W = handleWorld(key), D = W.D;
+    assert.equal(W.cell.k, 4 * g + 2 * c + 2 * f + cones.length, `${s}: cell sides`);
+    assert.equal(D.edges.filter((e) => e.kind === 'open').length, 2 * f, `${s}: open funnel sides`);
+    const want = 2 * Math.PI * (2 * g + c + f - 2 + cones.reduce((a, n) => a + 1 - 1 / n, 0));
+    assert.ok(Math.abs(D.area - want) < 1e-6 * want, `${s}: area ${D.area} vs ${want}`);
+
+    const sc = buildUnfold(key);
+    assert.ok(sc, `${s}: buildUnfold`);
+    assert.deepEqual(sc.fade?.k, [0, 1, FUNNEL_FADE], `${s}: keeps FUNNEL_FADE`);
+    assert.ok(sc.M.fade && sc.M.fade.some((v) => v > 0.9), `${s}: collar vertices have fade`);
+
+    // Smooth motion from flat tile to closed surface with open funnel collars and zero nonFinite.
+    let bad = 0, worst = 0;
+    mapUnfold(sc, 0);
+    let prev = Float32Array.from(sc.pos);
+    for (let i = 1; i <= 240; i++) {
+      const m = mapUnfold(sc, i / 240);
+      bad += m.nonFinite;
+      let d = 0;
+      for (let q = 0; q < m.pos.length; q += 3) d = Math.max(d, Math.hypot(m.pos[q] - prev[q], m.pos[q + 1] - prev[q + 1], m.pos[q + 2] - prev[q + 2]));
+      worst = Math.max(worst, d / sc.frame.radius);
+      prev = Float32Array.from(m.pos);
+    }
+    assert.equal(bad, 0, `${s}: nonFinite`);
+    assert.ok(worst < 0.07, `${s}: max step ${worst}`);
+    const b = HANDLE.book, A = Float32Array.from(mapUnfold(sc, b - 1e-7).pos), B = mapUnfold(sc, b + 1e-7).pos;
+    let jump = 0;
+    for (let k = 0; k < 3 * sc.n; k++) jump = Math.max(jump, Math.abs(A[k] - B[k]));
+    assert.ok(jump < 1e-5, `${s}: ${jump} where the two legs meet`);
+
+    // Closed handle and cross-cap seams meet at t=1 (open funnel rims remain open).
+    mapUnfold(sc, 1);
+    let gap = 0;
+    for (const E of sc.edges) {
+      const de = D.edges[E.edge];
+      if (de.kind === 'open') continue;
+      const P = sc.edges.find((x) => x.edge === de.partner), m = E.out.length / 3;
+      for (let i = 0; i < m; i++) {
+        const j = de.flip ? i : m - 1 - i;
+        gap = Math.max(gap, Math.hypot(E.out[3 * i] - P.out[3 * j], E.out[3 * i + 1] - P.out[3 * j + 1], E.out[3 * i + 2] - P.out[3 * j + 2]));
+      }
+    }
+    assert.ok(gap < 2e-6 * sc.frame.radius, `${s}: closed seam gap ${gap}`);
+
+    // First leg places onto the 3D Surface mesh cleanly with zero nonFinite.
+    const fig = figureOf(s), pl = placeOnFigure(sc, fig);
+    assert.ok(pl && Array.isArray(pl.sets) && pl.sets.length > 0, `${s}: lead sets`);
+    for (const w of [0, 0.25, 0.5, 0.85, 1]) {
+      mapLead(sc, pl, w);
+      assert.equal(sc.nonFinite, 0, `${s}: mapLead nonFinite at ${w}`);
+    }
+
+    // Tiling fills the disc cleanly without overlap and carries open edges + no fill.
+    mapUnfold(sc, 0);
+    const T = tilingOf(sc);
+    assert.equal(T.plan.fill, null, `${s}: no fill when open funnel sides exist`);
+    assert.ok(T.plan.copies.length >= 100 && T.plan.copies.length <= 2400, `${s}: ${T.plan.copies.length} copies`);
+    mapTiling(sc, 1);
+    assert.ok(finite(T.pos) && T.shown === T.plan.copies.length && T.frame.radius > 0.95);
+    const invs = T.plan.copies.map((cp) => inv(cp.g));
+    let twice = 0, inCore = 0, coreHit = 0;
+    for (let i = 0; i < 400; i++) {
+      const r = 0.97 * Math.sqrt((i + 0.5) / 400), a = i * 2.399963, p = fromDisc(r * Math.cos(a), r * Math.sin(a));
+      let cnt = 0;
+      for (const gm of invs) { const q = apply(gm, p); if (D.contains(q, -1e-6 * q[2])) cnt++; }
+      if (cnt > 1) twice++;
+      if (cnt && r < 0.7) coreHit++;
+      if (r < 0.7) inCore++;
+    }
+    assert.equal(twice, 0, `${s}: tiling overlap count ${twice}`);
+    assert.ok(coreHit >= 0.35 * inCore, `${s}: convex-core coverage ${coreHit}/${inCore}`);
     mapUnfold(sc, 1);
   }
 });

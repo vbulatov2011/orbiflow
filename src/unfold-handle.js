@@ -8,6 +8,7 @@ import { OVER, TIMING } from './vendor/folding/hyperbolic/tiling.js';
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { crosscapPoint } from './gl3-mesh.js';
+import { COLLAR, COLLAR_ROWS } from './vendor/folding/hyperbolic/mesh.js';
 import { ballReach } from './unfold-lead.js';
 
 const PI = Math.PI;
@@ -25,6 +26,7 @@ const NF = 48;
 
 // Shared constants & helpers across unfold-handle.js, unfold-hyp.js, and unfold.js.
 export const PRINT_SIZE = Object.freeze({ small: 512, large: 1024 });
+export const FUNNEL_FADE = 0.72;
 export const UNFOLD_WIDTHS = Object.freeze({ edge: 4.5, crease: 1.6, axis: 2.2, cut: 1.9, copy: 1.1, copyMoving: 2.6, copyMirror: 2.2, rim: 1.3, waist: 1.7 });
 export const EDGE_XRAY = 0.42, KALEIDO_EDGE_XRAY = 0.85, CREASE_GONE = 0.07;
 export const EYE_PACE = 2.2, EYE_STEPS = 240, EYE_START = 0.015;
@@ -118,12 +120,12 @@ export function evalEyeFrame(E, place, u) {
 }
 
 // ---- the key ---------------------------------------------------------------------------------------------------------
-const KEY = /^h:(o+)(x*)((?:\d+(?:\.\d+)*)?)$/;
-/** { handles, cones, cross? } of a key, or null. */
+const KEY = /^h:(o+)(x*)((?:\d+(?:\.\d+)*)?)(f*)$/;
+/** { handles, cones, cross?, funnels? } of a key, or null. */
 export function handleParts(key) {
   const m = typeof key === 'string' ? KEY.exec(key) : null;
   if (!m) return null;
-  return { handles: m[1].length, ...(m[2] ? { cross: m[2].length } : {}), cones: m[3] ? m[3].split('.').map(Number) : [] };
+  return { handles: m[1].length, ...(m[2] ? { cross: m[2].length } : {}), cones: m[3] ? m[3].split('.').map(Number) : [], ...(m[4] ? { funnels: m[4].length } : {}) };
 }
 const worlds = new Map();
 /** The geometry of a key (made once), or null: the cell, the tile, the mouths. */
@@ -131,25 +133,25 @@ export function handleWorld(key) {
   if (worlds.has(key)) return worlds.get(key);
   const parts = handleParts(key);
   let W = null;
-  const c = parts ? (parts.cross || 0) : 0;
-  if (parts && parts.handles >= 1 && parts.handles <= HANDLE.handlesMost && c >= 0 && c <= HANDLE.handlesMost
+  const c = parts ? (parts.cross || 0) : 0, f = parts ? (parts.funnels || 0) : 0;
+  if (parts && parts.handles >= 1 && parts.handles <= HANDLE.handlesMost && c >= 0 && c <= HANDLE.handlesMost && f >= 0 && f <= HANDLE.handlesMost
     && parts.cones.every((n) => Number.isInteger(n) && n >= 2 && n <= HANDLE.orderMost)
-    && 4 * parts.handles + 2 * c + parts.cones.length <= HANDLE.sidesMost) {
+    && 4 * parts.handles + 2 * c + 2 * f + parts.cones.length <= HANDLE.sidesMost) {
     try { W = makeWorld(key, parts); } catch { W = null; }
   }
   worlds.set(key, W);
   return W;
 }
 /**
- * The key of the surface with the signature `sig` (model.js, sigOf), or null: no handle; a mirror, a funnel or a cusp
- * (an order that is not a number); the flat torus. Covers handles with optional cross-caps and finite cone points.
+ * The key of the surface with the signature `sig` (model.js, sigOf), or null: no handle; a mirror or a cusp
+ * (an order that is not a number); the flat torus. Covers handles with optional cross-caps, funnels, and finite cone points.
  */
 export function handleUnfoldKey(sig) {
-  if (!sig || sig.bad || sig.trivial || sig.funnels || sig.halfFunnels || sig.frieze || sig.rosette) return null;
-  const g = sig.handles | 0, c = sig.cross | 0, orders = sig.orders || [];
-  if (!(g >= 1) || c < 0 || (sig.mirrors && sig.mirrors.length)) return null;
+  if (!sig || sig.bad || sig.trivial || sig.halfFunnels || sig.frieze || sig.rosette) return null;
+  const g = sig.handles | 0, c = sig.cross | 0, f = sig.funnels | 0, orders = sig.orders || [];
+  if (!(g >= 1) || c < 0 || f < 0 || (sig.mirrors && sig.mirrors.length)) return null;
   if (!orders.every((x) => Number.isInteger(x) && x >= 2)) return null;
-  const key = 'h:' + 'o'.repeat(g) + 'x'.repeat(c) + orders.join('.');
+  const key = 'h:' + 'o'.repeat(g) + 'x'.repeat(c) + orders.join('.') + 'f'.repeat(f);
   return handleWorld(key) ? key : null;
 }
 export const canUnfoldHandle = (key) => typeof key === 'string' && key.charCodeAt(0) === 104 && key.charCodeAt(2) === 111 && !!handleWorld(key);
@@ -160,45 +162,57 @@ const slideX = (s) => { const c = Math.cosh(s), h = Math.sinh(s); return [c, 0, 
 const MIRROR_Y = Object.freeze(reflection([1, 0, 0]));       // the reflection in the y axis: the hinge's
 
 const isMouth = (sd) => sd.type === 'cuff' || sd.type === 'cross';
+const isOpen = (sd) => sd.type === 'open';
 const CROSSCAP_THB = 0.48, CROSSCAP_DOUBLE_FROM = 0.97;
 
 function makeWorld(key, parts) {
-  const g = parts.handles, c = parts.cross || 0, cones = parts.cones, nc = cones.length;
+  const g = parts.handles, c = parts.cross || 0, cones = parts.cones, nc = cones.length, f = parts.funnels || 0;
   // the rim, counter-clockwise: after each cone point the stretch of rim that leaves it; for each handle a mouth, the
-  // stretch under the handle, a mouth, and the stretch that leaves it; for each cross-cap a mouth and the stretch
-  // that leaves it. start: the order at the side's first corner.
+  // stretch under the handle, a mouth, and the stretch that leaves it; for each funnel an open waist and the stretch
+  // that leaves it; for each cross-cap a mouth and the stretch that leaves it. start: the order at the side's first corner.
   const sides = [];
-  if (!c) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
+  if (!c && !f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
   for (let u = 0; u < g; u++) {
     sides.push({ type: 'cuff', start: 2, cone: -1, unit: u, role: 'a' });
     sides.push({ type: 'inner', start: 2, cone: -1, unit: u, role: '' });
     sides.push({ type: 'cuff', start: 2, cone: -1, unit: u, role: 'b' });
     sides.push({ type: 'outer', start: 2, cone: -1, unit: u, role: '' });
   }
-  if (c) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
-  for (let j = 0; j < c; j++) {
-    sides.push({ type: 'cross', start: 2, cone: -1, unit: g + j, role: 'x' });
+  if (c || f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
+  for (let j = 0; j < f; j++) {
+    sides.push({ type: 'open', start: 2, cone: -1, unit: g + j, role: 'f' });
     sides.push({ type: 'outer', start: 2, cone: -1, unit: g + j, role: '' });
+  }
+  for (let j = 0; j < c; j++) {
+    sides.push({ type: 'cross', start: 2, cone: -1, unit: g + f + j, role: 'x' });
+    sides.push({ type: 'outer', start: 2, cone: -1, unit: g + f + j, role: '' });
   }
   const k = sides.length, poly = tangentialPolygon(sides.map((s) => s.start)), rho = poly.inradius, N = poly.normals;
   const V = polygonVertices(N), VK = V.map((v) => toKlein(v));
   const ch = Math.cosh(rho), sh = Math.sinh(rho);
   // where each side touches the circle: its direction from the middle, and the point
   const psi = N.map((n) => Math.atan2(-n[1], -n[0])), touch = psi.map((a) => [sh * Math.cos(a), sh * Math.sin(a), ch]);
-  const hinge = c ? 1 : nc + 1;                                // the stretch under the first handle
+  const hinge = c || f ? 1 : nc + 1;                                // the stretch under the first handle
   // the tile's frame: the hinge on the y axis, where it touches the circle at the origin, the cell to its left
   const A = mul(slideX(-rho), rotation(-psi[hinge])), Rc = rotation(-psi[hinge]);
   const VA = V.map((v) => apply(A, v)), NA = N.map((n) => apply(A, n)), flipX = (p) => [-p[0], p[1], p[2]];
   const cell = { k, sides, normals: N, verts: V, VK, rho, psi, touch, hinge, depth: 0 };
   const at = (i) => ((hinge + i) % k + k) % k;
-  // ---- the mouths ----
-  const mouths = [], lenOf = (s) => dist(V[s], V[(s + 1) % k]);
+  // ---- the mouths & funnels ----
+  const mouths = [], funnels = [], lenOf = (s) => dist(V[s], V[(s + 1) % k]);
   for (let s = 0; s < k; s++) {
+    if (isOpen(sides[s])) {
+      const va = V[s], vb = V[(s + 1) % k], mid = onSheet([va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]]);
+      const da = toDisc(apply(Rc, va)), db = toDisc(apply(Rc, vb)), md = toDisc(apply(Rc, mid));
+      funnels.push({ index: funnels.length, side: s, unit: sides[s].unit, n: N[s], va, vb, len: lenOf(s), mid, midDisc: md, azA: Math.atan2(da[1], da[0]), azB: Math.atan2(db[1], db[0]) });
+      continue;
+    }
     if (!isMouth(sides[s])) continue;
     const a = sides[s].role === 'a', Pin = a ? V[(s + 1) % k] : V[s], Pout = a ? V[s] : V[(s + 1) % k];
     mouths.push({ index: mouths.length, side: s, type: sides[s].type, unit: sides[s].unit, role: sides[s].role, n: N[s], Pin, Pout, len: lenOf(s), mid: onSheet([Pin[0] + Pout[0], Pin[1] + Pout[1], Pin[2] + Pout[2]]) });
   }
   const depth = HANDLE.depth * Math.min(...mouths.map((m) => m.len));
+  const fDepth = funnels.length ? Math.min(0.35 * rho, 0.35 * Math.min(...funnels.map((fn) => Math.min(lenOf((fn.side + k - 1) % k), lenOf((fn.side + 1) % k))))) : 0;
   cell.depth = depth;
   // ---- the tile: the cell's corners off the hinge, and their mirror images ----
   const Wv = [];
@@ -219,7 +233,7 @@ function makeWorld(key, parts) {
   // the colour of a cut, one for each closed curve the surface is cut along: the first handle's cuff 0, the rim 1,
   // then each handle's cuff and the stretch under it, then each cross-cap. The pattern's first copies are made a
   // colour at a time (firstCopies, below). (Its class is coarser, the cuffs, the rim, and the cross-caps.)
-  const hueOf = (s) => (sides[s].type === 'outer' ? 1 : sides[s].type === 'cross' ? g + sides[s].unit : sides[s].unit === 0 ? 0 : 2 * sides[s].unit + (sides[s].type === 'cuff' ? 0 : 1));
+  const hueOf = (s) => (sides[s].type === 'outer' ? 1 : sides[s].type === 'cross' ? g + sides[s].unit - f : sides[s].unit === 0 ? 0 : 2 * sides[s].unit + (sides[s].type === 'cuff' ? 0 : 1));
   const pairOf = (s) => {                                       // the copy across the cell's own side s
     const sd = sides[s];
     if (sd.type === 'cross') return mul(mul(RS[s], crossBisector.get(s)), MIRROR_Y);
@@ -233,17 +247,26 @@ function makeWorld(key, parts) {
     else if (e === k - 3) { s = at(k - 1); merged = true; }
     else if (e <= 2 * k - 6) { s = at(k - 2 - (e - (k - 2))); mirrored = true; }
     else { s = at(1); merged = true; }
-    const gm = mirrored ? conj(pairOf(s)) : pairOf(s);
+    const isOp = isOpen(sides[s]), isCross = sides[s].type === 'cross';
+    const gm = isOp ? null : mirrored ? conj(pairOf(s)) : pairOf(s);
     const normal = mirrored ? flipX(NA[s]) : NA[s].slice();
-    const isCross = sides[s].type === 'cross';
-    edges.push({ g: gm, cell: null, kind: 'cut', motion: classify(gm), partner: -1, cls: sides[s].type === 'cuff' ? 0 : isCross ? 2 : 1, hue: hueOf(s), halfTurn: false, normal, flip: isCross ? 1 : 0, side: s, mirrored, merged, type: sides[s].type, unit: sides[s].unit });
+    edges.push({
+      g: gm, cell: null, kind: isOp ? 'open' : 'cut', motion: isOp ? { kind: 'open' } : classify(gm),
+      partner: isOp ? e : -1, cls: isOp ? -1 : sides[s].type === 'cuff' ? 0 : isCross ? 2 : 1,
+      hue: isOp ? -1 : hueOf(s), halfTurn: false, normal, flip: isCross ? 1 : 0, side: s, mirrored, merged, type: sides[s].type, unit: sides[s].unit,
+    });
   }
   // (the partner: the edge the copy across this one touches us with)
   const mid = (e) => { const a = Wv[e], b = Wv[(e + 1) % ne]; return onSheet([a[0] + b[0], a[1] + b[1], a[2] + b[2]]); };
   for (let e = 0; e < ne; e++) {
+    if (edges[e].kind === 'open') continue;
     const m = apply(inv(edges[e].g), mid(e));
     let best = -1, bd = Infinity;
-    for (let f = 0; f < ne; f++) { const d = dist(m, mid(f)); if (d < bd) { bd = d; best = f; } }
+    for (let f0 = 0; f0 < ne; f0++) {
+      if (edges[f0].kind === 'open') continue;
+      const d = dist(m, mid(f0));
+      if (d < bd) { bd = d; best = f0; }
+    }
     // (far from the middle of a large tile a distance is known to a thousandth at best: the sides are far longer)
     edges[e].partner = bd < 2e-2 ? best : -1;
   }
@@ -254,18 +277,18 @@ function makeWorld(key, parts) {
     area: polygonArea(angles), centre, radius: Math.max(...Wv.map((w) => dist(centre, w))),
     contains(p, eps = 1e-9) { for (const e of edges) if (form(p, e.normal) < -eps) return false; return true; },
   };
-  const O = { id: key, kaleidoscope: false, handle: true, ...(c ? { crosscap: true } : {}) };
+  const O = { id: key, kaleidoscope: false, handle: true, ...(c ? { crosscap: true } : {}), ...(f ? { opened: true } : {}) };
   D.O = O;
-  // ---- the puff: 0 on the rim's stretches, open at the mouths (fold.js, profile) ----
+  // ---- the puff: 0 on the rim's stretches, open at the mouths and funnel waists (fold.js, profile) ----
   const seams = [];
-  for (let s = 0; s < k; s++) if (!isMouth(sides[s])) seams.push({ n: N[s], far: Math.max(...V.map((v) => Math.asinh(Math.max(0, form(v, N[s]))))) });
+  for (let s = 0; s < k; s++) if (!isMouth(sides[s]) && !isOpen(sides[s])) seams.push({ n: N[s], far: Math.max(...V.map((v) => Math.asinh(Math.max(0, form(v, N[s]))))) });
   const profile = (u) => {
     let h = 1;
     for (const s of seams) { const d = Math.asinh(form(u, s.n)); if (!(d > 0)) return 0; h *= Math.sqrt(d / s.far); }
     return h;
   };
   const crosses = mouths.filter((m) => m.type === 'cross');
-  const W = { key, parts, cell, sides, mouths, crosses, units: unitOf, depth, rho, A, Rc, VA, NA, D, O, profile, H: 0, height: null, shape: shapeOf(g, c, nc) };
+  const W = { key, parts, cell, sides, mouths, crosses, funnels, units: unitOf, depth, fDepth, rho, A, Rc, VA, NA, D, O, profile, H: 0, height: null, shape: shapeOf(g, c, nc, f) };
   // the puff's top is the ball's: `plump` inradii over the paper (a coarse fan's points find the profile's own top)
   const F = fan(W, 18);
   let top = 0;
@@ -275,9 +298,10 @@ function makeWorld(key, parts) {
   designHandles(W);
   return W;
 }
-const shapeOf = (g, c, nc) => {
+const shapeOf = (g, c, nc, f = 0) => {
   const parts = [g === 1 ? 'a handle' : g + ' handles'];
   if (c) parts.push(c === 1 ? 'a cross-cap' : c + ' cross-caps');
+  if (f) parts.push(f === 1 ? 'a funnel' : f + ' funnels');
   if (nc) parts.push(nc === 1 ? 'a spike' : nc + ' spikes');
   return 'ball with ' + (parts.length <= 2 ? parts.join(' and ') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]);
 };
@@ -418,6 +442,7 @@ function recOf(W, u, piece) {
     x0: piece ? -x[0] : x[0], x1: x[1], x2: x[2], piece, h,
     X: q[0] * ch * kk, Y: q[1] * ch * kk, Z: (piece ? sh : -sh) * kk,           // on the closed ball
     c: -1, f: 0, sig: 0, dt: 0, dn: 0, dz: 0, rx: 0, ry: 0, ra: 0,
+    fIdx: -1, fFar: 0, fBlend: 0, fTau: 0,
   };
   const lim = Math.sinh(W.depth);
   for (const M of W.mouths) {
@@ -432,6 +457,17 @@ function recOf(W, u, piece) {
     rec.rx = at.x - (M.c0x[i] + w * (M.c0x[i + 1] - M.c0x[i])); rec.ry = at.y - (M.c0y[i] + w * (M.c0y[i + 1] - M.c0y[i]));
     rec.ra = wrap(at.al - (M.a0[i] + w * (M.a0[i + 1] - M.a0[i])));
     break;
+  }
+  if (rec.c < 0 && W.funnels.length) {
+    let bestF = null, bestV = Infinity;
+    for (const F of W.funnels) { const v = form(u, F.n); if (v < bestV) { bestV = v; bestF = F; } }
+    if (bestF && (bestV < -1e-7 || bestV < Math.sinh(W.fDepth))) {
+      const p = footOn(bestF.n, u), da = dist(bestF.va, p), db = dist(bestF.vb, p);
+      rec.fIdx = bestF.index;
+      rec.fTau = da <= bestF.len && db <= bestF.len ? da / bestF.len : da < db ? 0 : 1;
+      if (bestV < -1e-7) rec.fFar = clamp01(Math.asinh(-bestV) / COLLAR);
+      else rec.fBlend = smooth(1 - Math.asinh(Math.max(0, bestV)) / W.fDepth);
+    }
   }
   return rec;
 }
@@ -514,13 +550,38 @@ function buildFanMesh(k, N, frac, rimFn, nb = null) {
   return { count: fanCount, P, tri, id, add, N };
 }
 
-function fan(W, N) {
+function fan(W, N, extraVerts = 0) {
   const { cell } = W, k = cell.k, VK = cell.VK, kr = Math.tanh(cell.rho), frac = new Float64Array(N + 1), pc = Math.tanh(cell.rho / 2);
   for (let j = 0; j <= N; j++) { const p = pc * (j / N); frac[j] = j === N ? 1 : (2 * p) / (1 + p * p) / kr; }
   return buildFanMesh(k, N, frac, (i, s) => {
     const a = VK[i], b = VK[(i + 1) % k];
     return [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])];
+  }, extraVerts ? 1 + (k * N * (N + 1)) / 2 + extraVerts : null);
+}
+
+/** Add COLLAR_ROWS flared collar rows beyond every open funnel side in T, tracking per-vertex fade (0 on T, 1 at rim). */
+function addCollars(W, F, N, baseCount) {
+  if (!W.funnels.length) return { count: baseCount, fade: null };
+  const rows = COLLAR_ROWS, per = N + 1, fade = new Float32Array(baseCount + W.funnels.length * rows * per);
+  const { P, id, add } = F;
+  W.funnels.forEach((fn, fi) => {
+    const base = baseCount + fi * rows * per, at = (r, c) => (r === 0 ? id(N, fn.side, c) : base + (r - 1) * per + c);
+    for (let c = 0; c <= N; c++) {
+      const v0 = id(N, fn.side, c), u0 = fromKlein(P[2 * v0], P[2 * v0 + 1]);
+      for (let r = 1; r <= rows; r++) {
+        const d = (COLLAR * r) / rows, ch = Math.cosh(d), sh = Math.sinh(d);
+        const x = onSheet([ch * u0[0] - sh * fn.n[0], ch * u0[1] - sh * fn.n[1], ch * u0[2] - sh * fn.n[2]]), kq = toKlein(x);
+        const v = at(r, c);
+        P[2 * v] = kq[0]; P[2 * v + 1] = kq[1];
+        fade[v] = r / rows;
+      }
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < N; c++) {
+      if (c < N / 2) { add(at(r, c), at(r, c + 1), at(r + 1, c)); add(at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)); }
+      else { add(at(r, c), at(r, c + 1), at(r + 1, c + 1)); add(at(r, c), at(r + 1, c + 1), at(r + 1, c)); }
+    }
   });
+  return { count: fade.length, fade };
 }
 
 function sidePoints(W, s, steps) {
@@ -530,9 +591,10 @@ function sidePoints(W, s, steps) {
 }
 
 export function tileMesh(W, rings, steps = 0) {
-  const F = fan(W, rings), onHinge = new Uint8Array(F.count);
+  const extra = W.funnels.length * COLLAR_ROWS * (rings + 1);
+  const F = fan(W, rings, extra), { count, fade } = addCollars(W, F, rings, F.count), onHinge = new Uint8Array(count);
   for (let m = 0; m <= rings; m++) onHinge[F.id(rings, W.cell.hinge, m)] = 1;
-  return sheetOf(W, { count: F.count, P: F.P, tri: F.tri, onHinge }, rings, steps || Math.max(12, rings));
+  return sheetOf(W, { count, P: F.P, tri: F.tri, onHinge, fade }, rings, steps || Math.max(12, rings));
 }
 
 function geodesicAt(A, B, L, d) {
@@ -567,8 +629,8 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
   };
   const kr = Math.tanh(cell.rho), pin = Math.tanh(cell.rho / 2), frac = new Float64Array(N + 1);
   for (let j = 0; j <= N; j++) { const p = pin * (1 - (1 - j / N) ** 1.7); frac[j] = (2 * p) / (1 + p * p) / kr; }
-  const fanCount = 1 + (k * N * (N + 1)) / 2, per = N + 1, nb = fanCount + mouths.length * rows * per;
-  const { P, tri, id, add } = buildFanMesh(k, N, frac, rim, nb);
+  const fanCount = 1 + (k * N * (N + 1)) / 2, per = N + 1, nbMouths = fanCount + mouths.length * rows * per, nb = nbMouths + W.funnels.length * COLLAR_ROWS * per;
+  const F = buildFanMesh(k, N, frac, rim, nb), { P, tri, id, add } = F;
   const onHinge = new Uint8Array(nb);
   for (let m = 0; m <= N; m++) onHinge[id(N, hinge, m)] = 1;
   mouths.forEach((M, mi) => {
@@ -583,7 +645,8 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
       else { add(at(r, c), at(r, c + 1), at(r + 1, c + 1)); add(at(r, c), at(r + 1, c + 1), at(r + 1, c)); }
     }
   });
-  return sheetOf(W, { count: nb, P, tri, onHinge }, N, steps || Math.max(2 * N, 40));
+  const { fade } = addCollars(W, F, N, nbMouths);
+  return sheetOf(W, { count: nb, P, tri, onHinge, fade }, N, steps || Math.max(2 * N, 40));
 }
 /** A mesh of the cell made the tile's: the cell and its mirror image, one sheet (the hinge's points are both pieces'). */
 function sheetOf(W, F, density, per) {
@@ -591,15 +654,18 @@ function sheetOf(W, F, density, per) {
   let n = nb;
   for (let v = 0; v < nb; v++) twin[v] = F.onHinge[v] ? v : n++;
   const X = new Float64Array(3 * n), U = new Float64Array(3 * n), uv = new Float32Array(2 * n), piece = new Uint16Array(n);
+  const fade = F.fade ? new Float32Array(n) : null;
   for (let v = 0; v < nb; v++) {
     const u = fromKlein(F.P[2 * v], F.P[2 * v + 1]), x = apply(W.A, u), w = twin[v];
     if (w === v) x[0] = 0;
     X[3 * v] = x[0]; X[3 * v + 1] = x[1]; X[3 * v + 2] = x[2]; U[3 * v] = u[0]; U[3 * v + 1] = u[1]; U[3 * v + 2] = u[2];
     const d = toDisc(x);
     uv[2 * v] = d[0]; uv[2 * v + 1] = d[1];
+    if (fade) fade[v] = F.fade[v];
     if (w !== v) {
       X[3 * w] = -x[0]; X[3 * w + 1] = x[1]; X[3 * w + 2] = x[2]; U[3 * w] = u[0]; U[3 * w + 1] = u[1]; U[3 * w + 2] = u[2];
       uv[2 * w] = -d[0]; uv[2 * w + 1] = d[1]; piece[w] = 1;
+      if (fade) fade[w] = F.fade[v];
     }
   }
   const nt = F.tri.length, tri = new Uint32Array(2 * nt);
@@ -627,7 +693,7 @@ function sheetOf(W, F, density, per) {
     });
     boundary.push({ edge: e, kind: E.kind, cls: E.cls, hue: E.hue, X: bx, U: bu, piece: Uint16Array.from(ps) });
   }
-  return { n, X, U, uv, piece, tri, boundary, density };
+  return { n, X, U, uv, piece, tri, boundary, density, ...(fade ? { fade } : {}) };
 }
 
 // ---- the pattern's copies ----------------------------------------------------------------------------------------------
@@ -713,7 +779,7 @@ function fromTile(D, q) {
 export const FIRST_ALL = 4.25, FIRST_MANY = 6, FIRST_LEAST = 0.45;
 export function firstCopies(D) {
   const count = new Map(), cuff = new Map();
-  for (const e of D.edges) { count.set(e.hue, (count.get(e.hue) || 0) + 1); if (e.type === 'cuff') cuff.set(e.hue, true); }
+  for (const e of D.edges) { if (e.kind === 'open' || e.hue < 0) continue; count.set(e.hue, (count.get(e.hue) || 0) + 1); if (e.type === 'cuff') cuff.set(e.hue, true); }
   const hueOf = (g) => D.edges[g.edges[0]].hue;
   return {
     firstKey: (e) => 'c' + e.hue,
@@ -728,7 +794,7 @@ export function firstCopies(D) {
 /** The copies of the tile that reach the shown part of the disc, in tiling.js's shape (buildPlan, limits.grow). */
 export function growCopies(W, show = SHOW, most = COPIES_MOST) {
   const D = W.D, ne = D.edges.length, c0 = D.centre, far = 2 * Math.atanh(show), mid = [0, 0, 1];
-  const lens = D.edges.map((e) => dist(c0, apply(e.g, c0)));
+  const lens = D.edges.map((e) => (e.g ? dist(c0, apply(e.g, c0)) : 0));
   const index = new Near(), d0 = toDisc(c0);
   const copies = [{ index: 0, g: ident(), parent: -1, depth: 0, edge: -1, centre: c0.slice(), r: Math.hypot(d0[0], d0[1]), flip: 0, err: 0, d: 0 }];
   index.add(c0);
@@ -738,6 +804,7 @@ export function growCopies(W, show = SHOW, most = COPIES_MOST) {
     for (const a of layer) {
       const h = copies[a];
       for (let i = 0; i < ne; i++) {
+        if (!D.edges[i].g) continue;
         const g = mul(h.g, D.edges[i].g), raw = apply(g, c0);
         if (!Number.isFinite(raw[0] + raw[1] + raw[2]) || !(raw[2] > 0)) continue;
         // (err: the share of its digits the product has lost; a point that far out is moved by that share of cosh dc)
@@ -795,8 +862,8 @@ function commaIn(at, room, most, turn, e) {
  * The print of the tile as the renderer's shape print (print.js, bakePrint): one comma on each half of the tile,
  * each wholly inside its half, so the copies of the tile carry the whole pattern and nothing of a comma is cut.
  */
-function bakePrintOf(W, size) {
-  const { D, rho, depth } = W, box = printBox(D, 0.09);
+function bakePrintOf(W, size, hold = null) {
+  const { D, rho, depth } = W, box = printBox(D, 0.09, hold);
   const room = 0.84 * (rho - 0.6 * depth);
   const marks = [
     ...commaIn([Math.sinh(rho), 0, Math.cosh(rho)], room, 0.4 * rho, 0.9, 0.75),
@@ -819,10 +886,10 @@ export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
   for (let v = 0; v < n; v++) recs[v] = recOf(W, [mesh.U[3 * v], mesh.U[3 * v + 1], mesh.U[3 * v + 2]], mesh.piece[v]);
   const seamOf = new Map();
   const edges = mesh.boundary.map((b) => {
-    const m = b.piece.length, rs = new Array(m);
+    const m = b.piece.length, rs = new Array(m), open = b.kind === 'open';
     for (let i = 0; i < m; i++) rs[i] = recOf(W, [b.U[3 * i], b.U[3 * i + 1], b.U[3 * i + 2]], b.piece[i]);
-    seamOf.set(b.edge, b.hue);
-    return { edge: b.edge, mirror: false, color: hexToRgb(classColor(b.hue)), seam: b.hue, X: b.X, cells: b.piece, recs: rs, out: new Float32Array(3 * m) };
+    seamOf.set(b.edge, open ? -1 : b.hue);
+    return { edge: b.edge, mirror: false, open, waist: open, color: open ? null : hexToRgb(classColor(b.hue)), seam: open ? -1 : b.hue, X: b.X, cells: b.piece, recs: rs, out: new Float32Array(3 * m) };
   });
   const hp = sidePoints(W, cell.hinge, 16), creases = [{ X: null, cell: 1, recs: hp.map((u) => recOf(W, u, 1)), out: new Float32Array(3 * hp.length) }];
   const cones = [];
@@ -835,7 +902,7 @@ export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
   });
   let print = null;
   if (bakePrint) {
-    try { print = bakePrintOf(W, bakeDiscSize(D)); } catch { print = null; }
+    try { print = bakePrintOf(W, bakeDiscSize(D), mesh.fade ? mesh.uv : null); } catch { print = null; }
   }
   const c = W.crosses.length;
   const axes = W.crosses.map(() => new Float32Array(3 * 9));
@@ -850,17 +917,18 @@ export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
     group: { id: key, fold: 'handle', shape: W.shape, ...(c ? { crosscap: true } : {}) },
     domain: D,
     fold: { still: false, stops, duration: HANDLE.seconds, creaseAlpha: (t) => 1 - smooth((clamp01(t) / book - 0.45) / 0.55), ...(doubleLine ? { doubleLine } : {}) },
-    M: { tri: mesh.tri, xy: mesh.uv, cell: mesh.piece }, n, size: 1, print, printU: print, anchor: null, seamOf,
+    M: { tri: mesh.tri, xy: mesh.uv, cell: mesh.piece, ...(mesh.fade ? { fade: mesh.fade } : {}) }, n, size: 1, print, printU: print, anchor: null, seamOf,
     pos: new Float32Array(3 * n), edges, creases, cuts: [], cutsFlat: [], cones,
     stops, duration: HANDLE.seconds,
     axis: [], frame: null, nonFinite: 0, t: -1, tiling: null, seenTop: 0,
+    fade: mesh.fade ? { mode: 3, p: [0, 0, 0], q: [0, 0, 0], k: [0, 1, FUNNEL_FADE] } : null,
     standTurn: PI / 2,
     anchors: [
       ...W.units.map((u) => ({ kind: 'handle', xy: [u.apex[0], u.apex[1]] })),
       ...W.crosses.map((m) => ({ kind: 'cross', xy: [m.p1x[NF], m.p1y[NF]] })),
     ],
     hyp: {
-      O, D, mesh, def: { shape: W.shape }, flat: null, fold: null,
+      O, D, mesh, def: { shape: W.shape }, flat: null, fold: null, funnels: W.funnels.length > 0,
       handle: { W, recs, state: newState(), axes },
       map: mapUnfoldHandle,
       limits: { grow: () => growCopies(W), over: Math.min(OVER * Math.sqrt(D.area), Math.asinh(CORNER_RISE / Math.cosh(D.radius))), ...firstCopies(D) },
@@ -919,7 +987,8 @@ export function handleLeadSets(scene, place, pose) {
   if (!scene || !scene.hyp || !scene.hyp.handle || !place || !pose || !pose.pieces || pose.pieces.length !== 1) return null;
   const ball = pose.pieces[0], tubes = pose.tubes || [], { W, recs } = scene.hyp.handle;
   const crossEnds = (ball.ends || []).filter((e) => e.kind === 'cross');
-  if (!ball || ball.shape || tubes.length !== W.units.length || crossEnds.length !== W.crosses.length || !(ball.R > 0)) return null;
+  const funnelEnds = (ball.ends || []).filter((e) => e.kind === 'mirror' && e.flare && e.bell && Array.isArray(e.bell.rings) && e.bell.rings.length >= 2);
+  if (!ball || ball.shape || tubes.length !== W.units.length || crossEnds.length !== W.crosses.length || funnelEnds.length !== W.funnels.length || !(ball.R > 0)) return null;
   const reach = ballReach({ R: ball.R, ends: (ball.ends || []).filter((e) => e.kind !== 'cross') });
   if (!reach) return null;
   const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -932,7 +1001,7 @@ export function handleLeadSets(scene, place, pose) {
   let maxXY = 0, maxZ = 0;
   for (let i = 0; i < recs.length; i++) {
     const r = recs[i];
-    if (r.c < 0) {
+    if (r.c < 0 && !(r.fFar > 0)) {
       const xy = Math.hypot(r.X, r.Y);
       if (xy > maxXY) maxXY = xy;
       if (Math.abs(r.Z) > maxZ) maxZ = Math.abs(r.Z);
@@ -1051,6 +1120,39 @@ export function handleLeadSets(scene, place, pose) {
     azAnchors.push({ src: foldAz(M.c0x[NF], M.c0y[NF]), dst: worldAz(e.dir) });
   }
 
+  // Bijectively pair each funnel waist to its nearest figure funnel end and build bell/waist evaluators.
+  const usedF = new Array(funnelEnds.length).fill(false);
+  const funnelEval = new Array(W.funnels.length);
+  for (let j = 0; j < W.funnels.length; j++) {
+    const F = W.funnels[j], fw = place.toWorld([F.midDisc[0], F.midDisc[1], 0]);
+    let best = -1, bd = Infinity;
+    for (let fi = 0; fi < funnelEnds.length; fi++) {
+      if (usedF[fi]) continue;
+      const e = funnelEnds[fi];
+      if (!e || !e.dir || !Number.isFinite(e.rimH + e.rimR + e.thB)) return null;
+      const ew = e.rimC || [ball.c[0] + e.dir[0] * e.rimH, ball.c[1] + e.dir[1] * e.rimH, ball.c[2] + e.dir[2] * e.rimH];
+      const d = dist3(fw, ew);
+      if (d < bd) { bd = d; best = fi; }
+    }
+    if (best < 0) return null;
+    usedF[best] = true;
+    const e = funnelEnds[best], ey = unit3(cross3(az, e.dir)), rings = e.bell.rings, last = rings.length - 1;
+    const azE = worldAz(e.dir), rimAng = Math.atan2(e.rimR, e.rimH);
+    azAnchors.push({ src: F.azA, dst: azE - rimAng });
+    azAnchors.push({ src: F.azB, dst: azE + rimAng });
+    funnelEval[j] = (tau, far, piece) => {
+      const q = clamp01(far) * last, i0 = Math.min(last - 1, Math.floor(q)), fr = q - i0;
+      const A = rings[i0].A + (rings[i0 + 1].A - rings[i0].A) * fr, Bq = rings[i0].B + (rings[i0 + 1].B - rings[i0].B) * fr;
+      const cs = -Math.cos(PI * tau), sn = Math.sin(PI * tau) * (piece ? 1 : -1);
+      const h = e.rimH + e.rimR * A, w = e.rimR * Bq;
+      return [
+        ball.c[0] + e.dir[0] * h + w * (cs * ey[0] + sn * az[0]),
+        ball.c[1] + e.dir[1] * h + w * (cs * ey[1] + sn * az[1]),
+        ball.c[2] + e.dir[2] * h + w * (cs * ey[2] + sn * az[2]),
+      ];
+    };
+  }
+
   // Add cone -> spike azimuthal anchors, and build piecewise-linear azimuthal warp if cyclic order agrees.
   const spikes = (ball.ends || []).filter((e) => e.kind === 'spike');
   const seenCones = new Set();
@@ -1106,6 +1208,14 @@ export function handleLeadSets(scene, place, pose) {
     } else dBall = toWorldDir(rec.X, rec.Y, rec.Z * zScale);
     const rBall = reach(dBall);
     const px = ball.c[0] + rBall * dBall[0], py = ball.c[1] + rBall * dBall[1], pz = ball.c[2] + rBall * dBall[2];
+    if (rec.fIdx >= 0) {
+      const evalBell = funnelEval[rec.fIdx];
+      if (rec.fFar > 0) return evalBell(rec.fTau, rec.fFar, rec.piece);
+      if (rec.fBlend > 0) {
+        const rim = evalBell(rec.fTau, 0, rec.piece);
+        return [px + (rim[0] - px) * rec.fBlend, py + (rim[1] - py) * rec.fBlend, pz + (rim[2] - pz) * rec.fBlend];
+      }
+    }
     if (rec.c < 0 || !(rec.f > 0)) return [px, py, pz];
     const evalTube = mouthEval[rec.c];
     if (rec.f < fNeck) {

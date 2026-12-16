@@ -64,13 +64,13 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
-  // no key: a surface that is all funnel (ff, 22f: what is left inside its waists has no area); a cross-cap; corners
-  // that lie evenly about no line (round one mirror, or round one of two); a handle beside a cusp, a mirror or a
-  // funnel (a closed surface with handles has its own: test/unfold-handle.test.js); the frieze 22∞, which is flat
+  // no key: a surface that is all funnel (ff, 22f: what is left inside its waists has no area); corners that lie evenly
+  // about no line (round one mirror, or round one of two); a handle beside a cusp or a mirror (handled surfaces with
+  // optional funnels and cross-caps have their own: test/unfold-handle.test.js); the frieze 22∞, which is flat
   // (it has its own too: test/unfold-open.test.js).
   // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: the cusps' tests, below)
-  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'of', 'off', 'xxx', '2xx', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
-  for (const [s, key] of Object.entries({ ox: 'h:ox', oxx: 'h:oxx', o2x: 'h:ox2', '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
+  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'xxx', '2xx', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
+  for (const [s, key] of Object.entries({ ox: 'h:ox', oxx: 'h:oxx', o2x: 'h:ox2', of: 'h:of', off: 'h:off', oof: 'h:oof', ooff: 'h:ooff', '2of': 'h:o2f', '3of': 'h:o3f', '3off': 'h:o3ff', '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
@@ -836,7 +836,7 @@ test('cusped tiling copy outlines fade smoothly toward the rim and packLines enc
 });
 
 test('the pattern keeps its natural end on an open funnel edge and a tile with handles', () => {
-  for (const key of ['h:2.3f', 'h:fff', 'h:iff', 'h:i.if', 'h:oo', 'h:o2', 'h:ooo']) {
+  for (const key of ['h:2.3f', 'h:fff', 'h:iff', 'h:i.if', 'h:oo', 'h:o2', 'h:ooo', 'h:of', 'h:off', 'h:oof', 'h:o2f']) {
     const scene = buildUnfold(key);
     assert.ok(scene, key);
     const T = tilingOf(scene);
@@ -866,7 +866,7 @@ test('every visible copy seam stays outlined at full opacity and clear contrast 
     'h:i.i.i', 'h:*i.i.i', 'h:2.2.2.i', 'h:2.3.i',
     'h:2.3.7', 'h:*2.3.7', 'h:3*4', 'h:2.3*', 'h:***',
     'h:fff', 'h:2.3f',
-    'h:oo', 'h:ooo', 'h:o2',
+    'h:oo', 'h:ooo', 'h:o2', 'h:of', 'h:off', 'h:oof', 'h:o2f',
   ];
   const SPAN_FULL = 0.045;
   for (const key of SWEEP) {

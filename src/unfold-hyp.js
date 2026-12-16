@@ -11,7 +11,7 @@ import { classColor, hexToRgb, CREASE_COLOR } from './vendor/folding/palette.js'
 import { form, apply } from './vendor/folding/hyperbolic/h2.js';
 import {
   handleUnfoldKey, canUnfoldHandle, buildUnfoldHandle,
-  clamp01, smooth, frameOf, PRINT_SIZE, UNFOLD_WIDTHS, CREASE_GONE,
+  clamp01, smooth, frameOf, PRINT_SIZE, FUNNEL_FADE, UNFOLD_WIDTHS, CREASE_GONE,
   EYE_STEPS, bakeDiscSize, initHypScene, pushBaseEdges, finalizeEyeWay, smoothEyeWay, evalEyeFrame,
 } from './unfold-handle.js';
 import { mouthCorners, ontoRims } from './unfold-cell.js';
@@ -20,14 +20,12 @@ import { canUnfoldSph, buildUnfoldSph } from './unfold-sph.js';
 import { canUnfoldOpen, buildUnfoldOpen } from './unfold-open.js';
 import { crosscapHypUnfoldKey, canUnfoldCrosscapHyp, buildUnfoldCrosscapHyp } from './unfold-crosscap-hyp.js';
 
-export { PRINT_SIZE };
+export { PRINT_SIZE, FUNNEL_FADE };
 
 /** The mesh of the tile that folds: in rings about the cell's middle, as fine as the ball it is at the start asks (vendor/folding/fan.js). */
 export const DENSITY = 'fan';
 /** A line of that tile takes at least this many steps to the tile's size (its area's root). */
 const LINE_STEPS = 80;
-/** How far a funnel's collar pales, into the gray the page's own figures pale into (gl3.js: 0.72). */
-export const FUNNEL_FADE = 0.72;
 /** A cusp's needle counts as begun where it is this share as wide as at the middle of the cell (the first leg: unfold.js). */
 export const HORN_MOUTH = 0.35;
 const CREASE_RGB = hexToRgb(CREASE_COLOR), COPY_RGB = hexToRgb('#8a8a93');
