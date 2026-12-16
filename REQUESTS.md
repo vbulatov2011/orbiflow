@@ -19725,3 +19725,70 @@ reduction in the fluid code. This follow-up leaves the print menu change out of 
 
 The mini ran 149 focused checks, the registry checks and the per-file count. No physical device,
 Safari or whole gate for this change. The refactoring board tracks the remaining work.
+
+## Mon 14 Dec 2026, 16:46, spoken · n-1211-113614 · Hub #244 · Colour periods
+
+> Feedback to OrbiFlow, uh, the color and time catalog. It should the color periods which are in valley should be
+> greyed out, like in time. Currently they're not.
+
+**Telemetry**, 16:42 to 16:50 (65 episodes):
+
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `*23∞` · jets · disc, zoom 0.97 to 1,
+  picture 2237x1453; 4 episodes, 9 skips, 0 pops, ghost 0.45, 59.6 fps (min1s 57.8)@60Hz, i95=16.94/iWorst=50.16ms,
+  workMax=26.76ms, hoMax=7.76ms, gpuQ=12.22ms, slowFrames=28, onsetSkips=1, webkitLate=28,
+  anomalies=2(moderate-ghosting); tc
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `*23∞` · clocks · disc, zoom 1, picture
+  2752x1788; 1 episode, 1 skip, 0 pops, ghost 0.44, soft, 58.9 fps (min1s 57.8)@60Hz, i95=18.2/iWorst=38.46ms,
+  workMax=27ms, hoMax=3.78ms, gpuQ=21.52ms, slowFrames=40, onsetSkips=5, webkitLate=15,
+  anomalies=2(drs-flicker,moderate-ghosting); drag
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `of` · clocks · disc, zoom 1, picture
+  2752x1788; 7 episodes, 180 skips, 3 pops, ghost 1.2, soft, 48.3 fps (min1s 40.7)@60Hz, i95=33.38/iWorst=45.88ms,
+  workMax=41.3ms, hoMax=7.94ms, gpuQ=11.44ms, slowFrames=790, onsetSkips=29, webkitLate=564,
+  anomalies=20(cold-start-hitch,moderate-ghosting,severe-ghosting); drag, noop-click
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `23∞` · jets · disc, zoom 0.99 to 1,
+  picture 2237x1453 and 2752x1788; 22 episodes, 63 skips, 10 pops, ghost 0.9, blurry, 51.6 fps (min1s 23.1)@60Hz,
+  i95=27/iWorst=433.36ms, workMax=52.68ms, hoMax=7.12ms, gpuQ=263.02ms, slowFrames=64, onsetSkips=5, webkitLate=109,
+  maxStall=433.4ms, anomalies=18(moderate-ghosting,severe-ghosting,blank-screen); paint, drag, play-rate,
+  surface-drag, tab
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `5•` · clocks · plane, zoom 1, picture
+  2752x1788; 7 episodes, 12 skips, 0 pops, ghost 0.48, soft, 58.5 fps (min1s 57.1)@60Hz, i95=24.26/iWorst=49.6ms,
+  workMax=27.58ms, hoMax=7.66ms, gpuQ=25.56ms, slowFrames=37, onsetSkips=5, webkitLate=24,
+  anomalies=9(moderate-ghosting); drag, catalog
+- iPad (M4) · Chrome 159 · GPU, build `c6f74fa` (Orbiflow), on GitHub Pages: `4*2` · clocks · plane, zoom 1, picture
+  2752x1788; 6 episodes, 12 skips, 0 pops, 59.4 fps (min1s 56.1)@60Hz, i95=17.38/iWorst=37.58ms, workMax=16.68ms,
+  hoMax=15.12ms, gpuQ=17.88ms, slowFrames=19, onsetSkips=2, webkitLate=13; tc, view, drag
+- and 4 more views
+- Episode 17556 · System CPU pressure unknown (unsupported) · 8 logical cores · 0/10 timers late (max 5 ms)
+- Episode 17556 · 7 late WebKit starts. May overlap counted skips. Display time unknown.
+- Episode 17556 · Longest touch drag response · 28.4 ms from the first move to submission (21.3 ms to dispatch, 7.1
+  ms after dispatch). Display time unknown.
+- nearest to the note: episode 17556 on iPad (M4), ended 16:46:45, `*23∞` · jets · disc, 0 skips and 0 pops in 598
+  frames, 59.6 fps (min1s 57.8)@60Hz, i95=16.8/iWorst=50.16ms, workMax=13.1ms, hoMax=4.6ms, slowFrames=8,
+  onsetSkips=1, webkitLate=7. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*23i&p=k0-k1-k2&c=&print=jets&v=0_1.2152696024_0.4257993621_1.0662152931
+  . Replay: `node tools/repro-episode.mjs 17556`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797295610000&padSec=240&compact=1&limit=200`
+
+**His verdict** on the earlier change, Mon 14 Dec. The picker still offered a count just
+because it worked with permutations, even when the user was setting offsets. The earlier
+532 recording (episode 13864) has no offsets at all. The later ∗23∞ has only mirror
+generators and no odd offsets.
+
+**The class.** Colour counts in offset mode and Any permutation, including saved settings,
+surfaces with mirrors and groups with generators of a single order. Each offset count now
+uses the same solver as Time. Any permutation keeps the counts for which a colouring might
+exist. Switching back to offsets picks an available count and switching straight back restores
+the permutation. A saved five-colour 532 remains clearable and no longer offers two through four.
+
+- Principle 0. Checked all 153 catalogue surfaces in Jets, Scrolls and Clocks against the solver.
+- Principle 1. Measured the grey counts on ∗23∞, 333 and a saved 532.
+- Principle 2. The arrow from three colours on 333 reaches six. Exercised touch and pointer paths.
+- Principle 5. Checked that ∗632 retains its three-colour permutation across a round trip.
+- Principle 6. Pressed the grey three on ∗23∞ and checked its explanation and unchanged selection.
+- Principle 7. Compared the permutation text before and after restoring it.
+- Principle 9. The short reason appears only after a press.
+- Principle 10. The failed press generated exactly one tc-n:none event.
+- Principle 11. Chromium at phone, iPad and laptop sizes on the mini. No physical iPad.
+
+**Waiting for his look** on the M4 iPad in Chrome at [∗23∞](https://yaroslavvb.github.io/orbiflow/#k=*23i&p=k0-k1-k2&c=&print=jets&v=0_1.2152696024_0.4257993621_1.0662152931).

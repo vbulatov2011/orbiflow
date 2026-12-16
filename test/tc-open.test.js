@@ -103,7 +103,7 @@ test('a count of colors is said to have no coloring where every permutation of e
     }
     assert.ok(!o.turn || !o.empty.includes(o.turn), `${sig}: the count that an offset turns is open`);
   }
-  for (const [sig, want] of [['333', [2]], ['3333', [2]], ['3.', [2]], ['5.', [2, 3, 4]], ['552', [2, 3, 4]], ['7.', [2, 3, 4, 5, 6]], ['77', [2, 3, 4, 5, 6]], ['*632', undefined], ['532', undefined]]) assert.deepEqual(gray.get(sig), want, sig);
+  for (const [sig, want] of [['333', [2]], ['3333', [2]], ['3.', [2]], ['5.', [2, 3, 4]], ['552', [2, 3, 4]], ['7.', [2, 3, 4, 5, 6]], ['77', [2, 3, 4, 5, 6]], ['*632', undefined], ['532', [2, 3, 4]], ['237', [2, 3, 4]]]) assert.deepEqual(gray.get(sig), want, sig);
   // (five colors can be permuted on 14.21.5, as on 532, and the least that an offset turns is seven: the card does not
   //  say that five have no coloring)
   const odd = memo.get('14.21.5');

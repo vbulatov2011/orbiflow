@@ -25,8 +25,8 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     const perms = (c) => (c.gens || []).map((x) => x.perm).join(' ');
     const stripVals = (gen) => P.evaluate((g) => [...document.querySelectorAll(`.tc-perm-strip[data-gen="${g}"] .tc-pchip`)].map((b) => ({ val: b.dataset.val, text: b.textContent.trim(), dots: b.querySelectorAll('.tc-pdot').length, on: b.getAttribute('aria-checked') === 'true' })), gen);
     await P.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(P, 6);
-    await P.click('[data-act="n"][data-val="3"]'); await waitFrames(P, 6);
     await P.check('#tc-generic'); await waitFrames(P, 8);
+    await P.click('[data-act="n"][data-val="3"]'); await waitFrames(P, 6);
     const c0 = await card(), s0 = await stripVals(0), s1 = await stripVals(1);
     await P.click('.tc-perm-strip[data-gen="1"] [data-act="perm"][data-val="1.2.0"]'); await waitFrames(P, 8);
     await P.waitForFunction(() => /^p3\./.test(window.orbiflow.tc().text), null, { timeout: 6000 }).catch(() => null);
@@ -42,8 +42,8 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     await settled(D);
     const cardD = () => D.evaluate(() => ({ ...window.orbiflow.tcCard(), text: window.orbiflow.tc().text, index: window.orbiflow.clocks().index }));
     await D.evaluate(() => window.orbiflow.tcCard('color')); await waitFrames(D, 6);
-    await D.click('[data-act="n"][data-val="3"]'); await waitFrames(D, 6);
     await D.check('#tc-generic'); await waitFrames(D, 8);
+    await D.click('[data-act="n"][data-val="3"]'); await waitFrames(D, 6);
     // (by the compact colour-cycle strip: clicking (2 3) on mirror a)
     await D.click('.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="0.2.1"]'); await waitFrames(D, 8);
     const d1 = await cardD();
@@ -52,6 +52,13 @@ section('his notes of Fri 11 Dec 2026, 21:55 to 23:02, from the iPad: a permutat
     const d2 = await cardD();
     ok(perms(d1) === '(2 3) e (2 3)' && !d1.draft && /^c follows, to fit the group/.test(d1.note) && d1.text === 'p3.021.012.021' && d2.index === 2 && d2.note === '',
       '∗632 with three colours: clicking the (2 3) colour-cycle chip on mirror a moves mirror c to the same swap, the simplest coloring that fits (two kinds of copy, where a swap of two others would make six)', `(${perms(d1)}, "${d1.note}", ${d1.text}; then "${d2.note}", index ${d2.index})`);
+    await D.uncheck('#tc-generic'); await waitFrames(D, 6);
+    const offsets = await cardD();
+    await D.check('#tc-generic'); await waitFrames(D, 6);
+    const restored = await cardD();
+    ok(!offsets.generic && offsets.n === 2 && restored.generic && restored.n === 3 && restored.text === d1.text && perms(restored) === perms(d1),
+      '∗632 changes from three permuted colours to two for offsets. Switching straight back restores the three colours and the mirror swaps',
+      `(offsets in ${offsets.n}, then ${restored.text})`);
     await xd.close();
   }
 

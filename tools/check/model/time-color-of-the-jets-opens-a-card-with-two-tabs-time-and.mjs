@@ -119,8 +119,8 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
   // set that did not fit the group waited in the card ("Not on the picture yet") until the other generators were
   // set by hand. Now they follow by the least change that fits ("do the simplest modification of the other
   // permutation"), and a permutation that no coloring has is not taken.
-  await press(D, '[data-act="n"][data-val="3"]', 6);
   await press(D, '#tc-generic', 6);
+  await press(D, '[data-act="n"][data-val="3"]', 6);
   const g = await look(D);
   const bVals = await D.evaluate(() => [...document.querySelectorAll('.tc-perm-strip[data-gen="1"] .tc-pchip')].map((x) => ({ val: x.dataset.val, text: x.textContent.trim() })));
   await press(D, '.tc-perm-strip[data-gen="0"] [data-act="perm"][data-val="1.0.2"]', 8);

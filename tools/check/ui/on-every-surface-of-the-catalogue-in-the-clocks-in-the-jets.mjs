@@ -35,7 +35,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
     // (the Group/Subgroup row was removed per his notes of Sun 13 Dec 09:13 & Mon 14 Dec 14:33/21:11, so both bare halves have an empty panel)
     const only = t.panel === '';
     if (!has) return t.note === NONE && only && !t.gens && !t.box && !t.clear && !t.counts.length && t.all === t.tabs + NONE ? '' : `the group has none, and the card says "${t.note}" over ${t.counts.length} counts (${t.gray.length} gray) and ${t.gens} generators${t.box ? ', with the box' : ''}`;
-    const gray = t.counts.filter((n) => n !== t.on && (t.tab === 'time' ? !s.open(n) : n < 5 && ![2, 3, 4].some((c) => c <= n && s.open(c))));
+    const gray = t.counts.filter((n) => !s.open(n));
     const why = [];
     if (t.note !== '') why.push(`it says "${t.note}"`);
     if (!s.open(t.on)) why.push(`it opens at ${t.on}, where no generator has an offset`);
@@ -108,7 +108,7 @@ section('Time + Color where there is nothing to set, found on 532 on Sat 12 Dec 
       }
       const p = await read(P);
       const okFive = print === 'clocks' ? (p.index === 60 && p.note === '') : /^Too many different copies/.test(p.note);
-      if (!(p.open && p.gens === 2 && p.box && p.clear === 'on' && okFive)) bad(`532 with five colors on: open ${p.open}, index ${p.index}, "${p.note}", ${p.gens} generators, Clear ${p.clear || 'away'}`);
+      if (!(p.open && p.gens === 2 && p.box && p.clear === 'on' && p.gray.join() === '2,3,4' && okFive)) bad(`532 with five colors on: open ${p.open}, index ${p.index}, "${p.note}", ${p.gens} generators, Clear ${p.clear || 'away'}`);
       else { await tap(P, device, '#tc-pop [data-act="none"]'); await waitFrames(P, 6); const q = await read(P), w = wrong(has.get('532'), q); if (w || q.text) bad(`532 after Clear: ${w} ${q.text}`); }
       const t = await read(P);
       // (7•: a seventh of a turn, and a press on it is taken)

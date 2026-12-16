@@ -48,7 +48,7 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
   const WHY = /^No offsets in (halves|thirds|quarters|fifths|sixths|eighths|twelfths) of the period on this surface$/;
   const cardH = (pg) => pg.evaluate(() => document.getElementById('tc-pop').getBoundingClientRect().height);
   const openCard = async () => { await P.click('#print-tc'); await waitFrames(P, 6); await P.click('#tc-tab-time'); await waitFrames(P, 4); };
-  const to = async (sig) => { await P.fill('#custom-in', sig); await P.waitForFunction((s) => window.orbiflow.state().sig.replace(/∗/g, '*') === s, sig, { timeout: 8000 }).catch(() => null); await rest(P); await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 6); };
+  const to = async (sig) => { await P.fill('#custom-in', sig); await P.waitForFunction((s) => window.orbiflow.state().sig.replace(/∗/g, '*').replace(/∞/g, 'i') === s, sig, { timeout: 8000 }).catch(() => null); await rest(P); await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 8000 }).catch(() => null); await waitFrames(P, 6); };
   await to('*632'); await openCard();
   const m632 = await counts('m');
   ok(said(m632) === '2 on, 3 gray, 4, 5 gray, 6, 8, 12' && m632.filter((c) => c.gray).every((c) => c.none && !c.dead && c.opacity < 0.6 && WHY.test(c.title)) && m632.filter((c) => !c.gray).every((c) => c.opacity > 0.9 && !c.none),
@@ -82,9 +82,27 @@ section('his notes of Fri 11 Dec 2026, 11:36 to 11:47 ("in the Time and Color se
   const m333 = await counts('m');
   await P.click('#tc-tab-color'); await waitFrames(P, 6);
   const n333 = await counts('n');
-  ok(said(m333) === '2 gray, 3 on, 4 gray, 5 gray, 6, 8 gray, 12' && m333.filter((c) => c.gray).every((c) => c.none && !c.dead && WHY.test(c.title)) && said(n333) === '2 gray, 3 on, 4, 5, 6, 7, 8' && n333[0].none && !n333[0].dead && n333[0].title === 'No coloring of this surface in 2 colors',
-    'on 333, two turns by a third: thirds, and the counts that hold thirds, 6 and 12, and the rest gray. Of the colours two alone are gray, which have no coloring here of any sort (since Sat 12 Dec 2026: until then none was): a count that no generator can turn on by an offset can still be set with "Any permutation"',
+  ok(said(m333) === '2 gray, 3 on, 4 gray, 5 gray, 6, 8 gray, 12' && m333.filter((c) => c.gray).every((c) => c.none && !c.dead && WHY.test(c.title))
+    && said(n333) === '2 gray, 3 on, 4 gray, 5 gray, 6, 7 gray, 8 gray' && n333[0].title === 'No coloring of this surface in 2 colors'
+    && n333.filter(c => c.gray).every(c => c.none && !c.dead && c.opacity < 0.6),
+    'on 333 only multiples of three allow offsets in either row',
     `(time: ${said(m333)}; colours: ${said(n333)})`);
+  await P.focus('[data-act="n"][data-val="3"]'); await P.keyboard.press('ArrowRight'); await waitFrames(P, 4);
+  const onSix = (await counts('n')).find(c => c.on)?.v;
+  await P.check('#tc-generic'); await waitFrames(P, 4);
+  const generic333 = await counts('n');
+  ok(onSix === 6 && said(generic333) === '2 gray, 3, 4, 5, 6 on, 7, 8',
+    'the arrow skips unusable counts and Any permutation enables four colours but keeps two grey', said(generic333));
+  await P.click('#tc-close'); await to('*23i'); await openCard(); await P.click('#tc-tab-color'); await waitFrames(P, 4);
+  const before = await counts('n');
+  await P.evaluate(() => { window.__noops = []; });
+  const odd = await P.locator('[data-act="n"][data-val="3"]').boundingBox();
+  await P.mouse.click(odd.x + odd.width / 2, odd.y + odd.height / 2); await waitFrames(P, 4);
+  const after = await counts('n'), why = await lineOf(P), noops = await P.evaluate(() => window.__noops.join());
+  ok(said(before) === '2 on, 3 gray, 4, 5 gray, 6, 7 gray, 8' && said(after) === said(before)
+    && why === 'No offsets in 3 colors.' && noops === 'tc-n:none',
+    '∗23∞ mirrors have no odd offset. A press explains why, leaves the choice alone and records a single no-op',
+    `(${said(after)}, "${why}", ${noops})`);
   await xc.close();
   // (a finger: a phone, where nothing hovers and a title is never read)
   {

@@ -75,7 +75,7 @@ export function openingOf(rows, k, one = k < 2) {
   let parts = TIME_PARTS;
   if (!first(parts)) { const other = first([7, 9, 10, 11]); parts = other ? TIME_PARTS.concat([other]).sort((x, y) => x - y) : []; }
   const turn = first(COLOR_COUNTS);
-  return { parts, part: first(parts), turn, empty: COLOR_COUNTS.filter((x) => x < turn && (x < 5 || one)) };
+  return { parts, part: first(parts), turn, empty: COLOR_COUNTS.filter((x) => (!turn || x < turn) && (x < 5 || one)) };
 }
 
 /**
@@ -297,9 +297,12 @@ export function createTcDialog(deps) {
       const list = dis || !v.parts.length ? TIME_PARTS : v.parts, parts = list.includes(m) ? list : list.concat([m]).sort((x, y) => x - y);
       h += `<div class="tc-row"><span class="tc-lab" id="tc-m-lab">Period ÷</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-m-lab">${chipsHtml('m', -1, parts, m, String, (x) => `Offsets in ${partWord(x)} of the period`, dis, null, (x) => (hasSet(x) ? '' : `No offsets in ${partWord(x)} of the period on this surface`))}</span></div>`;
     } else if (!bare) {
-      // (a count that no generator can turn on by an offset can still be set with "Any permutation"; one that has no
-      //  coloring of either sort, as two colors have none on 333, is gray, as a part of the period is that no offset fits)
-      h += `<div class="tc-row"><span class="tc-lab" id="tc-n-lab">Colors</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-n-lab">${chipsHtml('n', -1, COLOR_COUNTS, n, String, (x) => `${x} colors`, dis, null, (x) => (v.empty.includes(x) ? `No coloring of this surface in ${x} colors` : ''))}</span></div>`;
+      // (an odd count on mirrors can have a permutation, but never a nonzero offset)
+      const reason = (x) => {
+        if (v.empty.includes(x)) return `No coloring of this surface in ${x} colors`;
+        return !a.generic && !hasSet(x) ? `No offsets in ${x} colors` : '';
+      };
+      h += `<div class="tc-row"><span class="tc-lab" id="tc-n-lab">Colors</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-n-lab">${chipsHtml('n', -1, COLOR_COUNTS, n, String, (x) => `${x} colors`, dis, null, reason)}</span></div>`;
     }
     if (v.sets.length > 1 && !bare) {
       h += `<div class="tc-row tc-sets"><span class="tc-lab" id="tc-sets-lab">Generators</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-sets-lab">`
@@ -324,7 +327,10 @@ export function createTcDialog(deps) {
       }
     });
     if (!bare) h += `</div>`;
-    if (which === 'color' && !bare) h += `<label class="tc-any"><input type="checkbox" id="tc-generic" data-act="generic"${a.generic ? ' checked' : ''}${dis ? ' disabled' : ''}><span>Any permutation</span></label>`;
+    if (which === 'color' && !bare) {
+      const onlyPerms = !dis && a.generic && !v.turn;
+      h += `<label class="tc-any"><input type="checkbox" id="tc-generic" data-act="generic"${a.generic ? ' checked' : ''}${dis || onlyPerms ? ' disabled' : ''}${onlyPerms ? ' title="No offsets here"' : ''}><span>Any permutation</span></label>`;
+    }
     return { html: h, half, bare, plainHere, waits };
   }
 
@@ -464,6 +470,7 @@ export function createTcDialog(deps) {
   function setCount(which, val) {
     const v = view, a = v.a;
     draft = null; mendedGens = [];
+    if (which === 'n' && val !== v.n) keptPerms = null;
     if (which === 'n') put({ n: val, col: a.generic ? new Array(v.k).fill(0) : carried(v, a.col, a.n, val), generic: a.generic, perms: [] });
     else put({ m: val, time: carried(v, a.time, a.m, val) });
   }
@@ -472,6 +479,7 @@ export function createTcDialog(deps) {
     const cur = was === mod ? pad(which === 'col' ? a.col : a.time, v.k) : new Array(v.k).fill(0);
     const next = offsetsWith(v.rows, cur, mod, gen, val);
     if (!next) return;
+    if (which === 'col' && val !== cur[gen]) keptPerms = null;
     put(which === 'col' ? { n: mod, col: next } : { m: mod, time: next });
   }
   /** One half of the assignment put down: the offsets in time, or the colouring. */
@@ -499,13 +507,17 @@ export function createTcDialog(deps) {
     draft = null; mendedGens = [];
     const n = v.n, col = a.n === n ? pad(a.col, v.k) : new Array(v.k).fill(0);
     if (on) {
-      const perms = keptPerms && keptPerms.sig === v.sig && keptPerms.set === v.set && keptPerms.n === n ? keptPerms.perms : col.map((d) => permShift(n, d));
+      const saved = keptPerms;
       keptPerms = null;
-      put({ n, generic: true, perms });
+      if (saved && saved.sig === v.sig && saved.set === v.set && saved.offsetN === n) put({ n: saved.n, generic: true, perms: saved.perms });
+      else put({ n, generic: true, perms: col.map((d) => permShift(n, d)) });
     } else {
+      if (!v.turn) return;
+      // (switch to a usable count, keeping the original count and permutations for a switch straight back)
+      const offsetN = countOpen(v.rows, v.k, n) ? n : v.turn;
       const perms = (a.perms || []).filter((p) => Array.isArray(p) && p.length === n), shift = perms.length === v.k && perms.every((p) => p.every((x, c) => x === (c + p[0]) % n));
-      if (!shift && perms.length === v.k) keptPerms = { sig: v.sig, set: v.set, n, perms: perms.map((p) => p.slice()) };
-      put({ n, generic: false, col: shift ? perms.map((p) => p[0]) : new Array(v.k).fill(0), perms: [] });
+      if ((!shift || offsetN !== n) && perms.length === v.k) keptPerms = { sig: v.sig, set: v.set, n, offsetN, perms: perms.map((p) => p.slice()) };
+      put({ n: offsetN, generic: false, col: shift && offsetN === n ? perms.map((p) => p[0]) : new Array(v.k).fill(0), perms: [] });
     }
   }
   /** The card's line says this for a moment (as it says why a gray count is gray). */
