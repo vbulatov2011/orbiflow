@@ -1541,6 +1541,23 @@ export function createSphereCubemapPass(gl, emptyVao) {
   }
 
   const dummyZoomTex = createTex2D(gl, 1, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+  let dummyCubeTex = null;
+  function ensureDummyCubeTex() {
+    if (dummyCubeTex) return dummyCubeTex;
+    dummyCubeTex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, dummyCubeTex);
+    const px = new Uint8Array([0, 0, 0, 255]);
+    for (let i = 0; i < 6; i++) {
+      gl.texImage2D(gl.TEXTURE_CUBE_MAP_POSITIVE_X + i, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, px);
+    }
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_CUBE_MAP, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    return dummyCubeTex;
+  }
+  let warmZoomVbo = null;
   let zoomActiveNow = false;
   let zoomTex = null;
   let zoomFbo = null;
@@ -1662,6 +1679,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   }
 
   function deleteEntryZoomVbo(entry) {
+    if (entry) entry.meshArgs = null;
     if (entry && entry.zoomVbo && typeof gl.deleteBuffer === 'function') {
       gl.deleteBuffer(entry.zoomVbo);
       entry.zoomVbo = null;
@@ -1706,11 +1724,17 @@ export function createSphereCubemapPass(gl, emptyVao) {
   let tmpSrgb = true;
   let srgbFboCap = null;
   let warmed = false;
+  let zoomWarmed = false;
   const turn = sphereTurnBank();
   let patchMarksR = 0;
+  let patchMarksBucket = 1;
 
   let faceCanvas = null;
   let faceCtx = null;
+  let bareCanvases = null;
+  let bareCtxs = null;
+  let bareSize = 0;
+  let lastBareKey = '';
   let lastFaceSize = 0;
   // the travel of the frame drawn before, in CSS px, and when it was drawn: what a soft end may reach back over
   let lastTravelPx = 0, lastTravelAt = -1e9;
@@ -1724,17 +1748,12 @@ export function createSphereCubemapPass(gl, emptyVao) {
   const pass2StartMat = new Float32Array(9);
   const pass2StepMat = new Float32Array(9);
 
-  // The texture of the first pass is kept, and a frame paints the corner of it that its map needs (tmpUse). The map's
-  // side follows the turning speed, so it is another one on every frame of a turn; until Sat 12 Dec 2026 the texture
-  // was made to that very size, and each frame of a turn threw one of 3800 x 3800 away and asked for the next, 55 MB
-  // of it (his note of Fri 11 Dec 2026, 11:24, of ∗532 on the iPad: "I rotated and there was some jitteriness in the
-  // beginning"). It grows by a quarter at least, so that a zoom does not make one a frame either; it is made small
-  // again only where a map needs less than a quarter of it.
+  // Keep the temporary motion target at full capacity once allocated so zooming 1 -> 8 never reallocates 64 MB mid-gesture.
   function ensureTmpFbo(side) {
     const most = Math.min(4096, maxTexSize);
-    const s = Math.max(64, Math.min(Math.min(4096, maxTexSize), Math.round(side)));
+    const s = Math.max(64, Math.min(most, Math.round(side)));
     tmpUse = s;
-    if (tmpFbo && tmpSide >= s && tmpSide <= Math.max(1024, 4 * s)) return;
+    if (tmpFbo && tmpSide >= s) return;
     const grown = tmpFbo && tmpSide < s ? 1.25 * tmpSide : 0;
     const made = Math.min(most, Math.ceil(Math.max(s, grown) / 128) * 128);
     if (tmpFbo) { gl.deleteFramebuffer(tmpFbo); tmpFbo = null; }
@@ -1768,7 +1787,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
 
   function ensureZoomFbo(wantSize) {
     const s = Math.max(512, Math.min(Math.min(2560, maxTexSize), Math.round(wantSize)));
-    if (zoomFbo && zoomTex && zoomSize === s) return true;
+    if (zoomFbo && zoomTex && zoomSize >= s) return true;
     if (zoomMsaaFbo && typeof gl.deleteFramebuffer === 'function') { gl.deleteFramebuffer(zoomMsaaFbo); zoomMsaaFbo = null; }
     if (zoomMsaaRb && typeof gl.deleteRenderbuffer === 'function') { gl.deleteRenderbuffer(zoomMsaaRb); zoomMsaaRb = null; }
     if (zoomFbo && typeof gl.deleteFramebuffer === 'function') { gl.deleteFramebuffer(zoomFbo); zoomFbo = null; }
@@ -2044,20 +2063,60 @@ export function createSphereCubemapPass(gl, emptyVao) {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  // Trigger Metal/ANGLE PSO compilation for motion shaders with 1x1 scissor draws once at rest
-  // so the user's very first sphere drag never hits a 50+ ms pipeline compilation stall.
-  function warmMotionPipelines(side, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr) {
-    if (warmed) return;
+  // Trigger Metal/ANGLE PSO compilation and FBO/MSAA target allocation at rest so the user's
+  // very first sphere drag, switch, or deep zoom never hits a pipeline or buffer allocation stall.
+  function warmMotionPipelines(side, wantZoomSize, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr) {
+    if (warmed && zoomWarmed) return;
     ensureTmpFbo(side);
+    const hasZoom = !!(zoomPatchP && wantZoomSize >= 512 && ensureZoomFbo(wantZoomSize));
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
     gl.disable(gl.BLEND);
     gl.enable(gl.SCISSOR_TEST);
-    gl.bindVertexArray(emptyVao);
-    gl.scissor(0, 0, 1, 1);
-    submitPass1(cubeTex, I3_F32, I3_F32, 1, GLOBE_MAP_RMAX);
-    submitPass2(cubeTex, wPx, hPx, 0, Rpx + 4, I3_F32, I3_F32, I3_F32, 1, cx, cyUp, Rpx, W, H, dpr, 0, [0.9, 0.9, 0.9], [0.5, 0.5, 0.5], 0.5 / GLOBE_MAP_RMAX);
-    warmed = true;
+    if (!warmed) {
+      gl.bindVertexArray(emptyVao);
+      gl.scissor(0, 0, 1, 1);
+      submitPass1(cubeTex, I3_F32, I3_F32, 1, GLOBE_MAP_RMAX);
+      submitPass2(cubeTex, wPx, hPx, 0, Rpx + 4, I3_F32, I3_F32, I3_F32, 1, cx, cyUp, Rpx, W, H, dpr, 0, [0.9, 0.9, 0.9], [0.5, 0.5, 0.5], 0.5 / GLOBE_MAP_RMAX);
+      warmed = true;
+    }
+    if (!zoomWarmed && hasZoom && zoomVao) {
+      if (!warmZoomVbo) {
+        warmZoomVbo = createGlBuffer(gl, gl.ARRAY_BUFFER, new Float32Array([
+          0, 0, 1, 1, 1, 1, 1,
+          0.01, 0, 1, 1, 1, 1, 1,
+          0, 0.01, 1, 1, 1, 1, 1,
+        ]), gl.STATIC_DRAW);
+      }
+      const drawFbo = zoomMsaaFbo || zoomFbo;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, drawFbo);
+      gl.viewport(0, 0, zoomSize, zoomSize);
+      gl.scissor(0, 0, 1, 1);
+      gl.useProgram(zoomPatchP.prog);
+      gl.uniformMatrix3fv(zoomPatchP.u.uZoomBasis, false, new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]));
+      gl.uniform1f(zoomPatchP.u.uZoomInvTan, 1.0);
+      gl.uniform1f(zoomPatchP.u.uDstSrgb, zoomSrgb ? 1.0 : 0.0);
+      gl.bindVertexArray(zoomVao);
+      gl.bindBuffer(gl.ARRAY_BUFFER, warmZoomVbo);
+      gl.enableVertexAttribArray(0);
+      gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 28, 0);
+      gl.enableVertexAttribArray(1);
+      gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 28, 12);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.bindBuffer(gl.ARRAY_BUFFER, null);
+      if (zoomMsaaFbo) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, zoomMsaaFbo);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, zoomFbo);
+        gl.blitFramebuffer(0, 0, zoomSize, zoomSize, 0, 0, zoomSize, zoomSize, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.bindVertexArray(null);
+      zoomWarmed = true;
+    }
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
     gl.disable(gl.SCISSOR_TEST);
   }
 
@@ -2069,24 +2128,30 @@ export function createSphereCubemapPass(gl, emptyVao) {
     faceCtx = faceCanvas.getContext('2d', { alpha: false });
   }
 
-  /**
-   * Bake the canonical (model-space, view = I3) spherical orbifold scene onto all 6 cubemap faces.
-   * Precomputes canonical S^2 geometry ONCE outside the 6-face loop for ~15-25x faster baking.
-   */
-  function bakeCubemap(targetTex, o, canonScene, faceSize, RpxRef, marksInTex = false) {
-    ensureFaceCanvas(faceSize);
-    const ctx = faceCtx;
-    const S = faceSize;
+  function ensureBareCanvases(faceSize) {
+    if (bareCanvases && bareSize === faceSize) return;
+    bareCanvases = [];
+    bareCtxs = [];
+    for (let i = 0; i < 6; i++) {
+      const c = document.createElement('canvas');
+      c.width = faceSize;
+      c.height = faceSize;
+      bareCanvases.push(c);
+      bareCtxs.push(c.getContext('2d', { alpha: false }));
+    }
+    bareSize = faceSize;
+    lastBareKey = '';
+  }
+
+  function precomputeSphereLayers(o, canonScene, rRef) {
     const dark = !!o.dark;
     const ground = o.ground || (dark ? '#172220' : '#f4fbf9');
     const edge = o.edge || (dark ? '#070b0b' : '#ffffff');
     const ink = o.ink || (dark ? '#eef7f4' : '#0f1c19');
-    const marksOff = o.marks === false;
     const colors = o.colors || [];
     const nS = colors.length && o.names ? o.names.length : (o.collar ? o.collar.length : 0);
     const selCS = (o.sel && o.sel.cones) || new Set();
     const RIB_S = o.ribbon || 0.075;
-    const rRef = Math.max(80, RpxRef || 220);
     const pxToHalfAng = (wPx) => Math.max(0.0012, (0.5 * wPx) / rRef);
 
     // ---- Precompute ALL canonical S^2 ribbons ONCE outside the 6-face loop ----
@@ -2264,268 +2329,12 @@ export function createSphereCubemapPass(gl, emptyVao) {
         if (items.length) collarTiersPre.push({ f, at, sel, anyFlip, outlineOnly: !!got.outlineOnly, items });
       }
     }
-
-    // When sphere motion blur is active (marksInTex === true), bake dashed mirrors, glides, and
-    // cone/corner marks into the cubemap so SO(3) / chart motion blur treats the entire spherical
-    // pattern uniformly in linear light without leaving sharp unblurred overlays on #c2. At rest
-    // (marksInTex === false), disc.js draws native-DPR marks crisply on #c2.
-    const mirrorRibbonsPre = [];
-    const glideRibbonsPre = [];
-    const coneMarksPre = [];
-    const mInkCol = o.mirrorInk || mirrorInk(dark, false);
-    const gInkCol = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
-    const dashHalf = pxToHalfAng(1.35);
-    const markAngRad = Math.max(3.0, Math.min(7.5, markRadius(rRef * 0.72, MARK_UNIT))) / rRef;
-    if (marksInTex && !marksOff && canonScene) {
-      const markScene = (o.omitGen && o.omitGen.omit)
-        ? filterMarksForOmit(o.omitGen.omit, null, { cones: canonScene.cones, segs: canonScene.segs, glides: canonScene.glides, mirrors: canonScene.mirrors })
-        : canonScene;
-      if (markScene.mirrors && markScene.mirrors.length) {
-        const mSpec = sphereDashSpec(rRef, 'mirror');
-        for (let i = 0; i < markScene.mirrors.length; i++) {
-          const arcs = buildCircleDashArcs(markScene.mirrors[i], mSpec);
-          for (let j = 0; j < arcs.length; j++) {
-            const rb = buildBaseRibbon(arcs[j], false);
-            if (rb) mirrorRibbonsPre.push(rb);
-          }
-        }
-      } else if (markScene.segs && markScene.segs.length) {
-        const dashA = 6 / rRef, gapA = 4 / rRef;
-        for (let i = 0; i < markScene.segs.length; i++) {
-          const seg = markScene.segs[i];
-          if (!Array.isArray(seg) || seg.length < 2) continue;
-          const parts = buildDashedRibbons(seg, dashA, gapA, false);
-          for (let j = 0; j < parts.length; j++) mirrorRibbonsPre.push(parts[j]);
-        }
-      }
-      if (markScene.glides && markScene.glides.length) {
-        const gSpec = sphereDashSpec(rRef, 'glide');
-        for (let i = 0; i < markScene.glides.length; i++) {
-          const arcs = buildCircleDashArcs(markScene.glides[i], gSpec);
-          for (let j = 0; j < arcs.length; j++) {
-            const rb = buildBaseRibbon(arcs[j], false);
-            if (rb) glideRibbonsPre.push(rb);
-          }
-        }
-      }
-      if (markScene.cones && markScene.cones.length) {
-        const ordsS = o.orders || null;
-        for (let i = 0; i < markScene.cones.length; i++) {
-          const c = markScene.cones[i];
-          if (!c || !c.p) continue;
-          const ord = ordsS ? ordsS[c.f] : (c.order || 0);
-          coneMarksPre.push({ c, ord });
-        }
-      }
-    }
-
-    const targets = [
-      gl.TEXTURE_CUBE_MAP_POSITIVE_X,
-      gl.TEXTURE_CUBE_MAP_NEGATIVE_X,
-      gl.TEXTURE_CUBE_MAP_POSITIVE_Y,
-      gl.TEXTURE_CUBE_MAP_NEGATIVE_Y,
-      gl.TEXTURE_CUBE_MAP_POSITIVE_Z,
-      gl.TEXTURE_CUBE_MAP_NEGATIVE_Z,
-    ];
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, targetTex);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-
     const hiStroke = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+    return { dark, ground, edge, ink, colors, hiStroke, weaveBandsPre, kagomePatchesPre, collarTiersPre };
+  }
 
-    for (let fi = 0; fi < 6; fi++) {
-      const face = CUBE_FACES[fi];
-      ctx.setTransform(1, 0, 0, 1, 0, 0);
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = ground;
-      ctx.fillRect(0, 0, S, S);
-
-      // 1. Spherical weave / Kagome bands
-      if (weaveBandsPre.length) {
-        for (let i = 0; i < weaveBandsPre.length; i++) {
-          const wb = weaveBandsPre[i];
-          const b = wb.base;
-          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, wb.haloH || wb.edgeH, face)) continue;
-          const m = loadRibbonWorld(b, null);
-          if (wb.haloH > 0) {
-            const pH = new Path2D();
-            if (traceLoadedRibbon(pH, m, true, wb.haloH, face, S, false)) {
-              ctx.fillStyle = ground; ctx.fill(pH);
-            }
-          }
-          const pE = new Path2D();
-          if (traceLoadedRibbon(pE, m, true, wb.edgeH, face, S, false)) {
-            ctx.fillStyle = wb.edgeColor; ctx.fill(pE);
-          }
-          const pB = new Path2D();
-          if (traceLoadedRibbon(pB, m, true, wb.bodyH, face, S, false)) {
-            ctx.fillStyle = wb.color; ctx.fill(pB);
-          }
-        }
-        for (let i = 0; i < kagomePatchesPre.length; i++) {
-          const kp = kagomePatchesPre[i];
-          if (dot3(kp.q, face.F) < 0.25) continue;
-          const pH = new Path2D();
-          if (!traceLoadedRibbon(pH, loadRibbonWorld(kp.bH, null), false, kp.haloH, face, S, false)) continue;
-          const pE = new Path2D(), pB = new Path2D();
-          traceLoadedRibbon(pE, loadRibbonWorld(kp.bE, null), false, kp.edgeH, face, S, false);
-          traceLoadedRibbon(pB, loadRibbonWorld(kp.bB, null), false, kp.bodyH, face, S, false);
-          ctx.fillStyle = ground; ctx.fill(pH);
-          ctx.fillStyle = kp.edgeColor; ctx.fill(pE);
-          ctx.fillStyle = kp.color; ctx.fill(pB);
-        }
-      }
-
-      // 2 & 3. Spherical commas and collars (outline-only collars paint underneath commas)
-      const paintSphereCommasGL = () => {
-        if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
-          const byCol = new Map();
-          for (const p of o.sphereCommas.polys) {
-            if (dot3(p.center, face.F) < 0.15) continue;
-            const own = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2', col = p.edge ? mixHex(own, edge, 0.62) : own;   // (edge: a figure's dark edge, painted first: sphere.js, commasSphere)
-            let path = byCol.get(col);
-            if (!path) byCol.set(col, (path = new Path2D()));
-            traceFacePoly(path, p.pts, null, face, S, true);
-          }
-          for (const [col, path] of byCol) {
-            ctx.fillStyle = col;
-            ctx.fill(path);
-          }
-        }
-      };
-
-      const paintSphereCollarsGL = () => {
-        for (let ti = 0; ti < collarTiersPre.length; ti++) {
-          const tier = collarTiersPre[ti];
-          const { at, sel, anyFlip, items } = tier;
-          const detFlip = anyFlip ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
-
-          if (sel) {
-            const hiP = new Path2D();
-            let hasHi = false;
-            for (let ii = 0; ii < items.length; ii++) {
-              const it = items[ii];
-              if (!(it.hiH > 0)) continue;
-              const b = it.base;
-              for (let ci = 0; ci < at.length; ci++) {
-                const cc = it.copyCenters[ci];
-                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.hiH, face)) continue;
-                const m = loadRibbonWorld(b, at[ci].T);
-                if (traceLoadedRibbon(hiP, m, !it.open, it.hiH, face, S, it.open)) hasHi = true;
-              }
-            }
-            if (hasHi) { ctx.fillStyle = hiStroke; ctx.fill(hiP); }
-          }
-
-          for (let pass = 0; pass < 2; pass++) {
-            for (let ii = 0; ii < items.length; ii++) {
-              const it = items[ii];
-              if (pass === 0 ? it.look !== 'fill' : it.look === 'fill') continue;
-              if (it.look === 'fill') {
-                const fillP = new Path2D(), fillFlipP = it.hasFlip ? new Path2D() : null;
-                let hasF = false, hasFF = false;
-                for (let ci = 0; ci < at.length; ci++) {
-                  const cc = it.copyCenters[ci];
-                  if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
-                  const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
-                  if (traceFacePoly(flipped ? fillFlipP : fillP, it.poly, at[ci].T, face, S, false)) {
-                    if (flipped) hasFF = true; else hasF = true;
-                  }
-                }
-                if (hasF) { ctx.fillStyle = it.col; ctx.fill(fillP); }
-                if (hasFF) { ctx.fillStyle = it.flipCol; ctx.fill(fillFlipP); }
-              } else if (it.look === 'edge') {
-                const edgeP = new Path2D(), edgeFlipP = it.hasFlip ? new Path2D() : null;
-                let hasE = false, hasEF = false;
-                const b = it.base;
-                for (let ci = 0; ci < at.length; ci++) {
-                  const cc = it.copyCenters[ci];
-                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-                  const m = loadRibbonWorld(b, at[ci].T);
-                  const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
-                  if (traceLoadedRibbon(flipped ? edgeFlipP : edgeP, m, !it.open, it.borderH, face, S, it.open)) {
-                    if (flipped) hasEF = true; else hasE = true;
-                  }
-                }
-                if (hasE) { ctx.fillStyle = it.edgeCol; ctx.fill(edgeP); }
-                if (hasEF) { ctx.fillStyle = it.flipEdgeCol; ctx.fill(edgeFlipP); }
-              } else if (it.look === 'plain') {
-                const plainP = new Path2D();
-                let hasPl = false;
-                const b = it.base;
-                for (let ci = 0; ci < at.length; ci++) {
-                  const cc = it.copyCenters[ci];
-                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
-                  const m = loadRibbonWorld(b, at[ci].T);
-                  if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
-                }
-                if (hasPl) { ctx.fillStyle = it.col; ctx.fill(plainP); }
-              } else {
-                // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
-                const borderP = new Path2D(), bodyP = new Path2D();
-                let hasM = false;
-                const b = it.base;
-                for (let ci = 0; ci < at.length; ci++) {
-                  const cc = it.copyCenters[ci];
-                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-                  const m = loadRibbonWorld(b, at[ci].T);
-                  if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
-                    traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
-                    hasM = true;
-                  }
-                }
-                if (hasM) {
-                  ctx.fillStyle = it.edgeCol; ctx.fill(borderP);
-                  ctx.fillStyle = it.col; ctx.fill(bodyP);
-                }
-              }
-            }
-          }
-        }
-      };
-
-      const sphereOutlineFirst = collarTiersPre.some((t) => t.outlineOnly);
-      if (sphereOutlineFirst) { paintSphereCollarsGL(); paintSphereCommasGL(); }
-      else { paintSphereCommasGL(); paintSphereCollarsGL(); }
-
-      // 4. Spherical dashed mirrors, antipodal glides, and cone/corner marks (only when motion blur is active)
-      if (mirrorRibbonsPre.length) {
-        const mP = new Path2D();
-        let hasMP = false;
-        for (let i = 0; i < mirrorRibbonsPre.length; i++) {
-          const b = mirrorRibbonsPre[i];
-          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
-          if (traceLoadedRibbon(mP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasMP = true;
-        }
-        if (hasMP) { ctx.fillStyle = mInkCol; ctx.fill(mP); }
-      }
-      if (glideRibbonsPre.length) {
-        const gP = new Path2D();
-        let hasGP = false;
-        for (let i = 0; i < glideRibbonsPre.length; i++) {
-          const b = glideRibbonsPre[i];
-          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
-          if (traceLoadedRibbon(gP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasGP = true;
-        }
-        if (hasGP) { ctx.fillStyle = gInkCol; ctx.fill(gP); }
-      }
-      if (coneMarksPre.length) {
-        for (let i = 0; i < coneMarksPre.length; i++) {
-          const cm = coneMarksPre[i];
-          drawFaceMark(ctx, cm.c, cm.ord, markAngRad, ink, ground, face, S);
-        }
-      }
-
-      gl.texImage2D(targets[fi], 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, faceCanvas);
-    }
-
-    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
-    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
-
-    // Build canonical 3D S^2 pattern mesh ONCE per cubemap bake so deep zoom (z = 1.4..8) renders
-    // directly on the GPU with 4x MSAA into zoomTex at < 1.0 ppt with zero 2D canvas uploads!
+  function buildZoomMeshFromLayers(o, layers) {
+    const { ground, edge, colors, hiStroke, weaveBandsPre, kagomePatchesPre, collarTiersPre } = layers;
     const zArr = [];
     const groundCol4 = parseColorLin4(ground, 1);
     const hiCol4 = parseColorLin4(hiStroke, 1);
@@ -2616,6 +2425,323 @@ export function createSphereCubemapPass(gl, emptyVao) {
       zoomVbo,
       zoomVertCount: zArr.length / 7,
       groundLin: groundCol4,
+      groundSrgb: parseHexRgb(ground),
+    };
+  }
+
+  function ensureEntryZoomMesh(entry) {
+    if (!entry || entry.zoomVbo || !entry.meshArgs) return;
+    const { o, canonScene, rRef } = entry.meshArgs;
+    const layers = precomputeSphereLayers(o, canonScene, rRef);
+    const meta = buildZoomMeshFromLayers(o, layers);
+    entry.zoomVbo = meta.zoomVbo;
+    entry.zoomVertCount = meta.zoomVertCount;
+    entry.groundLin = meta.groundLin;
+    entry.groundSrgb = meta.groundSrgb;
+    entry.meshArgs = null;
+  }
+
+  /**
+   * Bake the canonical (model-space, view = I3) spherical orbifold scene onto all 6 cubemap faces.
+   * Precomputes canonical S^2 geometry ONCE outside the 6-face loop, and caches bare faces so
+   * marked textures composite only marks without re-tessellating the base pattern.
+   */
+  function bakeCubemap(targetTex, o, canonScene, faceSize, RpxRef, marksInTex = false, buildMesh = !marksInTex) {
+    const S = faceSize;
+    const dark = !!o.dark;
+    const ground = o.ground || (dark ? '#172220' : '#f4fbf9');
+    const edge = o.edge || (dark ? '#070b0b' : '#ffffff');
+    const ink = o.ink || (dark ? '#eef7f4' : '#0f1c19');
+    const marksOff = o.marks === false;
+    const colors = o.colors || [];
+    const rRef = Math.max(80, RpxRef || 220);
+    const pxToHalfAng = (wPx) => Math.max(0.0012, (0.5 * wPx) / rRef);
+    const bareKey = buildBakeKey(o, canonScene, S, RpxRef, false);
+    const reuseBare = !!(marksInTex && lastBareKey === bareKey && bareSize === S && bareCanvases);
+    let layers = null;
+    if (!reuseBare) {
+      layers = precomputeSphereLayers(o, canonScene, rRef);
+    }
+    const { weaveBandsPre, kagomePatchesPre, collarTiersPre, hiStroke } = layers || { weaveBandsPre: null, kagomePatchesPre: null, collarTiersPre: null, hiStroke: '' };
+    if (reuseBare) {
+      ensureFaceCanvas(S);
+    } else if (!marksInTex) {
+      ensureBareCanvases(S);
+    } else {
+      ensureFaceCanvas(S);
+    }
+
+    // When sphere motion blur is active (marksInTex === true), bake dashed mirrors, glides, and
+    // cone/corner marks into the cubemap so SO(3) / chart motion blur treats the entire spherical
+    // pattern uniformly in linear light without leaving sharp unblurred overlays on #c2. At rest
+    // (marksInTex === false), disc.js draws native-DPR marks crisply on #c2.
+    const mirrorRibbonsPre = [];
+    const glideRibbonsPre = [];
+    const coneMarksPre = [];
+    const mInkCol = o.mirrorInk || mirrorInk(dark, false);
+    const gInkCol = dark ? 'rgba(232,200,140,0.68)' : 'rgba(120,76,40,0.62)';
+    const dashHalf = pxToHalfAng(1.35);
+    const markAngRad = Math.max(3.0, Math.min(7.5, markRadius(rRef * 0.72, MARK_UNIT))) / rRef;
+    if (marksInTex && !marksOff && canonScene) {
+      const markScene = (o.omitGen && o.omitGen.omit)
+        ? filterMarksForOmit(o.omitGen.omit, null, { cones: canonScene.cones, segs: canonScene.segs, glides: canonScene.glides, mirrors: canonScene.mirrors })
+        : canonScene;
+      if (markScene.mirrors && markScene.mirrors.length) {
+        const mSpec = sphereDashSpec(rRef, 'mirror');
+        for (let i = 0; i < markScene.mirrors.length; i++) {
+          const arcs = buildCircleDashArcs(markScene.mirrors[i], mSpec);
+          for (let j = 0; j < arcs.length; j++) {
+            const rb = buildBaseRibbon(arcs[j], false);
+            if (rb) mirrorRibbonsPre.push(rb);
+          }
+        }
+      } else if (markScene.segs && markScene.segs.length) {
+        const dashA = 6 / rRef, gapA = 4 / rRef;
+        for (let i = 0; i < markScene.segs.length; i++) {
+          const seg = markScene.segs[i];
+          if (!Array.isArray(seg) || seg.length < 2) continue;
+          const parts = buildDashedRibbons(seg, dashA, gapA, false);
+          for (let j = 0; j < parts.length; j++) mirrorRibbonsPre.push(parts[j]);
+        }
+      }
+      if (markScene.glides && markScene.glides.length) {
+        const gSpec = sphereDashSpec(rRef, 'glide');
+        for (let i = 0; i < markScene.glides.length; i++) {
+          const arcs = buildCircleDashArcs(markScene.glides[i], gSpec);
+          for (let j = 0; j < arcs.length; j++) {
+            const rb = buildBaseRibbon(arcs[j], false);
+            if (rb) glideRibbonsPre.push(rb);
+          }
+        }
+      }
+      if (markScene.cones && markScene.cones.length) {
+        const ordsS = o.orders || null;
+        for (let i = 0; i < markScene.cones.length; i++) {
+          const c = markScene.cones[i];
+          if (!c || !c.p) continue;
+          const ord = ordsS ? ordsS[c.f] : (c.order || 0);
+          coneMarksPre.push({ c, ord });
+        }
+      }
+    }
+
+    const targets = [
+      gl.TEXTURE_CUBE_MAP_POSITIVE_X,
+      gl.TEXTURE_CUBE_MAP_NEGATIVE_X,
+      gl.TEXTURE_CUBE_MAP_POSITIVE_Y,
+      gl.TEXTURE_CUBE_MAP_NEGATIVE_Y,
+      gl.TEXTURE_CUBE_MAP_POSITIVE_Z,
+      gl.TEXTURE_CUBE_MAP_NEGATIVE_Z,
+    ];
+
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, targetTex);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+
+    for (let fi = 0; fi < 6; fi++) {
+      const face = CUBE_FACES[fi];
+      const dstCanvas = (!marksInTex && !reuseBare) ? bareCanvases[fi] : faceCanvas;
+      const ctx = (!marksInTex && !reuseBare) ? bareCtxs[fi] : faceCtx;
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.globalAlpha = 1;
+      if (reuseBare) {
+        ctx.drawImage(bareCanvases[fi], 0, 0);
+      } else {
+        ctx.fillStyle = ground;
+        ctx.fillRect(0, 0, S, S);
+
+        // 1. Spherical weave / Kagome bands
+        if (weaveBandsPre.length) {
+          for (let i = 0; i < weaveBandsPre.length; i++) {
+            const wb = weaveBandsPre[i];
+            const b = wb.base;
+            if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, wb.haloH || wb.edgeH, face)) continue;
+            const m = loadRibbonWorld(b, null);
+            if (wb.haloH > 0) {
+              const pH = new Path2D();
+              if (traceLoadedRibbon(pH, m, true, wb.haloH, face, S, false)) {
+                ctx.fillStyle = ground; ctx.fill(pH);
+              }
+            }
+            const pE = new Path2D();
+            if (traceLoadedRibbon(pE, m, true, wb.edgeH, face, S, false)) {
+              ctx.fillStyle = wb.edgeColor; ctx.fill(pE);
+            }
+            const pB = new Path2D();
+            if (traceLoadedRibbon(pB, m, true, wb.bodyH, face, S, false)) {
+              ctx.fillStyle = wb.color; ctx.fill(pB);
+            }
+          }
+          for (let i = 0; i < kagomePatchesPre.length; i++) {
+            const kp = kagomePatchesPre[i];
+            if (dot3(kp.q, face.F) < 0.25) continue;
+            const pH = new Path2D();
+            if (!traceLoadedRibbon(pH, loadRibbonWorld(kp.bH, null), false, kp.haloH, face, S, false)) continue;
+            const pE = new Path2D(), pB = new Path2D();
+            traceLoadedRibbon(pE, loadRibbonWorld(kp.bE, null), false, kp.edgeH, face, S, false);
+            traceLoadedRibbon(pB, loadRibbonWorld(kp.bB, null), false, kp.bodyH, face, S, false);
+            ctx.fillStyle = ground; ctx.fill(pH);
+            ctx.fillStyle = kp.edgeColor; ctx.fill(pE);
+            ctx.fillStyle = kp.color; ctx.fill(pB);
+          }
+        }
+
+        // 2 & 3. Spherical commas and collars (outline-only collars paint underneath commas)
+        const paintSphereCommasGL = () => {
+          if (o.sphereCommas && o.sphereCommas.polys && o.sphereCommas.polys.length) {
+            const byCol = new Map();
+            for (const p of o.sphereCommas.polys) {
+              if (dot3(p.center, face.F) < 0.15) continue;
+              const own = colors[p.colorIdx % Math.max(1, colors.length)] || '#0072B2', col = p.edge ? mixHex(own, edge, 0.62) : own;   // (edge: a figure's dark edge, painted first: sphere.js, commasSphere)
+              let path = byCol.get(col);
+              if (!path) byCol.set(col, (path = new Path2D()));
+              traceFacePoly(path, p.pts, null, face, S, true);
+            }
+            for (const [col, path] of byCol) {
+              ctx.fillStyle = col;
+              ctx.fill(path);
+            }
+          }
+        };
+
+        const paintSphereCollarsGL = () => {
+          for (let ti = 0; ti < collarTiersPre.length; ti++) {
+            const tier = collarTiersPre[ti];
+            const { at, sel, anyFlip, items } = tier;
+            const detFlip = anyFlip ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
+
+            if (sel) {
+              const hiP = new Path2D();
+              let hasHi = false;
+              for (let ii = 0; ii < items.length; ii++) {
+                const it = items[ii];
+                if (!(it.hiH > 0)) continue;
+                const b = it.base;
+                for (let ci = 0; ci < at.length; ci++) {
+                  const cc = it.copyCenters[ci];
+                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.hiH, face)) continue;
+                  const m = loadRibbonWorld(b, at[ci].T);
+                  if (traceLoadedRibbon(hiP, m, !it.open, it.hiH, face, S, it.open)) hasHi = true;
+                }
+              }
+              if (hasHi) { ctx.fillStyle = hiStroke; ctx.fill(hiP); }
+            }
+
+            for (let pass = 0; pass < 2; pass++) {
+              for (let ii = 0; ii < items.length; ii++) {
+                const it = items[ii];
+                if (pass === 0 ? it.look !== 'fill' : it.look === 'fill') continue;
+                if (it.look === 'fill') {
+                  const fillP = new Path2D(), fillFlipP = it.hasFlip ? new Path2D() : null;
+                  let hasF = false, hasFF = false;
+                  for (let ci = 0; ci < at.length; ci++) {
+                    const cc = it.copyCenters[ci];
+                    if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
+                    const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                    if (traceFacePoly(flipped ? fillFlipP : fillP, it.poly, at[ci].T, face, S, false)) {
+                      if (flipped) hasFF = true; else hasF = true;
+                    }
+                  }
+                  if (hasF) { ctx.fillStyle = it.col; ctx.fill(fillP); }
+                  if (hasFF) { ctx.fillStyle = it.flipCol; ctx.fill(fillFlipP); }
+                } else if (it.look === 'edge') {
+                  const edgeP = new Path2D(), edgeFlipP = it.hasFlip ? new Path2D() : null;
+                  let hasE = false, hasEF = false;
+                  const b = it.base;
+                  for (let ci = 0; ci < at.length; ci++) {
+                    const cc = it.copyCenters[ci];
+                    if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                    const m = loadRibbonWorld(b, at[ci].T);
+                    const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                    if (traceLoadedRibbon(flipped ? edgeFlipP : edgeP, m, !it.open, it.borderH, face, S, it.open)) {
+                      if (flipped) hasEF = true; else hasE = true;
+                    }
+                  }
+                  if (hasE) { ctx.fillStyle = it.edgeCol; ctx.fill(edgeP); }
+                  if (hasEF) { ctx.fillStyle = it.flipEdgeCol; ctx.fill(edgeFlipP); }
+                } else if (it.look === 'plain') {
+                  const plainP = new Path2D();
+                  let hasPl = false;
+                  const b = it.base;
+                  for (let ci = 0; ci < at.length; ci++) {
+                    const cc = it.copyCenters[ci];
+                    if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
+                    const m = loadRibbonWorld(b, at[ci].T);
+                    if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
+                  }
+                  if (hasPl) { ctx.fillStyle = it.col; ctx.fill(plainP); }
+                } else {
+                  // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
+                  const borderP = new Path2D(), bodyP = new Path2D();
+                  let hasM = false;
+                  const b = it.base;
+                  for (let ci = 0; ci < at.length; ci++) {
+                    const cc = it.copyCenters[ci];
+                    if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                    const m = loadRibbonWorld(b, at[ci].T);
+                    if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
+                      traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
+                      hasM = true;
+                    }
+                  }
+                  if (hasM) {
+                    ctx.fillStyle = it.edgeCol; ctx.fill(borderP);
+                    ctx.fillStyle = it.col; ctx.fill(bodyP);
+                  }
+                }
+              }
+            }
+          }
+        };
+
+        const sphereOutlineFirst = collarTiersPre.some((t) => t.outlineOnly);
+        if (sphereOutlineFirst) { paintSphereCollarsGL(); paintSphereCommasGL(); }
+        else { paintSphereCommasGL(); paintSphereCollarsGL(); }
+      }
+
+      // 4. Spherical dashed mirrors, antipodal glides, and cone/corner marks (only when motion blur is active)
+      if (mirrorRibbonsPre.length) {
+        const mP = new Path2D();
+        let hasMP = false;
+        for (let i = 0; i < mirrorRibbonsPre.length; i++) {
+          const b = mirrorRibbonsPre[i];
+          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
+          if (traceLoadedRibbon(mP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasMP = true;
+        }
+        if (hasMP) { ctx.fillStyle = mInkCol; ctx.fill(mP); }
+      }
+      if (glideRibbonsPre.length) {
+        const gP = new Path2D();
+        let hasGP = false;
+        for (let i = 0; i < glideRibbonsPre.length; i++) {
+          const b = glideRibbonsPre[i];
+          if (!capHitsFace(b.cx, b.cy, b.cz, b.boundAng, dashHalf, face)) continue;
+          if (traceLoadedRibbon(gP, loadRibbonWorld(b, null), false, dashHalf, face, S, false)) hasGP = true;
+        }
+        if (hasGP) { ctx.fillStyle = gInkCol; ctx.fill(gP); }
+      }
+      if (coneMarksPre.length) {
+        for (let i = 0; i < coneMarksPre.length; i++) {
+          const cm = coneMarksPre[i];
+          drawFaceMark(ctx, cm.c, cm.ord, markAngRad, ink, ground, face, S);
+        }
+      }
+
+      gl.texImage2D(targets[fi], 0, gl.SRGB8_ALPHA8, gl.RGBA, gl.UNSIGNED_BYTE, dstCanvas);
+    }
+
+    if (!marksInTex && !reuseBare) lastBareKey = bareKey;
+    gl.generateMipmap(gl.TEXTURE_CUBE_MAP);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+
+    if (buildMesh && !marksInTex && layers) {
+      return buildZoomMeshFromLayers(o, layers);
+    }
+    return {
+      zoomVbo: null,
+      zoomVertCount: 0,
+      groundLin: parseColorLin4(ground, 1),
       groundSrgb: parseHexRgb(ground),
     };
   }
@@ -2797,45 +2923,54 @@ export function createSphereCubemapPass(gl, emptyVao) {
     // (what the next turn of this view will want its marks' triangles for: warmMarks, at rest)
     const zMarkBucket = Math.max(1, Math.round(zoom * 2) / 2);
     patchMarksR = wantZoomPatch && o.marks !== false ? (RpxBase > 0 ? RpxBase : G.RpxBase) * zMarkBucket : 0;
+    patchMarksBucket = zMarkBucket;
     const key = marksInTex && !wantZoomPatch
       ? buildBakeKey(o, canonScene, faceSize, rBucket, true) : m0Key;
     const acq = acquireCubeTex(key, faceSize, maxCache);
     const cubeTex = acq.tex;
     const cubeEntry = acq.entry;
+    const isBareKey = key === m0Key;
     if (!acq.hit) {
-      const meshMeta = bakeCubemap(cubeTex, o, canonScene, faceSize, rBucket, key !== m0Key);
+      const meshMeta = bakeCubemap(cubeTex, o, canonScene, faceSize, rBucket, !isBareKey, wantZoomPatch && isBareKey);
       if (meshMeta && cubeEntry) {
         cubeEntry.zoomVbo = meshMeta.zoomVbo;
         cubeEntry.zoomVertCount = meshMeta.zoomVertCount;
         cubeEntry.groundLin = meshMeta.groundLin;
         cubeEntry.groundSrgb = meshMeta.groundSrgb;
+        cubeEntry.meshArgs = (isBareKey && !wantZoomPatch) ? { o, canonScene, rRef: rBucket } : null;
       }
     }
     // If m1 cubemap entry did not exist or had no zoomVbo, share zoomVbo from m0 entry if present
     let meshEntry = cubeEntry;
     if (wantZoomPatch && (!meshEntry || !meshEntry.zoomVbo)) {
       const m0Hit = cubeCache.get(m0Key);
-      if (m0Hit && m0Hit.zoomVbo) meshEntry = m0Hit;
+      if (m0Hit) {
+        if (!m0Hit.zoomVbo && m0Hit.meshArgs) ensureEntryZoomMesh(m0Hit);
+        if (m0Hit.zoomVbo) meshEntry = m0Hit;
+      } else if (meshEntry && !meshEntry.zoomVbo && meshEntry.meshArgs) {
+        ensureEntryZoomMesh(meshEntry);
+      }
     }
 
     zoomActiveNow = false;
     if (wantZoomPatch && meshEntry && meshEntry.zoomVbo && meshEntry.zoomVertCount > 0) {
       const Fnow = norm3(apply3(viewT, pCenterSc));
-      const maxTanForSharp = Math.max(tanCorner * 1.06, (0.94 * wantZoomSize) / Math.max(1, pxDiam));
+      const angShift = zoomValid ? Math.acos(Math.max(-1, Math.min(1, dot3(Fnow, zoomCenterF)))) : Math.PI;
+      const edgeReach = Math.tan(Math.min(1.42, Math.atan(tanCorner) + angShift));
+      const padFactor = (hasMotion || (zoomValid && angShift > 1e-3)) ? 1.12 : 1.06;
+      const maxTanForSharp = Math.max(tanCorner * padFactor, (0.94 * wantZoomSize) / Math.max(1, pxDiam));
       const targetTan = Math.min(1.20, Math.max(0.025, Math.min(maxTanForSharp, tanCorner * 1.28)));
       const wantZoomMarks = marksInTex && o.marks !== false;
       const wantOmitKey = (wantZoomMarks && o.omitGen && o.omitGen.omit) ? o.omitGen.omit.key : '';
-      const angShift = zoomValid ? Math.acos(Math.max(-1, Math.min(1, dot3(Fnow, zoomCenterF)))) : Math.PI;
-      const edgeReach = Math.tan(Math.min(1.42, Math.atan(tanCorner) + angShift));
       const needsRebake = !zoomValid
-        || zoomSize !== Math.max(512, Math.min(Math.min(2560, maxTexSize), Math.round(wantZoomSize)))
+        || zoomSize < Math.max(512, Math.min(Math.min(2560, maxTexSize), Math.round(wantZoomSize)))
         || zoomPatternKey !== m0Key
         || zoomOmitKey !== wantOmitKey
         || zoomMarksOn !== wantZoomMarks
         || (wantZoomMarks && zoomMarksBucket !== zMarkBucket)
         || zoomTanHalf < tanCorner * 1.02
         || zoomTanHalf > targetTan * 1.35
-        || edgeReach > 0.90 * zoomTanHalf;
+        || edgeReach > 0.96 * zoomTanHalf;
       if (needsRebake) {
         let rx = viewT[0], ry = viewT[3], rz = viewT[6];
         const rf = rx * Fnow[0] + ry * Fnow[1] + rz * Fnow[2];
@@ -2874,9 +3009,9 @@ export function createSphereCubemapPass(gl, emptyVao) {
       return globeMapWindow({ qx0: Math.max(-1, -cx / r), qx1: Math.min(1, (W - cx) / r), qy0: Math.max(-1, -cyUp / r), qy1: Math.min(1, (H - cyUp) / r), turn, across: Math.max(effectiveFaceSize, pxDiam), most: maxTmpSide });
     };
 
-    // Pre-warm motion PSOs & tmpFbo once on first static sphere load to eliminate 50+ ms first-drag stall on Metal:
-    // the texture as large as a fast turn of this view asks for (FAST_TURN).
-    if (!warmed) warmMotionPipelines(chartId === 0 ? mapWindow(FAST_TURN).side : 384, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr);
+    // Pre-warm motion PSOs & full-capacity FBOs once on first static sphere load to eliminate
+    // 50+ ms first-drag and mid-zoom buffer/pipeline stalls on Metal.
+    if (!warmed || !zoomWarmed) warmMotionPipelines(maxTmpSide, wantZoomSize, cubeTex, W, H, wPx, hPx, cx, cyUp, Rpx, dpr);
 
     gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.CULL_FACE);
@@ -3035,19 +3170,23 @@ export function createSphereCubemapPass(gl, emptyVao) {
     lowTier = false, isPhone = false,
   } = {}) {
     if (!o || !canonScene || o.marks === false) return false;
+    // Also build the zoom VBO off-frame at rest so zooming past 1.05 * faceSize never triangulates mid-gesture.
+    const { faceSize, rBucket, key: m0Key, maxCache } = resolveCubeTarget(
+      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, false,
+    );
+    const m0Hit = cubeCache.get(m0Key);
+    if (m0Hit && !m0Hit.zoomVbo && m0Hit.meshArgs) ensureEntryZoomMesh(m0Hit);
     // A deep zoom has its marks from triangles of their own, cut for the zoom: up to 14 ms of work, and it stood in
     // the first frame of the turn.
     if (patchMarksR > 0) {
       const dark = !!o.dark;
-      ensureMarksZoomVbo(o, canonScene, patchMarksR, dark, o.ink || (dark ? '#eef7f4' : '#0f1c19'), o.ground || (dark ? '#172220' : '#f4fbf9'));
+      ensureMarksZoomVbo(o, canonScene, patchMarksR, patchMarksR / Math.max(1, patchMarksBucket), dark, o.ink || (dark ? '#eef7f4' : '#0f1c19'), o.ground || (dark ? '#172220' : '#f4fbf9'));
       return true;
     }
-    const { faceSize, rBucket, key, maxCache } = resolveCubeTarget(
-      o, canonScene, W, H, dpr, Rpx, RpxBase, sphereChart, peircePan, zoom, lowTier, isPhone, true,
-    );
+    const key = buildBakeKey(o, canonScene, faceSize, rBucket, true);
     const acq = acquireCubeTex(key, faceSize, maxCache);
     if (!acq.hit) {
-      const meshMeta = bakeCubemap(acq.tex, o, canonScene, faceSize, rBucket, true);
+      const meshMeta = bakeCubemap(acq.tex, o, canonScene, faceSize, rBucket, true, false);
       if (meshMeta && acq.entry) {
         acq.entry.zoomVbo = meshMeta.zoomVbo;
         acq.entry.zoomVertCount = meshMeta.zoomVertCount;
@@ -3058,12 +3197,35 @@ export function createSphereCubemapPass(gl, emptyVao) {
     return true;
   }
 
+  function warmPipelines({ W = 1280, H = 900, dpr = 2, cx = 0, cy = 0, Rpx = 0, lowTier = false, isPhone = false } = {}) {
+    const wPx = Math.max(2, Math.round(W * dpr));
+    const hPx = Math.max(2, Math.round(H * dpr));
+    const r = Rpx > 0 ? Rpx : 0.47 * Math.min(W, H);
+    const cX = cx || 0.5 * W;
+    const cYUp = cy ? H - cy : 0.5 * H;
+    const maxTmpSide = isPhone
+      ? Math.min(1536, maxTexSize)
+      : (lowTier ? Math.min(3072, maxTexSize) : Math.min(4096, maxTexSize));
+    const wantZoomSize = (lowTier || isPhone) ? Math.min(1536, maxTexSize) : Math.min(2560, maxTexSize);
+    const cubeTex = ensureDummyCubeTex();
+    warmMotionPipelines(maxTmpSide, wantZoomSize, cubeTex, W, H, wPx, hPx, cX, cYUp, r, dpr);
+    ensurePeirceLut();
+    ensureChartProgs(cubeTex, W, H, wPx, hPx, cX, cYUp, 0.5 * r);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.bindVertexArray(null);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_CUBE_MAP, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return true;
+  }
+
   function invalidate() {
     for (const entry of cubeCache.values()) {
       deleteEntryZoomVbo(entry);
       if (entry && entry.tex) gl.deleteTexture(entry.tex);
     }
     cubeCache.clear();
+    lastBareKey = '';
     zoomValid = false;
     zoomPatternKey = '';
     zoomOmitKey = '';
@@ -3072,12 +3234,14 @@ export function createSphereCubemapPass(gl, emptyVao) {
   function dispose() {
     invalidate();
     if (marksZoomVbo && typeof gl.deleteBuffer === 'function') { gl.deleteBuffer(marksZoomVbo); marksZoomVbo = null; }
+    if (warmZoomVbo && typeof gl.deleteBuffer === 'function') { gl.deleteBuffer(warmZoomVbo); warmZoomVbo = null; }
     if (zoomVao && typeof gl.deleteVertexArray === 'function') { gl.deleteVertexArray(zoomVao); zoomVao = null; }
     if (zoomMsaaFbo && typeof gl.deleteFramebuffer === 'function') { gl.deleteFramebuffer(zoomMsaaFbo); zoomMsaaFbo = null; }
     if (zoomMsaaRb && typeof gl.deleteRenderbuffer === 'function') { gl.deleteRenderbuffer(zoomMsaaRb); zoomMsaaRb = null; }
     if (zoomFbo && typeof gl.deleteFramebuffer === 'function') { gl.deleteFramebuffer(zoomFbo); zoomFbo = null; }
     if (zoomTex && typeof gl.deleteTexture === 'function') { gl.deleteTexture(zoomTex); zoomTex = null; }
     if (dummyZoomTex && typeof gl.deleteTexture === 'function') gl.deleteTexture(dummyZoomTex);
+    if (dummyCubeTex && typeof gl.deleteTexture === 'function') { gl.deleteTexture(dummyCubeTex); dummyCubeTex = null; }
     if (tmpFbo) gl.deleteFramebuffer(tmpFbo);
     if (tmpTex) gl.deleteTexture(tmpTex);
     if (restP && restP.prog) gl.deleteProgram(restP.prog);
@@ -3092,6 +3256,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
   return {
     render,
     warmMarks,
+    warmPipelines,
     invalidate,
     dispose,
     get faceSize() { return lastFaceSize; },

@@ -1840,6 +1840,12 @@ export function createChainGL(overlayCanvas) {
     getGpuMetrics: () => gpuTimer.getMetrics(),
     resetGpuMonitor: () => gpuTimer.resetTimer(),
     warmSphereMarks: (args) => (spherePass && spherePass.warmMarks ? spherePass.warmMarks({ ...args, lowTier: lowTierNow() }) : false),
+    warmSpherePass(args = {}) {
+      if (!ready || lost || !flag('sphere.gl')) return false;
+      if (!spherePass) spherePass = createSphereCubemapPass(gl, emptyVao);
+      if (!spherePass || !spherePass.warmPipelines) return false;
+      return spherePass.warmPipelines({ ...args, lowTier: lowTierNow() });
+    },
     /** The small targets the page reads its own picture by, made at rest and not in the first moving frame (1.6 ms). */
     warmPixelProbe: () => ensurePixelProbe(),
     kickPixelProbe,

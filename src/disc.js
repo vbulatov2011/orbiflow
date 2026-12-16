@@ -1395,6 +1395,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     // first frame of the next turn: every print with a canvas of its own, the Clocks among them)
     prepPools(wPx, hPx);
     if (chainGL.warmPixelProbe) chainGL.warmPixelProbe();
+    if (chainGL.warmSpherePass) {
+      chainGL.warmSpherePass({ W, H, dpr, cx, cy, Rpx, isPhone: phoneForGlobeDraw() });
+    }
     return true;
   };
   D.warmSphereMarks = (o) => {
