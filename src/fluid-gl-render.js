@@ -1197,6 +1197,33 @@ export function renderSphericalBranch(ctx, frame) {
   return ok;
 }
 
+// A plane step moves a point p by the velocity b + 2 k J p, where J is
+// a quarter turn. Average the dot product across the viewport in CSS
+// pixels. About its centre the cross terms vanish and the mean squared
+// radius is (W² + H²)/12. This also covers a ring rotating in the plane.
+function trackPlaneTravel(ctx, frame, X) {
+  const { W, H, cx, cy, scaleE, euclidChartId, stepBeforePx } = frame;
+  const omega = 2 * X.k;
+  const x = scaleE * X.br - omega * (cy - H / 2);
+  const y = scaleE * X.bi + omega * (W / 2 - cx);
+  const spin = omega * Math.sqrt((W * W + H * H) / 12);
+  const p = ctx.lastPlaneFlow;
+  let along = 0;
+  if (stepBeforePx > 0 && p.at === ctx.renderCount - 1 && p.domain === ctx.domainSeq && p.chart === euclidChartId) {
+    const dot = x * p.x + y * p.y + spin * p.spin;
+    if (dot > 0) {
+      const scale = Math.sqrt((x * x + y * y + spin * spin) * (p.x * p.x + p.y * p.y + p.spin * p.spin));
+      const alignment = dot / scale;
+      if (alignment > 1e-12) along = alignment >= 1 - 1e-12 ? stepBeforePx : alignment * stepBeforePx;
+    }
+  }
+  p.at = ctx.renderCount;
+  p.domain = ctx.domainSeq;
+  p.chart = euclidChartId;
+  p.x = x; p.y = y; p.spin = spin;
+  return along;
+}
+
 // (what the flat picture's levers read, filled before each call)
 const flatLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 const euclidChildEnterS = {
@@ -1515,6 +1542,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       //  and this one, chain-gl-geom.js)
       const T = Math.min(planE.tentT || stepE, stepE);
       const tentTravelE = flowTravelE * (T / Math.max(1e-6, shutOpenE));
+      const prevTravel = trackPlaneTravel(ctx, frame, flowXE);
       const sTaps = flatFlowTapsS;
       sTaps.tentTravelE = tentTravelE; sTaps.fastTouchShut = frame.fastTouchShut; sTaps.rosetteTouchSpin = rosetteTouchSpin; sTaps.planE = planE;
       sTaps.currentDomain = currentDomain; sTaps.flowTravelE = flowTravelE;
@@ -1531,7 +1559,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       //  over the whole of `open`. `steps`: the whole exposure in those steps; `effective`: the moments in one of them)
       ctx.lastFlowTaps = {
         n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(momentsE / (1 + soft) + 1e-9), passes: passesE, jitter: useJitE,
-        tentTravel: tentTravelE, steps: 1 + soft,
+        tentTravel: tentTravelE, prevTravel, steps: 1 + soft,
       };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);

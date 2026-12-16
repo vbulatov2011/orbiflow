@@ -155,6 +155,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     stepZoomDelta: 0,
     stepNowAt: -Infinity,
     lastHypFlow: { at: -1, domain: -1, chart: -1, angle: 0, X: null, radial: 0 },
+    lastPlaneFlow: { at: -1, domain: -1, chart: -1, x: 0, y: 0, spin: 0 },
     lastStepDt: 1 / 60,
     jetGrid: null, jetRadius: 0,
     dyeOnly: false,
