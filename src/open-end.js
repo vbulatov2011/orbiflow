@@ -29,6 +29,17 @@ export const endHalf = (t) => HORN_GAP + (1 - HORN_GAP) * Math.exp(-HORN_FALL * 
 export const endThin = (t) => 1 - (1 - HORN_HAIR) * Math.pow(t, 0.8);
 /** How much of it is left to see there: all of it as far as HORN_FADE, nothing at the end. */
 export const endLeft = (t) => { const f = clamp((t - HORN_FADE) / (1 - HORN_FADE), 0, 1); return 1 - f * f * (3 - 2 * f); };
+
+/** An open cusp horn (a cone point of order ∞ with no mirror, on a ball or a plate): it leaves its foot smoothly,
+ *  narrows asymptotically to CUSP_GAP of its foot's radius (never closing to a cap or needle point), takes its
+ *  feature's colour before CUSP_FADE, and fades smoothly to nothing beyond CUSP_FADE. */
+export const CUSP_GAP = 0.24, CUSP_FALL = 2.6, CUSP_FADE = 0.42;
+/** Half-width of a cusp horn relative to its foot radius at progress `s` in [0, 1] (and smoothly flared for s < 0). */
+export const cuspHalf = (s) => CUSP_GAP + (1 - CUSP_GAP) * Math.exp(-CUSP_FALL * s);
+/** Feature colour blend (0 = figure teal/sand, 1 = feature colour) along a cusp horn. */
+export const cuspTint = (s) => { const f = clamp((s - 0.16) / 0.28, 0, 1); return f * f * (3 - 2 * f); };
+/** Opacity along a cusp horn: solid up to CUSP_FADE, then fading smoothly to 0 at s = 1. */
+export const cuspLeft = (s) => { const f = clamp((s - CUSP_FADE) / (1 - CUSP_FADE), 0, 1); return 1 - f * f * (3 - 2 * f); };
 /** How fast each mirror of a plate's end comes in at the mouth: its slope to the axis. The plate's edges arrive with
  *  this slope (figure.js), so that a mirror runs on into its side of the end with no bend. */
 export const HORN_SLOPE = (HORN_FALL * (1 - HORN_GAP) * MOUTH_HALF) / HORN_LEN;

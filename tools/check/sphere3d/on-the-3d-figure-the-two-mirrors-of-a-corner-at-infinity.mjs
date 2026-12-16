@@ -46,4 +46,52 @@ section('his notes of Sat 5 Dec 2026, 23:40, and Fri 11 Dec 2026, 20:43: on the 
       await ctx.close();
     }
   }
+
+  // Sweep cusps with no mirror (ball horns and plate interior cusps): each stays open, carries its feature colour,
+  // and fades smoothly into infinity instead of closing to a cap or needle.
+  const cuspCases = [['iii', 3, 'ball'], ['3i', 1, 'ball'], ['23i', 1, 'ball'], ['222i', 1, 'ball'], ['oi', 1, 'ball'], ['oii', 2, 'ball'], ['fii', 2, 'ball'], ['i*2', 1, 'plate'], ['i*i', 1, 'plate']];
+  for (const [sig, want, kind] of cuspCases) {
+    for (const scheme of sig === 'iii' ? ['dark', 'light'] : ['dark']) {
+      const { ctx, page: R } = await open({ viewport: { width: 1000, height: 800 }, colorScheme: scheme }, 'k=' + encodeURIComponent(sig) + '&tab=surface&theme=' + scheme, true, true);
+      await rest(R);
+      const r = await R.evaluate((kind) => {
+        const S = window.orbiflow.stage, c = S.canvas, o = document.createElement('canvas');
+        o.width = c.width; o.height = c.height;
+        const g = o.getContext('2d', { willReadFrequently: true });
+        S.expose({ ...S.view });
+        g.fillStyle = getComputedStyle(document.body).backgroundColor; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0);
+        const k = c.width / c.getBoundingClientRect().width, ground = g.getImageData(2, 2, 1, 1).data;
+        const distTo = (ref, w, n) => {
+          const q = S.project(w); if (!q) return null;
+          const x0 = Math.round(q.x * k), y0 = Math.round(q.y * k), d = g.getImageData(x0 - n, y0 - n, 2 * n + 1, 2 * n + 1).data;
+          let far = 0;
+          for (let i = 0; i < d.length; i += 4) far = Math.max(far, Math.abs(d[i] - ref[0]) + Math.abs(d[i + 1] - ref[1]) + Math.abs(d[i + 2] - ref[2]));
+          return far;
+        };
+        const out = [];
+        for (const p of S.pose.pieces) {
+          if (kind === 'plate' && p.plate) {
+            const refQ = S.project([p.c[0] + 0.45, p.c[1], p.c[2]]);
+            const ref = refQ ? g.getImageData(Math.round(refQ.x * k), Math.round(refQ.y * k), 1, 1).data : ground;
+            for (const ic of p.plate.interiorCones || []) {
+              if (!ic.cusp) continue;
+              const at = (s) => [p.c[0] + ic.base[0] + ic.dir[0] * (ic.h * Math.pow(s, 1.35)), p.c[1] + ic.base[1] + ic.dir[1] * (ic.h * Math.pow(s, 1.35)), p.c[2] + ic.base[2] + ic.dir[2] * (ic.h * Math.pow(s, 1.35))];
+              out.push({ mid: distTo(ref, at(0.42), 2), late: distTo(ref, at(0.92), 2), past: 0 });
+            }
+          } else {
+            for (const e of p.ends || []) {
+              if (!e.cusp) continue;
+              const at = (f) => [p.c[0] + e.dir[0] * (p.R + e.h * f), p.c[1] + e.dir[1] * (p.R + e.h * f), p.c[2] + e.dir[2] * (p.R + e.h * f)];
+              out.push({ mid: distTo(ground, at(Math.pow(0.42, 1.5)), 2), late: distTo(ground, at(Math.pow(0.88, 1.5)), 1), past: distTo(ground, at(1.16), 2) });
+            }
+          }
+        }
+        return { out, err: S.gl ? S.gl.getError() : 0, dark: window.orbiflow.state().dark };
+      }, kind);
+      ok(r.out.length === want && r.err === 0 && r.dark === (scheme === 'dark') && r.out.every((h) => h.mid > 50 && h.late < 0.72 * h.mid && h.past < 24),
+        `${sig}${scheme === 'light' ? ', by day' : ''}: ${want === 1 ? 'its cusp horn fades out cleanly' : 'each of its ' + want + ' cusp horns fades out cleanly'} (mid-horn coloured, outer end fading, clear past tip)`,
+        `(${r.out.map((h) => `mid ${h.mid}, late ${h.late}, past ${h.past}`).join('; ')})`);
+      await ctx.close();
+    }
+  }
 }, 10);

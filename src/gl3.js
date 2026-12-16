@@ -28,6 +28,7 @@ import { defineFlag, flag, onFlagsChange } from './flags.js';
 import { defineKnob, knob, onKnobsChange } from './knobs.js';
 import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN, BALL_FOOT_OVER, ballFootScale } from './gl3-mesh.js';
+import { CUSP_FADE, cuspHalf, cuspLeft, cuspTint } from './open-end.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { createPrintPass, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
@@ -146,9 +147,11 @@ void main() {
   // vT.x: 0 at the tip of a spike or the rim of a neck, 1 at the foot; vT.y: 0 a spike, 1 a neck, 2 faded open rim, 3 solid colour,
   // 4 the surface itself where an end of it runs on for ever and fades (vT.x: how much of it is left; a solid colour's is vCol.a),
   // 5 the same of a crown's cup, whose edge is told as a neck's rim is (vCol.a: how much of it is left),
-  // 6 the torus (vCol.rg: where on the tile, from its upper left corner)
+  // 6 the torus (vCol.rg: where on the tile, from its upper left corner),
+  // 7 an open cusp horn (vT.x: feature colour mix, vCol.a: how much of it is left)
   float w = fwidth(vT.x) * 1.2;
   if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
+  else if (vT.y > 6.5) { vec3 tinted = mix(base, vCol.rgb, vT.x * (gl_FrontFacing ? 1.0 : 0.3)); o = vec4(shade(tinted, n, vWorld) * vCol.a, vCol.a); return; }
   else if (vT.y > 5.5) {
     vec4 tile = ${printed ? 'texture(uTorus, sampleAt(vCol.rg))' : 'torusInk(vCol.rg)'};
     base = mix(uFront, tile.rgb, tile.a);
@@ -642,6 +645,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // What fades where an end runs on for ever is drawn after the rest of the figure (paint): its triangles are the last
   // of pidx, from piSolid on, one end after another; faintEnds: [where each stands, its first index, how many].
   let faint = [], faintEnds = [], faintOn = false;
+  const triPush = (a, b, c) => { if (faintOn) faint.push(a, b, c); else { pidx[pi++] = a; pidx[pi++] = b; pidx[pi++] = c; } };
   let pvbCap = 0, prevPvbCap = 0, pibCap = 0;
   let prevPn = 0, prevPi = 0, prevTopo = 0, topoMatches = false;
   let prevBalls = [], prevBeads = [];
@@ -674,50 +678,60 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     const cx = c[0], cy = c[1], cz = c[2], c0 = col[0], c1 = col[1], c2 = col[2], c3 = col[3];
     for (let ri = 0; ri < nr; ri++) {
       const r = rings[ri];
-      const rA = offA + scaleR * r.A, rB = scaleR * r.B, nA = r.nA, nB = r.nB, rt = fixedT >= 0 ? fixedT : r.t;
+      const rA = offA + scaleR * r.A, rB = scaleR * r.B, nA = r.nA, nB = r.nB, rt = fixedT >= 0 ? fixedT : r.t, ra = r.a !== undefined ? r.a : c3;
       const px0 = cx + ax * rA, py0 = cy + ay * rA, pz0 = cz + az * rA;
       const nx0 = ax * nA, ny0 = ay * nA, nz0 = az * nA;
       for (let j = 0; j < sectors; j++) {
         const cs = csTab[j], sn = snTab[j];
         const ux = e1x * cs + e2x * sn, uy = e1y * cs + e2y * sn, uz = e1z * cs + e2z * sn;
-        putRaw(px0 + ux * rB, py0 + uy * rB, pz0 + uz * rB, nx0 + ux * nB, ny0 + uy * nB, nz0 + uz * nB, c0, c1, c2, c3, rt, kind);
+        putRaw(px0 + ux * rB, py0 + uy * rB, pz0 + uz * rB, nx0 + ux * nB, ny0 + uy * nB, nz0 + uz * nB, c0, c1, c2, ra, rt, kind);
       }
     }
     for (let k = 0; k + 1 < nr; k++) for (let j = 0; j < sectors; j++) {
       const p0 = base + k * sectors + j, p1 = base + k * sectors + ((j + 1) % sectors), q0 = p0 + sectors, q1 = p1 + sectors;
-      if (flip) { pidx[pi++] = p0; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = q1; pidx[pi++] = q0; }
-      else { pidx[pi++] = p0; pidx[pi++] = q0; pidx[pi++] = p1; pidx[pi++] = p1; pidx[pi++] = q0; pidx[pi++] = q1; }
+      if (flip) { triPush(p0, p1, q0); triPush(p1, q1, q0); }
+      else { triPush(p0, q0, p1); triPush(p1, q0, q1); }
     }
   }
   const OVER = BALL_FOOT_OVER; // the ends' surfaces run this far (radians) behind the ball past the hole's rim, so no crack shows
-  const mkRings = (n) => Array.from({ length: n }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0 }));
-  const _hornBuf = mkRings(32), _hornBufCoarse = mkRings(18);
+  const mkRings = (n) => Array.from({ length: n }, () => ({ A: 0, B: 0, nA: 0, nB: 0, t: 0, a: 1 }));
+  const _hornSolid = mkRings(15), _hornFaint = mkRings(18);
+  const _hornSolidCoarse = mkRings(9), _hornFaintCoarse = mkRings(10);
   const _spikeBuf = mkRings(18), _spikeBufCoarse = mkRings(12);
   const _neckBuf = mkRings(20), _neckBufCoarse = mkRings(12);
   const _glassBuf = [{ A: 0, B: 0, nA: 1, nB: 0, t: 0.5 }, { A: 0, B: 1e-4, nA: 1, nB: 0, t: 0.5 }];
   const _col4 = new Float32Array(4);
   const footOver = (coarseMesh) => (coarseMesh ? OVER * 1.75 : OVER);
   /**
-   * A cusp's horn: its foot leaves the ball as a spike's does, and from there its radius falls off as e^(-s) while
-   * its height rises as s^1.5 (s from 0 at the foot to 1 at the top), down to a twentieth of the foot's: a hair, left open.
+   * A cusp's horn: leaves the ball cleanly along its tangent, narrows asymptotically toward an open mouth
+   * (open-end.js, cuspHalf: never pinching to a cap), takes its feature's colour, and fades smoothly beyond CUSP_FADE.
    */
   function hornRings(R, th0, h, coarseMesh = false) {
-    const m = coarseMesh ? 16 : 30, buf = coarseMesh ? _hornBufCoarse : _hornBuf, T0 = 0.05, L = Math.log(1 / T0);
-    const foot = ballFootScale(coarseMesh), over = footOver(coarseMesh);
-    for (let i = 0; i <= m + 1; i++) {
-      const s = i <= m ? 1 - i / m : 0, t = i <= m ? Math.exp(-L * s) : 1 + over / th0, th = th0 * t, z = i <= m ? h * Math.pow(s, 1.5) : 0;
+    const mS = coarseMesh ? 7 : 13, mF = coarseMesh ? 9 : 17;
+    const solid = coarseMesh ? _hornSolidCoarse : _hornSolid, faint = coarseMesh ? _hornFaintCoarse : _hornFaint;
+    const foot = ballFootScale(coarseMesh), over = footOver(coarseMesh), rFoot = R * Math.sin(th0);
+    const atS = (s) => {
       const u = Math.max(0, Math.min(1, (0.5 - s) * 2)), sFoot = u * u * (3 - 2 * u);
-      const rad = R * (1 + (foot - 1) * sFoot) + z;
-      // (d z / d t, t the angle from the axis in units of the foot's: s = ln(1 / t) / L)
-      const dz = i <= m ? (-1.5 * h * Math.sqrt(s)) / (t * L) : 0;
-      const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
-      const rg = buf[i];
-      rg.A = rad * Math.cos(th); rg.B = Math.max(1e-4, rad * Math.sin(th)); rg.nA = dB / l; rg.nB = -dA / l; rg.t = Math.min(1, 1 - s);
-    }
-    return buf;
+      const rad = R * (1 + (foot - 1) * sFoot) + h * Math.pow(Math.max(0, s), 1.5);
+      const rPerp = (1 + (foot - 1) * sFoot) * rFoot * cuspHalf(s);
+      const th = Math.asin(Math.min(0.99, rPerp / rad));
+      return { A: rad * Math.cos(th), B: Math.max(1e-4, rad * Math.sin(th)) };
+    };
+    const fillRing = (rg, s) => {
+      const { A, B } = atS(s);
+      rg.A = A; rg.B = B; rg.t = cuspTint(s); rg.a = cuspLeft(s);
+      if (s <= 0) { rg.nA = Math.cos(th0); rg.nB = Math.sin(th0); return; }
+      const ds = 1e-4, p0 = atS(Math.max(0, s - ds)), p1 = atS(Math.min(1, s + ds));
+      const dA = p1.A - p0.A, dB = p1.B - p0.B, l = Math.hypot(dA, dB) || 1;
+      rg.nA = -dB / l; rg.nB = dA / l;
+    };
+    for (let i = 0; i <= mF; i++) fillRing(faint[i], 1 - ((1 - CUSP_FADE) * i) / mF);
+    for (let i = 0; i <= mS; i++) fillRing(solid[i], CUSP_FADE * (1 - i / mS));
+    const thO = th0 + over, rgO = solid[mS + 1];
+    rgO.A = R * foot * Math.cos(thO); rgO.B = R * foot * Math.sin(thO); rgO.nA = Math.cos(thO); rgO.nB = Math.sin(thO); rgO.t = 0; rgO.a = 1;
+    return { solid, faint };
   }
-  function spikeRings(R, th0, h, cusp = false, coarseMesh = false) {
-    if (cusp) return hornRings(R, th0, h, coarseMesh);
+  function spikeRings(R, th0, h, coarseMesh = false) {
     const m = coarseMesh ? 10 : 16, buf = coarseMesh ? _spikeBufCoarse : _spikeBuf;
     const foot = ballFootScale(coarseMesh), over = footOver(coarseMesh);
     for (let i = 0; i <= m + 1; i++) {
@@ -727,7 +741,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const dz = i <= m ? -1.5 * h * Math.sqrt(Math.max(0, 1 - tt)) : 0;
       const dA = dz * Math.cos(th) - rad * Math.sin(th) * th0, dB = dz * Math.sin(th) + rad * Math.cos(th) * th0, l = Math.hypot(dA, dB) || 1;
       const rg = buf[i];
-      rg.A = rad * Math.cos(th); rg.B = Math.max(i === 0 ? 1e-4 : 0, rad * Math.sin(th)); rg.nA = dB / l; rg.nB = -dA / l; rg.t = tt;
+      rg.A = rad * Math.cos(th); rg.B = Math.max(i === 0 ? 1e-4 : 0, rad * Math.sin(th)); rg.nA = dB / l; rg.nB = -dA / l; rg.t = tt; rg.a = 1;
     }
     return buf;
   }
@@ -1329,11 +1343,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     shape = 0;
     topoMatches = false;
     if (!S.pose) return;
-    const deco = S.deco || {}, th = S.theme;
+    const deco = { ...(S.deco || {}), openCusps: true }, th = S.theme;
     const spikeSect = coarseMesh ? 24 : 40;
     const neckSect = coarseMesh ? 32 : 48;
     const glassSect = coarseMesh ? 20 : 40;
-    const G = { room, pn: () => pn, put, tri(a, b, c) { if (faintOn) faint.push(a, b, c); else { pidx[pi++] = a; pidx[pi++] = b; pidx[pi++] = c; } }, faint(at) { faintOn = !!at; if (at) faintEnds.push({ at, from: faint.length, n: 0 }); else if (faintEnds.length) { const f = faintEnds[faintEnds.length - 1]; f.n = faint.length - f.from; } }, sheet(...grid) { grids.push(grid); } };
+    const G = { room, pn: () => pn, put, tri: triPush, faint(at) { faintOn = !!at; if (at) faintEnds.push({ at, from: faint.length, n: 0 }); else if (faintEnds.length) { const f = faintEnds[faintEnds.length - 1]; f.n = faint.length - f.from; } }, sheet(...grid) { grids.push(grid); } };
     let bdIdx = 0;
     for (const p of S.pose.pieces) {
       if (p.shape === 'plate') { emitPlate(G, p, deco, th, cachedBeads); continue; }
@@ -1355,7 +1369,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           const c = (deco.color && deco.color(e.f)) || th.ink;                  // (a feature with no colour of its own is drawn in ink, not left out with the rest of the figure)
           rings[4 * i] = th.hi[0]; rings[4 * i + 1] = th.hi[1]; rings[4 * i + 2] = th.hi[2]; rings[4 * i + 3] = sel ? 0.1 : 0;
           _col4[0] = c[0]; _col4[1] = c[1]; _col4[2] = c[2]; _col4[3] = 1;
-          revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, e.cusp, coarseMesh), _col4, 0, spikeSect);
+          if (e.cusp) {
+            const hRings = hornRings(p.R, e.th0, e.h, coarseMesh);
+            revolve(p.c, e.dir, hRings.solid, _col4, 7, spikeSect);
+            G.faint([p.c[0] + e.dir[0] * (p.R + 0.7 * e.h), p.c[1] + e.dir[1] * (p.R + 0.7 * e.h), p.c[2] + e.dir[2] * (p.R + 0.7 * e.h)]);
+            revolve(p.c, e.dir, hRings.faint, _col4, 7, spikeSect);
+            G.faint(null);
+          } else {
+            revolve(p.c, e.dir, spikeRings(p.R, e.th0, e.h, coarseMesh), _col4, 0, spikeSect);
+          }
         } else if (e.kind === 'cross') {
           dirCos[4 * i + 3] = Math.cos(e.thB);
           const c = sel ? th.hi : mirrorCol(th);

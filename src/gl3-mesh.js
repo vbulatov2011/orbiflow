@@ -2,7 +2,7 @@
 // tubes/strips/rosettes, and WebGL-free buildExtendedMesh) extracted from gl3.js.
 
 import { roundPoint } from './round-plate.js';
-import { END_COLS, HORN_LEN, plateSheet } from './open-end.js';
+import { CUSP_FADE, END_COLS, HORN_LEN, cuspHalf, cuspLeft, cuspTint, plateSheet } from './open-end.js';
 import { bandPoint, bandRim, columnsFor, cornerFeats, cornerSpots, cupOf, endRows, skirtOf, tubePlace, tubeRims } from './rim.js';
 import { dot3 as dot, cross3 as cross, norm3 as norm } from './gl-math.js';
 
@@ -250,11 +250,45 @@ export function extrudeCurve(G, rawPts, closed, r, col, sides = 8, left = null) 
   triGrid(G, base, rings, sides, false, true, true);
 }
 
-/** Emit a revolved local spike or cusp horn seated at `base` pointing along unit `dir`. */
-export function emitLocalSpike(G, base, dir, r0, h, col, cusp = false) {
+/** Emit a revolved local spike or open fading cusp horn seated at `base` pointing along unit `dir`. */
+export function emitLocalSpike(G, base, dir, r0, h, col, cusp = false, openCusp = false) {
   const e1 = perp3(dir), e2 = safeNorm(cross(dir, e1), [0, 0, 1]);
-  const m = cusp ? 24 : 14, sectors = 32, c4 = [col[0], col[1], col[2], 1];
-  const rings = [];
+  const sectors = 32, c4 = [col[0], col[1], col[2], 1];
+  const { cs: csTab, sn: snTab } = sectorTable(sectors);
+  const putRings = (rings, kind) => {
+    G.room(rings.length * sectors, (rings.length - 1) * sectors * 6);
+    const v0 = G.pn();
+    for (const rg of rings) {
+      const rc4 = rg.a !== undefined ? [col[0], col[1], col[2], rg.a] : c4;
+      for (let j = 0; j < sectors; j++) {
+        const cs = csTab[j], sn = snTab[j];
+        const u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
+        G.put([base[0] + dir[0] * rg.A + u[0] * rg.B, base[1] + dir[1] * rg.A + u[1] * rg.B, base[2] + dir[2] * rg.A + u[2] * rg.B],
+          safeNorm([dir[0] * rg.nA + u[0] * rg.nB, dir[1] * rg.nA + u[1] * rg.nB, dir[2] * rg.nA + u[2] * rg.nB], dir), rc4, rg.t, kind);
+      }
+    }
+    triGrid(G, v0, rings.length, sectors, false, true);
+    return v0;
+  };
+  if (cusp && openCusp) {
+    // Sink the foot 0.035 below `base` with a monotonic slope so the horn enters any curved plate dome cleanly without a shelf.
+    const atS = (s) => ({ A: h * Math.pow(Math.max(0, s), 1.35) - 0.035 * (1 - s), B: r0 * cuspHalf(s) });
+    const ringAt = (s) => {
+      const { A, B } = atS(s), ds = 1e-4, p0 = atS(Math.max(0, s - ds)), p1 = atS(Math.min(1, s + ds));
+      const dA = p1.A - p0.A, dB = p1.B - p0.B, l = Math.hypot(dA, dB) || 1;
+      return { A, B, nA: -dB / l, nB: dA / l, t: cuspTint(s), a: cuspLeft(s) };
+    };
+    const mSolid = 10, mFaint = 14, solidRings = [], faintRings = [];
+    for (let i = 0; i <= mFaint; i++) faintRings.push(ringAt(1 - ((1 - CUSP_FADE) * i) / mFaint));
+    for (let i = 0; i <= mSolid; i++) solidRings.push(ringAt(CUSP_FADE * (1 - i / mSolid)));
+    const v0 = putRings(solidRings, 7);
+    G.sheet(v0, solidRings.length, sectors, false, true);
+    G.faint(add(base, scale(dir, 0.7 * h)));
+    putRings(faintRings, 7);
+    G.faint(null);
+    return;
+  }
+  const m = cusp ? 24 : 14, rings = [];
   if (cusp) {
     const T0 = 0.06, L = Math.log(1 / T0);
     for (let i = 0; i <= m; i++) {
@@ -271,15 +305,7 @@ export function emitLocalSpike(G, base, dir, r0, h, col, cusp = false) {
       rings.push({ A: z, B: r, nA: dr / l, nB: -dz / l, t });
     }
   }
-  G.room(rings.length * sectors, (rings.length - 1) * sectors * 6);
-  const v0 = G.pn(), { cs: csTab, sn: snTab } = sectorTable(sectors);
-  for (const rg of rings) for (let j = 0; j < sectors; j++) {
-    const cs = csTab[j], sn = snTab[j];
-    const u = [e1[0] * cs + e2[0] * sn, e1[1] * cs + e2[1] * sn, e1[2] * cs + e2[2] * sn];
-    G.put([base[0] + dir[0] * rg.A + u[0] * rg.B, base[1] + dir[1] * rg.A + u[1] * rg.B, base[2] + dir[2] * rg.A + u[2] * rg.B],
-      safeNorm([dir[0] * rg.nA + u[0] * rg.nB, dir[1] * rg.nA + u[1] * rg.nB, dir[2] * rg.nA + u[2] * rg.nB], dir), c4, rg.t, 0);
-  }
-  triGrid(G, v0, rings.length, sectors, false, true);
+  putRings(rings, 0);
 }
 
 /** The same cross-cap for the Surface mesh and the sheet at the start of Unfold. */
@@ -391,8 +417,9 @@ export function emitPlate(G, p, deco, th, beads) {
   }
   const N = contour.length;
   if (mouthN.has(N)) mouthN.set(0, mouthN.get(N));
-  // Check if there is a single centered interior cone (meshed directly into the polar dome for seamless underside too)
-  const centerCone = pl.interiorCones.length === 1 && Math.hypot(pl.interiorCones[0].u, pl.interiorCones[0].v) < 1e-4 ? pl.interiorCones[0] : null;
+  // Check if there is a single centered interior cone (for 3D Surface openCusps, cusps use open fading horns instead)
+  const openCusps = !!(deco && deco.openCusps);
+  const centerCone = pl.interiorCones.length === 1 && (!openCusps || !pl.interiorCones[0].cusp) && Math.hypot(pl.interiorCones[0].u, pl.interiorCones[0].v) < 1e-4 ? pl.interiorCones[0] : null;
   const cConeCol = centerCone ? ((centerCone.f !== undefined && deco.color && deco.color(centerCone.f)) || th.ink) : th.ink;
   // (a piece of the sphere itself, `pl.round`: its rows run along the great circles from its middle to its edge,
   // and each point has the sphere's own normal)
@@ -486,7 +513,7 @@ export function emitPlate(G, p, deco, th, beads) {
   for (const ic of pl.interiorCones) {
     if (ic === centerCone) continue;
     const cc = (ic.f !== undefined && deco.color && deco.color(ic.f)) || th.ink;
-    emitLocalSpike(G, ic.base, ic.dir, ic.r0, ic.h, cc, !!ic.cusp);
+    emitLocalSpike(G, ic.base, ic.dir, ic.r0, ic.h, cc, !!ic.cusp, openCusps);
   }
   // Flared open half-funnel skirts + side mirror rails ('*|*|*' etc.)
   for (const hf of pl.halfFunnels || []) {

@@ -8,9 +8,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build, pose, hornsOf, MOUTH_HALF, HORN_LEN, HORN_HAIR, HORN_STEPS } from '../src/figure.js';
-import { buildExtendedMesh } from '../src/gl3-mesh.js';
+import { buildExtendedMesh, emitLocalSpike } from '../src/gl3-mesh.js';
 import { computeMeshSanity } from '../src/gl3.js';
-import { END_COLS, plateSheet, HORN_GAP } from '../src/open-end.js';
+import { CUSP_FADE, CUSP_FALL, CUSP_GAP, END_COLS, HORN_GAP, cuspHalf, cuspLeft, cuspTint, plateSheet } from '../src/open-end.js';
 import { bandPoint, bandRim, cupOf, tubePlace, tubeRims } from '../src/rim.js';
 import { makeModel, parseSignature, cutsOf, piecesOf } from '../src/model.js';
 import { tangential } from '../src/tree.js';
@@ -191,14 +191,68 @@ test('an end and the figure it runs out of are one sheet: across the mouth the t
 test('in the mesh the end fades and has nothing at its tip: every figure of the class is whole, and something of it fades; a figure with no such corner has nothing that fades', () => {
   for (const s of [...CLASS, '*237', '*642', '2*22', '*22*', '*23*4', '*23x', '33*23', 'f*23', '*222']) {
     const P = poseOf(s), m = buildExtendedMesh(P), sane = computeMeshSanity(m.verts, m.verts.length / 12, m.idx, m.idx.length);
-    const ends = parseSignature(s).mirrors.flat().filter((o) => o === INF).length, frieze = P.pieces.some((p) => p.tube && p.tube.variant === 'strip');
+    const sig = parseSignature(s), ends = sig.mirrors.flat().filter((o) => o === INF).length;
+    const frieze = P.pieces.some((p) => p.tube && p.tube.variant === 'strip');
     assert.equal(sane.nonFiniteVerts, 0, s);
     assert.ok(m.beads.every((b) => [...b.c, b.r].every(Number.isFinite)), s);
     if (frieze) continue;                                                // (∗∞∞, ∗22∞, 2∗∞: strips that run out, figure.js)
     const faint = m.idx.slice(m.solid), left = (v) => (m.verts[12 * v + 11] === 4 ? m.verts[12 * v + 10] : m.verts[12 * v + 9]);
-    assert.equal(faint.length > 0, ends > 0, `${s}: ${ends} corners at infinity, ${faint.length / 3} pieces that fade`);
+    assert.equal(faint.length > 0, ends > 0, `${s}: ${ends} ends at infinity, ${faint.length / 3} pieces that fade`);
     if (ends) assert.ok(Math.min(...faint.map(left)) === 0 && Math.max(...faint.map(left)) === 1, `${s}: from all there to nothing`);
   }
+});
+
+test('a cusp with no mirror (ball or interior of a plate) narrows asymptotically to an open mouth and fades cleanly to nothing', () => {
+  assert.ok(CUSP_GAP > 0.15 && CUSP_GAP < 0.4 && CUSP_FALL > 1 && CUSP_FADE > 0.25 && CUSP_FADE < 0.7);
+  let prev = cuspHalf(0);
+  assert.equal(prev, 1);
+  for (let i = 1; i <= 20; i++) {
+    const s = i / 20, w = cuspHalf(s);
+    assert.ok(w < prev, `cuspHalf strictly narrows at s=${s}`);
+    prev = w;
+  }
+  assert.ok(cuspHalf(1) > CUSP_GAP && cuspHalf(1) < 0.45, `open mouth at tip: ${cuspHalf(1)}`);
+  assert.equal(cuspTint(0), 0);
+  assert.equal(cuspTint(0.5), 1);
+  assert.equal(cuspLeft(0), 1);
+  assert.equal(cuspLeft(CUSP_FADE), 1);
+  assert.equal(cuspLeft(1), 0);
+
+  // Verify interior plate cusps across single, multi-cusp, and mixed-ideal plates
+  for (const s of ['i*2', 'i*i', 'i*23', 'i*iii', 'i*22i']) {
+    const P = poseOf(s), m = buildExtendedMesh(P, { openCusps: true, color: () => [0, 0.45, 0.7] });
+    const sane = computeMeshSanity(m.verts, m.verts.length / 12, m.idx, m.idx.length);
+    assert.equal(sane.nonFiniteVerts, 0, s);
+    const faint = m.idx.slice(m.solid);
+    assert.ok(faint.length > 0, `${s}: interior cusp fades`);
+    const cuspVerts = [];
+    for (const vi of faint) if (m.verts[12 * vi + 11] === 7) cuspVerts.push(vi);
+    assert.ok(cuspVerts.length > 0, `${s}: uses kind 7 open cusp shader`);
+    const alphas = cuspVerts.map((v) => m.verts[12 * v + 9]);
+    assert.ok(Math.min(...alphas) === 0 && Math.max(...alphas) === 1, `${s}: alpha fades 1 -> 0`);
+  }
+
+  // Verify emitLocalSpike directly leaves an open tip ring of radius r0 * cuspHalf(1)
+  const verts = [], solid = [], faint = [];
+  let onFaint = false;
+  const G = {
+    room() {},
+    pn: () => verts.length / 12,
+    put(p, n, col, t, kind) { verts.push(p[0], p[1], p[2], n[0], n[1], n[2], col[0], col[1], col[2], col[3], t, kind); },
+    tri(a, b, c) { (onFaint ? faint : solid).push(a, b, c); },
+    faint(at) { onFaint = !!at; },
+    sheet() {},
+  };
+  emitLocalSpike(G, [0, 0, 0], [0, 1, 0], 0.15, 0.82, [0, 0.5, 0.8], true, true);
+  assert.equal(computeMeshSanity(verts, verts.length / 12, solid.concat(faint), solid.length + faint.length).zeroAreaTris, 0, 'emitLocalSpike has zero degenerate triangles');
+  assert.ok(solid.length > 0 && faint.length > 0);
+  let minTopR = Infinity;
+  for (let v = 0; v < verts.length / 12; v++) {
+    if (Math.abs(verts[12 * v + 1] - 0.82) < 1e-6) {
+      minTopR = Math.min(minTopR, Math.hypot(verts[12 * v], verts[12 * v + 2]));
+    }
+  }
+  assert.ok(Math.abs(minTopR - 0.15 * cuspHalf(1)) < 1e-6, `tip ring remains open at ${minTopR}`);
 });
 
 test('a mirror of two right corners and one at infinity, round a cone point or a cusp: its plate is as wide as its neighbours\'', () => {
