@@ -11,6 +11,7 @@
 // fluid-domain.js what it needs to build the kernel's piece, and jets.js what it needs to lay the copies.
 // Pure: no DOM, no WebGL.
 
+import { det, turnOf } from './hyp.js';
 import {
   I3, mul3, apply3, invIso, flipsIso, moveOf, fixOf, gapOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
   standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, permShift, permCycles, offsetsWith, wordText, reduceWord, gcd,
@@ -685,7 +686,9 @@ function planOf(base, sig, link, clocks) {
     // the view stays on the copy it stood on (tcViewInto): the last frame's own frame, in this piece's coordinates
     if (kind === 'H' && prev.track) {
       const vi = Q.index.get(valKey(prev.vals[prev.track.vi]));
-      tc.track = carry.screen ? { T: Array.from(carry.screen), vi: 0 } : { T: mul3(carry.Ai, prev.track.T), vi: vi === undefined ? 0 : vi };
+      tc.track = carry.screen
+        ? { T: Array.from(carry.screen), vi: 0, stepSeq }
+        : { T: mul3(carry.Ai, prev.track.T), vi: vi === undefined ? 0 : vi, stepSeq: prev.track.stepSeq ?? stepSeq };
     }
   }
 
@@ -986,6 +989,76 @@ function deepPoint(walls) {
   return best;
 }
 
+const STEP_RING_CAP = 256;
+let stepSeq = 0;
+const stepRing = [];
+
+/**
+ * Record an incremental hyperboloid picture motion `S` (`M_new = S * M_old`, e.g. from `disc.carry`) so
+ * `tcViewInto` can cancel carried drag/fling travel before identifying any discrete deck-group rebase.
+ */
+export function tcNoteStep(S) {
+  if (!S || S.length !== 9) return;
+  stepSeq++;
+  stepRing.push({ seq: stepSeq, S: Array.from(S) });
+  if (stepRing.length > STEP_RING_CAP) stepRing.shift();
+}
+
+function carriedStepSince(sinceSeq) {
+  if (typeof sinceSeq !== 'number' || sinceSeq >= stepSeq || !stepRing.length || sinceSeq < stepRing[0].seq - 1) return null;
+  const start = Math.max(0, stepRing.length - (stepSeq - sinceSeq));
+  let S = I3;
+  for (let i = start; i < stepRing.length; i++) S = mul3(stepRing[i].S, S);
+  if (!S.every(Number.isFinite) || S[8] > 1e6) return null;
+  return S;
+}
+
+/**
+ * Pick the discrete deck transformation `gamma` in `T = gamma * tr.T * inv(S_uncarried)` matching `det(D)`
+ * and minimizing the residual uncarried camera motion `S_cand = inv(tr.T) * inv(D) * gamma * tr.T`
+ * (hyperbolic displacement plus rotation angle), preventing single-frame rim steps across walls from swapping cosets.
+ */
+function pickViewSymmetry(tc, tr, D) {
+  const N = tc.N, detD = det(D) < 0 ? -1 : 1;
+  const q = tc.deep || [0, 0, 1], loc = tcLocate(tc, apply3(D, q));
+  const cands = [];
+  const push = (g, vi) => {
+    if ((det(g) < 0 ? -1 : 1) !== detD) return;
+    for (let i = 0; i < cands.length; i++) {
+      const c = cands[i].g;
+      if (Math.abs(c[2] - g[2]) + Math.abs(c[5] - g[5]) + Math.abs(c[8] - g[8]) + Math.abs(c[0] - g[0]) < 1e-5) return;
+    }
+    cands.push({ g, vi });
+  };
+  push(I3, 0);
+  push(loc.g, loc.vi);
+  const walls = tc.walls || [];
+  for (let i = 0; i < walls.length; i++) {
+    const w1 = walls[i];
+    push(w1.g, w1.vi);
+    const g1 = mul3(loc.g, w1.g), v1 = tc.mul[loc.vi * N + w1.vi];
+    push(g1, v1);
+    for (let j = 0; j < walls.length; j++) {
+      const w2 = walls[j];
+      push(mul3(w1.g, w2.g), tc.mul[w1.vi * N + w2.vi]);
+      push(mul3(g1, w2.g), tc.mul[v1 * N + w2.vi]);
+    }
+  }
+  if (!cands.length) return loc.vi;
+  let best = cands[0], bestScore = Infinity;
+  const trTi = invIso('H', tr.T), Di = invIso('H', D);
+  const trTiDi = mul3(trTi, Di);
+  for (let i = 0; i < cands.length; i++) {
+    const c = cands[i];
+    const Sc = mul3(trTiDi, mul3(c.g, tr.T));
+    const dS = Math.acosh(Math.max(1, Sc[8]));
+    const ang = Math.abs(turnOf(Sc));
+    const score = dS + 2.0 * ang;
+    if (score < bestScore) { bestScore = score; best = c; }
+  }
+  return best.vi;
+}
+
 /**
  * The view, kept on one copy. `T` carries the picture into the frame of the fluid's domain; the page builds it
  * from whichever tile is under the middle, and that tile changes by a whole symmetry now and then. When it does, the
@@ -999,12 +1072,20 @@ export function tcViewInto(tc, T) {
   const N = tc.N, tr = tc.track;
   let vi = 0;
   if (tr) {
-    // (the new frame is the old one after a symmetry of the surface, and a small motion besides: which symmetry is
-    // read off a point deep inside the surface's piece, where the small motion cannot carry it across a wall)
-    const D = mul3(T, invIso('H', tr.T)), q = tc.deep || [0, 0, 1], home = tcLocate(tc, q), loc = tcLocate(tc, apply3(D, q));
-    vi = tc.mul[tr.vi * N + tc.mul[home.vi * N + tc.inv[loc.vi]]];
+    let same = true;
+    for (let i = 0; i < 9; i++) if (Math.abs(T[i] - tr.T[i]) > 1e-12) { same = false; break; }
+    if (same) {
+      tr.stepSeq = stepSeq;
+      return mul3(tc.reps[tr.vi], T);
+    }
+    const S = carriedStepSince(tr.stepSeq);
+    const Tadj = S ? mul3(T, S) : T;
+    const D = mul3(Tadj, invIso('H', tr.T));
+    const q = tc.deep || [0, 0, 1], home = tcLocate(tc, q);
+    const symVi = pickViewSymmetry(tc, tr, D);
+    vi = tc.mul[tr.vi * N + tc.mul[home.vi * N + tc.inv[symVi]]];
   }
-  tc.track = { T: Array.from(T), vi };
+  tc.track = { T: Array.from(T), vi, stepSeq };
   return mul3(tc.reps[vi], T);
 }
 

@@ -2,10 +2,11 @@
 // are carried into themselves by every generator, with the colour and the time that the generator was given.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel, decode } from '../src/model.js';
+import { makeModel, decode, shift, settle, refreshView } from '../src/model.js';
+import { straightStep, fromDisc, ORIGIN, apply, dist, inv } from '../src/hyp.js';
 import { buildFluidDomain, tcSigOf, tcPlanOn, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint, tcLatticeRemap } from '../src/fluid-domain.js';
 import { tcSet, tcClear, tcInfo, tcParse, tcText, tcImages } from '../src/tc-store.js';
-import { tcGens, tcGenSets, tcRows, tcLocate } from '../src/tc-kernel.js';
+import { tcGens, tcGenSets, tcRows, tcLocate, tcViewInto, tcNoteStep } from '../src/tc-kernel.js';
 import { buildJets, jetPackets, TC_MAX_JETS } from '../src/jets.js';
 import { apply3, mul3, offsetsFit, offsetsOpen } from '../src/tc-group.js';
 
@@ -317,5 +318,76 @@ test('a change of the offsets lays the fluid\'s fields over the new torus as the
   assert.equal(remap('*632', '', 't2.1.0.1'), null);
   assert.equal(tcLatticeRemap(dom('o', ''), dom('ii', 't2.1')), null);
   assert.equal(tcLatticeRemap(dom('o', ''), dom('o', '')), null);
+  tcClear();
+});
+
+test('n-1214-152434: tcViewInto preserves fountain coset across rim drags and reroots on *642, 23∞, and 3333', () => {
+  // 1. Direct tcViewInto without tcNoteStep across single-frame rim steps (~0.23-0.6 units) must not swap cosets.
+  for (const [label, hash, tcStr] of [
+    ['*642', 'k=*642&p=k0-k1-k2&c=&v=0_-2.7129055245_0.0109833009_1.4205737957&z=1.002', 'c2.0.0.1'],
+    ['23inf', 'k=23∞', 'c2.0.1'],
+    ['3333', 'k=3333', 'c3.0.1.2'],
+  ]) {
+    const m = decode(hash);
+    tcClear();
+    tcSet({ ...tcParse(tcStr), sig: tcSigOf(m) });
+    const dom = buildFluidDomain(m);
+    assert.ok(dom.tc, `${label} tc built`);
+    const P0 = picToDomMatrix(m, dom);
+    assert.equal(dom.tc.track.vi, 0);
+
+    let home = ORIGIN.slice();
+    const pts = [[0.985, -0.08], [0.985, 0.08], [0.985, -0.08]];
+    for (let i = 1; i < pts.length; i++) {
+      const st = straightStep(home, fromDisc(pts[i - 1][0], pts[i - 1][1]), fromDisc(pts[i][0], pts[i][1]));
+      shift(m, st.S);
+      home = st.mid;
+      picToDomMatrix(m, dom);
+    }
+    const stBack = straightStep(home, fromDisc(0.985, -0.08), fromDisc(0.985, -0.08));
+    assert.equal(stBack.d, 0);
+    assert.equal(dom.tc.track.vi, 0, `${label}: direct tcViewInto round trip kept vi=0`);
+    const PEnd = picToDomMatrix(m, dom);
+    const maxDiff = Math.max(...P0.M.map((v, i) => Math.abs(v - PEnd.M[i])));
+    assert.ok(maxDiff < 1e-10, `${label}: picToDomMatrix preserved (${maxDiff})`);
+  }
+
+  // 2. Carried rim jumps (tcNoteStep, >2 units + off-center home + settle reroots) return to exact coset & matrix.
+  for (const [label, hash, tcStr] of [
+    ['*642', 'k=*642&p=k0-k1-k2&c=&v=0_-2.7129055245_0.0109833009_1.4205737957&z=1.002', 'c2.0.0.1'],
+    ['23inf', 'k=23∞', 'c2.0.1'],
+    ['3333', 'k=3333', 'c3.0.1.2'],
+  ]) {
+    const m = decode(hash);
+    tcClear();
+    tcSet({ ...tcParse(tcStr), sig: tcSigOf(m) });
+    const dom = buildFluidDomain(m);
+    const P0 = picToDomMatrix(m, dom);
+
+    let home = ORIGIN.slice();
+    const history = [];
+    const waypoints = [[0.90, 0], [0.985, 0], [0.985, 0.12], [0.95, 0.15], [0.90, 0]];
+    for (let i = 1; i < waypoints.length; i++) {
+      const st = straightStep(home, fromDisc(waypoints[i - 1][0], waypoints[i - 1][1]), fromDisc(waypoints[i][0], waypoints[i][1]));
+      history.push(st.S);
+      tcNoteStep(st.S);
+      shift(m, st.S);
+      home = st.mid;
+      const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+      if (c[2] >= Math.cosh(2.2)) { settle(m); refreshView(m); }
+      picToDomMatrix(m, dom);
+    }
+    for (let i = history.length - 1; i >= 0; i--) {
+      const Si = inv(history[i]);
+      tcNoteStep(Si);
+      shift(m, Si);
+      const c = apply(m.geo.M[m.st.root], m.geo.hex[m.st.root].centre);
+      if (c[2] >= Math.cosh(2.2)) { settle(m); refreshView(m); }
+      picToDomMatrix(m, dom);
+    }
+    const PEnd = picToDomMatrix(m, dom);
+    const maxDiff = Math.max(...P0.M.map((v, i) => Math.abs(v - PEnd.M[i])));
+    assert.ok(maxDiff < 1e-8, `${label}: carried rim+reroot round trip restored matrix & coset (${maxDiff})`);
+  }
   tcClear();
 });

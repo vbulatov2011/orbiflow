@@ -2513,3 +2513,123 @@ test('Hub #194.1 regressions: touch flick stays straight after off-center home, 
     assert.ok(Math.abs(stepSizes[stepSizes.length - 1] - x) < 0.02, `settled at exact target x (${stepSizes[stepSizes.length - 1].toFixed(3)} vs ${x.toFixed(3)})`);
   }
 });
+
+test('n-1214-152434 rim anchoring: pen and touch match mouse on near-rim 1-stroke, 2-stroke, and cross-rim round trips across charts', async (t) => {
+  const { fromDisc, straightStep, turnOf, I3, mul: mulH, inv: invH, apply: applyH } = await import('../src/hyp.js');
+  const { chartGeom, unproject, project } = await import('../src/chart.js');
+  const { sphereChartGeom, unprojectSphere, projectSphere } = await import('../src/sphere-chart.js');
+  const { euclidChartGeom, unprojectEuclid, projectEuclid } = await import('../src/euclid-chart.js');
+  let now = 9000;
+  t.mock.method(performance, 'now', () => now);
+
+  const runHypRoundTrip = (chartName, ptrType, strokes, zoom = 1.002) => {
+    const W = 900, H = 900, rect = { left: 0, top: 0, width: W, height: H };
+    const G = chartGeom(chartName, W, H, 0, zoom);
+    const canvas = makeMockCanvas();
+    const D = { kind: 'H', chart: chartName, zoom, scaleE: 100, lockY: false, toPoint: (x, y) => unproject(G, x, y) };
+    let home = ORIGIN.slice(), gone = I3.slice();
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => G.Rpx, getCx: () => G.cx, getCy: () => G.cy,
+      geom: () => G, scaleAt: () => G.originScale,
+    }, {
+      onPan: (from, to, _b, anew) => {
+        const a = fromDisc(from[0], from[1]), b = fromDisc(to[0], to[1]);
+        if (anew) home = a.slice();
+        const st = straightStep(home, a, b);
+        gone = mulH(st.S, gone);
+        home = anew ? ORIGIN.slice() : st.mid;
+      },
+    });
+    const emit = (type, x, y) => canvas.emit(type, { type, pointerId: 21, pointerType: ptrType, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    const toPx = ([rx, ry]) => [G.cx + rx * G.Rpx, G.cy + ry * G.Rpx];
+    const [sx0, sy0] = toPx(strokes[0][0]);
+    const p0 = unproject(G, sx0, sy0).p;
+    for (const segs of strokes) {
+      const [dx0, dy0] = toPx(segs[0]);
+      emit('pointerdown', dx0, dy0);
+      for (let l = 1; l < segs.length; l++) {
+        const [ax, ay] = toPx(segs[l - 1]), [bx, by] = toPx(segs[l]);
+        const nSteps = l % 2 === 1 ? 15 : 9; // asymmetric step counts across rim
+        for (let i = 1; i <= nSteps; i++) {
+          now += 16;
+          emit('pointermove', ax + ((bx - ax) * i) / nSteps, ay + ((by - ay) * i) / nSteps);
+          D.step(now, 16);
+        }
+      }
+      for (let i = 0; i < 16; i++) { now += 16; D.step(now, 16); }
+      const [ux, uy] = toPx(segs[segs.length - 1]);
+      emit('pointerup', ux, uy);
+      for (let i = 0; i < 20 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    }
+    const [ex, ey] = toPx(strokes[strokes.length - 1][strokes[strokes.length - 1].length - 1]);
+    const scr = project(G, applyH(gone, p0));
+    const slip = Math.hypot(scr[0] - ex, scr[1] - ey);
+    const dispH = Math.acosh(Math.max(1, gone[8]));
+    const rotDeg = Math.abs(turnOf(gone)) * (180 / Math.PI);
+    return { slip, dispH, rotDeg };
+  };
+
+  for (const [label, chart, strokes, zoom] of [
+    ['Disc tangential r=0.97', 'disc', [[[0.97, -0.15], [0.97, 0.15], [0.97, -0.15]]], 1.002],
+    ['Disc 2-stroke near rim', 'disc', [[[0.90, -0.10], [0.96, 0.10]], [[0.96, 0.10], [0.90, -0.10]]], 1.002],
+    ['Disc cross-rim 0.90->1.03->0.90', 'disc', [[[0.90, 0], [1.03, 0], [0.90, 0]]], 1.002],
+    ['Disc zoomed out z=0.6 near rim', 'disc', [[[0.90, -0.12], [0.97, 0.12], [0.90, -0.12]]], 0.6],
+    ['Klein cross-rim 0.90->1.03->0.90', 'klein', [[[0.90, 0], [1.03, 0], [0.90, 0]]], 1.0],
+  ]) {
+    for (const ptr of ['mouse', 'pen', 'touch']) {
+      const r = runHypRoundTrip(chart, ptr, strokes, zoom);
+      assert.ok(r.slip < 0.05, `${label} (${ptr}): slip=${r.slip.toFixed(4)} px`);
+      assert.ok(r.dispH < 1e-3, `${label} (${ptr}): dispH=${r.dispH.toFixed(5)}`);
+      assert.ok(r.rotDeg < 0.05, `${label} (${ptr}): rotDeg=${r.rotDeg.toFixed(4)}`);
+    }
+  }
+
+  // Sphere (Globe) cross-rim round trip 0.85 -> 1.03 -> 0.85
+  for (const ptr of ['mouse', 'pen', 'touch']) {
+    const W = 800, H = 800, rect = { left: 0, top: 0, width: W, height: H };
+    const Gs = sphereChartGeom('globe', W, H, [0, 0], 1);
+    const canvas = makeMockCanvas();
+    const D = { kind: 'S', sphereChart: 'globe', scaleE: 100, lockY: false, toPoint: (x, y) => unprojectSphere(Gs, x, y) };
+    let net = [0, 0];
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => Gs.Rpx, getCx: () => Gs.cx, getCy: () => Gs.cy,
+      geom: () => Gs, sphereGeom: () => Gs, scaleAt: () => Gs.originScale,
+    }, {
+      onPan: (from, to) => { net[0] += to[0] - from[0]; net[1] += to[1] - from[1]; },
+    });
+    const emit = (type, x, y) => canvas.emit(type, { type, pointerId: 22, pointerType: ptr, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    emit('pointerdown', Gs.cx + 0.85 * Gs.Rpx, Gs.cy);
+    for (let i = 1; i <= 15; i++) { now += 16; emit('pointermove', Gs.cx + (0.85 + (0.18 * i) / 15) * Gs.Rpx, Gs.cy); D.step(now, 16); }
+    for (let i = 1; i <= 9; i++) { now += 16; emit('pointermove', Gs.cx + (1.03 - (0.18 * i) / 9) * Gs.Rpx, Gs.cy); D.step(now, 16); }
+    for (let i = 0; i < 16; i++) { now += 16; D.step(now, 16); }
+    emit('pointerup', Gs.cx + 0.85 * Gs.Rpx, Gs.cy);
+    for (let i = 0; i < 20 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(Math.hypot(net[0], net[1]) < 1e-3, `Globe cross-rim (${ptr}): net=${Math.hypot(net[0], net[1]).toFixed(5)}`);
+  }
+
+  // Euclid Riemann sphere cross-rim round trip 0.85 -> 1.03 -> 0.85
+  for (const ptr of ['mouse', 'pen', 'touch']) {
+    const W = 800, H = 800, rect = { left: 0, top: 0, width: W, height: H };
+    const Ge = euclidChartGeom('riemann', W, H, { zoom: 1, scaleE: 100 });
+    const canvas = makeMockCanvas();
+    const D = { kind: 'E', euclidChart: 'riemann', scaleE: 100, lockY: false, toPoint: (x, y) => unprojectEuclid(Ge, x, y) };
+    let net = [0, 0, 0];
+    attachPatternGestures(canvas, D, {
+      getRect: () => rect, getWheelRect: () => rect, invalidateRect: () => {},
+      getRpx: () => Ge.Rpx, getCx: () => Ge.cx, getCy: () => Ge.cy,
+      geom: () => Ge, euclidGeom: () => Ge, scaleAt: () => Ge.originScale,
+    }, {
+      onPan: (from, to) => { net[0] += to[0] - from[0]; net[1] += to[1] - from[1]; net[2] += (to[2] || 0) - (from[2] || 0); },
+    });
+    const emit = (type, x, y) => canvas.emit(type, { type, pointerId: 23, pointerType: ptr, button: 0, clientX: x, clientY: y, timeStamp: now, target: canvas });
+    emit('pointerdown', Ge.cx + 0.85 * Ge.Rpx, Ge.cy);
+    for (let i = 1; i <= 15; i++) { now += 16; emit('pointermove', Ge.cx + (0.85 + (0.18 * i) / 15) * Ge.Rpx, Ge.cy); D.step(now, 16); }
+    for (let i = 1; i <= 9; i++) { now += 16; emit('pointermove', Ge.cx + (1.03 - (0.18 * i) / 9) * Ge.Rpx, Ge.cy); D.step(now, 16); }
+    for (let i = 0; i < 16; i++) { now += 16; D.step(now, 16); }
+    emit('pointerup', Ge.cx + 0.85 * Ge.Rpx, Ge.cy);
+    for (let i = 0; i < 20 && D.moving(); i++) { now += 16; D.step(now, 16); }
+    assert.ok(Math.hypot(net[0], net[1], net[2]) < 1e-3, `Riemann cross-rim (${ptr}): net=${Math.hypot(net[0], net[1], net[2]).toFixed(5)}`);
+  }
+});
