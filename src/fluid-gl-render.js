@@ -560,6 +560,7 @@ function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
 const uhpProbesBase = [
   [0, 0], [0, 0], [0, 0], [0, 0],
   [0, 0], [0, 0], [0, 0], [0, 0],
+  [0, 0], [0, 0], [0, 0],
 ];
 const hypSyncScratch = { hypPlan: null, parentGridH: null, hypChildOn: false };
 const hypUvScratch = { showCusps: false, needCuspUv: false, canCacheUv: false };
@@ -1741,9 +1742,11 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   if (G.chartId === 1 && !hypPlan.fullViewport) {
     const vBot = Math.max(0.04, (G.y0 - H) / Math.max(10, G.S));
     const vTop = Math.max(vBot + 0.25, (G.y0 - 4) / Math.max(10, G.S));
+    const tallOrSquare = H >= 0.9 * W;
     const sCentre = uhpCentreS;
     sCentre.zoom = zoom; sCentre.vBot = vBot; sCentre.vTop = vTop;
-    const vCenter = plan.uhpCentre(ctx.dev, sCentre);
+    const baseVCenter = plan.uhpCentre(ctx.dev, sCentre);
+    const vCenter = tallOrSquare ? Math.max(baseVCenter, 0.78 * vTop) : baseVCenter;
     const C = hypMul(hypRot(-G.uhpAngle), hypTy(Math.log(vCenter)));
     const Cinv = hypInv(C);
     uhpProbesS.zoom = zoom;
@@ -1756,7 +1759,14 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     uhpProbesBase[3][0] = xLeft;   uhpProbesBase[3][1] = 0.35 * H;
     uhpProbesBase[4][0] = xRight;  uhpProbesBase[4][1] = 0.35 * H;
     let probeCount = 5;
-    if (extraMid) {
+    if (tallOrSquare) {
+      uhpProbesBase[5][0] = xLeft;   uhpProbesBase[5][1] = 0.55 * H;
+      uhpProbesBase[6][0] = xRight;  uhpProbesBase[6][1] = 0.55 * H;
+      uhpProbesBase[7][0] = xLeft;   uhpProbesBase[7][1] = 0.76 * H;
+      uhpProbesBase[8][0] = 0.5 * W; uhpProbesBase[8][1] = 0.76 * H;
+      uhpProbesBase[9][0] = xRight;  uhpProbesBase[9][1] = 0.76 * H;
+      probeCount = 10;
+    } else if (extraMid) {
       uhpProbesBase[5][0] = xLeft;  uhpProbesBase[5][1] = 0.50 * H;
       uhpProbesBase[6][0] = xRight; uhpProbesBase[6][1] = 0.50 * H;
       probeCount = 7;
@@ -1764,6 +1774,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     uhpProbesBase[probeCount][0] = 0.5 * W;
     uhpProbesBase[probeCount][1] = Math.min(H - 6, G.y0 - 6);
     probeCount++;
+    const minVPtRatio = tallOrSquare ? 0.16 : 0.25;
     let maxCoord = 0.22;
     for (let i = 0; i < probeCount; i++) {
       const px = uhpProbesBase[i][0];
@@ -1771,14 +1782,14 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
       const unp = unprojectHyp(G, px, py);
       if (!unp) continue;
       const vPt = (G.y0 - py) / Math.max(10, G.S);
-      if (vPt < 0.25 * vCenter) continue;
+      if (vPt < minVPtRatio * vCenter) continue;
       const qL = apply3(Cinv, unp.p);
       qL[2] = Math.hypot(1, qL[0], qL[1]);
       const zL = hypToDisc(qL);
       const m = Math.max(Math.abs(zL[0]), Math.abs(zL[1]));
       if (m > maxCoord) maxCoord = m;
     }
-    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * 1.08));
+    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * (tallOrSquare ? 1.12 : 1.08)));
     hypPlan = { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * G.S * vCenter };
   }
   let wantHalfR = hypPlan.wantHalfR;

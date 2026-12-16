@@ -1412,7 +1412,18 @@ export function createSkipLogger(deps = {}) {
       && (Math.abs(episodeZoomMax - episodeZoomMin) > 0.01 || Math.abs(episodeZoomStart - 1) > 0.02 || Math.abs(episodeZoomEnd - 1) > 0.02))
       ? { start: round2(episodeZoomStart), min: round2(episodeZoomMin), max: round2(episodeZoomMax), end: round2(episodeZoomEnd) } : null;
 
-    const fidForEpisode = fid ? { ...fid, blankFrames: deltaBlankFrames } : fid;
+    const fluidStats = snapshotFluidStats();
+    const uiSnap = snapshotUiState();
+    const simResNum = Number(gpuMetricsSummary?.simRes ?? fid?.simRes ?? fluidStats?.simRes);
+    const dyeResNum = Number(gpuMetricsSummary?.dyeRes ?? fid?.dyeRes ?? fluidStats?.dyeRes);
+    const fidBase = fid ? { ...fid, blankFrames: deltaBlankFrames } : fid;
+    const fidForEpisode = fidBase
+      ? {
+          ...fidBase,
+          ...(!(fidBase.simRes > 0) && simResNum > 0 ? { simRes: Math.round(simResNum) } : null),
+          ...(!(fidBase.dyeRes > 0) && dyeResNum > 0 ? { dyeRes: Math.round(dyeResNum) } : null),
+        }
+      : fidBase;
     const gwEffective = gw || { serial: lastReportedGhostSerial, samples: 0, ghostFrames: 0, maxScore: null, grade: 'none' };
 
     let epInputToHandoffMs = episodeFirstInteractionToHandoffMs;
@@ -1430,7 +1441,7 @@ export function createSkipLogger(deps = {}) {
       fid: fidForEpisode, st, gw: gwEffective, gov, pacer, episodeWorstGrade, episodeWorstPpt, deltaReadbacks,
       maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, nearMissPops, tierEventsOut, tierMin, tierMax, deltaPops,
       anomaliesOut, anomalyTotal, episodeViewSwitchMs, episodeLongTasks, episodeMaxLongTaskMs, episodeJsErrors, jsErrorMsgs: episodeJsErrorMsgs,
-      uiState: snapshotUiState(), prevView: prevViewSnapshot, zoomRange, playSummary: snapshotPlaySummary(view, actions),
+      uiState: uiSnap, prevView: prevViewSnapshot, zoomRange, playSummary: snapshotPlaySummary(view, actions),
       lastPaint: snapshotPaintState(actions.includes('paint')), addSlowNote, skipBreakdown, gpuMetrics: gpuMetricsSummary,
       firstInteractionMs: episodeFirstInteractionMs,
       firstInteractionToHandoffMs: episodeFirstInteractionToHandoffMs,
@@ -1509,6 +1520,27 @@ export function createSkipLogger(deps = {}) {
     if (hasPlayControl) actionsOut.push('play-control');
     const startHash = episodeStartHash || view.url || safeGetAddressHash();
     const currentHash = viewSwitched && reason === 'surface-view' ? view.url || startHash : safeGetAddressHash() || view.url || startHash;
+    const trackedSnap = readTrackedSnapshot(view);
+    const solverTier = Number.isFinite(view.tier)
+      ? view.tier
+      : (Number.isFinite(gpuMetricsSummary?.tier) ? gpuMetricsSummary.tier : (Number.isFinite(fluidStats?.tier) ? fluidStats.tier : tierVal));
+    const pxPerTexelRaw = Number(fidForEpisode?.ppt ?? fluidStats?.pxPerTexel ?? fidForEpisode?.worstPpt ?? episodeWorstPpt);
+    const tcStr = String(readParam('tc', '', currentHash) || readParam('tc', '', startHash) || fluidStats?.tc || '').slice(0, 64);
+    const viscRaw = Number(uiSnap?.visc ?? fluidStats?.viscosity);
+    const rateRaw = readParam('rate', '', currentHash) || readParam('rate', '', startHash) || trackedSnap.rate;
+    const rateVal = (rateRaw !== '' && Number.isFinite(Number(rateRaw)))
+      ? Number(rateRaw)
+      : (view.playing ? 1 : null);
+    const solverSummary = Object.freeze({
+      simRes: Number.isFinite(simResNum) && simResNum > 0 ? Math.round(simResNum) : null,
+      dyeRes: Number.isFinite(dyeResNum) && dyeResNum > 0 ? Math.round(dyeResNum) : null,
+      tier: Number.isFinite(solverTier) ? solverTier : null,
+      pxPerTexel: Number.isFinite(pxPerTexelRaw) && pxPerTexelRaw > 0 ? round2(pxPerTexelRaw) : null,
+      tc: tcStr,
+      visc: Number.isFinite(viscRaw) ? round3(viscRaw) : null,
+      rate: rateVal !== null && Number.isFinite(rateVal) ? round2(rateVal) : null,
+    });
+    diagnostics.solver = solverSummary;
 
     // Advance ALL cursors ONCE on local handoff BEFORE sealing & handing off to transport.
     const syncToSerial = hasWindowMax ? wm.serial : lastReportedSyncSerial;
@@ -1572,6 +1604,7 @@ export function createSkipLogger(deps = {}) {
       startUrlHash: startHash, url: currentHash, frames: deltaFrames, skips: deltaSkips, totalSkips, lostRefreshes,
       pops: deltaPops, totalPops, popReadbacks: deltaReadbacks, maxPopScore, maxPopDL, maxPopDHF, maxPopDFine, popEvents, nearMissPops,
       ...fdFields, anomalies: anomaliesOut, fidelity: fidelitySummary, diagnostics,
+      solver: solverSummary,
       ...(gpuMetricsSummary ? { gpuMetrics: gpuMetricsSummary } : {}),
       by, fps: fpsVal !== null && Number.isFinite(fpsVal) ? +fpsVal.toFixed(1) : null, hz: Math.round(hzRaw), slowFrames: slowFramesCount, ...account.fields,
       handoverUsualMs, handoverMaxMs: handoverMaxOut, maxHandoverMs: handoverMaxOut, frameWorkUsualMs, frameWorkMaxMs: frameWorkMaxOut,

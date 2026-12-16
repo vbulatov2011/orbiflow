@@ -5,7 +5,7 @@
 // `fluid.advect`, `fluid.render`) + `fboPasses` counter and policy-free `knobs.js` hooks whose
 // defaults preserve exact existing rendering and simulation behavior.
 
-import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
+import { buildFluidDomain, domainShapeKey, tcAddressText, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
 import { torusRaster } from './torus-raster.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
@@ -1790,7 +1790,23 @@ export function createFluidLoop(deps) {
     return { ...st, next: st.next === null ? null : st.next - jetClock,
       cycle: strokeRound.cycle, dyeFade: strokeRound.dyeFade(JET_ENGINE.dyeFade) };
   };
-  const engineStats = () => ({ ...fluidGL.stats(), slackSlices, slackTotalMs, slackMaxMs, echoes: strokeEchoStats() });
+  const engineStats = () => {
+    const st = fluidGL.stats();
+    const fm = typeof fluidGL.getFidelityMetrics === 'function' ? fluidGL.getFidelityMetrics() : null;
+    const gm = typeof fluidGL.getGpuMetrics === 'function' ? fluidGL.getGpuMetrics() : null;
+    const m = deps.getModel?.();
+    const tc = m ? (tcAddressText(m) || '') : '';
+    const rawPpt = Number(fm?.ppt ?? st.pxPerTexel ?? fm?.worstPpt);
+    const pxPerTexel = Number.isFinite(rawPpt) && rawPpt > 0 ? +rawPpt.toFixed(2) : null;
+    return {
+      ...st,
+      tier: Number.isFinite(gm?.tier) ? gm.tier : null,
+      pxPerTexel,
+      tc,
+      viscosity: jetsViscosity,
+      slackSlices, slackTotalMs, slackMaxMs, echoes: strokeEchoStats(),
+    };
+  };
   const glCall = (name, fb = null) => (typeof fluidGL[name] === 'function' ? fluidGL[name]() : fb);
   const readShutLog = () => ({ ...fluidShutLog });
 

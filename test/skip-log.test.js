@@ -3624,3 +3624,41 @@ test('page-fidelity: pre-swap waves-gl probe ignores post-swap clear, catches tr
     globalThis.localStorage = prevLS;
   }
 });
+
+test('skip-log: records solver settings (simRes, dyeRes, tier, pxPerTexel, tc, visc, rate) on flushed episodes', () => {
+  const storage = makeMemoryStorage();
+  const sent = [];
+  const logger = createSkipLogger({
+    storage,
+    now: () => 5000,
+    search: '?skiplog=http://m5:31089/log',
+    hash: '#k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&rate=16&play=1',
+    flushDelayMs: 0,
+    attachLifecycle: false,
+    getSync: () => ({ frames: 120, skips: 1, fps: 60, displayHz: 60 }),
+    getView: () => ({
+      sig: '444', kind: 'H', print: 'jets', chart: 'uhp', mode: 'fluid', zoom: 1, tier: 1, playing: true,
+      url: '#k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&rate=16&play=1',
+    }),
+    getUiState: () => ({ visc: 0.75, cssPx: '421x421' }),
+    getFluidStats: () => ({ simRes: 160, dyeRes: 512, tier: 1, pxPerTexel: 1.85, tc: 'c4.1.2_t2.0.1', viscosity: 0.75 }),
+    getFidelity: () => ({ grade: 'soft', worstGrade: 'soft', ppt: 1.85, worstPpt: 5.1, simRes: 160, dyeRes: 512, pops: 0, blankFrames: 0 }),
+    getGpuMetrics: () => ({ simRes: 160, dyeRes: 512, tier: 1, childActive: true, childRes: 1280 }),
+    getDeviceClass: () => 'phone',
+    getGpuRenderer: () => 'PowerVR D-Series DXT-48-1536',
+    send: (ep, body) => sent.push({ ep, body: JSON.parse(body) }),
+  });
+
+  const entry = logger.flush('manual');
+  assert.ok(entry && entry.solver, 'flushed episode carries solver summary');
+  assert.deepEqual(entry.solver, {
+    simRes: 160,
+    dyeRes: 512,
+    tier: 1,
+    pxPerTexel: 1.85,
+    tc: 'c4.1.2_t2.0.1',
+    visc: 0.75,
+    rate: 16,
+  });
+  assert.deepEqual(entry.diagnostics.solver, entry.solver, 'diagnostics.solver mirrors entry.solver');
+});

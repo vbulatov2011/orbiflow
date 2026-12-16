@@ -517,6 +517,67 @@ export function queryUrl(win, { api = DEFAULT_API, now = Date.now(), fresh } = {
   return `${api}/api/episodes?window=all&bucketFrom=${from}&bucketTo=${to + 3600_000}&compact=1&limit=200${freshSuffix}`;
 }
 
+const hashParam = (name, h) => {
+  const s = String(h || '').replace(/^#/, '');
+  if (!s) return '';
+  for (const part of s.split('&')) {
+    const eq = part.indexOf('=');
+    const k = eq >= 0 ? part.slice(0, eq) : part;
+    if (k !== name) continue;
+    const raw = eq >= 0 ? part.slice(eq + 1) : '';
+    try { return decodeURIComponent(raw); } catch { return raw; }
+  }
+  return '';
+};
+
+const optPosNum = (v) => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+
+/** Solver and play parameters recorded alongside an episode, or null when none are present. */
+export function extractSolver(e) {
+  if (!e || typeof e !== 'object') return null;
+  const s = (e.solver && typeof e.solver === 'object') ? e.solver
+    : (e.diagnostics?.solver && typeof e.diagnostics.solver === 'object' ? e.diagnostics.solver : null);
+  const simRes = optPosNum(s?.simRes ?? e.simRes ?? e.gpuMetrics?.simRes ?? e.fidelity?.simRes ?? e.diagnostics?.gpuMetrics?.simRes);
+  const dyeRes = optPosNum(s?.dyeRes ?? e.dyeRes ?? e.gpuMetrics?.dyeRes ?? e.fidelity?.dyeRes ?? e.diagnostics?.gpuMetrics?.dyeRes);
+  const tier = optMetric(s, 'tier') ?? optMetric(e, 'tier');
+  const pxPerTexel = optPosNum(s?.pxPerTexel ?? e.pxPerTexel ?? e.fidWorstPpt ?? e.fidPpt ?? e.fidelity?.worstPpt ?? e.fidelity?.ppt);
+  const tc = String(s?.tc || hashParam('tc', e.urlHash || e.url) || hashParam('tc', e.startUrlHash) || '').slice(0, 64);
+  const visc = optMetric(s, 'visc') ?? optMetric(e.ui, 'visc') ?? optMetric(e.diagnostics?.ui, 'visc');
+  const rateStr = hashParam('rate', e.urlHash || e.url) || hashParam('rate', e.startUrlHash);
+  const rateNum = rateStr !== '' ? Number(rateStr) : NaN;
+  const rate = optMetric(s, 'rate') ?? (Number.isFinite(rateNum) ? rateNum : null) ?? optMetric(e.play, 'rate');
+  if (simRes === null && dyeRes === null && tier === null && pxPerTexel === null && !tc && visc === null && rate === null) {
+    return null;
+  }
+  return {
+    ...(simRes !== null ? { simRes: Math.round(simRes) } : null),
+    ...(dyeRes !== null ? { dyeRes: Math.round(dyeRes) } : null),
+    ...(tier !== null ? { tier } : null),
+    ...(pxPerTexel !== null ? { pxPerTexel: +pxPerTexel.toFixed(2) } : null),
+    ...(tc ? { tc } : null),
+    ...(visc !== null ? { visc: +visc.toFixed(3) } : null),
+    ...(rate !== null ? { rate: +rate.toFixed(2) } : null),
+  };
+}
+
+/** One-line summary of the solver settings captured on an episode. */
+export function describeSolver(s) {
+  if (!s || typeof s !== 'object') return '';
+  const parts = [];
+  if (Number.isFinite(s.simRes) && s.simRes > 0) parts.push(`simRes ${Math.round(s.simRes)}`);
+  if (Number.isFinite(s.dyeRes) && s.dyeRes > 0) parts.push(`dyeRes ${Math.round(s.dyeRes)}`);
+  if (Number.isFinite(s.tier)) parts.push(`tier ${s.tier}`);
+  if (Number.isFinite(s.pxPerTexel) && s.pxPerTexel > 0) parts.push(`${num(s.pxPerTexel)} px/texel`);
+  if (s.tc) parts.push(`tc ${s.tc}`);
+  if (Number.isFinite(s.visc)) parts.push(`visc ${Number(s.visc.toFixed(3))}`);
+  if (Number.isFinite(s.rate)) parts.push(`rate ${num(s.rate)}`);
+  return parts.join(', ');
+}
+
 // The same narrow fields for live JSON, the written note and the daily archive.
 export function noteEvidence(e) {
   const loadContext = slimLoad(e.diagnostics?.loadContext) ?? slimLoad(e.loadContext);
@@ -526,9 +587,11 @@ export function noteEvidence(e) {
   const tcTabs = readTcTabs(e.diagnostics?.tcTabs ?? e.tcTabs);
   const frameClock = frameClockOf(e);
   const jetMotion = slimJetMotion(e.diagnostics?.jetMotion ?? e.jetMotion);
+  const solver = extractSolver(e);
   return { ...dragEvidence(e), ...wheelEvidence(e), ...(loadContext && { loadContext }), ...(tcTabs && { tcTabs }),
     ...(frameClock && { frameClock }),
-    ...(jetMotion && { jetMotion }), ...(tailSkips > 0 && { tailSkips }) };
+    ...(jetMotion && { jetMotion }), ...(tailSkips > 0 && { tailSkips }),
+    ...(solver && { solver }) };
 }
 
 /**
@@ -605,6 +668,8 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
     if (fringe) lines.push(fold(`- Episode ${n.id} · ${fringe}. Sampled detail alone cannot identify its cause.`, width));
     const ink = evidence.jetMotion?.tcInk;
     if (ink) lines.push(fold(`- Episode ${n.id} · ${describeTc(ink)}`, width));
+    const solverDesc = describeSolver(evidence.solver);
+    if (solverDesc) lines.push(fold(`- Episode ${n.id} · Solver · ${solverDesc}`, width));
     const nearPerf = formatSlownessMetrics({
       fpsMin: Number(n.fps) > 0 ? Number(n.fps) : Infinity,
       min1sFps: optMetric(n, 'min1sFps') ?? Infinity,

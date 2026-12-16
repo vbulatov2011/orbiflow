@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  clusters, devicesNamed, effectiveStartOf, fold, forAnotherProject, formatNote, hasBackRefCue, isForPage, isSleepSpanning,
+  clusters, describeSolver, devicesNamed, effectiveStartOf, extractSolver, fold, forAnotherProject, formatNote, hasBackRefCue, isForPage, isSleepSpanning,
   mentionsPage, noteEvidence, openingCue, parseNotes, queryUrl, readings, summarize, toRead, windowOf, zonedParts, zonedToUtcMs,
 } from '../tools/lib/notes-telemetry.mjs';
 
@@ -468,4 +468,31 @@ test('formatNote surfaces zero-skip slowness and stall telemetry beside skips/po
   const md = formatNote(note, summarize([slowEp], win), { win, width: 0, now: win.to + 3600_000 });
   assert.match(md, /0 skips, 0 pops, 41\.2 fps \(min1s 31\.5\)@120Hz\(d2\), i95=28\.4\/iWorst=64\.5ms, workMax=52\.1ms, hoMax=18\.7ms, gpuQ=34\.2ms, slowFrames=24, onsetSkips=3, webkitLate=2, maxStall=310ms, anomalies=2\(cold-start-hitch,drag-cadence-jerk\)/);
   assert.match(md, /nearest to the note: episode 42 .*41\.2 fps \(min1s 31\.5\)@120Hz\(d2\).*maxStall=310ms/);
+});
+
+test('notes-telemetry extracts and formats solver settings (simRes, dyeRes, tier, pxPerTexel, tc, visc, rate) beside notes', () => {
+  assert.equal(extractSolver({ sig: '3333', print: 'jets', chart: 'uhp', urlHash: 'k=3333&print=jets' }), null, 'omits Solver when no solver metrics exist');
+
+  const epFromSkipLog = {
+    id: 19001,
+    solver: { simRes: 128, dyeRes: 512, tier: 0, pxPerTexel: 1.32, tc: 'c2.1.0_t2.0.1', visc: 0.5, rate: 16 },
+  };
+  assert.deepEqual(extractSolver(epFromSkipLog), epFromSkipLog.solver);
+  assert.equal(describeSolver(epFromSkipLog.solver), 'simRes 128, dyeRes 512, tier 0, 1.32 px/texel, tc c2.1.0_t2.0.1, visc 0.5, rate 16');
+
+  const note = { y: 2026, mo: 12, d: 14, h: 20, mi: 59, s: 49, text: 'Feedback for Orbiflow. Blurry.', clipped: false };
+  const win = windowOf(note);
+  const ep18008Shape = ep(18008, 0, {
+    ts: win.at + 1000,
+    sig: '444', print: 'jets', chart: 'uhp',
+    urlHash: 'k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&rate=16&play=1',
+    tier: 1, simRes: 160, dyeRes: 256, fidPpt: 5.89, fidWorstPpt: 12.38,
+    ui: { visc: 0.75 },
+  });
+  const ev = noteEvidence(ep18008Shape);
+  assert.deepEqual(ev.solver, {
+    simRes: 160, dyeRes: 256, tier: 1, pxPerTexel: 12.38, tc: 'c4.1.2_t2.0.1', visc: 0.75, rate: 16,
+  });
+  const md = formatNote(note, summarize([ep18008Shape], win), { win, width: 0, now: win.to + 3600_000 });
+  assert.match(md, /- Episode 18008 · Solver · simRes 160, dyeRes 256, tier 1, 12\.38 px\/texel, tc c4\.1\.2_t2\.0\.1, visc 0\.75, rate 16\n/);
 });

@@ -853,7 +853,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     dyeS.domain = domain; dyeS.chart = chart; dyeS.zoom = zoom; dyeS.tier = tier; dyeS.dyeOnlyNow = dyeOnlyNow;
     dyeS.DYE_RES = DYE_RES; dyeS.domHx = domHx; dyeS.domHy = domHy; dyeS.displayFilter = displayFilter; dyeS.stepRate = stepRate;
     dyeS.lastCanvasW = lastCanvasW; dyeS.lastCanvasH = lastCanvasH; dyeS.powerVrD = isPowerVrD();
-    return fluidPlan.dyeRes(devView, dyeS);
+    const res = fluidPlan.dyeRes(devView, dyeS);
+    if (domain && domain.kind === 'H' && chart === 'uhp' && !dyeOnlyNow && displayFilter !== 'bilinear' && stepRate !== 2) {
+      if (devView.isPhone && tier <= 1) return Math.max(512, res);
+      if (!devView.isPhone && devView.isTouch && tier <= 1 && Math.min(lastCanvasW, lastCanvasH) >= 950 && Math.max(domHx, domHy) >= 0.55) {
+        return Math.max(1024, res);
+      }
+    }
+    return res;
   };
 
   function setSimWrap(wrapS, wrapT = wrapS) {
@@ -1178,15 +1185,17 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     // (its size and the options its engine is made with: src/plan-fluid.js, `hypZoomChild`, of the GL context's class)
     const hypChild = fluidPlan.hypZoomChild(ctx.devGl, { glMaxTextureSize }, {});
     const wantDeskHypRes = hypChild.wantDeskHypRes;
-    return ensureChildZoom(
-      hypZoomGL,
-      (z) => { hypZoomGL = z; },
-      createFluidHypZoomGL,
-      wantDeskHypRes,
-      staggered,
-      hypChild.extraOpts,
-      ctx.devGl,
-    );
+    const phoneUhp = !!(ctx.devGl.isPhone && lastRenderChart === 'uhp');
+    const phoneUhpRes = phoneUhp ? Math.min(1792, glMaxTextureSize >= 256 ? glMaxTextureSize : 1792) : 0;
+    const wantRes = phoneUhpRes || fluidPlan.zoomChildDyeRes(ctx.devGl, { desktopRes: wantDeskHypRes });
+    if (hypZoomGL && ctx.devGl.isPhone && (hypZoomGL.dyeRes > 768) !== phoneUhp) {
+      hypZoomGL.dispose();
+      hypZoomGL = null;
+      ctx.lastViewH = null;
+    }
+    if (hypZoomGL || !gl || !ready || lost) return hypZoomGL;
+    hypZoomGL = initChildSolver(createFluidHypZoomGL, wantRes, staggered, hypChild.extraOpts, ctx.devGl);
+    return hypZoomGL;
   }
 
   function ensureSphereZoomGL({ staggered = false } = {}) {
@@ -1879,7 +1888,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
           // (the ink grid while a zoom window is shown: src/plan-fluid.js, `dyeResUnderChild`)
           renderS.childActiveNow = childActiveNow; renderS.chart = chart; renderS.tierR = tierR;
           renderS.wantDyeRes = wantDyeRes; renderS.DYE_RES = DYE_RES;
-          wantDyeRes = fluidPlan.dyeResUnderChild(devView, renderS);
+          if (!(currentDomain.kind === 'H' && chart === 'uhp' && wantDyeRes > DYE_RES)) {
+            wantDyeRes = fluidPlan.dyeResUnderChild(devView, renderS);
+          }
           let resized = false;
           if (wantSimRes !== SIM_RES) { setSimGrid(wantSimRes, true); resized = true; }
           if (wantDyeRes !== DYE_RES) {
@@ -2011,6 +2022,9 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderOut.uhpFold = null;
         renderOut.fidelityChildActive = false; renderOut.fidelityChildSpan = 0;
         renderOut.bloomActive = false; renderOut.bloomPassRef = null;
+        if (currentDomain.kind === 'H' && hypZoomGL && ctx.devGl.isPhone && (hypZoomGL.dyeRes > 768) !== (chart === 'uhp')) {
+          ensureHypZoomGL();
+        }
         if (kindNow === 'E') renderEuclideanBranch(ctx, renderFrame, renderOut);
         else renderHyperbolicBranch(ctx, renderFrame, renderOut);
         const drawn = finishTwoDRender(ctx, renderFrame, renderOut);

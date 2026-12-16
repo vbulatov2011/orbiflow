@@ -13,6 +13,7 @@ import {
   computeBrushNormalization,
   resolveViscosityTuning,
   movingScale,
+  regionPpt,
 } from '../src/fluid-quality.js';
 import { SPHERE_CHARTS, sphereChartGeom, unprojectSphere } from '../src/sphere-chart.js';
 import { createFidelityTracker, fidelityTitle } from '../src/fidelity.js';
@@ -350,4 +351,42 @@ test('a moving picture is drawn smaller by its smear alone, and is whole before 
     assert.ok(most < 0.016, `a quarter of a pixel of smear changes the size by ${most.toFixed(4)} at most`);
   }
   assert.equal(movingScale(50, 1), 1, 'no smaller picture asked for');
+});
+
+test('n-1206-201950: Pixel 10 UHP child plan covers upper 76% width-to-width and keeps UHP as sharp as disc across 444, 3333, 23i, *642 with/without tc', async () => {
+  const { decode } = await import('../src/model.js');
+  const { buildFluidDomain, picToDomMatrix, tcSigOf } = await import('../src/fluid-domain.js');
+  const { tcSet, tcClear, tcParse } = await import('../src/tc-store.js');
+  const views = [
+    ['444', 'k=444&chart=uhp&print=jets', null],
+    ['444+tc', 'k=444&p=012&c=&chart=uhp&print=jets&tc=c4.1.2_t2.0.1&v=0_0.654638262_0.8242276266_1.7617860545&eye=-2.331_-0.115_1_0.376', 'c4.1.2_t2.0.1'],
+    ['3333', 'k=3333&chart=uhp&print=jets', null],
+    ['3333+tc', 'k=3333&chart=uhp&print=jets&tc=c2.1.2_t2.0.1', 'c2.1.2_t2.0.1'],
+    ['23i', 'k=23i&chart=uhp&print=jets', null],
+    ['23i+tc', 'k=23i&chart=uhp&print=jets&tc=c3.1.2_t4.0.3', 'c3.1.2_t4.0.3'],
+    ['*642', 'k=*642&chart=uhp&print=jets', null],
+    ['*642+tc', 'k=*642&chart=uhp&print=jets&tc=c2.0.1_t3.0.1', 'c2.0.1_t3.0.1'],
+  ];
+  try {
+    for (const [label, q, tc] of views) {
+      const m = decode(q);
+      if (tc) tcSet({ ...tcParse(tc), sig: tcSigOf(m) }); else tcClear();
+      const dom = buildFluidDomain(m);
+      const { M } = picToDomMatrix(m, dom);
+      for (const [W, H] of [[390, 390], [421, 421]]) {
+        const plan = computeHypChildPlan('uhp', { W, H, zoom: 1 });
+        assert.ok(plan.wantHalfR >= 0.62, `${label}@${W} expands child halfR to cover sides cleanly (got ${plan.wantHalfR.toFixed(3)})`);
+        const grid = computeViewportPptGrid(dom, 'uhp', {
+          W, H, dpr: 2, zoom: 1, dyeRes: 512, M,
+          hypChild: { active: true, halfR: plan.wantHalfR, dyeRes: 1792, blendWeight: 1, invC: plan.Cinv },
+        });
+        const reg = regionPpt(grid.samples, W, H);
+        assert.ok(grid.worstPpt <= 1.36, `${label}@${W} UHP worstPpt <= 1.36 matching disc (got ${grid.worstPpt.toFixed(2)})`);
+        assert.ok(reg.top <= 1.38 && reg.left <= 1.38 && reg.right <= 1.38 && reg.center <= 1.15 && reg.bottom <= 0.25,
+          `${label}@${W} regions sharp: ${JSON.stringify(reg)}`);
+      }
+    }
+  } finally {
+    tcClear();
+  }
 });

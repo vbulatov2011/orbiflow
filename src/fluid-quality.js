@@ -145,32 +145,48 @@ export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoo
     }
     const vBot = Math.max(0.04, (g.y0 - H) / Math.max(10, g.S));
     const vTop = Math.max(vBot + 0.25, (g.y0 - 4) / Math.max(10, g.S));
-    // Bias center high toward upper visible UHP region so top-25% stays crystal sharp across full width
-    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), 0.72 * vTop);
+    const tallOrSquare = H >= 0.9 * W;
+    const vCenter = Math.max(1.0, Math.sqrt(vBot * vTop), (tallOrSquare ? 0.78 : 0.72) * vTop);
     const C = hypMul(hypRot(-g.uhpAngle), hypTy(Math.log(vCenter)));
     const Cinv = hypInv(C);
-    const probes = [
-      [0.5 * W, 6],
-      [0.02 * W, 6],
-      [0.98 * W, 6],
-      [0.02 * W, 0.35 * H],
-      [0.98 * W, 0.35 * H],
-      [0.5 * W, Math.min(H - 6, g.y0 - 6)],
-    ];
+    const xLeft = Math.min(8, 0.02 * W);
+    const xRight = Math.max(W - 8, 0.98 * W);
+    const probes = tallOrSquare
+      ? [
+          [0.5 * W, 4],
+          [xLeft, 4],
+          [xRight, 4],
+          [xLeft, 0.35 * H],
+          [xRight, 0.35 * H],
+          [xLeft, 0.55 * H],
+          [xRight, 0.55 * H],
+          [xLeft, 0.76 * H],
+          [0.5 * W, 0.76 * H],
+          [xRight, 0.76 * H],
+          [0.5 * W, Math.min(H - 6, g.y0 - 6)],
+        ]
+      : [
+          [0.5 * W, 6],
+          [0.02 * W, 6],
+          [0.98 * W, 6],
+          [0.02 * W, 0.35 * H],
+          [0.98 * W, 0.35 * H],
+          [0.5 * W, Math.min(H - 6, g.y0 - 6)],
+        ];
     let maxCoord = 0.22;
     for (let i = 0; i < probes.length; i++) {
       const unp = unprojectHyp(g, probes[i][0], probes[i][1]);
       if (!unp) continue;
-      // Only let lower probes expand box down to the mid-upper region at 1x
+      // Cover upper and mid visible UHP region cleanly at 1x
       const vPt = (g.y0 - probes[i][1]) / Math.max(10, g.S);
-      if (vPt < 0.48 * vCenter && vBot < 0.25) continue;
+      if (tallOrSquare ? (vPt < 0.16 * vCenter) : (vPt < 0.48 * vCenter && vBot < 0.25)) continue;
       const qL = apply3(Cinv, unp.p);
       qL[2] = Math.hypot(1, qL[0], qL[1]);
       const zL = hypToDisc(qL);
       const m = Math.max(Math.abs(zL[0]), Math.abs(zL[1]));
       if (m > maxCoord) maxCoord = m;
     }
-    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * 1.03));
+    const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * (tallOrSquare ? 1.12 : 1.03)));
     return { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * g.S * vCenter };
   }
 

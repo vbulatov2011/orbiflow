@@ -263,6 +263,7 @@ export const FILES = [
   'unfold/zip-cone-points.mjs',
   'fluid/jets-black-color-cycle-and-cone-disc.mjs',
   'fluid/jets-cusp-veil-and-uhp-substeps.mjs',
+  'fluid/uhp-jets-pixel10-sharpness.mjs',
   'motion/cusped-chain-zoom-to-limit-stays-smooth.mjs',
   'motion/play-way-dial-every-surface.mjs',
   'scrolls/clocks-paint-overlay-and-nearest-scroll-colour.mjs',

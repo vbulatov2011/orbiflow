@@ -5014,3 +5014,47 @@ test('toned sparks use gl.MAX blending, sparser brush emitters, and bounded comp
     env.restore();
   }
 });
+
+test('n-1206-201950: phone UHP Jets upgrades parent to >= 512 and child hypZoomGL to 1792 for sharp coverage while leaving disc unchanged', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.hypZoom': true, 'perf.governor': true });
+    globalThis.screen = { width: 412, height: 915 };
+    globalThis.window = { innerWidth: 412, innerHeight: 915, matchMedia: () => ({ matches: true }) };
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    const m = makeModel(parseSignature('3333'));
+    const dom = buildFluidDomain(m);
+    const picToDom = picToDomMatrix(m, dom);
+
+    // Disc stays on existing phone parent/child budgets (512 child when zoomed)
+    f.setDomain(dom, { preserve: false, burst: false, chart: 'disc' });
+    for (let i = 0; i < 60; i++) {
+      f.render({ W: 390, H: 390, dpr: 2, chart: 'disc', zoom: 2.0, picToDom, tier: 0, playing: true });
+      f.step(1 / 60, { tier: 0, playing: true });
+    }
+    assert.equal(f.stats().dyeRes, 256, 'phone disc parent remains 256');
+    assert.equal(f.getGpuMetrics().childRes, 512, 'phone disc child remains 512');
+
+    // UHP upgrades phone parent to 512 and child hypZoomGL to 1792, keeping <= 1.40 px/texel
+    f.setDomain(dom, { preserve: false, burst: false, chart: 'uhp' });
+    for (let i = 0; i < 60; i++) {
+      f.render({ W: 390, H: 390, dpr: 2, chart: 'uhp', zoom: 1, picToDom, tier: 0, playing: true });
+      f.step(1 / 60, { tier: 0, playing: true });
+    }
+    assert.equal(f.stats().dyeRes, 512, 'phone UHP parent upgrades to 512 at tier <= 1');
+    assert.equal(f.stats().hypZoomActive, true, 'phone UHP child activates');
+    assert.equal(f.getGpuMetrics().childRes, 1792, 'phone UHP child upgrades to 1792');
+    const fid = f.getFidelityMetrics();
+    assert.ok(fid.ppt <= 1.40, `phone UHP settled ppt <= 1.40 matching disc (got ${fid.ppt})`);
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
