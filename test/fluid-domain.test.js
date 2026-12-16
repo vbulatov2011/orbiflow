@@ -1170,19 +1170,19 @@ test('fluidSubstepsForQueue and buildSubstepSplatQueue: substep fast narrow corn
     assert.equal(fluidSubstepsForQueue(q, d, 1 / 60), 2, `${sig}: fast narrow jets trigger 2 substeps at 60 Hz`);
     assert.equal(fluidSubstepsForQueue(q, d, 1 / 120), 1, `${sig}: 120 Hz step stays single-step`);
 
-    const sub0 = buildSubstepSplatQueue(q, 0.5, true);
-    const sub1 = buildSubstepSplatQueue(q, 0.5, false);
-    assert.equal(sub0.length, q.length, `${sig}: first substep retains wells and jets`);
+    const first = buildSubstepSplatQueue(q, 0.5, false);
+    const last = buildSubstepSplatQueue(q, 0.5, true);
+    assert.equal(last.length, q.length, `${sig}: final substep retains wells and jets`);
     const wells = q.filter((p) => p.inkOnly).length;
-    assert.equal(sub1.length, q.length - wells, `${sig}: second substep omits inkOnly wells`);
+    assert.equal(first.length, q.length - wells, `${sig}: first substep omits inkOnly wells`);
     for (let i = 0; i < q.length; i++) {
       if (q[i].inkOnly) continue;
       const origCp = q[i].copies[0];
-      const scaledCp = sub0[i].copies[0];
+      const scaledCp = last[i].copies[0];
       assert.ok(Math.abs(scaledCp.v[0] - origCp.v[0] * 0.5) < 1e-12);
       assert.ok(Math.abs(scaledCp.v[1] - origCp.v[1] * 0.5) < 1e-12);
     }
-    for (const p of sub1) assert.ok(!p.sparks, `${sig}: second substep does not re-spawn sparks`);
+    for (const p of first) assert.ok(!p.sparks, `${sig}: first substep does not spawn sparks`);
   }
 
   for (const sig of ['336', '23∞', '24∞', '33∞', '3333', '2222', '333']) {

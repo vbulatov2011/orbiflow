@@ -20,7 +20,8 @@ import { CHARTS } from '../src/chart.js';
 import { EUCLID_WALLPAPERS, flatFit, modelOfEuclid } from '../src/euclidean.js';
 import { euclidSubtype } from '../src/euclid-chart.js';
 import { createFluidSphereZoomGL } from '../src/fluid-sphere-zoom-gl.js';
-import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createFluidHypZoomGL, HYP_ZOOM_SHADERS, HYP_ZOOM_SPLAT_SHADERS, HYP_ZOOM_INK_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { ZOOM_SPLAT_SHADERS, ZOOM_INK_SHADERS } from '../src/fluid-zoom-gl.js';
 import { readCuspCadence } from '../src/fluid-gl-cusps.js';
 import { createFluidBloomPass } from '../src/fluid-bloom-gl.js';
 import { createHoldGL, createSphereHoldGL } from '../src/fluid-hold-gl.js';
@@ -222,11 +223,11 @@ test('graceful no-op fallback in Node when DOM/WebGL2 is absent', () => {
   }
 });
 
-function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
-  // This file's copy: programs untagged; a float target incomplete when fboFloatComplete is false; uniform blocks bound,
+function createMockWebGL2Env({ fboFloatComplete = true, shaders = null } = {}) {
+  // This file's copy: programs untagged by default; a float target incomplete when fboFloatComplete is false; uniform blocks bound,
   // uniform buffers uploaded and the wrap modes set are counted.
   const { gl, events } = createMockGl({
-    shaders: null,
+    shaders,
     without: ['ONE_MINUS_SRC_ALPHA', 'deleteVertexArray', 'uniform2i'],
     own: (gl, events) => {
       Object.assign(events, { getContextCalls: 0, contextAttrs: null, uniformBlockBindings: 0, uboUploads: 0, wrapModes: [] });
@@ -2141,6 +2142,63 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
     resetFlags();
     clearForcedKnobs();
     env.restore();
+  }
+});
+
+test('zoom children lay fresh ink once while narrow jets still move on every solver substep', () => {
+  const shaders = [FLUID_SHADERS, HYP_ZOOM_SPLAT_SHADERS, HYP_ZOOM_INK_SHADERS, ZOOM_SPLAT_SHADERS, ZOOM_INK_SHADERS];
+  const { viewport: { width: W, height: H }, dpr } = pick('pixel-10')[0];
+  for (const [sig, chart] of [['*642', 'uhp'], ['*248', 'disc'], ['4*2', 'plane']]) {
+    for (const [multiscale, tiles] of [[false, true], [false, false], [true, true], [true, false]]) {
+      const env = createMockWebGL2Env({ shaders });
+      try {
+        setFlags({ 'fluid.inkTiles': tiles });
+        const { gl } = env, { viewport, useProgram, drawArrays } = gl;
+        let size, tag;
+        const curlSizes = [];
+        gl.viewport = (x, y, w, h) => { size = w; viewport(x, y, w, h); };
+        gl.useProgram = p => { tag = p?.tag; useProgram(p); };
+        gl.drawArrays = (...args) => {
+          if (tag === 'CURL_FS') curlSizes.push(size);
+          drawArrays(...args);
+        };
+        const f = createFluidGL(env.overlayCanvas);
+        f.setVisible(true);
+        f.setTuning({ multiscale });
+        const model = makeModel(parseSignature(sig)), dom = buildFluidDomain(model);
+        const hyp = dom.kind === 'H', prefix = hyp ? 'HYP_ZOOM_' : 'ZOOM_';
+        f.setDomain(dom, { burst: false, preserve: false, chart });
+        const view = { W, H, dpr, chart, picToDom: picToDomMatrix(model, dom), zoom: chart === 'uhp' ? 1 : 4, playing: true };
+        for (let i = 0; i < 12; i++) f.render(view);
+        assert.ok(hyp ? f.stats().hypZoomActive : f.stats().zoomActive, sig);
+        const push = { kind: dom.kind, radius: 0.01, dyeRadius: 0.01, color: [0.4, 0.7, 0.8],
+          ...(hyp ? { copies: [{ q: [0, 0, 1], v: [2, 0] }] } : { uv: [0.5, 0.5], v: [2, 0] }) };
+        const draws = env.events.drawsByTag;
+        const count = name => draws.get(prefix + name + '_FS') || 0;
+        for (const hz of [120, 60]) {
+          const stepClock = { ms: 0, steps: 0, childMs: 0, childSteps: 0 };
+          const label = sig + ' multiscale=' + multiscale + ' tiles=' + tiles + ' Hz=' + hz;
+          f.queueSplat(push);
+          f.queueSplat({ ...push, inkOnly: true });
+          draws.clear();
+          curlSizes.length = 0;
+          f.step(1 / hz, { playing: true, stepClock });
+          const steps = hz === 60 ? 2 : 1;
+          assert.equal(stepClock.steps, steps, label);
+          assert.equal(stepClock.childSteps, steps, label);
+          assert.ok(Math.abs(stepClock.childMs - 1000 / hz) < 1e-6, label);
+          assert.equal(count('SPLAT_VEL'), multiscale ? steps : 0, label);
+          const tiled = tiles && !multiscale;
+          assert.equal(count('INK'), tiled ? 1 : 0, label);
+          assert.equal(count('SPLAT_DYE'), tiled ? 0 : 1, label);
+          assert.deepEqual(curlSizes, Array(steps).fill(f.stats().simRes), label);
+          f.render(view);
+        }
+      } finally {
+        resetFlags();
+        env.restore();
+      }
+    }
   }
 });
 

@@ -712,6 +712,7 @@ export function createFluidHypZoomGL(
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
+        if (opts && opts.velOnly) return;
         const useCoarseSplat = st.multiscale && !dyeOnly && DYE_RES >= 1024 && ensureHiResSplatHelper();
         const splatRes = useCoarseSplat ? splatTmpFbo.size : DYE_RES;
         gl.useProgram(splatDyeP.prog);

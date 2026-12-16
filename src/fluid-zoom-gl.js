@@ -523,17 +523,19 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
           rt.blit(vel.write.fbo, SIM_RES);
           vel.swap();
         }
-        gl.useProgram(splatDyeP.prog);
-        gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
-        rt.setUniform2i(splatDyeP.u.uSize, DYE_RES, DYE_RES);
-        gl.uniform2f(splatDyeP.u.uOrigin, originX, originY);
-        gl.uniform1f(splatDyeP.u.uSpan, span);
-        bindSymUniforms(splatDyeP.u);
-        gl.uniform1i(splatDyeP.u.uSplatCount, count);
-        gl.uniform4fv(splatDyeP.u.uSplatUVR, splatUvrBuf);
-        gl.uniform4fv(splatDyeP.u.uSplatColH, splatColHBuf);
-        rt.blit(dye.write.fbo, DYE_RES);
-        dye.swap();
+        if (!(opts && opts.velOnly)) {
+          gl.useProgram(splatDyeP.prog);
+          gl.uniform1i(splatDyeP.u.uTarget, dye.read.attach(0));
+          rt.setUniform2i(splatDyeP.u.uSize, DYE_RES, DYE_RES);
+          gl.uniform2f(splatDyeP.u.uOrigin, originX, originY);
+          gl.uniform1f(splatDyeP.u.uSpan, span);
+          bindSymUniforms(splatDyeP.u);
+          gl.uniform1i(splatDyeP.u.uSplatCount, count);
+          gl.uniform4fv(splatDyeP.u.uSplatUVR, splatUvrBuf);
+          gl.uniform4fv(splatDyeP.u.uSplatColH, splatColHBuf);
+          rt.blit(dye.write.fbo, DYE_RES);
+          dye.swap();
+        }
         didAny = true;
         count = 0;
         hasPush = false;

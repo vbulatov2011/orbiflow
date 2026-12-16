@@ -21379,3 +21379,24 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. Restored `docs/` and `src/geo-worker-data.js` clean before commit; never called `tools/golden-frames.mjs`. Not run: full `npm run gate`, physical Pixel 10 / iPad / Mac hardware, real Safari/WebKit, and post-publish collector `agent.md` comparison.
 
 **Waiting for his look** on [OF Band](https://yaroslavvb.github.io/orbiflow/#k=of&chart=band), [f∗ Band](https://yaroslavvb.github.io/orbiflow/#k=f*&chart=band), [ff Band](https://yaroslavvb.github.io/orbiflow/#k=ff&chart=band), [f× Band](https://yaroslavvb.github.io/orbiflow/#k=fx&chart=band), and [∗642 Clocks Band](https://yaroslavvb.github.io/orbiflow/#k=*642&chart=band&print=clocks) (also mirrored at `https://spacesheep.dev/@yaroslavvb/orbiflow#k=of&chart=band`) · Pixel 10 Pro XL / iPad / Desktop.
+
+## Wed 16 Dec 2026 · Hub #267 · One dye injection per Jets frame
+
+> continue working to reduce skips
+>
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**What to fix first.** On 9bebab3, ten Pixel 10 ∗642 Jets upper half-plane Play episodes had 426 skips and zero pops in 2,214 frames (192.41 and 0 per thousand). Episode 25818 had 63 skips in 264 frames. Both the main and zoom grids ran 526 steps over 263 timed frames. The queue age reached 79 ms. Those figures narrow the search to sustained work, but cannot assign a particular skip to a shader.
+
+**Class.** Fast narrow jets split a solver interval in two to keep the flow stable. Their first push retained its colour even though the main grid deferred new ink to the final push. Without packed ink to reuse, the zoom grid fell back to colouring the whole grid once and then laid the ordinary ink as well. The first step now borrows the parent velocity or, for multiscale, pushes just the child velocity. The zoom draw also invalidates the parent's cached viewport. This covers hyperbolic and flat zoom grids. The sphere does not subdivide here. The separately paced cusp solver is unchanged.
+
+- Principle 0. Checked ∗642, ∗248 and 4∗2 at 60 and 120 Hz with one and two velocity grids and both tiled and fallback colour. Browser coverage includes narrow and wide jets and cusps.
+- Principle 4. Kept the 1,792-square zoom grid and 775-square picture on the Pixel 10 replay. Inspected the settled pair and 80 early layout stills in both themes across five Chromium sizes.
+- Principle 7. Both half-steps continue transporting existing dye. The clock matches the single step. Applying ink once can slightly reduce local brightness where it was previously added twice.
+- Principle 8. Four stepped frames lost four full 1,792-square dye draws. They retained four tiled draws and eight child transport draws. On the mini a guarded Chromium replay alternated the old and new code in reverse order for the second pair. Each 60-frame sample took 120 solver steps. Draws fell from 2,784 to 2,724. Median waits for the forced GPU readback went from 11.7 and 11.9 ms to 7.6 and 9.5 ms. One new p95 reached 22.6 ms versus 15.8 and 17.6 ms before. The timings describe a shared test machine. Phone frame rates remain unverified.
+- Principle 10. The new regression failed with two deposits at 60 Hz and passed with one. The pressure passes now use the parent viewport after child draws. A large viewport alone did not prove extra fragment work on a smaller target.
+- Principle 11. On the combined band release, 158 focused unit checks and 23 Chromium checks passed on the mini. No full gate, physical phone, iPad or Safari run. Compare the same device, view and Play speed after release.
+
+**Remaining ghosting.** On c6aa6b0 three iPad ∗2223 disc drags had 5 skips and 8 pops in 1,155 frames (4.33 and 6.93 per thousand). The meter flagged 15 of 466 moving frames, all covered. The six saved warnings across drags and views on that surface had steps over twice the previous usable travel. Spacing was already 1.15–1.32 CSS px. Doubling the samples left the model's predicted visibility unchanged in all six. This calls for a closer look at acceleration and the actual path. These are different views from the earlier Pixel sample and do not measure its improvement.
+
+**Waiting for his look** · Pixel 10, [∗642 Jets in the upper half-plane on Play](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_1.5054264427_1.5171580805_1.2173748271&play=1).

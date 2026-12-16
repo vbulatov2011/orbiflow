@@ -1434,7 +1434,7 @@ export function fluidSubstepsForQueue(queue, domain, dt = 1 / 60) {
 
 /**
  * Build per-substep splat queue copies with velocity scaled by `velScale`.
- * Wells (`inkOnly`) and spark emission (`sparks`) are kept only on the first
+ * Wells (`inkOnly`) and spark emission (`sparks`) are kept only on the final
  * substep (`includeOnce === true`) so ink wells and particle spawns keep their
  * once-per-frame rate.
  */
