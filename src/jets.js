@@ -1033,7 +1033,8 @@ export function buildJets(model, domain, sc = null) {
   // (a colouring or a timing is on: the nozzles are those of the surface's own piece, each laid once in every copy
   // of it that the fluid's piece holds)
   const tc = domain.tc || null;
-  const nozzles = tc ? tcNozzles(tc, jetNozzles(model, tc.base, sc, tc), domain.mid) : jetNozzles(model, domain, sc);
+  const sources = jetNozzles(model, tc ? tc.base : domain, sc, tc);
+  const nozzles = tc ? tcNozzles(tc, sources, domain.mid) : sources;
   const maxJets = tc ? TC_MAX_JETS : MAX_JETS, maxWells = tc ? TC_MAX_WELLS : MAX_WELLS;
   const lost = [];
   const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
@@ -1221,7 +1222,8 @@ export function buildJets(model, domain, sc = null) {
       }
     }
     keptWells.forEach((w, i) => { w.index = i; });
-    return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells: keptWells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text } };
+    const coverage = { sources: sources.length, copies: tc.N, expected: sources.length * tc.N, placed: jets.length };
+    return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells: keptWells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text, coverage } };
   }
   return { kind: K, key: domain.key || '', radius: jetRadius(domain), jets, wells };
 }

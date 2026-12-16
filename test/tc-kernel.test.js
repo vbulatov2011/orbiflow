@@ -106,6 +106,13 @@ test('the plane: ∗632, 333, 632, ∗442 and a torus under colours and times', 
   tcClear();
 });
 
+test('the placement meter counts every requested nozzle before applying the copy budget', () => {
+  try {
+    const { js } = lay('*632', 'g1_p6.103254.120453_t2.1.0');
+    assert.deepEqual(js.tc.coverage, { sources: 3, copies: 24, expected: 72, placed: js.jets.length });
+  } finally { tcClear(); }
+});
+
 test('Clocks to Jets on ** keeps a complete orbit of six permutations at six times', () => {
   try {
     for (const parts of [6, 7]) {

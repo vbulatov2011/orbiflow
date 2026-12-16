@@ -1691,6 +1691,7 @@ export function createFluidLoop(deps) {
     if (!jetSet) return null;
     return {
       on: isJetsOn(), clock: jetClock, kind: jetSet.kind, radius: jetSet.radius,
+      ...(jetSet.tc?.coverage ? { coverage: { ...jetSet.tc.coverage } } : null),
       programme: jetSet.waves ? 'waves' : 'jets', step: jetSet.step || 0, unit: jetSet.unit || 0,
       jets: jetSet.jets.map((j) => ({
         name: j.name, kind: j.kind, order: j.order === Infinity ? 'inf' : j.order || 0, f: j.fi, ink: j.ink,
