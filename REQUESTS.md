@@ -19991,3 +19991,12 @@ Use the line Play would follow and place the opening eye on it. A vertical wheel
 Two screenshots, 17:38:46 and 17:38:53. Nearby same-hash recording at 17:38:21 on 79b71dc had zoom detail active, 224 velocity and 1024 dye at 1.037. Its timing does not establish either exact frame.
 
 10. Measure coverage before changing it. The actual display shader, given contrasting coarse and fine textures, sampled at 64 angles on each of three radii, reads 255/255 at the top and 0/255 at the bottom for the observed 5.657-unit window. The conformal scale at matched radii is identical.
+
+The original detail window was centered on twelve o'clock. Its horizontal span was smaller than the six-unit dye period. At 2048 samples the top saw about 362 samples per strip unit while the bottom fell back to about 171. Center the window on one complete color and time repeat with a guard band. Reuse the same periodic lookup at every angle, including the shutter.
+
+- Principle 0. Sweep all seven ring friezes and the supplied twelve-copy pattern at two offsets. Resolution estimates for 473 views on each of two screen profiles are in [The State of Sharpness](https://spacesheep.dev/@yaroslavvb/the-state-of-sharpness).
+- Principle 3. Use the same period in stationary and moving draws. Check phase at 0, 2 and 6 strip units and the blend at 3.
+- Principle 7. Preserve the color assignment and angular scale. A turn spans 16 units, so the six-unit dye period still allows a color discontinuity at the bottom. Radial stretching also remains.
+- Principle 8. The same fine texture now gives 256 samples per strip unit around the ring, trading some of the former top density for coverage. No extra simulation.
+- Principle 10. All 192 GPU probes receive fine samples once the child is active. The meter skips the hole and outside of the strip. Catalog estimates are parent-grid predictions at the previous openings, not hardware measurements.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the conformal ring](https://yaroslavvb.github.io/orbiflow/#k=*22i&chart=ring&print=jets&tc=p3.021.102.012_t2.0.0.1&v=0.2508167_0_0&z=1.037).

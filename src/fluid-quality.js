@@ -292,7 +292,7 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
 // Largest screen step made by a texel on one face. The face spans [-1,1].
 // Normalizing its direction contributes |p[i]|. The chart stretches the
 // radial and tangential directions equally except on the globe and Lambert.
-function cubeStepCss(g, inverse, p, world, faceRes, scale) {
+export function cubeStepCss(g, inverse, p, world, faceRes, scale) {
   const ax = Math.abs(world[0]), ay = Math.abs(world[1]), az = Math.abs(world[2]);
   const i = ax >= ay && ax >= az ? 0 : ay >= az ? 1 : 2;
   const a = world[i], z = p[2];
@@ -439,13 +439,19 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       if (!ec || !unp || !unp.p) return parentPpt;
       const wx = unp.p[0], wy = unp.p[1];
       const xm0 = Vi[0] * wx + Vi[1] * wy + Vi[2], xm1 = Vi[3] * wx + Vi[4] * wy + Vi[5];
-      if (xm0 >= ec.originX + 0.02 * ec.span && xm0 <= ec.originX + 0.98 * ec.span && xm1 >= ec.originY + 0.02 * ec.span && xm1 <= ec.originY + 0.98 * ec.span) {
+      // On the ring every angular copy samples the same complete ink
+      // period. The solver can still be holding a flat strip while fading.
+      const wrapped = Ge.chartId === 3 && eMax < 0.85 * ec.span;
+      if ((wrapped || (xm0 >= ec.originX + 0.02 * ec.span && xm0 <= ec.originX + 0.98 * ec.span)) &&
+          xm1 >= ec.originY + 0.02 * ec.span && xm1 <= ec.originY + 0.98 * ec.span) {
         return blendWithChildPpt(parentPpt, (ec.span / ec.dyeRes) * sc * dpr, ec.blendWeight ?? 1);
       }
       return parentPpt;
     };
 
-    const centerUnp = unprojectEuclid(Ge, Ge.cx, Ge.cy);
+    // The centre of the ring is a hole. Measure at its middle radius,
+    // and omit points beyond the two rims when estimating screen pitch.
+    const centerUnp = unprojectEuclid(Ge, Ge.cx, Ge.cy - (Ge.chartId === 3 ? Ge.ringMid : 0));
     const centerPpt = Ge.chartId === 3
       ? evalEuclidSample(centerUnp, Ge.ringMid / Ge.ringKappa)
       : Ge.chartId === 4
@@ -457,6 +463,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       for (let ix = 0; ix < gridN; ix++) {
         const sx = ((ix + 0.5) / gridN) * W;
         const unp = unprojectEuclid(Ge, sx, sy);
+        if (Ge.chartId === 3 && unp && Math.abs(Vi[3] * unp.p[0] + Vi[4] * unp.p[1] + Vi[5]) > (domain.stripHalf || 1.5)) continue;
         const sc = unp ? euclidScaleAt(Ge, unp.p) : 0;
         if (sc > 0) samples.push({ sx, sy, ppt: evalEuclidSample(unp, sc) });
       }

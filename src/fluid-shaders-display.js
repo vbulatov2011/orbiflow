@@ -1193,6 +1193,37 @@ export const E_CHART_UNPROJECT_GLSL = `  vec2 wp = vec2(0.0), dLp = vec2(0.0);
   vec2 xm = xmOf(uVi0, uVi1, wp, uEuclidChart == 4 ? 0.0 : 1.0) + (uEuclidChart == 4 ? roCenter : vec2(0.0));
   if (uFrieze != 0 && !applyFriezeRimE(abs(xm.y), localScale, uEuclidChart != 2, uEuclidChart == 2, rimCov, rimSoft)) discard;`;
 
+// The normal display and its shutter must look up the same fine dye. A ring
+// uses the true translation of the ink (including Time + Color). The child
+// evolves locally, so the two copies can differ slightly. Crossfade across
+// their overlap, entirely inside the child’s full-weight interior.
+export const E_CHILD_DYE_GLSL = `
+vec4 applyChildDyeE(vec4 baseDye, vec2 xmW, float mag) {
+  if (uChildRect.w > 0.001 && uChildDyeRes > 1.0) {
+    vec2 cUv = (xmW - uChildRect.xy) * uChildRect.z;
+    float shift = 0.0, weight = 0.0;
+    if (uEuclidChart == 3) {
+      float period = abs(uE1.x) * uChildRect.z;
+      if (period > 0.0 && period < 0.85) {
+        float dx = (fract((cUv.x - 0.5) / period + 0.5) - 0.5) * period;
+        cUv.x = 0.5 + dx;
+        float halfW = 0.5 * period;
+        float overlap = min(0.05 * period, 0.425 - halfW);
+        weight = 0.5 * smoothstep(halfW - overlap, halfW, abs(dx));
+        shift = sign(dx) * period;
+      }
+    }
+    if (cUv.x > 0.004 && cUv.x < 0.996 && cUv.y > 0.004 && cUv.y < 0.996) {
+      float edge = smoothstep(0.004, 0.075, min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y)));
+      vec4 childCol = childDyeAtE(cUv, mag);
+      if (weight > 0.0) childCol = mix(childCol, childDyeAtE(cUv - vec2(shift, 0.0), mag), weight);
+      return mix(baseDye, childCol, edge * uChildRect.w);
+    }
+  }
+  return baseDye;
+}
+`;
+
 export const DISPLAY_E_FS = GLSL_HDR + E_CHART_UNIFORMS_GLSL + `uniform int uFilter;
 uniform vec3 uScreenToUvX;
 uniform vec3 uScreenToUvY;
@@ -1281,17 +1312,10 @@ vec4 sampleDyeE(sampler2D tex, vec2 uv, float res, int frieze, int filt, float m
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
 }
-vec4 applyChildDyeE(vec4 baseDye, vec2 xmW, float mag) {
-  if (uChildRect.w > 0.001 && uChildDyeRes > 1.0) {
-    vec2 cUv = (xmW - uChildRect.xy) * uChildRect.z;
-    if (cUv.x > 0.004 && cUv.x < 0.996 && cUv.y > 0.004 && cUv.y < 0.996) {
-      float edge = smoothstep(0.004, 0.075, min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y)));
-      vec4 childCol = sampleDyeChild(uChildDye, cUv, uChildDyeRes, uFilter, mag);
-      return mix(baseDye, childCol, edge * uChildRect.w);
-    }
-  }
-  return baseDye;
+vec4 childDyeAtE(vec2 cUv, float mag) {
+  return sampleDyeChild(uChildDye, cUv, uChildDyeRes, uFilter, mag);
 }
+` + E_CHILD_DYE_GLSL + `
 vec4 sampleUvAndChildE(vec2 uvRaw, vec2 xmPos, int frieze, int filt, float mag, float ppt, float simTime, bool applyChild) {
   if (frieze == 0 && beyondRosette(uvRaw)) return vec4(0.0);
   vec2 uvl = frieze == 0 ? fract(uvRaw) : vec2(fract(uvRaw.x), clamp(uvRaw.y, 0.001, 0.999));

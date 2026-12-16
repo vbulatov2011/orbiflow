@@ -35,8 +35,8 @@ void main() {
 }`;
 
 // Hub #253. Map one full turn of the *22i ring to 64 columns, sampling
-// near both rims and along the middle. A white child on a black parent
-// reveals the fine-grid contribution independently of the moving dye.
+// near both rims and along the middle. A solid red channel on a black
+// parent reveals the fine-grid contribution independently of moving dye.
 const ring = DISPLAY_E_FS.replace('void main()', 'void displayFrame()') + `
 void main() {
   vec2 world = vec2((gl_FragCoord.x - 32.5) * 0.25 - 0.2508167, (gl_FragCoord.y - 1.5) * 1.45);
@@ -106,7 +106,14 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
   }
 
   const zoom = use(vs, ringFs);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([255, 255, 255, 255]));
+  // On [-4,4], green repeats every six units. Blue is a ramp so the
+  // overlap at x=3 must blend the two different ends to their midpoint.
+  const ink = new Uint8Array(2048 * 4);
+  for (let x = 0; x < 2048; x++) {
+    const u = (x + 0.5) / 2048, angle = 2 * Math.PI * (8 * u - 4) / 6;
+    ink.set([255, Math.round(127.5 * (1 + Math.cos(angle))), Math.round(255 * u), 255], x * 4);
+  }
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 2048, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, ink);
   gl.uniform1i(zoom('uEuclidChart'), 3);
   gl.uniform1i(zoom('uFrieze'), 1);
   gl.uniform2f(zoom('uE1'), 6, 0);
@@ -117,9 +124,12 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
     const pixels = new Uint8Array(w * 3 * 4);
     gl.readPixels(0, 0, w, 3, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
     const weights = pixels.filter((_, i) => i % 4 === 0);
-    return { low: Math.min(...weights), high: Math.max(...weights), top: weights[w + 32], bottom: weights[w] };
+    const green = [33, 41, 57].map(x => pixels[4 * (w + x) + 1]); // x ≈ 0, 2, 6
+    const seam = pixels[4 * (w + 45) + 2];
+    return { low: Math.min(...weights), high: Math.max(...weights), top: weights[w + 32], bottom: weights[w], green, seam };
   }
-  const band = coverage(2 ** 2.5, -3.071495080779066); // actual window at z=1.037
+  const band = coverage(2 ** 2.5, -3.071495080779066); // old window at z=1.037
+  const fixed = coverage(8, -4); // full six-unit colour and time period plus guard
 
   // The first picture strip in fidelity-gl.js starts at row 260. Keep
   // its RGB samples even when the ridge measurement writes zero alpha.
@@ -155,15 +165,19 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
     return { rgbOK, low: Math.min(...alpha), high: Math.max(...alpha) };
   }
   const ridges = ['x', 'y'].map(axis => ({ axis, aligned: pairs(axis, 0), shifted: pairs(axis, 1) }));
-  return { themes, ridges, edge, amplitude, band };
+  return { themes, ridges, edge, amplitude, band, fixed };
 }
 
 section('Zoomed Jets fringes stay absent when a smooth edge moves one pixel', async () => {
   const context = await browser.newContext(contextOf(pick('pixel-10')[0]));
   try {
     const page = await context.newPage();
-    const { themes, ridges, edge, amplitude, band } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS, anchor, ring]);
+    const { themes, ridges, edge, amplitude, band, fixed } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS, anchor, ring]);
     ok(band.top === 255 && band.bottom === 0, 'the ring probe detects a fine window covering only the top', JSON.stringify(band));
+    ok(fixed.low === 255, 'the same fine ink covers all 64 angles along all three *22i radii', JSON.stringify(fixed));
+    const [zero, two, six] = fixed.green;
+    ok(Math.abs(zero - six) <= 1 && zero - two > 180 && Math.abs(fixed.seam - 127.5) < 2,
+      'the *22i child repeats the six-unit Time + Color period and blends across its join', JSON.stringify(fixed));
     ok(edge <= 1 && amplitude > 0 && amplitude < 64,
       'the zoom dye anchor keeps a shared edge still and damps a 34 px ripple', JSON.stringify({ edge, amplitude }));
     for (const result of themes) {

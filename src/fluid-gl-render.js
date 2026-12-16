@@ -9,7 +9,7 @@ import { defineFlag, flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc, det as hypDet } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, inkBaseGLSL, inkOverGLSL } from './fluid-shaders-common.js';
-import { DISPLAY_VS, SHADE_FLUID_GLSL, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL } from './fluid-shaders-display.js';
+import { DISPLAY_VS, SHADE_FLUID_GLSL, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL, E_CHILD_DYE_GLSL } from './fluid-shaders-display.js';
 import { SRGB_GLSL, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, deleteFbo } from './gl-utils.js';
 import {
   CHILD_PPT_THRESHOLD,
@@ -142,18 +142,11 @@ vec4 sampleDyeBilinear(sampler2D tex, vec2 uv, float res, int frieze, float lod)
   vec2 tc = frieze != 0 ? vec2(uv.x, clamp(uv.y, eps, 1.0 - eps)) : uv;
   return clamp(textureLod(tex, tc, lod), vec4(0.0), vec4(1.0));
 }
-vec4 applyChildBilinear(vec4 baseDye, vec2 xmW) {
-  if (uChildRect.w > 0.001 && uChildDyeRes > 1.0) {
-    vec2 cUv = (xmW - uChildRect.xy) * uChildRect.z;
-    if (cUv.x > 0.004 && cUv.x < 0.996 && cUv.y > 0.004 && cUv.y < 0.996) {
-      float eps = 0.5 / max(1.0, uChildDyeRes);
-      float edge = smoothstep(0.004, 0.075, min(min(cUv.x, 1.0 - cUv.x), min(cUv.y, 1.0 - cUv.y)));
-      vec4 childCol = clamp(textureLod(uChildDye, clamp(cUv, vec2(eps), vec2(1.0 - eps)), 0.0), vec4(0.0), vec4(1.0));
-      return mix(baseDye, childCol, edge * uChildRect.w);
-    }
-  }
-  return baseDye;
+vec4 childDyeAtE(vec2 cUv, float mag) {
+  float eps = 0.5 / max(1.0, uChildDyeRes);
+  return clamp(textureLod(uChildDye, clamp(cUv, vec2(eps), vec2(1.0 - eps)), 0.0), vec4(0.0), vec4(1.0));
 }
+` + E_CHILD_DYE_GLSL + `
 vec4 evalTapEShut(vec2 xmPos, int frieze, float lod) {
   vec2 uvRaw = vec2(uInv.x * xmPos.x + uInv.y * xmPos.y, uInv.z * xmPos.x + uInv.w * xmPos.y + (frieze != 0 ? 0.5 : 0.0));
   if (frieze == 0 && beyondRosette(uvRaw)) return vec4(0.0);
@@ -161,7 +154,7 @@ vec4 evalTapEShut(vec2 xmPos, int frieze, float lod) {
   float sf = 1.0;
   vec2 baseUv = uSkipSymFold != 0 ? uvl : foldSymEWithSeam(uvl, frieze, sf);
   vec4 tc = sampleDyeBilinear(uDye, baseUv, float(uDyeRes), frieze, lod);
-  return uChildRect.w > 0.001 ? applyChildBilinear(tc, xmPos) : tc;
+  return uChildRect.w > 0.001 ? applyChildDyeE(tc, xmPos, 0.0) : tc;
 }
 ` + E_CHART_SCREEN_GLSL + inkBaseGLSL('euclidInkBase') + inkOverGLSL('shadeEuclidInkOver', true);
 const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
@@ -1211,7 +1204,13 @@ export function renderEuclideanBranch(ctx, frame, out) {
   let camX = Vi[2];
   let camY = Vi[5];
   let wantSpan;
-  if (euclidChartId === 2 && Ge) {
+  if (euclidChartId === 3) {
+    // A turn still spans the whole strip when magnified. Keep one full
+    // dye period and the full strip height in the child, fixed to the ink.
+    // Even at the 3% snap hysteresis limit, both fit inside its inner 85%.
+    camX = camY = 0;
+    wantSpan = 1.25 * eMax;
+  } else if (euclidChartId === 2 && Ge) {
     const uc = unprojectEuclid(Ge, cx, cy);
     if (uc && uc.z) {
       let wx = Vi[0] * uc.z[0] + Vi[1] * uc.z[1] + Vi[2];
@@ -1273,6 +1272,11 @@ export function renderEuclideanBranch(ctx, frame, out) {
     );
   }
 
+  if (euclidChartId === 3 && zoomChildOn) {
+    // A flat-strip window may still be fading out after a chart switch.
+    const rc = ctx.zoomGL.rect();
+    zoomChildOn = eMax < 0.85 * rc.span && Math.abs(rc.originY + 0.5 * rc.span) + currentDomain.stripHalf <= 0.425 * rc.span;
+  }
   beginTwoDBloomScene(ctx, frame, out, currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0);
 
   const invE = currentDomain.inv;

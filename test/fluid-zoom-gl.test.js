@@ -2,7 +2,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, parseSignature } from '../src/model.js';
-import { buildFluidDomain } from '../src/fluid-domain.js';
+import { buildFluidDomain, tcSigOf } from '../src/fluid-domain.js';
+import { tcClear, tcParse, tcSet } from '../src/tc-store.js';
+import { EUCLID_FRIEZES } from '../src/euclidean.js';
+import { computeViewportPptGrid } from '../src/fluid-quality.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import { ZOOM_SHADERS, ZOOM_SPLAT_SHADERS, snapZoomWindow, createFluidZoomGL } from '../src/fluid-zoom-gl.js';
@@ -316,6 +319,47 @@ test('fluid-zoom-gl supports Friezes (22i) and Rosettes (. / *3.) including 1x v
 
     zg.dispose();
   } finally {
+    env.restore();
+  }
+});
+
+test('the ring keeps every frieze period under the same grid through turns and zooms', () => {
+  const env = createMockWebGL2();
+  env.gl.scissor = () => {};
+  try {
+    setFlags({ 'fluid.bloom': false });
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'desktop_high' });
+    f.setVisible(true);
+    const size = { W: 1705, H: 1082, dpr: 2 };
+    for (const sig of [...EUCLID_FRIEZES, '*22i + TC']) {
+      const tc = sig.endsWith('TC'), m = makeModel(parseSignature(tc ? '*22i' : sig));
+      if (tc) tcSet({ ...tcParse('p3.021.102.012_t2.0.0.1'), sig: tcSigOf(m) });
+      const domain = buildFluidDomain(m);
+      assert.equal(domain.e1[0], tc ? 6 : 2, sig);
+      f.setDomain(domain, { preserve: false, burst: false });
+      for (const [zoom, offset] of [[tc ? 1.037 : 1.5, -0.2508167], [2.4, 4.25]]) {
+        const Vi = [1, 0, offset, 0, 1, 0, 0, 0, 1];
+        const frame = { ...size, chart: 'ring', zoom, picToDom: { kind: 'E', Vi }, dark: true };
+        for (let i = 0; i < 8; i++) { f.step(1 / 60); f.render(frame); }
+        const u = env.events.uniformsByTag.get('DISPLAY_E_FS');
+        const [originX, originY, invSpan, blend] = u.uChildRect, span = 1 / invSpan;
+        assert.ok(blend > 0 && span * 0.85 > Math.max(domain.e1[0], 2 * domain.stripHalf), sig);
+        assert.equal(originX, -span / 2, sig);
+        assert.equal(originY, -span / 2, sig);
+        if (tc) assert.equal(span, 8, 'the 12-copy view uses the window measured by the GPU check');
+        const ec = { active: true, originX, originY, span, dyeRes: u.uChildDyeRes, blendWeight: 1 };
+        const opts = { ...size, zoom, Vi, subtype: 'frieze', dyeRes: u.uDyeRes, gridSize: 9 };
+        const plain = computeViewportPptGrid(domain, 'ring', opts);
+        const fine = computeViewportPptGrid(domain, 'ring', { ...opts, euclidChild: ec });
+        const gain = fine.centerPpt / plain.centerPpt;
+        assert.ok(gain < 1 && fine.samples.length > 4, sig);
+        assert.ok(fine.samples.every(({ ppt }, i) => Math.abs(ppt / plain.samples[i].ppt - gain) < 1e-6),
+          sig + ' every visible location receives the same improvement at its radius');
+      }
+    }
+  } finally {
+    tcClear();
+    resetFlags();
     env.restore();
   }
 });
