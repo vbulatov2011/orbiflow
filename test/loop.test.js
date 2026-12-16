@@ -162,6 +162,21 @@ test('loop.js wraps spans in perf.js, supports perfSpan:false containers and gpu
   }
 });
 
+test('loop reports the timestamp and draw interval separately from the end marker', () => {
+  const h = makeHarness();
+  let observed;
+  const lp = createFrameLoop({ ...h.opts, onFrameEnd: (...args) => { observed = args; } });
+  try {
+    lp.registerStage('draw', () => { h.advance(2); lp.armFrameEnd(7); });
+    lp.request('one frame');
+    h.stepFrame(1100);
+    h.flushFrameEnd(1130);
+    assert.deepEqual(observed, [7, 1130, 1100, 1100, 1102]);
+  } finally {
+    lp.close();
+  }
+});
+
 test('loop.js later() runs post-frame after onFrameEnd, deduplicates keys, and respects budget slicing', () => {
   const h = makeHarness(0);
   const perf = createPerf({ now: h.now });

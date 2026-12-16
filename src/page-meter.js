@@ -881,8 +881,8 @@ export function createPageMeter(deps) {
       if (syncMon.handed(t, late, rafLagMs)) syncChanged();
     },
     onClockEvent: (t, restedMs) => { if (syncMon.clock(t, restedMs)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
-    onFrameEnd: (n, at) => {
-      if (syncMon.ended(n, at, frameNote)) syncChanged();
+    onFrameEnd: (n, at, drawT, start, end) => {
+      if (syncMon.ended(n, at, frameNote, drawT, start, end)) syncChanged();
       syncRebuildsSeen = sceneStats.fullRebuilds;
       // At 120 Hz the meter waits for a beat with no draw. During slow Play every
       // callback can need a draw, so that beat may never come. After timing the

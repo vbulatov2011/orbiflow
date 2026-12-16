@@ -89,7 +89,7 @@ export function createFrameLoop(initialOpts = {}) {
   let expiredSlots = 0;
   // Only time work we ran. Neither waiting for a posted task nor a GPU
   // result arriving later establishes that JavaScript was busy.
-  let drawStart = 0, drawEnd = 0, drainStart = 0, drainEnd = 0;
+  let drawT = -1, drawStart = 0, drawEnd = 0, drainStart = 0, drainEnd = 0;
   const overlap = (start, end, t, until) => Math.max(0, Math.min(end, until) - Math.max(start, t));
   let idleSlackTimer = 0;
   let anonSlackSeq = 0;
@@ -146,7 +146,7 @@ export function createFrameLoop(initialOpts = {}) {
   function ensureFrameEnd() {
     if (!frameEnd) {
       frameEnd = makeFrameEnd((serial, at) => {
-        if (onFrameEnd) onFrameEnd(serial, at);
+        if (onFrameEnd) onFrameEnd(serial, at, drawT, drawStart, drawEnd);
       });
     }
     return frameEnd;
@@ -436,6 +436,7 @@ export function createFrameLoop(initialOpts = {}) {
         }
       }
       frameCount++;
+      drawT = t;
       drawStart = startedAt;
       drawEnd = now();
     }
@@ -566,6 +567,7 @@ export function createFrameLoop(initialOpts = {}) {
     slackByKey.clear();
     expiredSlots = 0;
     slackDeadline = Infinity;
+    drawT = -1;
     drawStart = drawEnd = drainStart = drainEnd = 0;
     slackScheduled = false;
     slackWaitingNextFrame = false;
