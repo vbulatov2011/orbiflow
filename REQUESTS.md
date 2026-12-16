@@ -19923,6 +19923,15 @@ Report time approximate, no screenshot. Nearby iPad Chrome recordings on 79b71dc
 
 First measure the actual UV stretch. Project the torus grid through the drawing camera. Weight by visible area, track both axes and keep peak magnification separate. Bound effective texture detail by the native source samples. Preserve the simulation and filter readings even though the source pane is hidden. On the reported eye the old 1024 texture measured 3.54 backing pixels per texel, 4.98 peak, in guarded Chromium at iPad Chrome dimensions. The meter now flags the problem. This first change leaves the picture alone.
 
+The hidden stage used to shrink the entire affine repeat through a square Canvas2D copy and stretch it again on the ring. Now the display pass draws directly into a rectangular WebGL tile. The long direction gets 2.25 times as many samples as the short one. The near face uses bounded five-tap reconstruction, the rim uses mip filtering and anisotropy where available.
+
+- Principle 0. Check Jets and the underlying Fluid path on o, all seven Layers choices and Plane, with oo and ** still using their own coordinates.
+- Principle 4. A rotated, sheared two-colour repeat at Unfold 0.999 lined up with Pattern at 1. Mean absolute RGB difference within the ring was 0.67 on a 255 scale.
+- Principle 5. Switching to Pattern preserved the saved zoom, print and simulation dimensions. No change to the link format.
+- Principle 8. One direct upload replaces the Canvas2D copy. The existing area and dynamic resolution caps still apply. Physical frame timing and battery use remain unmeasured.
+- Principle 10. At 24 steps in guarded Chromium the iPad Chrome preset went from 3.54 to 1.53 backing pixels per texture sample, peak 4.98 to 2.02. Pattern was 1.13. The interior mean squared RGB gradient rose from 2.91 to 3.39 at essentially unchanged mean intensity. This measures the display texture, not new detail in the 1024 dye field.
+- Principle 11. Inspected Chromium stills at five device sizes in both themes. No physical iPad, Pixel or Safari run. **Waiting for his look** on [the iPad-sized donut](https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&print=jets&v=-0.5602037_0.455726_-0.0241278&z=2.294&eye=-0.686_1.146_1_-2.392&sv=torus&tab=surface).
+
 ## Tue 15 Dec 2026 · n-1215-171951-1 · Hub #250 · Repeated contours on zoom
 
 <!-- orbiflow-report visual 2026-12-15T17:19:51-08:00 22903 79b71dc -->

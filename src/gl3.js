@@ -31,6 +31,7 @@ import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCr
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
 import { createPrintPass, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
+import { buildCatmull5TapGLSL } from './fluid-shaders-common.js';
 import { ROLL_VERTEX, setRollUniforms } from './torus-unfold.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
 import { stampOf, gestureReleaseVelocity, GEST_R, createTwinTracker, twinReleaseVelocities, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX } from './release.js';
@@ -118,10 +119,24 @@ void main() {
   if (aT.y > 5.5 && uRoll.z > 0.0) unroll(vCol.rg, vWorld, vN);
   gl_Position = uVP * vec4(vWorld, 1.0);
 }`;
+// Use the same bounded reconstruction as the flat renderer when a texel
+// spans several screen pixels. Keep mip filtering on the receding rim.
+const TORUS_FRAGMENT = `
+uniform bool uFluidTile;
+vec4 torusInk(vec2 uv) {
+  vec4 linearInk = texture(uTorus, uv);
+  if (!uFluidTile) return linearInk;
+  vec2 res = vec2(textureSize(uTorus, 0));
+  vec2 px = uv * res;
+  float footprint = max(length(dFdx(px)), length(dFdy(px)));
+  if (footprint >= 1.35) return linearInk;
+${buildCatmull5TapGLSL({ sample: c => `textureLod(uTorus, ${c}, 0.0)`, sharpExpr: '0.2' })}
+  return mix(resCol, linearInk, smoothstep(0.9, 1.35, footprint));
+}`;
 const patchFragment = printed => `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
 uniform highp sampler2D uTorus;
 uniform vec4 uRoll;
-${printed ? PRINTED_FRAGMENT : ''}
+${printed ? PRINTED_FRAGMENT : TORUS_FRAGMENT}
 ${FS_COMMON}
 void main() {
   vec3 n = normalize(vN);
@@ -134,7 +149,7 @@ void main() {
   float w = fwidth(vT.x) * 1.2;
   if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
   else if (vT.y > 5.5) {
-    vec4 tile = texture(uTorus, ${printed ? 'sampleAt(vCol.rg)' : 'vCol.rg'});
+    vec4 tile = ${printed ? 'texture(uTorus, sampleAt(vCol.rg))' : 'torusInk(vCol.rg)'};
     base = mix(uFront, tile.rgb, tile.a);
     if (dot(n, uEye - vWorld) < 0.0) n = -n;
     // Keep some of the print's original light even on the inner wall. An empty tile has the figure's full shading.
@@ -450,6 +465,8 @@ export const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 };
 // The shutter uses units 0 and 1. Keep the print on its own unit for every moment, including the sharp
 // frame. A transparent texel leaves the torus plain and the patch sampler complete on all other figures.
 const TORUS_UNIT = 2;
+const fluidTile = source => !!source?.classList?.contains('fluid-gl');
+
 export function createTorusTile(gl, changed) {
   let source = null, tex = null, w = 0, h = 0;
   function upload() {
@@ -460,6 +477,9 @@ export function createTorusTile(gl, changed) {
         if (tex) gl.deleteTexture(tex);
         w = width; h = height;
         tex = createTex2D(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT, gl.LINEAR);
+        const ext = fluidTile(source) && gl.getExtension?.('EXT_texture_filter_anisotropic');
+        if (ext) gl.texParameterf(gl.TEXTURE_2D, ext.TEXTURE_MAX_ANISOTROPY_EXT,
+          Math.min(4, gl.getParameter(ext.MAX_TEXTURE_MAX_ANISOTROPY_EXT)));
       } else gl.bindTexture(gl.TEXTURE_2D, tex);
       if (source && tex) {
         // The first row is y = 0. The same canvas can carry a fresh picture every frame.
@@ -846,10 +866,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     request();
   };
   const uploadTorus = createTorusTile(gl, () => { tileDirty = true; request(); });
-  let tileWidth = 0, tileHeight = 0;
+  let tileWidth = 0, tileHeight = 0, fluidInk = false;
   S.setTorusTile = (source, w = source?.width, h = source?.height) => {
     tileWidth = source ? Math.min(source.width, w) : 0;
     tileHeight = source ? Math.min(source.height, h) : 0;
+    fluidInk = fluidTile(source);
     uploadTorus(source);
   };
   const cutBands = [];
@@ -1546,7 +1567,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     // the ends (cached VBO)
     if (pi > 0) {
       gl.useProgram(patch.p); common(patch);
-      if (first) gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
+      if (first) {
+        gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
+        gl.uniform1i(patch.u.uFluidTile, fluidInk);
+      }
       const copies = setRollUniforms(gl, patch.u, torusUnfold?.shape ? null : torusUnfold, c, rectW, rectH);
       gl.bindVertexArray(pvao);
       if (copies) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);

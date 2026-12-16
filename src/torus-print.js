@@ -50,8 +50,22 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
     // The off-screen stage is square. Leave a gutter on every side.
     disc.setZoom(cell.disc ? 1 : 4.7 / (cell.span * disc.cellScale));
   }
+  function fluidCell() {
+    const print = getPrint();
+    return print.torusMode === 'paint' && (print.kind === 'jets' || print.kind === 'fluid') &&
+      getModel()?.st?.key === 'o' ? cell : null;
+  }
   function paint() {
     if (!cell || getPrint().torusMode !== 'paint') return;
+    // The fluid display pass has already made the complete tile. Upload
+    // before WebGL discards it, with no intermediate Canvas2D resampling.
+    if (fluidCell()) {
+      const source = stage2.querySelector('.fluid-gl');
+      if (source && !source.hidden && source.style.visibility !== 'hidden' && source.width && source.height) {
+        stage.setTorusTile?.(source);
+        return;
+      }
+    }
     const box = stage2.getBoundingClientRect();
     if (!box.width || !box.height || (!cell.disc && !disc.scaleE)) return;
     const size = Math.min(1024, Math.round(box.width * Math.min(2, window.devicePixelRatio || 1)));
@@ -83,5 +97,5 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
     const [a,b,c,d] = cell.basis ?? [1,0,0,1];
     stage.setTorusTile?.(tile, pitch*Math.hypot(a,b), pitch*Math.hypot(c,d));
   }
-  return { reset, paint, unfold, get tiled() { return journey?.tile === 1; } };
+  return { reset, paint, unfold, get fluidCell() { return fluidCell(); }, get tiled() { return journey?.tile === 1; } };
 }

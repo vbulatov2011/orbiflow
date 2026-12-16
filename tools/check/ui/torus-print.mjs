@@ -65,3 +65,25 @@ section('o inherits Layers on its torus and Plane leaves the flat print intact',
       'an explicit figure remains available without the torus menu');
   } finally { await ctx.close(); }
 });
+
+section('Donut Jets keeps the long circle sharp at the reported iPad eye', async () => {
+  const view = 'k=o&e=1.41421_0&print=jets&v=-0.5602037_0.455726_-0.0241278&z=2.294&eye=-0.686_1.146_1_-2.392&sv=torus&tab=surface&paused=1&time=5';
+  const { ctx, page } = await openBare(contextOf(pick('ipad-chrome')[0]), view);
+  try {
+    await rest(page);
+    const sample = () => page.evaluate(() => {
+      const f = window.orbiflow.fidelity.get();
+      return { pitch: f.ppt, dye: f.dyeRes, sim: f.simRes };
+    });
+    const shape = await sample();
+    // The square upload measured 3.54 and the old Surface meter always
+    // gave 1 with no solver dimensions. Neither should pass.
+    ok(shape.pitch > 1 && shape.pitch < 2.5 && shape.sim > 0 && shape.dye > 0,
+      'the projection meter sees both the UV density and the live solver', JSON.stringify(shape));
+    await page.click('#tab-pattern');
+    await rest(page);
+    const flat = await sample();
+    ok(flat.dye === shape.dye && flat.sim === shape.sim && flat.pitch < shape.pitch,
+      'Pattern uses the same solver at the saved camera', JSON.stringify(flat));
+  } finally { await ctx.close(); }
+});

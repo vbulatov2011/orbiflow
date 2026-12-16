@@ -351,6 +351,7 @@ const stage = createStage3($('c3'), $('labels3'), {
 });
 
 fluid = createFluidLoop({
+  getTorusCell: () => pageLoop?.torusPrint?.fluidCell,
   canvas: $('c2'),
   stage2,
   fluidBarEl: $('draw-btn'),

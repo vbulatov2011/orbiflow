@@ -6,6 +6,7 @@
 // defaults preserve exact existing rendering and simulation behavior.
 
 import { buildFluidDomain, domainShapeKey, tcKeySuffix, foldPoint, picToDomMatrix, picToDomBefore, picToDomBeforeExact, strokeSplats, strokeEchoes, starterSplats } from './fluid-domain.js';
+import { torusRaster } from './torus-raster.js';
 import { euclidSubtype } from './euclid-chart.js';
 import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { createStrokeRound, strokePeriod, BRUSH_SLOTS } from './stroke-round.js';
@@ -1149,9 +1150,10 @@ export function createFluidLoop(deps) {
     }
 
     syncPaintShine(readRealNow());
-    const rendered = fluidGL.render(buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
+    const frame = buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
       zooming, movingTouch, playing, painting, motionAlpha, tier: tierNow, dyeOnly: false, ...(shut || {}),
-    }));
+    });
+    const rendered = fluidGL.render(torusRaster(frame, deps.getTorusCell?.()));
     lastRenderedShut = !!shut && rendered !== false && (fluidGL.wasShut?.() ?? !!fluidGL.stats?.().shut);
     pickStep(true, r2.width, r2.height);
     fluidNeedsRender = false;

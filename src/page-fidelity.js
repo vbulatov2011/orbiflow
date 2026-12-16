@@ -656,8 +656,8 @@ export function createPageFidelity(deps) {
   const torusMeter = createTorusMeter();
   function sampleSurfaceFidelity(stage, m, print, fluid) {
     const canvasW = c3El?.width || 0, canvasH = c3El?.height || 0;
-    const jets = print?.kind === 'jets' && print.torusMode === 'paint' && m?.kind === 'E' && m.st?.key === 'o';
-    const tile = jets && !surfaceGuestActiveNow() && stage?.torusSampling?.();
+    const printedFluid = (print?.kind === 'jets' || print?.kind === 'fluid') && print.torusMode === 'paint' && m?.kind === 'E' && m.st?.key === 'o';
+    const tile = printedFluid && !surfaceGuestActiveNow() && stage?.torusSampling?.();
     const detail = tile && torusMeter(tile, canvasW, canvasH);
     const fm = detail && fluid?.hasDomain?.() && fluid.isActive?.() && fluid.getFidelityMetrics?.();
     // The hidden Pattern canvas supplies the solver's grid sizes. The
