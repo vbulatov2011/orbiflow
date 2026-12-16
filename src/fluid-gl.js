@@ -1743,11 +1743,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
     queueSplat(packet) {
       if (!packet) return;
-      // Timed brush splats arrive first. Do not silently evict them when the
-      // same step also lays all 36 jets and 48 wells. At most 50 returning
-      // splats (6000 per six-second period, 50 ms step) plus the hand.
-      if (splatQueue.length >= 64 && (splatQueue.length >= 160 ||
-          !splatQueue[0].isBrush || !(currentDomain?.tc?.m > 1))) splatQueue.shift();
+      // A deferred swipe step can share the queue with the next one. Reserve
+      // both complete source sets, including wells and up to 50 timed brush
+      // returns per step plus the hand. The GPU consumes them in small batches.
+      if (splatQueue.length >= 64) {
+        const tc = currentDomain?.tc;
+        const limit = tc?.jetPacketsPerStep ? 2 * (tc.jetPacketsPerStep + 64)
+          : splatQueue[0].isBrush && tc?.m > 1 ? 160 : 64;
+        if (splatQueue.length >= limit) splatQueue.shift();
+      }
       splatQueue.push(packet);
       wake(18);
     },

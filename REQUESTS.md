@@ -21473,3 +21473,31 @@ His goal, “continue working to reduce skips” and “as part of goal, also in
 - Principle 11. 241 focused unit tests and 96 browser checks passed across the affected sections. Inspected 80 Chromium stills across five sizes and both themes. No full gate, Safari, physical iPad or phone run. Await comparable post-release visits.
 
 **Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&v=1_0.3590466872_0.1508497305_0.6818022707&dec=0) and M5 [23× Unfold](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&v=0_1.6064244689_0.6074836504_-1.5351681847&eye=1.317_1.342_1_-1.358&tab=surface&dec=0&unf=0.274).
+
+## Wed 16 Dec 2026 · n-1216-111743-1 · Missing ∗632 jets on the plane (Hub #327)
+
+<!-- orbiflow-report visual 2026-12-16T11:17:43-08:00 26480 8845ee4 -->
+> I'm confused why https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p6.103254.120453_t2.1.0&v=-2.4520094_-1.756086_0 the rendering is so sparse. Most of the area is black space. It feels like some jets are missing.
+
+The supplied M5 view matches episode 26480 on 8845ee4, with 1 skip and 0 pops in 1,734 frames (0.58 and 0 per thousand). The six-colour assignment has 24 copies per corner even with the time shift removed. The 36-jet cap stopped after the sixfold corner. The nearest jet at the threefold corner was just 0.056 plane units from the camera centre and was absent. The remaining nearest active jet was 2.47 units away. The fourth comparison, keeping just time, had all three sources.
+
+**Waiting for his look** · M5 [∗632 with the same timing and centre](https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p6.103254.120453_t2.1.0&v=-2.4520094_-1.756086_0).
+
+## Wed 16 Dec 2026 · n-1216-112208-1 · The same gaps in ∗2223 Jets (Hub #327)
+
+<!-- orbiflow-report visual 2026-12-16T11:22:08-08:00 -->
+> I also noticed this problem in https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.0123.0132.1230_t2.0.1.1
+
+Two M5 visits had the exact hash before the report. A later one also had the cuts hidden, so there is no unique recording pinned here. Only one of four corner sources survived, 24 jets in all. The disappearing groups were lost before the solver took its first step.
+
+**Class and change for both reports.** Time + Color copies of cone and corner sources. Diagnostic commit 6dd5954f adds the requested and placed counts to `orbiflow.jets().coverage`. Budget sources and their wells on the original piece, then replicate complete sets. Keep enough queue space for the jets, merged wells and brush echoes on the current and deferred steps. Existing small GPU batches process them. The separate fixed spark pool takes only whole jet orbits. Free flows without a cone or corner retain their existing source limits. No increase to the number of admissible symmetry states, no extra solver iterations and no change to the time law.
+
+- Principle 0. Checked the reported plane and disc with and without time shifts. Existing tests cover sphere, wallpaper, funnel and cusp assignments and the 36-state ∗∗ boundary.
+- Principle 1. For every generator, verified the position, colour and phase of every copy in all four cases. 72 of 72 jets with 14 wells on ∗632 and 96 of 96 with 34 wells on ∗2223. The GL test counts every submitted dye packet across three ticks including a deferred swipe.
+- Principle 4. Reopened both supplied cameras at the recorded viewport and Pixel 10 dimensions. In the same crop (15–72% across, 20–80% down) at frame 270 the fraction of pixels with any RGB channel above 55 went from 7.3% to 32.5% on ∗632 and 13.2% to 39.2% on ∗2223. This is a single-frame comparison, not a target for the art.
+- Principle 7. The links, controls and palettes stayed intact. Visual checks use fresh contexts with identical inputs and a stepped clock.
+- Principle 8. In a guarded M5 Chromium run, median JS plus GPU wait across 180 warm frames rose from 1.6 to 2.8 ms on ∗632 and 2.2 to 3.5 ms on ∗2223. The 90th percentiles were 3.5 and 4.1 ms after the change. These are synchronized replay costs, not live cadence.
+- Principle 10. The placement readout first reproduced 24 of 72. It now reports complete sets in both browser views. No automated episode reached the collector.
+- Principle 11. 175 focused unit tests and 42 browser checks passed. Inspected both links at desktop and mobile width. Full gate, hardware phones, iPads and Safari not tried. Await matched live use.
+
+**Waiting for his look** · M5 [∗2223 with the four-colour assignment](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.0123.0132.1230_t2.0.1.1).

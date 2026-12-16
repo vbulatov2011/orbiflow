@@ -15,14 +15,10 @@ import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySp
 import { slotsFor, permCode } from './color-sym.js';
 import { tcMoves, tcLocate, tcDepth, tcMirrorBeside, tcColorOf, TC_MAX_JETS } from './tc-kernel.js';
 
-/** At most this many jets on one surface (each costs the engine two passes a frame). */
+/** Source budgets for one piece, before symmetry copies. */
 export const MAX_JETS = 12;
-/** And at most this many wells (each costs one pass, once in TUNE.every frames). */
 export const MAX_WELLS = 24;
-/**
- * Under a colouring or a timing ("Time + Color": tc-kernel.js) the fluid's piece is several copies of the surface's
- * own, and every jet and every well is laid once in each: at most this many then, whole sets of copies only.
- */
+/** Total packet budgets for Time + Color flows with no cone or corner sources. */
 export { TC_MAX_JETS };
 export const TC_MAX_WELLS = 48;
 
@@ -1034,8 +1030,13 @@ export function buildJets(model, domain, sc = null) {
   // of it that the fluid's piece holds)
   const tc = domain.tc || null;
   const sources = jetNozzles(model, tc ? tc.base : domain, sc, tc);
-  const nozzles = tc ? tcNozzles(tc, sources, domain.mid) : sources;
-  const maxJets = tc ? TC_MAX_JETS : MAX_JETS, maxWells = tc ? TC_MAX_WELLS : MAX_WELLS;
+  // A cone or mirror corner needs its own orbit. Apply the ordinary source
+  // budget per piece, before copying. Coincident wells merge after colouring.
+  // Free flows without such centres keep their existing packet budget.
+  const centres = tc && sources.some(s => s.kind === 'corner' || s.kind === 'cone');
+  const maxJets = !tc ? MAX_JETS : centres ? Math.max(TC_MAX_JETS, MAX_JETS * tc.N) : TC_MAX_JETS;
+  const maxWells = !tc ? MAX_WELLS : centres ? Math.max(TC_MAX_WELLS, MAX_WELLS * tc.N) : TC_MAX_WELLS;
+  const nozzles = tc ? tcNozzles(tc, sources, domain.mid, maxJets) : sources;
   const lost = [];
   const sym = K === 'H' && domain.colorSym ? domain.colorSym : null;
   const coded = (copies) => {
@@ -1222,6 +1223,7 @@ export function buildJets(model, domain, sc = null) {
       }
     }
     keptWells.forEach((w, i) => { w.index = i; });
+    tc.jetPacketsPerStep = jets.length + keptWells.length;
     const coverage = { sources: sources.length, copies: tc.N, expected: sources.length * tc.N, placed: jets.length };
     return { kind: K, key: domain.key || '', radius: jetRadius(tc.base), jets, wells: keptWells, tc: { period: tc.period, n: tc.n, m: tc.m, N: tc.N, text: tc.text, coverage } };
   }
@@ -1285,13 +1287,13 @@ function carriedLabel(tc, key, J0, radius) {
 
 /**
  * The nozzles of the surface's own piece, each laid once in every copy of it ("Time + Color"): whole sets of copies
- * only, as many nozzles as TC_MAX_JETS has room for. Each copy knows its value (`tcv`), the nozzle it is a copy of
+ * only, as many nozzles as the budget has room for. Each copy knows its value (`tcv`), the nozzle it is a copy of
  * (`src`), and the colour number and the part of the period its nozzle has at home (`tcc`, `tct`). The home ones
  * are written on the piece's own account (`tc.laid`), for the next piece to take over (carriedLabel). `mid`: from the
  * frame of the surface's own piece to the frame of the fluid's, where that has one of its own (fluid-domain.js).
  */
-function tcNozzles(tc, nozzles, mid = null) {
-  const N = tc.N, most = Math.max(1, Math.floor(TC_MAX_JETS / N)), out = [], laid = [];
+function tcNozzles(tc, nozzles, mid, budget) {
+  const N = tc.N, most = Math.max(1, Math.floor(budget / N)), out = [], laid = [];
   let src = 0;
   for (const nz of nozzles) {
     if (src >= most) break;
@@ -1460,6 +1462,8 @@ export function jetPackets(set, t, dt = 1 / 60) {
   // (a colouring or a timing is on: one period for everything, and each copy its own part of it behind: tcClock)
   const tcT = set.tc && set.tc.period > 0 ? set.tc.period : 0, tcBands = tcT > 0 ? 2 * Math.max(1, Math.round(tcT / (2 * TUNE.band))) : 0;
   const wellSlot0 = Math.max(MAX_JETS, nj), sparkSlots = SPARK_EMITTERS - 4;
+  // Sparks have a fixed pool independent of dye. Never light only part of an orbit.
+  const jetSparkSlots = set.tc ? sparkSlots - sparkSlots % set.tc.N : sparkSlots;
   for (let ji = 0; ji < nj; ji++) {
     const j = jets[ji];
     const k = j.index, r = j.wide === undefined ? j.radius : j.wide, live = j.live === undefined ? 1 : smooth(clamp(j.live, 0, 1));
@@ -1501,7 +1505,7 @@ export function jetPackets(set, t, dt = 1 / 60) {
       }
       out[ji] = isH ? { kind: 'H', copies, color, radius: r, dyeRadius } : { kind: 'S', splats: copies, copies, color, radius: r, dyeRadius };
     }
-    if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5 && ji < sparkSlots) {
+    if (sparkRate > 0 && kind !== 'S' && fl > 0.15 && live > 0.5 && ji < jetSparkSlots) {
       const n = Math.floor((j.sparkAcc = (j.sparkAcc || 0) + sparkRate * fl * fl * step));
       if (n > 0) {
         j.sparkAcc -= n;

@@ -2479,6 +2479,40 @@ test('Tier 2 displayFilter:bilinear under perf.governor keeps zoomGL and DYE_RES
   }
 });
 
+test('a large colour orbit reaches the GPU intact, including a deferred swipe step', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    setFlags({ 'fluid.swipeSurrogate': true, 'fluid.motionSurrogate': true,
+      'fluid.batchSplat': true, 'fluid.inkTiles': false });
+    for (const [sig, law] of [['*632', 'g1_p6.103254.120453'], ['*2223', 'g1_p4.0123.0132.1230']]) {
+      tcClear();
+      const m = makeModel(sig);
+      tcSet({ ...tcParse(law), sig: tcSigOf(m) });
+      const dom = buildFluidDomain(m), set = buildJets(m, dom);
+      const f = createFluidGL(env.overlayCanvas);
+      f.setVisible(true);
+      f.setDomain(dom, { preserve: false, burst: false });
+      let dye = 0, queued = 0;
+      env.gl.uniform1i = (loc, n) => {
+        if (loc?.name === 'uJetCount' && loc.p.uniforms.includes('uFoldDye')) dye += n;
+      };
+      for (let i = 0; i < 3; i++) {
+        const packets = jetPackets(set, 1 + i / 60);
+        assert.ok(packets.length > 64);
+        for (const p of packets) f.queueSplat(p);
+        queued += packets.length;
+        assert.equal(f.stats().queueLen, queued);
+        f.step(1 / 60, { tier: 1, motionAlpha: 0.85, swipeFast: true, px60: 24, gpuClass: 'mobile_mid' });
+        const held = i === 1;
+        assert.equal(dye, held ? 0 : queued, sig);
+        if (!held) queued = 0;
+        assert.equal(f.stats().queueLen, queued);
+        dye = 0;
+      }
+    }
+  } finally { tcClear(); resetFlags(); env.restore(); }
+});
+
 test('Time + Color keeps each 2D solver tick through a fast swipe only for delayed copies', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   try {

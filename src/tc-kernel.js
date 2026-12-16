@@ -20,9 +20,8 @@ import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite
 
 /** Default bound on the number of copies of the surface's piece in the fluid's. */
 export const TC_MAX_INDEX = 24;
-// A wallpaper kernel is another torus. Its lattice can take a whole orbit
-// up to the jet budget, e.g. the six permutations of three colours at
-// six times. Above that even one nozzle would lose some of its copies.
+// Bound the index of a wallpaper kernel, e.g. six permutations at six times.
+// jets.js budgets each cone and corner separately within an admitted kernel.
 export const TC_MAX_JETS = 36;
 export function tcFluidLimit(base) {
   return base.kind === 'E' && !base.frieze && !base.rosette ? TC_MAX_JETS : TC_MAX_INDEX;

@@ -863,7 +863,9 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const zoomGL = ctx.zoomGL;
   if (swipeSurrogateActive && !forceStep && (ctx.surrogate2DTick++ & 1) === 1) {
     ctx.surrogate2DAccumDt = Math.min(1 / 20, ctx.surrogate2DAccumDt + dt);
-    if (splatQueue.length > 48) splatQueue.splice(0, splatQueue.length - 48);
+    // queueSplat already reserves both ticks for Time + Color. Trimming here
+    // would discard the first source family on every other swipe tick.
+    if (splatQueue.length > 48 && !currentDomain?.tc?.jetPacketsPerStep) splatQueue.splice(0, splatQueue.length - 48);
     const modeEarly = ctx.modeOfDomain(currentDomain);
     const childZoom = modeEarly === 0 ? hypZoomGL : (modeEarly === 1 ? zoomGL : null);
     if (childZoom && childZoom.isActive() && typeof childZoom.needsStep === 'function' && childZoom.needsStep()) {
