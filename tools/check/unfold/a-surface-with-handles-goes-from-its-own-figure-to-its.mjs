@@ -169,6 +169,47 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
     'handles with funnels (of, off, 2of) unfold smoothly from their own 3D figure to the Poincaré disc pattern and respond to the Unfold key',
     fBad.length ? fBad.join('; ') : `(${fSaid.join('; ')}; repro of: tile=${rToTile}, pat=${rToPat} ${rt2.shown}/${rt2.copies})`);
 
+  // -- staggered handle unfolding (n-1214-160818): oooo's reported view and handle peers stagger copies across phases
+  await P.goto(baseFor() + '#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=pebbles&marks=0&v=1_-0.0347617146_1.3338215903_0.6720003808&eye=-0.11_-0.145_1_0.991&tab=surface&unf=0.571');
+  await P.reload();
+  const upOooo = await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.open && window.orbiflow?.unfold?.state()?.drawn, null, { timeout: 30000 }).then(() => true, () => false);
+  await waitFrames(P, 2);
+  const stagBad = [], stagSaid = [];
+  if (!upOooo) stagBad.push('oooo repro did not open');
+  else {
+    const s0 = await us();
+    if (!(s0.id === 'h:oooo' && s0.nonFinite === 0 && s0.shown >= 4 && s0.shown < s0.copies && s0.stats?.triangles > 0)) {
+      stagBad.push(`oooo repro at 0.571: shown=${s0.shown}/${s0.copies}, bad=${s0.nonFinite}`);
+    }
+    stagSaid.push(`oooo@0.571 ${s0.shown}/${s0.copies}`);
+    for (const [sig, extra, js] of [
+      ['oooo', '', [0.75, 0.80, 0.86]],
+      ['ooo', '', [0.65, 0.80]],
+      ['oo', '&sv=figure', [0.65, 0.80]],
+      ['ooooooo', '', [0.65, 0.80]],
+      ['ox', '', [0.80]],
+      ['of', '', [0.80]],
+    ]) {
+      await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + extra + '&print=pebbles&marks=0&tab=surface&unf=' + js[0]);
+      await P.reload();
+      const up = await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.open && window.orbiflow?.unfold?.state()?.drawn, null, { timeout: 30000 }).then(() => true, () => false);
+      if (!up) { stagBad.push(`${sig}: did not open`); continue; }
+      for (const j of js) {
+        await P.evaluate((x) => window.orbiflow.unfold.to(x), j);
+        await waitFrames(P, 2);
+        const st = await us();
+        if (!(st.nonFinite === 0 && st.shown > 1 && st.shown < st.copies && st.stats?.triangles > 0)) {
+          stagBad.push(`${sig}@${j}: shown=${st.shown}/${st.copies}, bad=${st.nonFinite}`);
+        }
+      }
+      const pic = await seen();
+      if (!(pic.share > 0.15 && pic.sand > 0.5)) stagBad.push(`${sig}: share=${pic.share.toFixed(2)}, sand=${pic.sand.toFixed(2)}`);
+      stagSaid.push(`${sig} (${js.join(',')})`);
+    }
+  }
+  ok(stagBad.length === 0, 'n-1214-160818: oooo (reported view) and handle peers (ooo, oo, ooooooo, ox, of) stagger unfolding copies cleanly across unf=0.571..0.86',
+    stagBad.length ? stagBad.join('; ') : `(${stagSaid.join('; ')})`);
+
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);

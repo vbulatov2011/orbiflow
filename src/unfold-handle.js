@@ -4,7 +4,7 @@ import { form, onSheet, mul, apply, inv, ident, reflection, rotation, boost, toD
 import { rotLine } from './vendor/folding/hyperbolic/h3.js';
 import { tangentialPolygon, polygonVertices } from './vendor/folding/hyperbolic/kaleido.js';
 import { bakeDiscs, commaDiscs, printBox } from './vendor/folding/hyperbolic/print.js';
-import { OVER, TIMING } from './vendor/folding/hyperbolic/tiling.js';
+import { TIMING } from './vendor/folding/hyperbolic/tiling.js';
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { crosscapPoint } from './gl3-mesh.js';
@@ -709,8 +709,6 @@ function sheetOf(W, F, density, per) {
 //     to within KNOWN is left out rather than drawn in a wrong place.
 /** The part of the disc the pattern is to cover, by its radius; the most copies. */
 export const SHOW = 0.986, COPIES_MOST = 2400;
-/** sinh of the most a sliding copy's corner rises over the paper. */
-const CORNER_RISE = 0.52;
 /** Two copies nearer than SAME are one; a copy whose place is not known to within KNOWN is left out (hyperbolic lengths). */
 const SAME = 0.1, KNOWN = 1e-3;
 /** The share of their digits the side pairings themselves have lost (products of two reflections in far lines). */
@@ -931,7 +929,7 @@ export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
       O, D, mesh, def: { shape: W.shape }, flat: null, fold: null, funnels: W.funnels.length > 0,
       handle: { W, recs, state: newState(), axes },
       map: mapUnfoldHandle,
-      limits: { grow: () => growCopies(W), over: Math.min(OVER * Math.sqrt(D.area), Math.asinh(CORNER_RISE / Math.cosh(D.radius))), ...firstCopies(D) },
+      limits: { grow: () => growCopies(W), ...firstCopies(D) },
       meshOf: (density) => tileMesh(W, Math.max(1, Math.round(density)), Math.max(4, 2 * Math.round(density))),
     },
   };

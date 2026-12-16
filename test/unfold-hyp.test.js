@@ -934,3 +934,38 @@ test('every visible copy seam stays outlined at full opacity and clear contrast 
     assert.ok(tl.length > sc.edges.length && tl.every((l) => finite(l.points) && l.width > 0 && (l.alpha === undefined || l.alpha > 0)), `${id} pattern`);
   }
 });
+
+test('standard, cusped, and funnel hyperbolic tilings keep staggered non-colliding z tiers and ball bounds (n-1214-160818)', () => {
+  for (const key of ['h:2.3.7', 'h:2.2.2.3', 'h:3*4', 'h:2.3*', 'h:*2.3.7', 'h:2.3.i', 'h:i.i.i', 'h:fff', 'h:2.3f']) {
+    const sc = buildUnfold(key), T = tilingOf(sc), plan = T.plan, D = plan.D;
+    mapUnfold(sc, 0);
+    for (const u of [0.15, 0.5, 0.85]) {
+      mapTiling(sc, u);
+      const cruising = [];
+      for (let k = 1; k < plan.copies.length; k++) {
+        if (T.state[k] !== 1) continue;
+        const c = plan.copies[k], kind = D.edges[c.edge].motion.kind;
+        if (kind === 'reflection' || kind === 'glide') {
+          assert.equal(c.lift, 0, `${key}: under-paper copy ${k} has no upward lift`);
+          continue;
+        }
+        assert.ok(c.lift > 0, `${key}: over-paper copy ${k} has pseudo-3D lift`);
+        if (D.cusped) {
+          for (let v = T.off[k]; v < T.off[k + 1]; v++) {
+            const x = T.pos[3 * v], y = T.pos[3 * v + 1], z = T.pos[3 * v + 2];
+            assert.ok(Math.hypot(x, y, z) < 1, `${key} u=${u}: cusped vertex stays inside unit ball`);
+          }
+        }
+        if (T.sOf[k] >= 0.2 && T.sOf[k] <= 0.8) cruising.push(c);
+      }
+      for (let i = 0; i < cruising.length; i++) {
+        for (let j = i + 1; j < cruising.length; j++) {
+          assert.notEqual(cruising[i].lift, cruising[j].lift, `${key} u=${u}: simultaneous cruising copies differ in lift`);
+        }
+      }
+    }
+    mapTiling(sc, 1);
+    for (let i = 2; i < T.pos.length; i += 3) assert.equal(T.pos[i], 0, `${key}: landed flat`);
+    mapUnfold(sc, 1);
+  }
+});

@@ -561,3 +561,71 @@ test('a surface with handles and funnels (o^g f^m with optional cone points / cr
     mapUnfold(sc, 1);
   }
 });
+
+test('staggered unfolding tiles and pseudo-3D z tiers prevent crossing across handle surfaces (n-1214-160818)', () => {
+  const SWEEP = ['oo', 'ooo', 'oooo', 'ooooooo', 'of', 'off', 'ox', 'o2', 'o33'];
+  for (const s of SWEEP) {
+    const sc = buildUnfold(keyOf(s)), T = tilingOf(sc), plan = T.plan, D = plan.D;
+    // 1. Multi-copy phases stagger their copies' [t0, t1] across [ph.t0, ph.t1] and assign positive lift to over-paper copies.
+    for (let pIdx = 0; pIdx < plan.phases.length; pIdx++) {
+      const ph = plan.phases[pIdx];
+      if (ph.copies.length < 2) continue;
+      const cs = ph.copies.map((i) => plan.copies[i]);
+      const t0s = new Set(cs.map((c) => c.t0.toFixed(6)));
+      assert.equal(t0s.size, cs.length, `${s} phase ${pIdx}: every copy has its own launch time`);
+      for (const c of cs) {
+        assert.ok(c.t0 >= ph.t0 - 1e-9 && c.t1 <= ph.t1 + 1e-9 && c.t1 > c.t0, `${s} copy ${c.index}: within phase bounds`);
+        const kind = D.edges[c.edge].motion.kind;
+        if (kind === 'reflection' || kind === 'glide') assert.equal(c.lift, 0, `${s} copy ${c.index}: under-paper copy stays unlifted`);
+        else assert.ok(c.lift > 0.005, `${s} copy ${c.index}: over-paper copy has pseudo-3D lift (${c.lift})`);
+      }
+      // 2-copy non-final phases (e.g., oooo's c0/c3/c5/c7) do not fly simultaneously.
+      if (cs.length === 2 && pIdx < plan.phases.length - 1) {
+        const sorted = cs.slice().sort((a, b) => a.t0 - b.t0);
+        assert.ok(sorted[1].t0 >= sorted[0].t1 - 1e-9, `${s} phase ${pIdx}: 2-copy phase flies sequentially`);
+      }
+    }
+
+    // 2. Along the pattern, cruising over-paper copies never share a lift height while simultaneously in flight,
+    //    their z stays strictly above the z=0 plane, and outlines match their tiles' lifted z.
+    mapUnfold(sc, 0);
+    for (const u of [0.05, 0.142, 0.3, 0.45, 0.6, 0.72, 0.85, 0.95]) {
+      mapTiling(sc, u);
+      const tau = u * plan.T;
+      const cruising = [];
+      for (let k = 1; k < plan.copies.length; k++) {
+        if (T.state[k] !== 1) continue;
+        const c = plan.copies[k], sVal = T.sOf[k];
+        if (!(c.lift > 0)) continue;
+        let zmin = Infinity, zmax = -Infinity;
+        for (let v = T.off[k]; v < T.off[k + 1]; v++) {
+          const z = T.pos[3 * v + 2];
+          if (z < zmin) zmin = z;
+          if (z > zmax) zmax = z;
+        }
+        assert.ok(zmin > 0 && zmax < 0.2, `${s} u=${u} copy ${k}: lifted cleanly above z=0 (${zmin.toFixed(5)}..${zmax.toFixed(5)})`);
+        if (sVal >= 0.2 && sVal <= 0.8) cruising.push(c);
+      }
+      for (let i = 0; i < cruising.length; i++) {
+        for (let j = i + 1; j < cruising.length; j++) {
+          const minGap = cruising[i].depth === 1 && cruising[j].depth === 1 ? 4e-3 : 1e-4;
+          assert.ok(Math.abs(cruising[i].lift - cruising[j].lift) > minGap,
+            `${s} u=${u} (tau=${tau.toFixed(2)}): simultaneous cruising copies ${cruising[i].index} & ${cruising[j].index} have distinct heights (${cruising[i].lift.toFixed(5)} vs ${cruising[j].lift.toFixed(5)})`);
+        }
+      }
+      // Outlines sit at their own copy's lifted z, never flat at z=0 while the copy is lifted.
+      for (const L of T.outlines) {
+        if (!L.shown || !L.moving) continue;
+        const c = plan.copies[L.copy];
+        if (!(c.lift > 0)) continue;
+        let maxOz = 0;
+        for (let i = 2; i < L.out.length; i += 3) maxOz = Math.max(maxOz, L.out[i]);
+        assert.ok(maxOz > 0, `${s} u=${u}: moving outline for copy ${L.copy} carries pseudo-3D z`);
+      }
+    }
+    // At rest (u=1), every copy and outline lands flat on z=0.
+    mapTiling(sc, 1);
+    for (let i = 2; i < T.pos.length; i += 3) assert.equal(T.pos[i], 0, `${s}: landed pos flat`);
+    mapUnfold(sc, 1);
+  }
+});

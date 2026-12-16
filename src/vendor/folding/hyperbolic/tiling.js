@@ -57,7 +57,20 @@ export const START_S = 1e-4;
 /** The outlines of the copies: drawn for every edge whose disc span exceeds OUTLINE[0], full from OUTLINE[1]; at most OUTLINE_MAX edges (always including first-layer copies). */
 export const OUTLINE = Object.freeze([0.015, 0.045]), OUTLINE_MAX = 2200;
 
+const LIFT_RAMP = 0.20;
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+const liftArc = (s) => (s <= 0 || s >= 1 ? 0 : s < LIFT_RAMP ? ease(s / LIFT_RAMP) : s > 1 - LIFT_RAMP ? ease((1 - s) / LIFT_RAMP) : 1);
+const gcd = (a, b) => { while (b) { const t = a % b; a = b; b = t; } return a; };
+const domeAt = (px, py, cusped) => { const r2 = px * px + py * py; return cusped ? Math.max(0, 1 - r2) : Math.max(0.2, 1 - 0.75 * r2); };
+
+/** Project hyperboloid vertex `(x, y, w)` through `M` into the Poincaré ball and apply pseudo-3D dome lift `dz`. */
+function projectMotion(M, x, y, w, dz, cusped, out, o) {
+  const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
+  const px = (M[0] * x + M[1] * y + M[3] * w) * k2, py = (M[4] * x + M[5] * y + M[7] * w) * k2;
+  let pz = (M[8] * x + M[9] * y + M[11] * w) * k2;
+  if (dz > 0) pz += dz * domeAt(px, py, cusped);
+  out[o] = px; out[o + 1] = py; out[o + 2] = pz;
+}
 
 /** The disc of the Poincaré picture that holds the hyperbolic disc about c of radius R: [x, y, radius]. */
 export function discOf(c, R) {
@@ -167,8 +180,43 @@ export function buildPlan(O, D, limits = {}) {
     if (D.cusped) inner = Math.min(inner, rim - 1.1 * needle);
     if (inner > 0.6) fill = { inner };
   }
-  for (const ph of phases) for (const i of ph.copies) { copies[i].t0 = ph.t0; copies[i].t1 = ph.t1; copies[i].phase = phases.indexOf(ph); }
-  copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1;
+  // Stagger individual copies within each phase (ordered counter-clockwise round the disc) and assign
+  // non-colliding pseudo-3D height tiers so simultaneous flying tiles glide cleanly over one another without crossing.
+  const tileScale = Math.tanh((D.cusped ? (D.body || 0.5) : D.radius) / 2);
+  for (let pIdx = 0; pIdx < phases.length; pIdx++) {
+    const ph = phases[pIdx], M = ph.copies.length, span = ph.t1 - ph.t0;
+    const isLast = pIdx === phases.length - 1;
+    // Keep the final phase's stagger <= 0.44 so every copy in the last layer moves at its midpoint.
+    // On small-tile phase 0 (tileScale < 0.45), ease stagger down so the opening camera zoom-out stays smooth.
+    let stagger = M <= 1 ? 0 : isLast ? 0.44 : M === 2 ? 0.50 : ph.layer === 1 ? (M >= 6 ? 0.62 : 0.54) : 0.72;
+    if (pIdx === 0 && !isLast && tileScale < 0.45) stagger *= ease(Math.max(0, (tileScale - 0.28) / 0.17));
+    const ordered = ph.copies.slice().sort((ia, ib) => {
+      const ca = copies[ia], cb = copies[ib];
+      const da = toDisc(ca.centre), db = toDisc(cb.centre);
+      return (Math.atan2(da[1], da[0]) - Math.atan2(db[1], db[0])) || (ca.r - cb.r) || (ca.index - cb.index);
+    });
+    const active = M <= 1 || stagger <= 0 ? M : Math.min(M, Math.ceil(((1 - stagger) / stagger) * (M - 1)) + 1);
+    let stride = active > 2 ? Math.max(1, Math.round(active * 0.61803398875)) : 1;
+    while (active > 1 && gcd(stride, active) !== 1) stride++;
+    for (let idx = 0; idx < M; idx++) {
+      const c = copies[ordered[idx]], frac = M > 1 ? idx / (M - 1) : 0;
+      c.t0 = ph.t0 + stagger * frac * span;
+      c.t1 = ph.t1 - stagger * (1 - frac) * span;
+      c.phase = pIdx;
+      const kind = D.edges[c.edge].motion.kind;
+      if (kind === 'reflection' || kind === 'glide') {
+        c.lift = 0;
+      } else {
+        const depthFactor = 1 / Math.sqrt(Math.max(1, c.depth));
+        const hMin = (0.008 + 0.018 * tileScale) * depthFactor;
+        const hMax = (0.022 + 0.068 * tileScale) * depthFactor;
+        const slot = active > 1 ? (idx * stride) % active : 0;
+        const tier = active > 1 ? slot / (active - 1) : 0.5;
+        c.lift = hMin + (hMax - hMin) * tier;
+      }
+    }
+  }
+  copies[0].t0 = copies[0].t1 = 0; copies[0].phase = -1; copies[0].lift = 0;
   const total = Math.max(t, 0.5);
   // the bounding disc of every copy in the picture
   for (const c of copies) c.disc = discOf(c.centre, D.radius);
@@ -227,9 +275,13 @@ export function placement(plan, c, s, out = new Array(16)) {
   if (c.index === 0) return embed([1, 0, 0, 0, 1, 0, 0, 0, 1], out);
   const D = plan.D, parent = plan.copies[c.parent];
   if (s >= 1) return embed(c.g, out);
-  const bump = Math.sin(Math.PI * s), size = Math.sqrt(D.area);
-  // (plan.over: another height for a tile so large that OVER tile sizes at its middle is far more at its corners)
-  const lift = (plan.over > 0 ? plan.over : OVER * size) * (1 + OVER_STEP * (c.index % 5)) * Math.sqrt(bump > 0 ? bump : 0);
+  // Copies with pseudo-3D lift (`c.lift > 0`) stay flat in H^2 during placement and get their z arc in mapTiling
+  // so overlapping copies remain in disjoint z planes across the entire Poincaré disc.
+  let lift = 0;
+  if (!(c.lift > 0) && c.lift !== 0) {
+    const bump = Math.sin(Math.PI * s), size = Math.sqrt(D.area);
+    lift = (plan.over > 0 ? plan.over : OVER * size) * (1 + OVER_STEP * (c.index % 5)) * Math.sqrt(bump > 0 ? bump : 0);
+  }
   const m = motionAt(D, c.edge, s, lift);
   return mul4(embed(parent.g), m, out);
 }
@@ -615,16 +667,9 @@ export function mapTiling(T, u) {
       continue;
     }
     const M = placement(plan, c, s, M16);
-    for (let v = 0; v < nv; v++, o += 3) {
-      const x = X[3 * v], y = X[3 * v + 1], w = X[3 * v + 2];
-      const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
-      pos[o] = (M[0] * x + M[1] * y + M[3] * w) * k2; pos[o + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; pos[o + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
-    }
-    if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) {
-      const x = G.X[3 * j], y = G.X[3 * j + 1], w = G.X[3 * j + 2], q = b + 3 * G.v[j];
-      const k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
-      pos[q] = (M[0] * x + M[1] * y + M[3] * w) * k2; pos[q + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; pos[q + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
-    }
+    const dz = c.lift > 0 ? c.lift * liftArc(s) : 0, cusped = !!(D && D.cusped);
+    for (let v = 0; v < nv; v++, o += 3) projectMotion(M, X[3 * v], X[3 * v + 1], X[3 * v + 2], dz, cusped, pos, o);
+    if (G) for (let j = 0, b = 3 * off[k]; j < G.v.length; j++) projectMotion(M, G.X[3 * j], G.X[3 * j + 1], G.X[3 * j + 2], dz, cusped, pos, b + 3 * G.v[j]);
   }
   // the frame: a disc about a point that goes from the tile's middle to the disc's as the pattern grows; every copy
   // counts by how far it has come (so the frame is continuous in u)
@@ -658,12 +703,10 @@ export function mapTiling(T, u) {
     if (!code) { L.state = 0; continue; }
     if (code === 2 && L.state === 2) continue;
     L.state = code;
-    const c = copies[k], M = placement(plan, c, code === 2 ? 1 : sOf[k], M16), p = L.X, o = L.out;
+    const c = copies[k], s = code === 2 ? 1 : sOf[k], M = placement(plan, c, s, M16), p = L.X, o = L.out;
+    const dz = code === 1 && c.lift > 0 ? c.lift * liftArc(s) : 0, cusped = !!(D && D.cusped);
     L.under = code === 1 && (D.edges[c.edge].motion.kind === 'reflection' || D.edges[c.edge].motion.kind === 'glide');
-    for (let i = 0, kk = p.length / 3; i < kk; i++) {
-      const x = p[3 * i], y = p[3 * i + 1], w = p[3 * i + 2], k2 = 1 / (1 + M[12] * x + M[13] * y + M[15] * w);
-      o[3 * i] = (M[0] * x + M[1] * y + M[3] * w) * k2; o[3 * i + 1] = (M[4] * x + M[5] * y + M[7] * w) * k2; o[3 * i + 2] = (M[8] * x + M[9] * y + M[11] * w) * k2;
-    }
+    for (let i = 0, kk = p.length / 3; i < kk; i++) projectMotion(M, p[3 * i], p[3 * i + 1], p[3 * i + 2], dz, cusped, o, 3 * i);
   }
   T.shown = shown; T.u = u; T.tau = tau;
   return T;
