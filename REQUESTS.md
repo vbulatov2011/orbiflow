@@ -21701,3 +21701,22 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 11. 80 focused unit checks and 11 browser checks passed. Inspected the exact animation at laptop and Pixel 10 sizes in Chromium. No full gate, Safari, physical phones or iPads.
 
 **Waiting for his look** · M5 [∗2223 Jets with Orbit 3](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1).
+
+## Wed 16 Dec 2026 · Jets during a wheel stroke and a 48-copy orbit (Hub #267)
+
+> /goal continue working to reduce skips
+>
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Where the time went.** Nine M5 2225 Jets disc wheel episodes on 2c725a2 had 131 skips, 2 pops and 11 ghost warnings in 2,657 frames (49.3, 0.75 and 4.14 per thousand). Two passes averaging the moving picture dominated the replay at the recorded size. A capped replay of 27169 had no skips and nine warnings in 279 frames. The recorded visit had 32 skips in 302 frames. In ∗2223 on 9557cf5 at 3048 × 2144, even a stationary camera spent much of the frame adding dye. Ten subsequent Play episodes with the reported 48 copies had 235 skips, no pops and no ghost warnings in 1,991 frames (118, 0 and 0 per thousand). The page attributed 217 skips to GPU work. Seven episodes still recorded at least 59.9 draws per second in their slowest second. GPU estimates alone do not establish that the screen lost those frames.
+
+- Principle 0. Checked whole and cropped discs, Klein, zoom, the other chart families and both dye grids. The changes apply across hyperbolic surfaces.
+- Principle 1. The ink comparison covered eleven views with and without time and colour offsets. The orbit placed all 192 jets and 44 wells at laptop and Pixel 10 sizes.
+- Principle 3. For the complete disc with hardware filtering in linear light, skip per-sample visibility and conversion work. Preserved both exposure passes, tap positions, weights and soft ends. The other paths keep their existing checks. Compared motion with the mean of sharp pictures.
+- Principle 4. Matched the recorded 2171 × 1472 viewport at 2× and the drawing buffer at 4207 × 2852. Both passes on both disc charts gave identical RGBA bytes with the shortcut on and off.
+- Principle 7. Before looking up a spot's ink, reject only distances beyond the widest spot of the draw, including the grid radius floor. The 1024 and 1280 grids matched the old half-float checksums after each of three draws for two steps. Rejected a larger batch that changed rounding. No reduction in sources, resolution or simulation rate.
+- Principle 8. Alternating M5 Chromium runs timed script plus a GPU wait for 138 frames per build per comparison. Wheel median / p90 went from 5.4 / 6.9 to 4.6 / 6.2 ms. Orbit 3 went from 6.9 / 8.3 to 5.9 / 7.2 ms. At rest the median fell from 4.1 to 3.6 ms but p90 was about flat (5.5 to 5.6 ms).
+- Principle 10. Both versions covered all 160 moving wheel frames and 193 Orbit frames with no ghost warnings in the controlled runs. This leaves separate Unfold and Zip ghost warnings open with #335. No threshold changed. Await matched field use after release.
+- Principle 11. The two focused unit runs passed 131 and 135 checks, with overlap. All 19 checks in three browser sections passed. Inspected 80 Chromium stills at the five screen sizes in both themes. Chain, Pebbles and Weave showed only their rims in this sweep as in the prior build. Tracked separately from Jets. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [2225 Jets wheel](https://yaroslavvb.github.io/orbiflow/#k=2225&p=01a.a23&c=1.61692_0_0&print=jets&tc=g1_p4.1032.2301_t2.1.1&v=1_-1.1841871042_0.8622131822_1.59625261&dir=orbit.5) and [∗2223 Jets Orbit 3](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1).

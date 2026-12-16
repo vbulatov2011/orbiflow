@@ -17,7 +17,11 @@ section('his note of Sun 13 Dec 2026, 08:16, from his phone ("I just loaded it o
     ['pixel-10', 'dark', 20, [['3333', 'disc', 'drag', [14, 50]], ['3333', 'disc', 'drag', [30], 2.5], ['3333', 'klein', 'drag', [50]], ['3333', 'uhp', 'drag', [30]], ['2222', 'plane', 'drag', [14, 50]], ['2222', 'plane', 'drag', [30], 2.5], ['22∞', 'strip', 'drag', [50]], ['*632', 'plane', 'turn', [20]], ['6•', 'plane', 'turn', [20]], ['6•', 'riemann', 'drag', [8, 20]], ['2222', 'riemann', 'drag', [14, 50]], ['2222', 'proj', 'drag', [30]], ['532', 'globe', 'drag', [14, 50]], ['532', 'stereo', 'drag', [14]], ['532', 'peirce', 'drag', [14]]]],
     ['pixel-10', 'light', 8, [['3333', 'disc', 'drag', [14, 50]], ['2222', 'plane', 'drag', [14]], ['6•', 'riemann', 'drag', [20]], ['2222', 'riemann', 'drag', [14]], ['2222', 'proj', 'drag', [30]], ['532', 'globe', 'drag', [14, 50]]]],
     ['ipad-chrome', 'dark', 7, [['3333', 'disc', 'drag', [14, 50]], ['2222', 'plane', 'drag', [50]], ['6•', 'riemann', 'drag', [20]], ['2222', 'riemann', 'drag', [50]], ['532', 'globe', 'drag', [14, 50]]]],
-    ['laptop', 'dark', 5, [['3333', 'disc', 'drag', [14, 50]], ['3333', 'uhp', 'drag', [30]], ['22∞', 'strip', 'drag', [50]], ['532', 'globe', 'drag', [50]]]],
+    ['laptop', 'dark', 7, [
+      ['3333', 'disc', 'drag', [14, 50]], ['3333', 'uhp', 'drag', [30]], ['22∞', 'strip', 'drag', [50]], ['532', 'globe', 'drag', [50]],
+      // The uncropped hardware-filtered path, with a soft end and off-axis ink.
+      ['2225', 'disc', 'drag', [82]], ['2225', 'klein', 'turn', [50], 1, [0.45, 0]],
+    ]],
   ]) {
     const rows = await alone(id, theme, 'movingAgainstSharp', views), say = (r) => (r.why ? `${r.name}: ${r.why}` : `${r.name}: ${r.steps.toFixed(2)} steps of ${r.rule.toFixed(2)}, light ${pct(r.light)}, ${pct(r.off, 2)} of white apart where a sharp picture is ${pct(r.sharp, 2)}`);
     const long = rows.filter((r) => r.why || !(Math.abs(r.steps - r.rule) <= 0.05)), off = rows.filter((r) => r.why || !(Math.abs(r.light) < 0.075 && (r.off < 0.13 * r.sharp || r.off < 0.013)));

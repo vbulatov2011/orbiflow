@@ -413,7 +413,7 @@ void main() {
     q.z = sqrt(1.0 + dot(q.xy, q.xy));
   }
   float minR = 0.85 * (2.0 * uHalfR / float(uRes)) * lamHZ(z);` + inkLoopGLSL({
-  arg: '2.0 * max(0.0, q.z * at.z - q.x * at.x - q.y * at.y - 1.0) * r2Inv',
+  hyperbolic: true,
   lay: '          cur = zBlendSplatInk(cur, min(1.2, wSum), uInkCol[ink], 1.05, 0.50);',
 }) + `
   o = cur;

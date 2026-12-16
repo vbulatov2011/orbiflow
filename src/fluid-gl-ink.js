@@ -80,19 +80,30 @@ void placeCorner(vec2 lo, vec2 hi, bool all) {
   gl_Position = vec4(mix(lo, hi, k) * (2.0 / float(uRes)) - 1.0, 0.0, 1.0);
 }`;
 
+// A wall or a long list makes a tile test the entire draw. In H reject distant
+// copies before fetching the ink's radius and colour. The widest spot uses the
+// same grid floor as the final test, with room above the soft cutoff of 14.
+// Copies are ordered by ink, so skipping a zero weight can only delay a flush.
+const hypReach = `
+    float widest = max(uInkHow[0].y, minR);
+    float reach2 = 14.1 * max(1e-6, widest * widest);`;
+const hypDistance = `
+      float d2 = 2.0 * max(0.0, q.z * at.z - q.x * at.x - q.y * at.y - 1.0);
+      if (d2 > reach2) continue;`;
+
 /** Which of a tile's copies a texel asks, and the ink of one after another, in the order of the queue. */
-const inkLoopGLSL = ({ arg, lay, radius = 'minR' }) => `
+const inkLoopGLSL = ({ arg, lay, radius = 'minR', hyperbolic = false }) => `
   vec4 cur = vec4(0.0);
   {
     int ink = -1;
     float wSum = 0.0, r2Inv = 1.0;
-    bool hard = false;
+    bool hard = false;${hyperbolic ? hypReach : ''}
     int most = vAll != 0 ? ${INK_COPIES} : ${INK_LIST};
     for (int n = 0; n < ${INK_COPIES}; n++) {
       if (n >= most) break;
       int i = vAll != 0 ? n : int((vList[n >> 2] >> uint(8 * (n & 3))) & 255u);
       if (i >= uInkCount) break;
-      vec4 at = uInkAt[i];
+      vec4 at = uInkAt[i];${hyperbolic ? hypDistance : ''}
       int of = int(at.w + 0.5);
       if (of != ink) {
         if (wSum > 1e-5) {
@@ -104,7 +115,7 @@ ${lay}
         r2Inv = 1.0 / max(1e-6, r * r);
         hard = uInkCol[of].w >= 0.5;
       }
-      float arg = ${arg};
+      float arg = ${hyperbolic ? 'd2 * r2Inv' : arg};
       if (hard) { if (arg < 1.0) wSum += 1.0 - smoothstep(0.42, 1.0, arg); }
       else if (arg < 14.0) wSum += exp(-arg);
     }
@@ -189,7 +200,7 @@ void main() {
   if (!(dot(z, z) < 0.996)) { o = vec4(0.0); return; }
   float minR = 0.85 * ((uDomHalf.x + uDomHalf.y) / float(uRes)) * lamH(uvDom, uDomCenter, uDomHalf);
   vec3 q = fromDisc(z);` + inkLoopGLSL({
-  arg: '2.0 * max(0.0, q.z * at.z - q.x * at.x - q.y * at.y - 1.0) * r2Inv',
+  hyperbolic: true,
   lay: blendInkIntoCurGLSL('min(1.2, wSum)', 'uInkCol[ink].rgb', 'uInkCol[ink].w', '          '),
 }) + `
   if (uColorSym != 0 && !isHome) cur.rgb = inkTwist(cur.rgb, foldCode(f));
@@ -272,6 +283,8 @@ export function createFluidInk(gl) {
     const o = cur.inks * 4, f = cur.buf;
     f[OFF_COL + o] = r; f[OFF_COL + o + 1] = g; f[OFF_COL + o + 2] = b; f[OFF_COL + o + 3] = gain;
     f[OFF_HOW + o] = radius; f[OFF_HOW + o + 1] = 0; f[OFF_HOW + o + 2] = 0; f[OFF_HOW + o + 3] = 0;
+    // First .y holds the largest packed radius of this draw. Chunks are reused.
+    f[OFF_HOW + 1] = o ? Math.max(f[OFF_HOW + 1], f[OFF_HOW + o]) : f[OFF_HOW];
     return cur.inks++;
   }
   function addCopy(x, y, z, ink) {
