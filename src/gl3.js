@@ -30,6 +30,7 @@ import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN, BALL_FOOT_OVER, ballFootScale } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
+import { createPrintPass, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
 import { ROLL_VERTEX, setRollUniforms } from './torus-unfold.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
 import { stampOf, gestureReleaseVelocity, GEST_R, createTwinTracker, twinReleaseVelocities, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX } from './release.js';
@@ -113,12 +114,14 @@ out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
 ${ROLL_VERTEX}
 void main() {
   vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT;
+  if (uTiles.x > 0.0) { vT = vec2(0.0, 6.0); gl_Position = unfoldCopy(vCol.rg); return; }
   if (aT.y > 5.5 && uRoll.z > 0.0) unroll(vCol.rg, vWorld, vN);
   gl_Position = uVP * vec4(vWorld, 1.0);
 }`;
-const FS_PATCH = `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
+const patchFragment = printed => `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
 uniform highp sampler2D uTorus;
 uniform vec4 uRoll;
+${printed ? PRINTED_FRAGMENT : ''}
 ${FS_COMMON}
 void main() {
   vec3 n = normalize(vN);
@@ -131,7 +134,7 @@ void main() {
   float w = fwidth(vT.x) * 1.2;
   if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
   else if (vT.y > 5.5) {
-    vec4 tile = texture(uTorus, vCol.rg);
+    vec4 tile = texture(uTorus, ${printed ? 'sampleAt(vCol.rg)' : 'vCol.rg'});
     base = mix(uFront, tile.rgb, tile.a);
     if (dot(n, uEye - vWorld) < 0.0) n = -n;
     // Keep some of the print's original light even on the inner wall. An empty tile has the figure's full shading.
@@ -569,7 +572,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return { p: prog, u };
   };
   let ball, patch, bead;
-  try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, FS_PATCH); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
+  try { ball = compile(VS_BALL, FS_BALL); patch = compile(VS_PATCH, patchFragment(false)); bead = compile(VS_BEAD, FS_BEAD); } catch (e) { S.ok = false; S.error = String(e.message || e); S.setPose = S.frame = S.render = S.resetView = () => {}; S.pick = () => null; return S; }
   const NOOP_GPU = () => {};
   const gl3SyncPx = new Uint8Array(4);
   const gl3Finish = () => {
@@ -835,7 +838,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
-  let tileDirty = false, torusUnfold = null;
+  let tileDirty = false, torusUnfold = null, printPass = null;
   S.setTorusUnfold = (journey) => {
     if (!journey && !torusUnfold) return;
     torusUnfold = journey;
@@ -1509,6 +1512,11 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uLight, _scratchLight);
       if (first) { gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); }
     };
+    if (torusUnfold?.shape && torusUnfold.shape.id === S.pose.model) {
+      printPass ??= createPrintPass(gl, compile(GLSL_HEAD + PRINTED_VERTEX, patchFragment(true)), TORUS_UNIT);
+      printPass(torusUnfold, c, rectW, rectH, common);
+      return;
+    }
     // the balls
     if (cachedBallDraws.length) {
       const bMesh = meshBuiltCoarse ? hullMesh : ballMesh;
@@ -1529,9 +1537,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pi > 0) {
       gl.useProgram(patch.p); common(patch);
       if (first) gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
-      setRollUniforms(gl, patch.u, torusUnfold, c, rectW, rectH);
+      const copies = setRollUniforms(gl, patch.u, torusUnfold?.shape ? null : torusUnfold, c, rectW, rectH);
       gl.bindVertexArray(pvao);
-      gl.drawElements(gl.TRIANGLES, piSolid, gl.UNSIGNED_INT, 0);
+      if (copies) gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, copies);
+      else gl.drawElements(gl.TRIANGLES, piSolid, gl.UNSIGNED_INT, 0);
     }
     // a bead on each rim
     if (cachedBeads.length) {
@@ -1882,7 +1891,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     } finally {
       if (perfHooks) perfHooks.endSpan(spanLabels, NOOP_GPU);
     }
-    const hadTile = tileDirty && S.pose.model === 'torus';
+    const hadTile = tileDirty && (S.pose.model === 'torus' || (torusUnfold?.shape && torusUnfold.shape.id === S.pose.model));
     tileDirty = false;
     onChange();
     const activeMotion = wasMoving || moving || smeared || hadMesh || hadTile;

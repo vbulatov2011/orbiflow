@@ -12,6 +12,8 @@ section('his note of Mon 14 Dec 2026, 22:02 (n-1214-220252): the Surface\'s uppe
     ['o**', 'o**', 'strange'],
     ['x', '×', 'boy'],
     ['o', 'o', 'torus'],
+    ['oo', 'oo', 'double'],
+    ['**', '**', 'cylinder'],
     ['xx', '××', 'bottle'],
     ['**x', '**×', 'eight'],
   ];
@@ -24,7 +26,6 @@ section('his note of Mon 14 Dec 2026, 22:02 (n-1214-220252): the Surface\'s uppe
     ['*225', '*225'],
     ['2x', '2×'],
     ['ix', '∞×'],
-    ['oo', 'oo'],
     ['ooo', 'ooo'],
     ['oooo', 'oooo'],
     ['23x', '23×'],

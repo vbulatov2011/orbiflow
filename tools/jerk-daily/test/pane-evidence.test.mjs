@@ -197,6 +197,13 @@ test('Unfold distinguishes the torus from the figure and the live tiled Pattern'
     assert.equal(sameMeasuredPane(e, figure), false);
     assert.equal(sameSurface(e, sample('surface', 'torus', 'surface')), false);
   }
+  for (const [id, sig, name] of [['double','oo','double torus'], ['cylinder','**','cylinder']]) {
+    const active = slim({ ...sample('unfold', id, 'surface'), sig }, cfg);
+    assert.equal(surfaceOf(active), id);
+    assert.equal(surfaceLabel(active), 'Unfold ' + name);
+    assert.equal(sameSurface(active, donut), false);
+    assert.equal(surfaceOf(sample('unfold', id, 'pattern')), '');
+  }
   // A saved choice behind another guest is not proof of an unrolling torus.
   for (const e of [figure, sample('unfold'), sample('zip', 'torus', 'surface')]) {
     assert.equal(surfaceOf(e), 'figure');

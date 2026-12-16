@@ -22,10 +22,18 @@ const error = (a,b) => a.reduce((sum,v,i) => sum+Math.abs(v-b[i]),0) / (0.75*a.l
 
 section('Unfold on o takes the live donut through the tube and flat tile to the selected pattern and back', async () => {
   const err0 = errors.length;
-  // A moving layer, a static one and the unpainted surface. Keep a nonzero Twist throughout.
-  for (const [device, print, coat] of [['pixel-10', 'jets', 'jets'], ['laptop', 'weave', 'weave'], ['pixel-10', 'weave', 'plane']]) {
+  // Moving and static layers, including a shear, the mirrored six-phase
+  // colouring and a hyperbolic disc. Rewind across both renderer handoffs.
+  for (const [sig, lead, device, print, coat] of [
+    ['o', 'torus', 'pixel-10', 'jets', 'jets'], ['o', 'torus', 'laptop', 'weave', 'weave'],
+    ['o', 'torus', 'pixel-10', 'weave', 'plane'],
+    ['oo', 'double', 'pixel-10', 'jets', 'jets'], ['oo', 'double', 'laptop', 'weave', 'weave'],
+    ['**', 'cylinder', 'pixel-10', 'jets', 'jets'], ['**', 'cylinder', 'laptop', 'weave', 'weave'],
+  ]) {
     const plane = coat === 'plane';
-    const hash = `k=o&e=1.6_0.32&print=${print}&tab=surface&unf=0&v=0.39_-0.28_0.7&z=1.4` + (plane ? '&coat=plane' : '');
+    const view = sig === 'oo' ? '' : sig === 'o' ? '&e=1.6_0.32&v=0.39_-0.28_0.7&z=1.4'
+      : print === 'jets' ? '&e=2&tc=p3.021.102.012_t6.0.0.1' : '&e=2&v=0.39_-0.28_0.7&z=1.4';
+    const hash = `k=${sig}&print=${print}&tab=surface&unf=0` + view + (plane ? '&coat=plane' : '');
     const { ctx, page } = await openBare(contextOf(pick(device)[0]), hash);
     try {
       const before = await state(page), bad = [];
@@ -63,11 +71,11 @@ section('Unfold on o takes the live donut through the tube and flat tile to the 
         const s = await read(), tiled = !plane && j === 1;
         const phase = j === 0 ? s.stop === 'surface' : j === 0.25 ? s.t === 0.5
           : j === 0.5 ? s.stop === 'tile' : j === 0.75 ? s.tile === 0.5 : s.stop === 'pattern';
-        if (!(s.open && s.j === j && phase && s.reachable && s.finite && s.solid && s.lines === 0 && s.lead === 'torus'
+        if (!(s.open && s.j === j && phase && s.reachable && s.finite && s.solid && s.lines === 0 && s.lead === lead
             && s.layer === coat && s.print === print && s.mode === (plane ? 'plane' : tiled ? 'tiled' : 'paint')
             && s.slot === (tiled ? 'slot-main' : 'slot-small'))) bad.push({ at: j, ...s });
       }
-      ok(!bad.length, `${device}, ${coat} follows the donut, cylinder, tile and copies in both directions`, JSON.stringify(bad));
+      ok(!bad.length, `${device}, ${coat} follows the ${lead}, tile and copies in both directions`, JSON.stringify(bad));
       await page.evaluate(() => window.orbiflow.unfold.close());
       await waitFrames(page, 5);
       const closed = await state(page);
@@ -75,7 +83,7 @@ section('Unfold on o takes the live donut through the tube and flat tile to the 
       if (still) {
         const pattern = await picture(page);
         const diff = [tile, edge, end].map(frame => error(pattern, frame));
-        ok(diff[0] > 4 && diff[1] < 5 && diff[2] < 1, 'the rotated tile grows into Pattern at its actual position and scale', JSON.stringify(diff));
+        ok(diff[0] > 4 && diff[1] < 5 && diff[2] < 1, 'the flat tile reaches Pattern at its actual position and scale', JSON.stringify(diff));
       }
       const back = await state(page), active = await page.locator('#slot-main > #stage2:not([inert])').isVisible();
       ok(closed.main === 'surface' && closed.surfacePrint === coat && back.main === 'pattern' && active && !back.surfacePrint

@@ -63,6 +63,7 @@ import { createPaneBridge } from './page-pane.js';
 import { createPageFidelity } from './page-fidelity.js';
 import { createPageLoop } from './page-loop.js';
 import { createViewportChrome, installSigFieldAndPad, createCatalogAndBook, installPathPop, createPrintMenuUI, installPenHover, installPageInputListeners } from './page-ui-input.js';
+import { printedShape } from './printed-shapes.js';
 import { createSurfaceViews } from './page-surface-views.js';
 import { createGuestKinds } from './page-guest-kinds.js';
 import { installPageApi } from './page-api.js';
@@ -176,7 +177,7 @@ const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZO
 let patZoom = 1, zKeyHeld = false;
 const paintingTorus = () => print.torusMode === 'paint';
 const patternNeeded = () => shown2() || paintingTorus() || print.torusMode === 'tiled';
-const renderChart = () => paintingTorus() ? 'plane' : activeChart();
+const renderChart = () => paintingTorus() ? (m.kind === 'H' ? 'disc' : 'plane') : activeChart();
 const renderFlatChart = () => paintingTorus() ? 'plane' : activeEuclidChart();
 const renderMarks = () => !paintingTorus() && marksOn();
 const renderZoom = () => paintingTorus() ? disc.zoom : patZoom;
@@ -1067,7 +1068,7 @@ function unfoldUp(at = null, quiet = false) {
     unfView = createUnfoldView({ root, host: stage3El, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), nav: $('unf-nav'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), help: $('unf-help'), pop: $('unf-pop'), key: unfOpenBtn, bar: decBtn ? decBtn.parentElement : null, under: [$('c3'), $('labels3')] }, {
       isDark,
       host: {
-        torus: () => stage.setTorusUnfold && surfaceViews.now() === 'torus' && (print.unpainted ? 'plane' : print.kind),
+        torus: () => stage.setTorusUnfold && surfaceViews.now() && surfaceViews.now() === printedShape(m) && (print.unpainted ? 'plane' : print.kind),
         exposure: () => stage.blurInfo?.(),
         unroll: (journey) => {
           pageLoop.torusPrint.unfold(journey);
@@ -1850,7 +1851,7 @@ function flushSlide(moving = true) {
   if (!pendingSlide) { if (!moving && layoutStale) ensureLayoutFresh(); return null; }
   const ps = pendingSlide; pendingSlide = null;
   pageLoop.setSlideSettleFrames(6);
-  if (!shown2() && m.kind === 'H') {
+  if (!shown2() && !print.torusMode && m.kind === 'H') {
     geoStale = true; movedAt = performance.now();
     if (!shown3() && moving) layoutStale = true;
     else { layoutStale = false; L = retarget(L, viewOf()); now3 = L; }
@@ -1861,6 +1862,7 @@ function flushSlide(moving = true) {
   }
   const oldPicToDom = fluid.captureOldPicToDom();
   refresh(m); geoStale = false;
+  if (print.torusMode) pageLoop.torusPrint.reset(print.torusMode, patZoom);
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();
   if (ps.was && ps.before && encode(m) !== ps.was) { probe = { id: ps.id, before: ps.before }; probedSlideId = ps.id; }
@@ -2111,7 +2113,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
 // Shape borrows the existing Pattern renderer while the flat stage is away.
 // Plane is a coating choice. It never replaces a print or its saved assignment.
 function syncTorus(force = false) {
-  const available = mainTab === 'surface' && m?.kind === 'E' && m.st.key === 'o' && surfaceViews.front() === 'torus';
+  const available = mainTab === 'surface' && surfaceViews.front() === printedShape(m);
   const mode = !available ? '' : print.unpainted ? 'plane' : pageLoop.torusPrint.tiled ? 'tiled' : 'paint';
   if (mode === print.torusMode && (!mode || !force)) return;
   const previous = print.torusMode;
@@ -2129,6 +2131,7 @@ function syncTorus(force = false) {
     disc.setChart(activeChart(), uhpAngle);
     disc.setZoom(patZoom);
   }
+  if (mode) ensureGeoFresh();
   pageLoop.torusPrint.reset(mode, patZoom);
   invalidateLayouts();
   syncPrintUI();

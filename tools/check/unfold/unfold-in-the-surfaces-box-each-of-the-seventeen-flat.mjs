@@ -19,7 +19,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   let worstJump = 0;
   for (const sig of ['o', '2222', '**', 'xx', '*x', '22x', '22*', '*2222', '2*22', '333', '442', '632', '3*3', '4*2', '*333', '*442', '*632']) {
     // The ball with a handle is o's explicit figure. The live donut has its own journey.
-    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1' + (sig === 'o' ? '&sv=figure' : '')); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1' + (sig === 'o' || sig === '**' ? '&sv=figure' : '')); await P.reload();
     const up = await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 20000 }).then(() => true, () => false);
     if (!up) { const v = await P.evaluate(() => ({ u: window.orbiflow && window.orbiflow.unfold ? window.orbiflow.unfold.state() : null, s: window.orbiflow && window.orbiflow.state ? { sig: window.orbiflow.state().sig, key: window.orbiflow.state().unfold, main: window.orbiflow.state().main, address: window.orbiflow.state().address } : null, hash: location.hash })); bad.push(`${sig} did not open: ${JSON.stringify(v).slice(0, 420)}`); continue; }
     await waitFrames(P, 2);

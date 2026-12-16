@@ -19,6 +19,7 @@
 
 import { sigOf } from './model.js';
 import { SHAPES } from './surface-shapes.js';
+import { printedShape, movingShapes, drawMovingShape } from './printed-shapes.js';
 import { drawingsOf, figureName, surfaceOf } from './surface-views.js';
 import { seamsOf } from './surface-mesh.js';
 import { modelPose } from './gl3-model.js';
@@ -82,11 +83,14 @@ export function createSurfaceViews(deps) {
   let open = false, shown = '', selected = '', keyFor = '', boardFor = '', work = 0;
 
   const sigNow = () => { const m = getModel(); return m ? sigOf(m) : null; };
-  const list = () => drawingsOf(sigNow());
+  const list = () => {
+    const id = printedShape(getModel());
+    return movingShapes[id] ? [{ id, name: movingShapes[id] }] : drawingsOf(sigNow());
+  };
   const surfaceKey = () => { const s = surfaceOf(sigNow()); return s ? s.key : ''; };
   /** The drawing chosen for the surface on the page ('': its figure). */
   function now() {
-    const id = chosen.get(surfaceKey()) ?? (getModel()?.st?.key === 'o' ? 'torus' : '');
+    const id = chosen.get(surfaceKey()) ?? printedShape(getModel());
     return id && list().some((d) => d.id === id) ? id : '';
   }
   const poseOf = (id) => { if (!poses.has(id)) poses.set(id, modelPose(id)); return poses.get(id); };
@@ -109,6 +113,7 @@ export function createSurfaceViews(deps) {
       const g = scratch.getContext('2d');
       if (!g) return;
       if (!id) { const s = surfaceOf(sigNow()); if (s) drawFigure(g, px, s, inks()); }
+      else if (movingShapes[id]) drawMovingShape(g, id, px, inks().front);
       else { const shape = SHAPES[id]; if (!shape) return; g.putImageData(new ImageData(thumbOf(shape, px, inks()), px, px), 0, 0); }
       url = scratch.toDataURL('image/png');
       pics.set(at, url);
@@ -280,8 +285,8 @@ export function createSurfaceViews(deps) {
   const front = () => (figureOnly() ? '' : selected) || 'figure';
   function addressId(tab) {
     const id = now();
-    if (getModel()?.st?.key !== 'o') return id;
-    // The default donut need not lengthen a Pattern link. The older figure is explicit.
+    if (!printedShape(getModel())) return id;
+    // The default printed shape need not lengthen a Pattern link. The older figure is explicit.
     return !id ? 'figure' : tab === 'surface' ? id : '';
   }
   return { now, front, addressId, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };

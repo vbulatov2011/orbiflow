@@ -757,7 +757,7 @@ function bakePrintOf(W, size) {
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export const ringsFor = (k) => Math.max(RINGS.least, Math.min(RINGS.most, Math.round(RINGS.per / Math.sqrt(k))));
 
-export function buildUnfoldHandle(key) {
+export function buildUnfoldHandle(key, { bakePrint = true } = {}) {
   const W = handleWorld(key);
   if (!W) return null;
   const { D, O, cell } = W, k = cell.k;
@@ -781,7 +781,9 @@ export function buildUnfoldHandle(key) {
     }
   });
   let print = null;
-  try { print = bakePrintOf(W, bakeDiscSize(D)); } catch { print = null; }
+  if (bakePrint) {
+    try { print = bakePrintOf(W, bakeDiscSize(D)); } catch { print = null; }
+  }
   const book = HANDLE.book, stops = [{ t: 0, label: 'flat' }, { t: book, label: 'handles cut' }, { t: 1, label: 'closed' }];
   const scene = {
     id: key,

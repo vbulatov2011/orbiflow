@@ -1,0 +1,105 @@
+// ** is a strip bounded by two mirrors, periodic along x. Leave the
+// world coordinates on the paper as it rolls, including both copies
+// of the seam. Only the positions and normals change with the bend.
+import { AREA } from './euclidean.js';
+import { cosc, sinc } from './vendor/folding/folds/roll.js';
+import { refl, trans } from './vendor/folding/geom.js';
+import { copyState, ease, replicationPlan } from './vendor/folding/replicate.js';
+
+const COLUMNS = 160, ROWS = 12, LANDED = 0.8;
+
+function stripMesh(L, h, fit, flip) {
+  const stride = COLUMNS + 1, n = stride * (ROWS + 1);
+  const pos = new Float32Array(3 * n), norm = new Float32Array(3 * n);
+  const uv = new Float32Array(2 * n), tri = new Uint16Array(6 * COLUMNS * ROWS);
+  for (let row = 0, k = 0; row <= ROWS; row++) {
+    for (let col = 0; col <= COLUMNS; col++) {
+      const i = row * stride + col;
+      uv[2 * i] = L * col / COLUMNS;
+      uv[2 * i + 1] = h * row / ROWS;
+      if (col === COLUMNS || row === ROWS) continue;
+      const b = i + (flip < 0 ? stride : 1), c = i + (flip < 0 ? 1 : stride);
+      tri[k++] = i; tri[k++] = b; tri[k++] = c;
+      tri[k++] = c; tri[k++] = b; tri[k++] = i + stride + 1;
+    }
+  }
+  const mesh = { pos, norm, uv, tri };
+  let last = -1;
+  function at(t) {
+    t = Math.max(0, Math.min(1, t));
+    if (last === t) return mesh;
+    last = t;
+    // The arc has constant length L and subtends 2πt. Centre its depth
+    // halfway between the seam and the front. sinc and cosc also give
+    // the flat limit without subtracting two almost infinite radii.
+    const half = Math.PI * t, depth = L / 4 * cosc(half);
+    const radius = Math.hypot(L / 2 * sinc(half), depth, h / 2);
+    const start = fit * Math.hypot(L / 2, h / 2);
+    const scale = (start + (1 - start) * ease(t)) / radius;
+    for (let col = 0; col <= COLUMNS; col++) {
+      const u = 2 * col / COLUMNS - 1, x = u * L / 2, angle = u * half;
+      const seam = t === 1 && Math.abs(u) === 1;
+      const px = seam ? 0 : scale * x * sinc(angle), pz = scale * (depth - x * cosc(angle));
+      const nx = seam ? 0 : Math.sin(angle), nz = Math.cos(angle);
+      for (let row = 0; row <= ROWS; row++) {
+        const j = (row * stride + col) * 3;
+        pos[j] = px; pos[j + 1] = scale * flip * h * (row / ROWS - 0.5); pos[j + 2] = pz;
+        norm[j] = nx; norm[j + 2] = nz;
+      }
+    }
+    return mesh;
+  }
+  return { at };
+}
+
+function stripCopies(L, h, cols, rows) {
+  // Use the same half-turns and slides as Unfold. Here the two mirror
+  // lines are y=0 and y=h, regardless of where Pattern's camera stands.
+  const edges = [
+    { g: refl(0, h, 0), nx: 0, ny: 1, kind: 'mirror', partner: 0 },
+    { g: refl(0, 0, 0), nx: 0, ny: -1, kind: 'mirror', partner: 1 },
+    { g: trans(-L, 0), nx: -1, ny: 0, cls: 0, partner: 3 },
+    { g: trans(L, 0), nx: 1, ny: 0, cls: 0, partner: 2 },
+  ];
+  const region = { cx: L / 2, cy: h / 2, hw: cols * L, hh: rows * h };
+  const plan = replicationPlan({ domainArea: AREA }, { seed: [L / 2, h / 2], edges },
+    { region, reach: Math.min(L, h) / 2 });
+  const matrix = g => [g.a, g.b, g.tx, g.c, g.d, g.ty, 0, 0, 1];
+  const rest = plan.copies.map(c => matrix(c.g));
+  function at(index, tile) {
+    const c = plan.copies[index];
+    if (!c) return null;
+    const time = tile / LANDED * plan.landed;
+    if (!index || time >= c.t1) return rest[index];
+    if (!(time > c.t0)) return null;
+    return matrix(copyState(plan, c, time).A);
+  }
+  return { count: rest.length, at };
+}
+
+export function createCylinder(model) {
+  if (model?.st?.key !== '**') return null;
+  const { len: L, view } = model.st, h = AREA / L;
+  const flip = view[0] * view[4] < view[1] * view[3] ? -1 : 1;
+  const fit = Math.min(1.64 / Math.max(L, h), 2 / Math.hypot(L, h));
+  // Keep roughly the same number of copies across the length slider.
+  // Give the short side more rows so a narrow strip still fills the view.
+  const cols = Math.max(2, Math.round(5 * Math.sqrt(h / L)));
+  const rows = Math.max(2, Math.round(5 * Math.sqrt(L / h)));
+  const spread = Math.max(fit * 0.4, 1 / Math.min(cols * L, rows * h));
+  const angle = Math.atan2(view[3], view[0]);
+  const cx = view[0] * L / 2 + view[1] * h / 2 + view[2];
+  const cy = view[3] * L / 2 + view[4] * h / 2 + view[5];
+  function camera(tile) {
+    if (tile >= 1) return view;
+    // Pan only once the shader covers the whole plane. A saved camera
+    // can be any number of periods away from the original strip.
+    const u = ease(tile / LANDED), v = ease((tile - LANDED) / (1 - LANDED));
+    const scale = fit * (spread / fit) ** u * (1 / spread) ** v;
+    const a = scale * Math.cos(angle * v), c = scale * Math.sin(angle * v);
+    const b = -flip * c, d = flip * a;
+    return [a, b, v * cx - (a * L + b * h) / 2,
+      c, d, v * cy - (c * L + d * h) / 2, 0, 0, 1];
+  }
+  return { mesh: stripMesh(L, h, fit, flip), copies: stripCopies(L, h, cols, rows), camera };
+}

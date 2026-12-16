@@ -881,7 +881,8 @@ function drawingHint(text, parts) {
   const names = [
     ['boy', /\bboy(?:'s|s)? surface\b/i], ['roman', /\broman surface\b/i],
     ['strange', /\bthe strange surface\b/i], ['eight', /\bfigure[- ]eight hole\b/i],
-    ...(explicit ? [['bottle', /\bklein[- ]bottle\b/i], ['torus', /\btorus\b/i],
+    ...(explicit ? [['bottle', /\bklein[- ]bottle\b/i], ['double', /\bdouble[- ]torus\b/i],
+      ['cylinder', /\bcylinder\b/i], ['torus', /(?<!double[- ])\btorus\b/i],
       ['figure', /\b(?:original|default|normal) figure\b/i]] : []),
   ].filter(([, re]) => re.test(text));
   return names.length === 1 ? names[0][0] : '';

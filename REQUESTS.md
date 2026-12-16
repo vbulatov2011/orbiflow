@@ -19892,3 +19892,24 @@ The wallpaper planner and the subgroup picker now share the existing 36-jet capa
 - Principles 5, 6 and 7. In Chromium at Pixel 10 dimensions, changed the exact Clocks link to Jets via the menu. Verified the address, all six phases, twelve jets in each of three colours and changing pixels.
 - Principles 8 and 10. No increase in shader capacity. This was a feature request. No physical GPU timing, Safari or full gate.
 - Principle 11. **Waiting for his look** at [the same symmetry in Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1).
+
+### Tue 15 Dec 2026 · a printed double torus, mirror cylinder and moving neighbours (Hub #247)
+
+His typed asks, “Now figure out how to make a similar unfolding thing visualization work for oo”, “After constructing the fundamental domain by unfolding, it should apply the tiling” and “after oo, Also, add similar support for unfolding with patterns for simple surfaces like ∗∗”.
+
+**Choice of geometry.** A regular octagon encodes a particular metric, as in [CGAL’s Bolza model](https://doc.cgal.org/latest/Periodic_4_hyperbolic_triangulation_2/index.html). [Steve Trettel’s genus-two construction](https://stevejtrettel.site/demos/2022/genus2-teichmuller/) shows how four right-angled hexagons follow the three cuff lengths. The [Klein model for surface mapping](https://pmc.ncbi.nlm.nih.gov/articles/PMC5107180/) makes the sides straight. We use polygon coordinates in that model with a correction for the distances along sides, carry the twist through collars, and keep the live print attached to the vertices of the existing handle fold. No new solver or mesh library.
+
+**What unfolds.** The standard two-waist oo opens to its own hyperbolic tile. The ∗∗ cylinder unrolls to a strip between its two mirrors. As in [The Folding](https://spacesheep.dev/@yaroslavvb/the-folding#g=o&tile=0.636), one tile rests before the copies move out. They translate on o, reflect and translate on ∗∗, and move through the paired cuts on oo. The renderer samples each moving copy at its destination to respect time and colour. After the finite rings, the full sheet and then the actual Pattern canvas supply the rest. On alternate cuts of oo the original Figure is still used. Very thin collars with a large middle twist can locally invert triangles. Extreme lengths may shorten the visible rings. Very distant views pack the disc into fewer texels. Other topologies keep their current Unfold.
+
+- Principle 0. Covered all three live shapes, both directions, legacy Figure, nearby excluded surfaces and saved camera transforms.
+- Principle 1. The Surface picker offers the live shape and Figure. Checked that the key disappears on surfaces with no alternate drawing.
+- Principle 2. Used the existing click and touch controls, keyboard paths and scrubber. Physical gestures untried.
+- Principle 3. The existing stage handles exposure and lighting. No independent timer for Jets. Shutter quality during fast rotation was not measured.
+- Principle 4. Inspected 80 general and 40 focused Chromium stills across five viewport presets and both themes. Verified the final static image against Pattern pixel for pixel on all three.
+- Principle 5. Checked saved Figure, unpainted plane, preserved print, zoom and return from Unfold.
+- Principle 6. Checked scrub and release, rewind, and moving Jets while resting on a tile.
+- Principle 7. The final handoff restores the native painter. The hidden view does not overwrite the saved camera.
+- Principle 8. Lazy mesh and shader creation. Copies use smaller geometry and the existing simulation. No frame-rate claim.
+- Principle 9. Two new picker names, “Double torus” and “Cylinder”. Existing transport and layer controls.
+- Principle 10. Distinguished each Unfold drawing from Figure, Cut and the tiled Pattern in the daily reader. Changed daily device code needs renewed approval.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [oo Jets](https://yaroslavvb.github.io/orbiflow/#k=oo&print=jets&tab=surface), [∗∗ Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&tab=surface) and [o](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tab=surface).

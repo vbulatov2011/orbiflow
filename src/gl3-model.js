@@ -11,6 +11,7 @@
 //   - a sheet with one side has no two colours to keep apart, and is drawn in one: as the figure's own Möbius band.
 //   - a rim is a red rail, as a mirror's is on the figure.
 
+import { movingShapes } from './printed-shapes.js';
 import { SHAPES } from './surface-shapes.js';
 import { meshOf, rimsOf, seamsOf } from './surface-mesh.js';
 import { extrudeCurve, mirrorCol, RAIL } from './gl3-mesh.js';
@@ -25,8 +26,8 @@ const _p = [0, 0, 0], _n = [0, 0, 0];
 /** The piece of a pose that is this drawing, and the pose of it alone. */
 export function modelPose(id) {
   const shape = SHAPES[id];
-  if (!shape) return null;
-  const mesh = meshOf(shape), piece = { id: 0, shape: 'model', model: id, c: [0, 0, 0], R: 0, ends: [] };
+  if (!shape && !movingShapes[id]) return null;
+  const mesh = shape ? meshOf(shape) : { centre: [0, 0, 0], radius: 1 }, piece = { id: 0, shape: 'model', model: id, c: [0, 0, 0], R: 0, ends: [] };
   return { pieces: [piece], byId: { 0: piece }, centre: mesh.centre, radius: mesh.radius * ROOM, tubes: [], model: id };
 }
 

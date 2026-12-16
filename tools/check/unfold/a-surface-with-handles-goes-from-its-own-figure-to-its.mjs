@@ -45,7 +45,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
     }, shot);
   };
   for (const [sig, key, g, k] of CASES) {
-    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1' + (sig === 'oo' ? '&sv=figure' : '')); await P.reload();
     const up = await P.waitForFunction(() => window.orbiflow && window.orbiflow.unfold && window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 30000 }).then(() => true, () => false);
     if (!up) { bad.push(`${sig}: the view did not open`); continue; }
     await waitFrames(P, 2);
@@ -105,7 +105,7 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
   ok(notes.length === 0, 'the question mark\'s note says what the key does here: each handle is a tube, the key cuts it round its middle and draws the halves back, then opens the ball like a book into the Poincaré disc', notes.join('; '));
 
   // -- the key itself: pressed, the surface unfolds by itself to its tile; once more, to its pattern
-  await P.goto(baseFor() + '#k=oo&tab=surface'); await P.reload();
+  await P.goto(baseFor() + '#k=oo&tab=surface&sv=figure'); await P.reload();
   await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
   const c0 = await gvCorner(P);
   await P.click('#unf-open');

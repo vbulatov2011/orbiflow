@@ -1,11 +1,17 @@
 // The two sides of the tile are *translations*, including any extra copies
 // needed to get back to the same colour and time. Keep the visible camera
 // and its URL independent of the plane used to supply the texture.
+import { printedUnfold } from './printed-unfold.js';
+import { printedShape } from './printed-shapes.js';
 import { modelOfEuclid } from './euclidean.js';
 import { planeSublatticeVectors } from './plane-sublattice.js';
 
 export function torusCell(model, print) {
   if (model?.kind !== 'E' || model.st?.key !== 'o') return null;
+  return periodCell(model, print);
+}
+
+function periodCell(model, print) {
   const [a, b] = planeSublatticeVectors(model, modelOfEuclid(model.st), print);
   if (!a || !b) return null;
   const V = model.st.view;
@@ -24,9 +30,10 @@ export function torusCell(model, print) {
 // off-screen stage. Sample immediately, before WebGL discards its buffers.
 // No readPixels, style/label overlays, extra solver step or page screenshot.
 export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDark }) {
-  let tile, ctx, cell = null, journey = null, zoom = 1;
+  let tile, ctx, shape = null, cell = null, journey = null, zoom = 1;
   function updateRoll() {
-    stage.setTorusUnfold?.(journey && cell ? { ...journey, cell, zoom, cellScale: disc.cellScale } : null);
+    const frame = { t: 1, tile: 0, ...journey, cell, zoom, cellScale: disc.cellScale };
+    stage.setTorusUnfold?.(shape ? { ...frame, shape } : journey && cell ? frame : null);
   }
   function unfold(frame) {
     journey = frame;
@@ -34,17 +41,19 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
   }
   function reset(mode, patZoom) {
     zoom = patZoom;
-    cell = mode ? torusCell(getModel(), getPrint().kind) : null;
+    const model = getModel(), id = mode && mode !== 'tiled' && printedShape(model);
+    cell = id === 'double' ? { disc: true } : id ? periodCell(model, getPrint().kind) : null;
+    shape = cell ? printedUnfold(model, cell) : null;
     updateRoll();
     if (!cell || mode !== 'paint') { stage.setTorusTile?.(null); tile = ctx = null; return; }
-    disc.setChart('plane');
+    disc.setChart(cell.disc ? 'disc' : 'plane');
     // The off-screen stage is square. Leave a gutter on every side.
-    disc.setZoom(4.7 / (cell.span * disc.cellScale));
+    disc.setZoom(cell.disc ? 1 : 4.7 / (cell.span * disc.cellScale));
   }
   function paint() {
     if (!cell || getPrint().torusMode !== 'paint') return;
     const box = stage2.getBoundingClientRect();
-    if (!box.width || !box.height || !disc.scaleE) return;
+    if (!box.width || !box.height || (!cell.disc && !disc.scaleE)) return;
     const size = Math.min(1024, Math.round(box.width * Math.min(2, window.devicePixelRatio || 1)));
     if (!tile) {
       tile = document.createElement('canvas');
@@ -55,8 +64,11 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
     ctx.resetTransform();
     ctx.fillStyle = isDark() ? '#141418' : '#ffffff';
     ctx.fillRect(0, 0, size, size);
-    const [a,b,c,d] = cell.inverse, scale = size / disc.scaleE;
-    ctx.setTransform(a*scale, b*scale, c*scale, d*scale, size/2, size/2);
+    if (cell.disc) ctx.setTransform(size/box.width, 0, 0, size/box.height, size/2, size/2);
+    else {
+      const [a,b,c,d] = cell.inverse, scale = size / disc.scaleE;
+      ctx.setTransform(a*scale, b*scale, c*scale, d*scale, size/2, size/2);
+    }
     ctx.translate(-box.width/2, -box.height/2);
     for (const layer of stage2.querySelectorAll('canvas:not(#tc-over)')) {
       if (layer.hidden || !layer.width || !layer.height) continue;

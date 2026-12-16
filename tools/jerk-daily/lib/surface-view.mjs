@@ -1,10 +1,10 @@
 // The drawing in front can differ from the one kept in the address.
 // The scissors and Zip put the figure in front. Unfold can also
-// unroll the torus, identified by the visible drawing at capture. A
+// unroll a printed surface, identified by the visible drawing at capture. A
 // Pattern-only page can hold a choice for the next visit to Surface.
 const labels = {
   figure: 'Surface figure', boy: 'Boy’s surface', roman: 'Roman surface',
-  bottle: 'Klein bottle', torus: 'Torus', strange: 'The strange surface', eight: 'Figure-eight hole',
+  bottle: 'Klein bottle', torus: 'Torus', double: 'Double torus', cylinder: 'Cylinder', strange: 'The strange surface', eight: 'Figure-eight hole',
 };
 export const drawingId = id => typeof id === 'string' && Object.hasOwn(labels, id) ? id : '';
 
@@ -78,7 +78,7 @@ export function surfaceOf(e) {
   if (!e) return '';
   if (e.surfaceMixed) return 'mixed';
   if (!allowsPane(e, 'surface')) return '';
-  if (e.mode === 'unfold') return e.surfaceView === 'torus' ? 'torus' : 'figure';
+  if (e.mode === 'unfold') return ['torus','double','cylinder'].includes(e.surfaceView) ? e.surfaceView : 'figure';
   if (e.mode === 'zip') return 'figure';
   const hash = e.url || e.link;
   if (e.decomposing) return (e.visiblePanes || cutShowsSurface(e, hash)) ? 'figure' : '';
@@ -96,7 +96,7 @@ export function surfaceGroup(e) {
   const drawing = surfaceOf(e);
   if (!drawing && e?.decomposing) return 'pattern-cut';
   if (!drawing || drawing === 'mixed') return drawing;
-  if (e.mode === 'unfold' && drawing === 'torus') return 'unfold-torus';
+  if (e.mode === 'unfold' && drawing !== 'figure') return 'unfold-' + drawing;
   if (e.mode === 'zip' || e.mode === 'unfold') return e.mode;
   return e.decomposing ? 'cut' : drawing;
 }
@@ -129,5 +129,6 @@ export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false
 export function surfaceLabel(e) {
   const key = surfaceGroup(e);
   return labels[key] || ({ cut: 'Cut', unfold: 'Unfold', 'unfold-torus': 'Unfold torus',
+    'unfold-double': 'Unfold double torus', 'unfold-cylinder': 'Unfold cylinder',
     zip: 'Zip', mixed: 'Multiple Surface drawings' })[key] || '';
 }

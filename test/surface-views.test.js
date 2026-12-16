@@ -354,8 +354,8 @@ test('the upper-left key is hidden whenever drawingsOf offers no choice, regardl
   sv.load(null);
   assert.equal(key.hidden, true, 'initial load on *3. hides key even if not initially hidden');
 
-  const withChoices = ['o**', 'x', 'o', 'xx', '**x'];
-  const withoutChoices = ['*3.', '2*2', '*.', '*222', '222', '*225', '2x', 'ix', 'oo', 'ooo', 'oooo', '23x'];
+  const withChoices = ['o**', 'x', 'o', 'xx', '**x', 'oo', '**'];
+  const withoutChoices = ['*3.', '2*2', '*.', '*222', '222', '*225', '2x', 'ix', 'ooo', 'oooo', '23x'];
 
   for (const fromSig of withChoices) {
     m = makeModel(parseSignature(fromSig));
