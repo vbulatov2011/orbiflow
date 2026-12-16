@@ -20440,6 +20440,16 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 10. The slow-frame note records how much of the native callback delay overlapped the last draw and the last queue drain. Zero overlap alone cannot identify what else was running.
 - Principle 11. M5 Chrome for Testing at 120 Hz, six partly coalesced bursts from 25396. In one browser at the recorded 1419×963 and 2×, two warmed runs per build, 0 skips in 928 frames on both 2727288 and the first candidate. An earlier cold 1× run on 2727288 had a 392 ms gap that did not recur. No demonstrated reduction in live skip rate yet. Combined checks on ae1ca2d7 ran on the mini. No Safari, iPads, Pixels or full gate. The independent oi four-copy rejection on both main revisions is tracked in Hub #321.
 
+**Wed 16 Dec, GPU work during motion.** On build 2a82ca8, 31 M5 Chrome wheel episodes with the 1× ∗642 Jets disc had 102 skips and 20 pops in 12,956 frames (7.87 and 1.54 per thousand). In 25396, GPU p95 reached 11.37 ms across 463 frames, with five skips and no shader compiles or allocations. On 2727288, zoom 25446 reached 16.7 ms. These are reasons to save GPU time, not proof the GPU caused each skip.
+
+- Principle 0. Checked disc and Klein at both resolutions, across centred, shifted and cropped views with two or three passes. The half-plane retains the full rectangle. Tested time-offset assignments with one to three generators and three grid sizes.
+- Principle 3. Every shutter sample retains its position and weight. Only the empty space outside the circumscribed mesh is excluded.
+- Principle 4. The guard uses the active texel size. All 49 M5 WebGL comparisons matched byte for byte, including 172,576 partial-alpha pixels.
+- Principle 7. No change to resolution, solver or camera. Reused targets clear to transparent.
+- Principle 8. M5 Chrome, 1419×963 at 2×, 1.053× disc, 15+16 taps. The two passes on a synthetic sharp image including a one-pixel sync read took a median 1.6 ms vs 2.0 ms in seven alternating pairs, faster in all seven. This assignment now bakes one table instead of three.
+- Principle 10. Timing was isolated and the real-device counter is unchanged. No simulated traffic reached the collector.
+- Principle 11. Post-release rates await comparable hand-driven use. No physical phone, iPad or Safari run for this change.
+
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
 
 ### Wed 16 Dec 2026 · Four-copy cusp fit found during the scrolling checks · Hub #321

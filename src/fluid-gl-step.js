@@ -126,6 +126,7 @@ export function warmProgramPso(ctx, kindKey = 'all') {
     const flowFluidHP = (kindKey === 'all' || kindKey === 'H' || kindKey === 'flowFluidHP') ? ctx.peekFlowFluidHP : null;
     if (flowFluidHP && shutSharpFbo && shutTmpFbo) {
       gl.useProgram(flowFluidHP.prog);
+      gl.uniform1i(flowFluidHP.u.uMeshMode, 0); // Warm the whole target even after a disc draw.
       gl.viewport(0, 0, 2, 2);
       gl.uniform1i(flowFluidHP.u.uChart, 0);
       gl.uniform4f(flowFluidHP.u.uRect, 1, 1, 1, 0);

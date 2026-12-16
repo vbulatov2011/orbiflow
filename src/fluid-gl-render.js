@@ -2119,6 +2119,13 @@ function renderHyperbolicShutterComposite(
     };
     const fp = ctx.flowFluidHP, fu = fp.u, isUhpF = G.chartId === 1, flowTapsBuf = ctx.flowTapsBuf;
     gl.useProgram(fp.prog);
+    // The disc and Klein flows stay inside the disc. Clamping a tap to the
+    // viewport also stays inside when the centre is on screen. Leave room
+    // for the final AA edge and two bilinear reads at the active resolution.
+    const boundDisc = !isUhpF && cx >= 0 && cx <= W && cy >= 0 && cy <= H
+      && Rpx < Math.hypot(Math.max(cx, W - cx), Math.max(cy, H - cy));
+    const guard = 4 * Math.max(W / shutW, H / shutH, 1 / curDpr);
+    setMeshUniforms(gl, fu, cx, cy, W, H, boundDisc ? meshMode : 0, (Rpx + guard) / COS_PI_12, H);
     gl.uniform1i(fu.uChart, G.chartId);
     gl.uniform4f(fu.uRect, cx, H - cy, Rpx, 0);
     gl.uniform4f(fu.uUhp, H - G.y0, G.S, G.cosA, G.sinA);
@@ -2130,6 +2137,7 @@ function renderHyperbolicShutterComposite(
     const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1, softNow = 0) => {
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
+      else if (boundDisc) gl.clear(gl.COLOR_BUFFER_BIT); // No stale corners on reused targets.
       gl.uniform2f(fu.uDstInv, 1 / w, 1 / h);
       gl.uniform1i(fu.uSrc, srcFbo.attach(0));
       gl.uniform1f(fu.uSrcLinear, srcLin);
@@ -2139,7 +2147,7 @@ function renderHyperbolicShutterComposite(
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
       gl.uniform4fv(fu.uTapsMat, flowTapsBuf);
       bindTapLight(ctx, fu, tapsCount, softNow);
-      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.drawArrays(gl.TRIANGLES, 0, boundDisc ? drawVerts : 3);
     };
     const srgbF = shutTmpSrgb ? 1.0 : 0.0;
     // Only the last pass spans the exposure. Each earlier pass fills one interval of the next,

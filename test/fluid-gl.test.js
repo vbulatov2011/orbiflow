@@ -1870,7 +1870,23 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       M: [1.12, 0.08, 0.51, 0.08, 1.02, 0.14, 0.51, 0.14, 1.13],
       flip: false,
     };
-    for (const chart of ['uhp', 'klein', 'disc']) {
+    const flowDraws = [], { gl } = env;
+    const { useProgram, uniform1i, drawArrays } = gl;
+    let isFlow = false, meshMode;
+    gl.useProgram = p => {
+      isFlow = p?.uniforms.includes('uTapsMat') && p.uniforms.includes('uUhp');
+      useProgram(p);
+    };
+    gl.uniform1i = (loc, value) => {
+      if (isFlow && loc?.name === 'uMeshMode') meshMode = value;
+      uniform1i(loc, value);
+    };
+    gl.drawArrays = (mode, first, count) => {
+      if (isFlow) flowDraws.push([meshMode, count]);
+      drawArrays(mode, first, count);
+    };
+    for (const chart of ['klein', 'uhp', 'disc']) {
+      flowDraws.length = 0;
       assert.equal(f.render({
         W: 1200,
         H: 900,
@@ -1883,6 +1899,10 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
         taps: 6,
         dark: true,
       }), true, `2-pass hyperbolic flow blur renders cleanly on ${chart}`);
+      const passes = f.stats().flowTaps.passes;
+      assert.ok(passes >= 2);
+      assert.deepEqual(flowDraws.slice(-passes), Array(passes).fill(chart === 'uhp' ? [0, 3] : [1, 30]),
+        'all flow passes use the disc mesh and restore the full triangle on switching to the half-plane');
     }
     // Zoomed hyperbolic drag (zoom = 2.5) also uses 2-pass FLOW_FLUID_H_FS with 0 new shader compiles
     assert.equal(f.render({
@@ -1898,6 +1918,8 @@ test('adaptive 1024x1024 dye grid activates on magnified views and large cusped 
       taps: 6,
       dark: true,
     }), true, 'zoomed hyperbolic drag uses 2-pass FLOW_FLUID_H_FS');
+    assert.deepEqual(flowDraws.at(-1), [0, 3], 'a disc covering the entire viewport uses the full triangle');
+    Object.assign(gl, { useProgram, uniform1i, drawArrays });
     assert.equal(f.stats().dyeRes, 512, 'active zooming: true holds dyeRes steady at 512 mid-gesture');
     assert.equal(env.events.programsCompiled, compiledBefore, 'FLOW_FLUID_H_FS and REMAP_FS are precompiled (0 compile hitch)');
 

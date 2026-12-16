@@ -606,6 +606,55 @@ test('on the plane, the sphere, the hyperbolic plane and a rosette, under every 
   }
 });
 
+test('hyperbolic holds bake only the assigned generators and reuse the grid after a shorter list', () => {
+  const made = [], tables = [], baked = [], freedTex = [], freedFbo = [], units = [], uniforms = {};
+  const noop = () => {}, u = new Proxy({}, { get: (_, k) => k });
+  const gl = new Proxy({
+    NEAREST: 1, LINEAR: 2,
+    uniform1i: (name, value) => { uniforms[name] = value; },
+    deleteTexture: t => freedTex.push(t), deleteFramebuffer: f => freedFbo.push(f),
+  }, { get: (t, k) => k in t ? t[k] : noop });
+  const hand = createHoldGL({
+    gl, program: name => ({ prog: name, u }),
+    createFbo(_w, _h, _internal, _format, _type, filter) {
+      const id = made.length + 1;
+      made.push(id);
+      if (filter === gl.NEAREST) tables.push(id);
+      return { tex: id, fbo: id, attach(unit) { units[unit] = id; return unit; } };
+    },
+  });
+  const fmt = { internal: 1, format: 2, type: 3 }, source = { attach: unit => unit };
+  const ctx = {
+    SIM_RES: 160, velFmt: fmt, lutFmt: fmt, foldSimFbo: source, velFbo: { read: source, write: {}, swap: noop },
+    domainBox: () => ({ cx: 0, cy: 0, hx: 1, hy: 1 }), inradiusCosh: 1,
+    blit(target) { if (tables.includes(target)) baked.push(target); },
+  };
+  try {
+    const one = lay('*642', 'c2.0.0.1_t2.0.0.1').d;
+    const two = lay('*2223', 't2.1.0.1.0').d, three = lay('*237', 't2.1.1.1').d;
+    for (const [d, n, res, allocated] of [
+      [one, 1, 160, 1], [two, 2, 160, 2], [three, 3, 160, 3], [one, 1, 160, 3], [three, 3, 160, 3],
+      [one, 1, 192, 4], [one, 1, 224, 5],
+    ]) {
+      const h = d.tc.hold;
+      ctx.SIM_RES = res;
+      const step = t => { hand.setClock(t); return hand.step(ctx, 1 / 60, h, d); };
+      baked.length = 0;
+      assert.equal(step(0), false);
+      assert.equal(baked.length, 0, 'wait for the delayed picture');
+      assert.equal(step(h.part), true, 'pull on the first eligible step');
+      assert.equal(tables.length, allocated);
+      assert.equal(baked.length, n);
+      assert.deepEqual(hand.stats().weights, [0, 1, 2].map(i => i < n ? 1 : 0));
+      for (let i = 0; i < 3; i++) assert.equal(units[uniforms['uLut' + i]], baked[i] ?? baked[0]);
+      assert.equal(step(h.part + 1 / 60), true);
+      assert.equal(baked.length, n, 'no more bakes while panning');
+    }
+  } finally { hand.dispose(); tcClear(); }
+  assert.deepEqual(freedTex.sort((a, b) => a - b), made);
+  assert.deepEqual(freedFbo.sort((a, b) => a - b), made);
+});
+
 // "I'm scrolling on 33333 and it's actually quite slow right now. It's jerky." (Sat 12 Dec 2026, 08:30; his iPad
 // compiled three programs and made 44 framebuffers within 125 ms of the assignment's change, episode 13068)
 test('the hand starts unseen: it waits for its programs while the card makes them, and makes one place of its ring in a step at most', () => {
