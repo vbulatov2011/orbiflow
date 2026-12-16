@@ -19967,3 +19967,18 @@ For an aligned cusp, remove complete horizontal periods before converting pixels
 - Principle 8. No extra reflection iterations. A slight misalignment, a colour-swapping wall or incompatible shutter cameras disable the shortcut.
 - Principle 10. Guarded Chromium on laptop and Pixel 10 presets now shows continuing ink on both sides. Inspected wheel motion at the supplied address.
 - Principle 11. Device unconfirmed. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the original half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535).
+
+## Tue 15 Dec 2026 · n-1215-173315-1 · Hub #252 · Infinite travel from the catalog
+
+> Can you change the default starting point in all catalog surfaces? When I hit reload, there's the default direction. From the default starting point, I want to make sure that, in the upper half-plane view, I can zoom out forever and zoom in forever
+
+Class. Every hyperbolic book entry and preset chip with a half-plane chart, from the book, a bare address, Centre and a reload. Preserve explicit cameras and the chart boundary.
+
+## Tue 15 Dec 2026 · n-1215-173846-1 · Hub #253 · A sharper top in the conformal ring
+
+<!-- orbiflow-report visual 2026-12-15T17:38:46-08:00 -->
+> There's something weird about the conformal ring simulations [here](https://yaroslavvb.github.io/orbiflow/#k=*22i&chart=ring&print=jets&tc=p3.021.102.012_t2.0.0.1&v=0.2508167_0_0&z=1.037), The top half is sharper than the bottom half. Fix this, then do a survey of how approximation makes some parts sharper. Figure out what needs to be done to make the sharpness in all views and all catalog orbifolds. Make a page called "Doc" called "The State of Sharpness."
+
+Two screenshots, 17:38:46 and 17:38:53. Nearby same-hash recording at 17:38:21 on 79b71dc had zoom detail active, 224 velocity and 1024 dye at 1.037. Its timing does not establish either exact frame.
+
+10. Measure coverage before changing it. The actual display shader, given contrasting coarse and fine textures, sampled at 64 angles on each of three radii, reads 255/255 at the top and 0/255 at the bottom for the observed 5.657-unit window. The conformal scale at matched radii is identical.
