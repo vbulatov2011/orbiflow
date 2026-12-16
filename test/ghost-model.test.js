@@ -48,6 +48,40 @@ test('what an exposure keeps of a wave: an even step keeps none of the waves tha
   assert.equal(exposureGain(1.5, 0), 1, 'no exposure keeps the wave whole');
 });
 
+test('the Surface box averages one even row of samples over the whole shutter', () => {
+  // Directly average the wave at the centres of each tap, including the camera-only case.
+  for (const steps of [0.5, 1, 1.25, 2]) for (const samples of [2, 6, 72, 192]) {
+    const perStep = samples / steps;
+    for (const phi of [0.75, 1, 1.5, 2.75, perStep]) {
+      let mean = 0;
+      for (let k = 0; k < samples; k++) {
+        const time = steps * ((k + 0.5) / samples - 0.5);
+        mean += Math.cos(2 * Math.PI * time * phi) / samples;
+      }
+      assert.ok(Math.abs(exposureGain(phi, steps, perStep, true) - Math.abs(mean)) < 1e-10);
+    }
+  }
+  assert.ok(exposureGain(1.5, 2, 0, true) < 1e-12);
+  assert.ok(exposureGain(1.5, 2) > 0.04);
+});
+
+test('the meter keeps the Surface box and the soft end distinct at the same duration and density', () => {
+  const opts = { stepPx: 41, blurActive: true, blurSteps: 2, blurTaps: 36, blurPasses: 1 };
+  const tent = computePerceptualGhosting(opts);
+  const box = computePerceptualGhosting({ ...opts, blurBox: true });
+  assert.equal(box.exposureSteps, 2);
+  assert.ok(box.leakJnd > tent.leakJnd, 'separate cache entries for an even row and a tent');
+  const short = computePerceptualGhosting({ ...opts, blurBox: true, blurSteps: 0.5, blurTaps: 144 });
+  assert.equal(short.exposureSteps, 0.5);
+  assert.ok(short.leakJnd > box.leakJnd);
+  for (const blurTaps of [1, 3]) {
+    const sparse = computePerceptualGhosting({ ...opts, blurBox: true, blurTaps });
+    assert.equal(sparse.exposureSteps, 2);
+    assert.ok(sparse.combTerm > 0);
+    assert.ok(sparse.score >= 0.7, 'sparse whole pictures across two steps still count');
+  }
+});
+
 test('an eye follows a picture that takes over a second to cross, and none that crosses in a third of one', () => {
   for (const [name, spanPx, ppd] of SCREENS) {
     const at = (rate) => followShare(playStep(spanPx, rate), { spanPx, ppd });

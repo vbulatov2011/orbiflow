@@ -1457,6 +1457,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let shape = 0;                // a number that changes when the figure's own shape does (rebuildMesh)
   let last = null, ref = null;  // the eye at the latest frame drawn, and at the latest frame drawn before this one's time
   let smeared = false, warm = true, probe = null, draws = 0, smears = 0, lastFar = 0, lastTaps = 0, lastK = 0, lastSmall = false;
+  let lastSteps = 0, lastSamples = 0;
   let coarse = false, before = null;   // (coarse: is the turn drawn small now; before: how the frame before this one was smeared, if it was, and came by the clock)
   /** The furthest that anything on the sphere the figure is framed by goes on the screen between two eyes (canvas px). */
   function travel(a, b) {
@@ -1542,15 +1543,15 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     _scratchTg[2] = a.tg[2] + t * (b.tg[2] - a.tg[2]);
     return matrices(_scratchQ, a.dist * near, _scratchTg, P, slot);
   }
-  /** The eye when the shutter opened: as far before `now` as `was` is, `rho` times over (a radian at the most in one exposure). */
-  function eyeBefore(now, was, rho) {
+  /** How many steps the shutter covered after limiting a turn to one radian. */
+  function cameraSteps(now, was, rho) {
     const aq = now.q, bq = was.q;
     const dx = -aq[3] * bq[0] + aq[0] * bq[3] - aq[1] * bq[2] + aq[2] * bq[1];
     const dy = -aq[3] * bq[1] + aq[0] * bq[2] + aq[1] * bq[3] - aq[2] * bq[0];
     const dz = -aq[3] * bq[2] - aq[0] * bq[1] + aq[1] * bq[0] + aq[2] * bq[3];
     const dw = aq[3] * bq[3] + aq[0] * bq[0] + aq[1] * bq[1] + aq[2] * bq[2];
     const ang = 2 * Math.atan2(Math.hypot(dx, dy, dz), Math.abs(dw)) * rho;
-    return eyeBetween(now, was, ang > 1 ? rho / ang : rho, now.P, _camStart);
+    return ang > 1 ? rho / ang : rho;
   }
   /** The figure as the eye c sees it, sharp: onto the canvas, or (small) into the shutter's small drawing. */
   function paint(c, small = false, first = true) {
@@ -1736,7 +1737,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * in how many moments and taps, and were the moments drawn small (small; size: how small). most, fine: what the
    * guard on late frames allows now (the most moments; is a slow turn drawn as fine as the canvas).
    */
-  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, away: guard.away, shutter: pacer.getConfig().shutter, draws, smears });
+  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps,
+    steps: lastSteps, samples: lastSamples, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, away: guard.away, shutter: pacer.getConfig().shutter, draws, smears });
   // Call just after drawing. Only a camera turn with four or more
   // moments can leave the repeated outline this probe can identify.
   const aliasProbe = createSurfaceAliasProbe(gl);
@@ -1892,7 +1894,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (canStartBlur || (!hadMesh && !isThumb && (warm || (blur.w > 0 && (blur.w !== w || blur.h !== h))))) {
       blur.size(w, h, rectW, rectH);
     }
-    let start = null, taps = 12, far = 0, K = 1, small = false, usePosePrev = false;
+    let start = null, taps = 12, far = 0, K = 1, small = false, usePosePrev = false, steps = 1;
     const warming = warm && !probe && !hadMesh && !isThumb && blur.ok;
     if (warm && hadMesh && !isThumb && !moving && !isAnim()) {
       setTimeout(() => { if (warm && !dirty && !moving && !isAnim() && S.pose && Math.min(rectW, rectH) >= 350) request(); }, 180);
@@ -1905,7 +1907,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       if (pace) { stepSec = pace.stepSec; openSec = pace.openSec; taps = pace.taps; }
       else { const n = Math.round((at - ref.t) / 1000 / fT); stepSec = (n >= 1 && n <= 6 ? n : 1) * fT; openSec = Math.max(cfg.shutter * fT, stepSec); taps = openSec > 1.5 * fT ? 12 : 8; }
       if (stepSec > 1e-6 && openSec > 0) {
-        const s0 = camMoved ? eyeBefore(cam, ref, openSec / stepSec) : cam;
+        steps = camMoved ? cameraSteps(cam, ref, openSec / stepSec) : openSec / stepSec;
+        const s0 = camMoved ? eyeBetween(cam, ref, steps, cam.P, _camStart) : cam;
         const pFar = poseChangedBlur ? poseTravel(cam) * (openSec / stepSec) : 0;
         far = Math.max(camMoved ? travel(cam, s0) : 0, pFar);
         if (far >= SMEAR_MIN) { start = s0; usePosePrev = poseChangedBlur; }
@@ -1942,6 +1945,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     last = nextLast;
     draws++; if (smeared) smears++;
     lastFar = far; lastTaps = start ? taps : 0; lastK = start ? K : 0; lastSmall = !!start && small;
+    // Each picture is sampled over its own fraction of the exposure. With
+    // no geometry in the motion pass the gather can only repeat that picture.
+    lastSteps = start ? steps : 0;
+    lastSamples = lastK * (pi || cachedBallDraws.length || cachedBeads.length ? taps : 1);
     const tLabel0 = performance.now();
     S.times.drawMs = tLabel0 - tDraw0;
     if (perfHooks) perfHooks.startSpan(spanLabels);

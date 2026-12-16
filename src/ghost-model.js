@@ -81,13 +81,15 @@ function rowGain(phi, part, perStep) {
 
 /**
  * The part of a wave an exposure keeps: `phi` is how often the wave passes in a frame, `steps` the exposure's
- * length in steps of the picture. Up to one step it is an even exposure of that length. Longer, it is the even
+ * length in steps of the picture. A box is a single even row over the full length, even beyond one step.
+ * Other shutters use an even exposure up to one step. Longer, it is the even
  * exposure of one step averaged again over the rest (1.5: a trapezoid; 2: a tent), and over a whole step once
  * more from 2 to 3. `perStep` is how many moments lie on one step of it, where they are told apart: a wave that
  * goes by once from one moment to the next is kept whole, however many moments there are. 0: no gaps at all.
  */
-export function exposureGain(phi, steps = 1, perStep = 0) {
+export function exposureGain(phi, steps = 1, perStep = 0, box = false) {
   if (!(steps > 0)) return 1;
+  if (box) return perStep > 0 ? rowGain(phi, steps, perStep) : Math.abs(sinc(steps * phi));
   let g = 1, left = steps;
   while (left > 1e-9) { const part = Math.min(1, left); g *= perStep >= 1 ? rowGain(phi, part, perStep) : Math.abs(sinc(part * phi)); left -= part; }
   return g;
@@ -176,18 +178,18 @@ const ghostMemo = new Map();
  * how many moments the shutter laid on one step: where they stand far enough apart to be told apart (GAP_SEEN_PX), the
  * copies between them are counted too. 0: no gaps.
  */
-export function exposureGhost({ stepPx = 0, steps = 1, ppd = 45, hz = 60, spanPx = 800, contrast = 1, perStep = 0 } = {}) {
+export function exposureGhost({ stepPx = 0, steps = 1, ppd = 45, hz = 60, spanPx = 800, contrast = 1, perStep = 0, box = false } = {}) {
   const s = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
   if (!(s > 0)) return { rest: 0, follow: 1, jnd: 0, score: 0 };
-  const apart = steps > 0 && perStep >= 1 && s / perStep > GAP_SEEN_PX ? perStep : 0;
-  const key = `${Math.round(s * 8)}|${Math.round(steps * 64)}|${ppd}|${Math.round(hz)}|${Math.round(apart * 4)}`;
+  const apart = steps > 0 && (box ? perStep > 0 : perStep >= 1) && s / perStep > GAP_SEEN_PX ? perStep : 0;
+  const key = `${box ? 'b' : ''}${Math.round(s * 8)}|${Math.round(steps * 64)}|${ppd}|${Math.round(hz)}|${Math.round(apart * 4)}`;
   let rest = ghostMemo.get(key);
   if (rest === undefined) {
     // over the waves from GHOST_FROM of a cycle a frame up to half a cycle a CSS px, where the drawing has little left
     const d = 1 / 16, top = Math.min(0.5, 60 / ppd) * s;
     let sum = 0;
     for (let phi = GHOST_FROM + 0.5 * d; phi < top; phi += d) {
-      const u = phi / s, g = exposureGain(phi, steps), g2 = g * g, r = apart ? exposureGain(phi, steps, apart) : 0;
+      const u = phi / s, g = exposureGain(phi, steps, 0, box), g2 = g * g, r = apart ? exposureGain(phi, steps, apart, box) : 0;
       sum += edgePower(u) * (g2 + COMB_SEEN * Math.max(0, r * r - g2)) * seenWeight(u * ppd, phi - Math.round(phi), hz);
     }
     rest = Math.sqrt(EDGE_LIGHT * sum * d / s);

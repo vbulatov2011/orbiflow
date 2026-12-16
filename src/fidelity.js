@@ -888,7 +888,8 @@ export function createFidelityTracker({
     // Repeated-frame strobing needs two steps. Distinct samples within
     // one exposure can leave copies on the very first frame (15764).
     // Require known spacing, and retain the existing score threshold.
-    const sparse = opts.blurActive && Number.isFinite(opts.blurTaps) && opts.blurTaps >= 2
+    const minDensity = opts.blurBox && opts.blurSteps > 0 ? 2 / opts.blurSteps : 2;
+    const sparse = opts.blurActive && Number.isFinite(opts.blurTaps) && opts.blurTaps >= minDensity
       && step > GAP_SEEN_PX * opts.blurTaps;
     const register = (step >= 1.5 && prevGhostStep >= 1.5) || ((!opts.blurActive || !!opts.unblurredMarks || sparse) && step >= 18);
     const activeGhost = register && ghostT >= suppressUntil;

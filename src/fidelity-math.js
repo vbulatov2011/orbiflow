@@ -195,7 +195,7 @@ export function clampVal(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 export function computePerceptualGhosting({
   stepPx = 0, dtMs = 16.67, drawHz = 60, screenHz = 60, dpr = 1, isPhone = false,
   edgeContrast = 0.8, blurActive = false, unblurredMarks = false, blurTaps = 0, blurPasses = 0, blurJitter = false,
-  blurSteps = 1, spanPx = 0, edges = 1,
+  blurSteps = 1, blurBox = false, spanPx = 0, edges = 1,
 } = {}) {
   const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
   const safeDt = clampVal(Number.isFinite(dtMs) && dtMs > 0 ? dtMs : 16.67, 4, 250);
@@ -210,9 +210,12 @@ export function computePerceptualGhosting({
   const sepVis = t * t * (3 - 2 * t);
   const effTaps = Number.isFinite(blurTaps) ? Math.max(0, blurTaps) : 0;
   const effPasses = Number.isFinite(blurPasses) ? Math.max(0, Math.round(blurPasses)) : 0;
-  const tapGap = effTaps >= 1 ? step / effTaps : step;
+  const effSteps = Number.isFinite(blurSteps) && blurSteps > 0 ? clampVal(blurSteps, blurBox ? 0 : 0.05, 3) : 1;
+  // A two-step box can contain just two pictures, one sample per step. It still has a gap to measure.
+  const exposed = blurActive && !unblurredMarks && effTaps >= (blurBox ? 2 / effSteps : 2);
+  const tapGap = effTaps >= 1 || (blurBox && exposed) ? step / effTaps : step;
   let shutterAtten = 1.0;
-  if (blurActive && !unblurredMarks && effTaps >= 2) {
+  if (exposed) {
     const coverage = 1 - clampVal((tapGap - 1.5) / 1.5, 0, 1);
     // how far the moments can be told apart (ghost-model.js, GAP_SEEN_PX): where they cannot, it is no matter that they
     // are few, nor that one jittered pass laid them. (Until Sun 13 Dec 2026 such a pass had a floor of 0.55 whatever its
@@ -242,15 +245,14 @@ export function computePerceptualGhosting({
   // comb's penalty came on top of a separation that the model no longer attenuated, so 16 moments 2.8 px apart
   // over a step of 41 px scored 1.67 against 1.03 for none; the frames themselves stood at 0.36 against 1.01 in
   // tools/perf/motion-naturalness.mjs. The comb's own weight is still a guess: QUEUE.md.)
-  const exposed = blurActive && !unblurredMarks && effTaps >= 2;
-  const effSteps = Number.isFinite(blurSteps) && blurSteps > 0 ? clampVal(blurSteps, 0.05, 3) : 1;
   const effEdges = Number.isFinite(edges) && edges >= 0 ? Math.min(1.5, edges) : 1;
   const span = Number.isFinite(spanPx) && spanPx > 0 ? spanPx : (isPhone ? 400 : 800);
   const sharpScore = clampVal(sepVis * rateFactor * contrastW, 0, 2.0);
   // The attenuation and the comb are guesses, made when every shutter was even over the step, and they stay for such a
   // one. Of an exposure with a soft end the eye's model reads all there is, the gaps between its moments too
   // (ghost-model.js, COMB_SEEN), so the guesses give way to it: from a soft end of half a step there is nothing of them.
-  const guessed = exposed ? 1 - clampVal(2 * (effSteps - 1), 0, 1) : 1;
+  // A longer box still has hard ends and can still show a comb.
+  const guessed = exposed && !blurBox ? 1 - clampVal(2 * (effSteps - 1), 0, 1) : 1;
   const exposedScore = clampVal((sepVis * shutterAtten * rateFactor * contrastW + combTerm) * guessed, 0, 2.0);
   // What the exposure's own shape leaves, however close its moments stand (ghost-model.js). His note of Sat 12 Dec
   // 2026, on the Voronoi of *532 on the globe at x16: "I'm seeing ghosting there, but the ghosting detector isn't
@@ -260,7 +262,7 @@ export function computePerceptualGhosting({
   // (1: even over the step; 2: a tent of two), `spanPx` the picture's shorter side, `edges` what the print has of
   // the edges the model was fitted to (ghost-model.js, PRINT_EDGES: 1 the Voronoi's, a quarter the Ripples').
   const leak = exposed
-    ? exposureGhost({ stepPx: step, steps: effSteps, perStep: effTaps, ppd, hz: effHz, spanPx: span, contrast: contrastW * effEdges })
+    ? exposureGhost({ stepPx: step, steps: effSteps, perStep: effTaps, box: blurBox, ppd, hz: effHz, spanPx: span, contrast: contrastW * effEdges })
     : null;
   const score = exposed ? Math.min(Math.max(exposedScore, leak.score), sharpScore) : exposedScore;
   const grade = score >= 0.70 ? 'severe' : score >= 0.40 ? 'moderate' : score >= 0.15 ? 'mild' : 'none';

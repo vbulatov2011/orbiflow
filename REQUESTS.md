@@ -21233,3 +21233,11 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. Not run: physical iPad/Pixel hardware, real Safari/WebKit (`Playwright WebKit not installed here`), full `npm run gate`, and post-publish collector `agent.md` comparison.
 
 **Waiting for his look** on [∗2222 Scrolls Riemann (ep 14115 view)](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=scrolls&marks=0&v=-6.5500415_-3.9080849_0&ball=0.9364598_0.2814883_-0.1734041_0.1172108&z=2.877&eye=-0.036_0.079_1_-3.066&dec=0) and [∗532 Clocks Ball](https://yaroslavvb.github.io/orbiflow/#k=*532&chart=ball&print=clocks) · iPad Chrome / Desktop.
+
+## Wed 16 Dec 2026 · Hub #267 · Ghosting during fast Surface turns
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Camera motion across ordinary and printed surfaces, including boards where several camera samples share a motion texture. In the 381 cached episodes from 23:28 PT on the 15th to 09:03 on the 16th, M5 Jets Surface turns on o and oo accounted for 809 of 1,464 flagged frames. The torus logged 638 of 919 moving frames and the double torus 171 of 441. All 1,360 were shuttered. Cases 25242 and 25371 drove the checks. These flags estimate visible repeats and do not count individual outlines. Riemann zoom and disc wheel motion are separate cases.
+
+**Meter first.** Surface used the number of texture samples per picture as the density for a whole camera step. It now reports the effective sample count over the exposed fraction of the turn, including the one-radian limit. A uniform exposure has hard ends even over two steps. Keep its model separate from a shutter that fades at the ends. A missing motion mesh contributes only the actual pictures. On a one-step diagonal drag the meter then reported six samples on oo and ∗∗ versus 192 on o and 3333. The new pixel comparison still failed on all four before the rendering change.

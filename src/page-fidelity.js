@@ -115,16 +115,29 @@ export function guestExposure(view) {
 }
 
 /**
- * The ghost model's fields for a frame of a 3D pane. The Surface's own shutter (`blur3.js`) gives its
- * taps: one jittered pass. A guest pane's renderer gives the distance between its moments, so the taps
+ * The Surface averages a row of camera pictures with equal weights. Its renderer reports how many
+ * samples contributed across the entire exposure, including any gather along the motion hull.
+ * A guest pane's renderer gives the distance between its moments, so the taps
  * are the meter's step over that distance and the model's gap is the renderer's own: close moments
  * (1 CSS px) cover the step, and a cap that left them further apart is counted as the comb it leaves.
  * Its moments are whole pictures, evenly spaced and never jittered along the step: the model's
  * two-pass case.
  */
 export function ghostExposureFields(snap, stepPx) {
-  if (!snap || !snap.blurActive) return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 };
-  const blurSteps = snap.blurSteps > 0 ? snap.blurSteps : 1;
+  const surface = snap?.paneKey === 'gl3';
+  const box = surface && snap.blurSamples !== undefined && snap.blurSteps !== undefined;
+  // A single picture without a motion hull is sharp. Reject invalid lengths and densities
+  // outside the telemetry contract before dividing, even if the renderer flagged a smear.
+  if (!snap?.blurActive || (box && (!Number.isSafeInteger(snap.blurSamples) || snap.blurSamples < 2 ||
+      !Number.isFinite(snap.blurSteps) || snap.blurSteps < snap.blurSamples / 1e7 || snap.blurSteps > 3))) {
+    return { blurActive: false, blurTaps: 0, blurPasses: 0, blurJitter: false, blurSteps: 0 };
+  }
+  if (box) {
+    // One step can be longer or shorter than the shutter, especially after a missed frame or a capped turn.
+    const blurTaps = snap.blurSamples / snap.blurSteps;
+    return { blurActive: true, blurTaps, blurPasses: 1, blurJitter: false, blurSteps: snap.blurSteps, blurBox: true };
+  }
+  const blurSteps = !surface && snap.blurSteps > 0 ? snap.blurSteps : 1;
   if (snap.blurGap > 0) {
     const step = Number.isFinite(stepPx) && stepPx > 0 ? stepPx : 0;
     return { blurActive: true, blurTaps: Math.max(2, step / snap.blurGap), blurPasses: 2, blurJitter: false, blurSteps };
@@ -372,6 +385,7 @@ export function createPageFidelity(deps) {
     return {
       paneKey: 'gl3', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02,
       w, h, blurActive: !!b3?.blurActive, blurTaps: Number(b3?.taps) || 0,
+      blurSteps: b3?.steps, blurSamples: b3?.samples,
     };
   }
 
