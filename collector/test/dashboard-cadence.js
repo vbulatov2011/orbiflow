@@ -22,6 +22,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     childFrames: 30, childClockMs: 400, childSimMs: 200, childSteps: 30,
     fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
   const quiet = { ...base, skips: 0, skipRuns: 0, lostPictures: 0, pops: 0, anomalyCount: 0 };
+  const ring = { ...quiet, sig: '*22i', chart: 'ring', print: 'jets', visiblePanes: 'pattern' };
+  const wrap = { v: 1, copies: 8, period: 15, colors: 3, moved: 3, steps: 5, shift: 3,
+    probes: 2, rows: 64, jumps: 16, hits: 2 };
   const tabSwitches = { checked: 2, jumps: 1, maxPx: 33 };
   const glow = { ...quiet, sig: '3333', chart: 'disc', print: 'jets', primaryAction: 'wheel',
     jetMotion: { ...motion, solver: 'hyperbolic', ground: { bursts: 4, raised: 2, moving: 3, raisedMoving: 2, peak: 27 } } };
@@ -117,6 +120,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       anomalies: [{ tRelMs: 10, kind: 'tc-tab-jump', severity: 'medium', source: 'tc-tabs', offsetPx: -33, score: 33, thresh: 1 }] },
     { ...quiet, id: 231, primaryAction: 'tc-tab', frames: 0, tcTabs: tabSwitches, anomalyCount: 1, anomalies: [] },
     { ...glow, id: 232 },
+    { ...ring, id: 234, ringWrap: wrap },
+    { ...ring, id: 235, ringWrap: { ...wrap, probes: 0, rows: 0, jumps: 0, hits: 0 } },
+    { ...ring, id: 236, ringWrap: { ...wrap, hits: '2' } },
     { ...glow, id: 233, anomalyCount: 1,
       anomalies: [{ tRelMs: 2200, kind: 'sampled-scene-raised-ground', severity: 'low', source: 'scene', score: 2, thresh: 2 }] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
@@ -134,6 +140,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.ringWrap) {
+      const { ringWrap, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, diagnostics: { ringWrap } } });
+    }
     if (ep?.uhpFold) {
       const { uhpFold, releaseTurn, ...fields } = ep;
       return route.fulfill({ json: { ...fields, fidelity: { uhpFold }, diagnostics: { releaseTurn } } });
@@ -261,8 +271,16 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.match(await panel.textContent(), /cannot confirm a missed presentation/);
     await checkFits();
     await close();
+    const join = page.locator('#inspector-ring-wrap');
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(234);
+      assert.match(await join.textContent(), /8 base copies per turn · repeat every 15 copies/);
+      assert.match(await join.textContent(), /3 of 3 colors change places · time shift 3\/5/);
+      assert.match(await join.textContent(), /16 of 64 sampled rows had a color jump at six o’clock before bloom/);
+      await checkFits(join);
+      await join.screenshot({ path: path.join(screenshotDir, 'ring-join-' + profile.id + '.png') });
+      await close();
       await open(233);
       const ground = jetPanel.locator('#inspector-jet-ground');
       await checkFits(ground);
@@ -419,6 +437,14 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await panel.screenshot({ path: path.join(screenshotDir, 'cadence-pairs-' + profile.id + '.png') });
       await close();
     }
+    assert.match(await row(234).textContent(), /Ring color jump · 2\/2/);
+    for (const id of [235, 236]) assert.doesNotMatch(await row(id).textContent(), /Ring color jump/);
+    await open(235);
+    assert.match(await join.textContent(), /No pre-bloom samples/);
+    await close();
+    await open(236);
+    assert.equal(await join.count(), 0);
+    await close();
     assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
     assert.match(await row(18901).textContent(), /Half-plane fold risk · 2\/30/);
     assert.match(await row(18901).textContent(), /Release turn · 67°/);

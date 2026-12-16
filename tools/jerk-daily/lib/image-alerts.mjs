@@ -1,6 +1,24 @@
 import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold, describeUhpFold } from '../../../src/uhp-fold.js';
-import { patternPane } from './surface-view.mjs';
+import { describeRingWrap, ringWrapConflict, ringWrapForView, ringWrapJump } from '../../../src/ring-wrap.js';
+import { friezeOf } from '../../../src/signature.js';
+import { param, patternPane } from './surface-view.mjs';
+
+export function ringWrapView(e) {
+  if (e?.chart !== 'ring' || !['jets', 'fluid'].includes(e.print) || !patternPane(e) || e.surfaceMixed) return false;
+  const k = param(e.url, 'k');
+  return (!k || !e.sig || (friezeOf(k) && friezeOf(k) === friezeOf(e.sig))) &&
+    (param(e.url, 'chart') ?? e.chart) === e.chart && (param(e.url, 'print') ?? e.print) === e.print;
+}
+
+// The cover describes the intended repeat even when the sampled
+// rows are dark. Only repeated color steps warrant a picture alert.
+export function ringWrapReading(e) {
+  if (!ringWrapView(e) || !Number.isSafeInteger(e.frames) || e.frames <= 0) return;
+  const m = ringWrapForView(e, e.ringWrap ?? e.diagnostics?.ringWrap);
+  if (!m) return;
+  return { detail: describeRingWrap(m), review: ringWrapConflict(m), signal: ringWrapJump(m), sampled: m.rows > 0, sample: m };
+}
 
 export function uhpFoldView(e) {
   return e?.chart === 'uhp' && ['jets', 'fluid'].includes(e.print) && patternPane(e);

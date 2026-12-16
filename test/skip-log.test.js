@@ -1405,7 +1405,8 @@ test('skip-log: a clean release stays measurable, an undrawn or obscured turn ca
   }
 });
 
-test('skip-log: oversized release reports keep the turn when the request or offline retry drops metadata', async () => {
+test('skip-log: oversized release reports keep the turn and ring reading when a request or offline retry drops metadata', async () => {
+  const ringWrap = { v:1, copies:8, period:3, colors:3, moved:3, steps:1, shift:0, probes:3, rows:94, jumps:10, hits:2 };
   for (const reason of ['request', 'outbox']) {
     const storage = makeMemoryStorage();
     const transport = createTelemetryTransport({
@@ -1413,15 +1414,16 @@ test('skip-log: oversized release reports keep the turn when the request or offl
       fetchFn: async () => ({ ok: false, status: 503 }),
     });
     try {
-      transport.sendToCollector({ episodeId: 'release', frames: 1, skips: 0,
+      transport.sendToCollector({ episodeId: 'release', print: 'jets', chart: 'ring', frames: 30, skips: 0,
         device: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) },
-        diagnostics: { visiblePanes: 'pattern', releaseTurn: release } });
+        diagnostics: { visiblePanes: 'pattern', releaseTurn: release, ringWrap } });
       await new Promise(resolve => setImmediate(resolve));
       const [sealed] = JSON.parse(storage.getItem(SKIP_LOG_OUTBOX_KEY));
       const { diagnostics } = JSON.parse(sealed);
       assert.equal(diagnostics.transportTrim.reason, reason);
       assert.equal(diagnostics.visiblePanes, 'pattern');
       assert.deepEqual(diagnostics.releaseTurn, release);
+      assert.deepEqual(diagnostics.ringWrap, ringWrap);
     } finally { transport.close(); }
   }
 });

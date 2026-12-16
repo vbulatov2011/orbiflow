@@ -1691,6 +1691,7 @@ export function createFluidLoop(deps) {
       ((!isPrintPaused() && (isJetsOn() || fluidGL.isAwake())) || needsSeed || brushPending ||
        pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
     isJetsOn, isPainting, hasDomain: () => !!fluidDomain, getDomain: () => fluidDomain, getDomainKey: () => fluidDomainKey,
+    hasActiveBrush: () => paintHue.size > 0 || heldPaint.size > 0 || pendingPaintMoves.size > 0,
     setHold: (k) => fluidGL.setHold(k), holdStats: () => fluidGL.holdStats(),
     getMode: () => inkMode(), setMode: setFluidMode,
     getJetsLook: () => jetsLook, setJetsLook, getViscosity, setViscosity, getMultiscale, setMultiscale,

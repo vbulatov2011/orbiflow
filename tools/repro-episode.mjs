@@ -15,6 +15,7 @@ import { cpuPressureCode, sanitizeLoadContext } from '../collector/src/load-cont
 import { jetMotionSummary, sanitizeJetMotion } from '../collector/src/jet-motion.js';
 import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
 import { replayParity, visualReadings, wheelPathGap } from '../src/repro.js';
+import { recordedRingWrap, ringWrapForView, describeRingWrap } from '../src/ring-wrap.js';
 import { usesClockCopies } from '../src/motifs.js';
 import { serveFolder } from './lib/serve.mjs';
 
@@ -196,17 +197,21 @@ export function recordingResult(ep, result) {
   if (Number.isSafeInteger(starts) && starts >= 0) recorded.webkitBegunLate = starts;
   const visual = visualReadings(ep).visual;
   if (hasGhostReadings(visual)) recorded.visual = { ...out?.original?.visual, ...visual };
-  if (Object.keys(recorded).length || hasMotionFields(out?.original)) {
-    const { jetMotion, sceneAlerts, drawGap, ...other } = out?.original ?? {};
+  const join = recordedRingWrap(ep);
+  if (join) recorded.ringWrap = join;
+  if (Object.keys(recorded).length || hasMotionFields(out?.original) || out?.original?.ringWrap) {
+    const { jetMotion, sceneAlerts, drawGap, ringWrap, ...other } = out?.original ?? {};
     out = { ...out, original: { ...other, ...recorded } };
   }
   const r = out?.replay;
-  if (hasMotionFields(r)) {
-    const { jetMotion, sceneAlerts, drawGap, ...other } = r;
+  if (hasMotionFields(r) || r?.ringWrap) {
+    const { jetMotion, sceneAlerts, drawGap, ringWrap, ...other } = r;
     const observed = motionEvidence(sanitizeJetMotion(jetMotion), Array.isArray(sceneAlerts) ? sceneAlerts : [],
       drawGap ? [drawGap] : []);
     // Only the replay runner can explicitly report a measured empty list.
     if (Array.isArray(sceneAlerts) && !sceneAlerts.length) observed.sceneAlerts = [];
+    const sample = ringWrapForView(ep, ringWrap);
+    if (sample) observed.ringWrap = sample;
     out = { ...out, replay: { ...other, ...observed } };
   }
   // Completing every input does not establish that the two timing samples
@@ -258,6 +263,10 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   if (devStr) lines.push(`Orig Dev: ${devStr}`);
   const recorded = sanitizeLoadContext(ep?.diagnostics?.loadContext);
   if (recorded) lines.push(recordedLoadLine(recorded));
+  if (ep?.chart === 'ring' && ['jets', 'fluid'].includes(ep.print)) {
+    lines.push('Ring join · recorded ' + (describeRingWrap(o.ringWrap) || 'unmeasured'));
+    lines.push('Ring join · replay ' + (describeRingWrap(r.ringWrap) || 'unmeasured'));
+  }
   const pan = ep?.diagnostics?.panDrift ?? ep?.panDrift;
   const steps = Array.isArray(ep?.trace) ? ep.trace.filter(s => s?.op === 'wheel' || s?.op === 'zoom') : [];
   if (pan || r.panDrift || steps.length) {

@@ -12,6 +12,7 @@ import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-da
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeUhpFold } from '../../src/uhp-fold.js';
 import { describeReleaseTurn, readReleaseTurn, RELEASE_SOURCES, RELEASE_TURN_DEG } from '../../src/release-turn.js';
+import { describeRingWrap, RING_WRAP_HITS } from '../../src/ring-wrap.js';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
@@ -20,6 +21,7 @@ import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.m
 import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage, dyeSampling, uhpFoldForView, UHP_FOLD_FIELDS,
+  RING_WRAP_FIELDS, visibleRingWrap,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -230,6 +232,25 @@ function releaseTurnSql(p) {
     ELSE 0 END)`;
 }
 
+// Mirror visibleRingWrap + ringWrapJump on stored records, including old
+// imports. A Time + Color mismatch on its own never qualifies an episode.
+function ringWrapSql(p) {
+  const d = p + 'diagnostics_json';
+  const ints = RING_WRAP_FIELDS.map(k => `json_type(${d}, '$.ringWrap.${k}') = 'integer'`).join(' AND ');
+  const [v, copies, period, colors, moved, steps, shift, probes, rows, jumps, hits] =
+    RING_WRAP_FIELDS.map(k => `json_extract(${d}, '$.ringWrap.${k}')`);
+  return `(CASE WHEN ${p}frames > 0 AND ${p}chart = 'ring' AND ${p}print IN ('jets','fluid')
+    AND instr(${d}, '"ringWrap"') AND json_valid(${d}) THEN
+    json_extract(${d}, '$.visiblePanes') IN ('pattern','both') AND ${ints} AND ${v} = 1
+    AND ${copies} BETWEEN 1 AND 256 AND ${period} BETWEEN 1 AND 24
+    AND ${colors} BETWEEN 1 AND 8 AND ${moved} BETWEEN 0 AND ${colors} AND ${moved} <> 1
+    AND ${steps} BETWEEN 1 AND 12 AND ${shift} >= 0 AND ${shift} < ${steps}
+    AND (${copies} % ${period} <> 0) = (${moved} > 0 OR ${shift} > 0)
+    AND ${probes} BETWEEN 0 AND 1000000 AND ${hits} BETWEEN ${RING_WRAP_HITS} AND ${probes}
+    AND ${rows} BETWEEN 8 * ${hits} AND 32 * ${probes}
+    AND ${jumps} BETWEEN 4 * ${hits} AND ${rows} ELSE 0 END)`;
+}
+
 // Match readUhpFold on stored measurements. Unknown sites alone are
 // not evidence that the edge of the picture ran out of reflections.
 function uhpFoldSql(p) {
@@ -254,7 +275,7 @@ function uhpFoldSql(p) {
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
   return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)}
-    OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} THEN 2
+    OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} OR ${ringWrapSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -477,7 +498,7 @@ export const COMPACT_EPISODE_SELECT = `
            '$.visiblePanes',
            '$.cameraResponse',
            '$.visibleCopyChecks',
-           '$.releaseTurn'
+           '$.releaseTurn', '$.ringWrap'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -816,6 +837,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (response) base.cameraResponse = response;
         const turn = readReleaseTurn(d[43]);
         if (turn) base.releaseTurn = turn;
+        const wrap = visibleRingWrap(base, d[44]);
+        if (wrap) base.ringWrap = wrap;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -879,6 +902,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     const turn = readReleaseTurn(parsedDiag.releaseTurn);
     if (turn) base.releaseTurn = parsedDiag.releaseTurn = turn;
     else delete parsedDiag.releaseTurn;
+  }
+  if ('ringWrap' in parsedDiag) {
+    const wrap = visibleRingWrap(base, parsedDiag.ringWrap);
+    if (wrap) base.ringWrap = parsedDiag.ringWrap = wrap;
+    else delete parsedDiag.ringWrap;
   }
   if ('loadContext' in parsedDiag) {
     const load = sanitizeLoadContext(parsedDiag.loadContext);
@@ -1181,6 +1209,7 @@ export function formatEpisodeMarkdown(ep) {
   const load = ep.diagnostics?.loadContext || ep.loadContext;
   const pan = ep.diagnostics?.panDrift || ep.panDrift;
   const turn = readReleaseTurn(ep.diagnostics?.releaseTurn ?? ep.releaseTurn);
+  const wrap = visibleRingWrap(ep, ep.diagnostics?.ringWrap ?? ep.ringWrap);
   const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
   const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
@@ -1224,6 +1253,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
     ...(inputTiming ? [`- **Episode input timing** · ${inputTiming}. Older records may cover only the first interaction.`] : []),
     ...(turn ? ['- **Release direction** · ' + describeReleaseTurn(turn)] : []),
+    ...(wrap ? ['- **Ring join** · ' + describeRingWrap(wrap)] : []),
     ...(ep.cameraResponse ? [`- **Earlier input** · ${describeCameraResponse(ep.cameraResponse, ep)}`] : []),
     ...(ep.playSubmitMs != null ? [`- **Play start** · Longest measured wait for the first changed camera submission was ${ep.playSubmitMs} ms.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),

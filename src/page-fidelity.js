@@ -18,6 +18,7 @@ import { printEdges } from './ghost-model.js';
 import { usesScrollLayout } from './motifs.js';
 import { createPanDrift } from './pan-drift.js';
 import { createReleaseTurnMeter } from './release-turn-meter.js';
+import { createRingWrapMeter } from './ring-wrap-meter.js';
 import { createJetMotion } from './jet-motion.js';
 import { createTcDiscrepancy } from './tc-discrepancy.js';
 
@@ -247,6 +248,7 @@ export function createPageFidelity(deps) {
   } = meter;
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
   const releaseTurn = createReleaseTurnMeter();
+  const ringWrap = createRingWrapMeter();
   const jetMotion = createJetMotion({ tc: createTcDiscrepancy({ onReading: meter.setTcDiscrepancy }),
     emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
   // Replays pause uploads. Keep measuring locally without mixing replay
@@ -262,16 +264,18 @@ export function createPageFidelity(deps) {
     const alerts = [];
     const pan = createPanDrift({ emit: () => true });
     const jets = createJetMotion({ tc: createTcDiscrepancy(), emit: kind => alerts.push(kind) });
-    replayMotion = { pan, jets };
+    const ring = createRingWrapMeter();
+    replayMotion = { pan, jets, ring };
     function detach() {
       if (replayMotion?.jets === jets) replayMotion = null;
     }
     return {
       detach,
       snapshot() {
-        const drift = pan.snapshot(), motion = jets.snapshot();
+        const drift = pan.snapshot(), motion = jets.snapshot(), wrap = ring.snapshot();
         return {
           ...(drift && { panDrift: drift }),
+          ...(wrap && { ringWrap: wrap }),
           ...(motion && { jetMotion: motion }),
           ...(motion?.picturePairs > 0 && { sceneAlerts: alerts.slice() }),
         };
@@ -279,6 +283,7 @@ export function createPageFidelity(deps) {
       close() {
         detach();
         jets.reset(); // Ignore readbacks still pending after settling.
+        ring.reset();
       },
     };
   }
@@ -860,6 +865,10 @@ export function createPageFidelity(deps) {
     const isWavesNow = isFluidNow && !!fluid.isWaves?.();
     const jets = replayMotion?.jets || (skipLog && !skipLog.isPaused() ? jetMotion : null);
     const trackJets = jets && isFluidNow && !isWavesNow && fstate.fluidRunning && !playCtrl.isPrintPaused?.();
+    const ring = replayMotion?.ring || ringWrap;
+    const watchJoin = jets && isFluidNow && !isWavesNow && m?.kind === 'E' &&
+      disc.euclidChart === 'ring' && !isPageHiddenNow();
+    if (!watchJoin) ring.frame(null);
     if (!trackJets) jets?.interrupt();
     const tcDye = trackJets && fluid.isJetsOn?.() && fluid.getTcDye?.();
     if (!tcDye) (jets || jetMotion).tc.interrupt();
@@ -882,12 +891,13 @@ export function createPageFidelity(deps) {
       // A render without bloom can leave the previous scene texture
       // attached. Sampling that again would invent a frozen picture.
       const sceneTex = !isWavesNow && fm?.bloomLevels > 0 ? fluid.getSceneTex() : null;
+      const steady = trackJets && sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion &&
+        !fstate.didMove && !fstate.hadPhase && !slidingNow && !fidZoomingNow && !fstate.restSnap &&
+        // A scratch FBO can be allocated every few frames with identical scene dimensions.
+        !fstate.fluidShutNow && !blurNow && !dimensionsChanged && !hadQualityTransition &&
+        !holdingNow && !glide && !disc.moving() && !wheelActiveNow && stepPxCombined < 0.01;
       if (trackJets) {
-        const fixed = sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion &&
-          !fstate.didMove && !fstate.hadPhase && !slidingNow && !fidZoomingNow && !fstate.restSnap &&
-          // A scratch FBO can be allocated every few frames with identical scene dimensions.
-          !fstate.fluidShutNow && !blurNow && !dimensionsChanged && !hadQualityTransition && !paintMode() &&
-          !holdingNow && !glide && !disc.moving() && !wheelActiveNow && stepPxCombined < 0.01;
+        const fixed = steady && !paintMode();
         const solver = m.kind === 'S' ? 'sphere' : m.kind === 'H' ? 'hyperbolic' : 'flat';
         const sample = jets.frame(t, solver, fixed, box?.width, box?.height,
           !!fm?.childActive && fm.childBlend > 0, fluid.getStepClock?.());
@@ -908,6 +918,18 @@ export function createPageFidelity(deps) {
             // poll per scheduled look even when the queue refused this one.
             scheduleFidelityReadback(true);
           }
+        }
+      }
+      if (watchJoin) {
+        // Time + Color and the seam share the two sparse readback slots.
+        // Never wait for a slot or sample an old bloom texture.
+        // Fluid starts in Draw mode. Only an actual brush stroke
+        // contaminates the comparison across the join.
+        const inspect = !!(steady && fstate.drewPattern2 && !fluid.hasActiveBrush?.());
+        const request = ring.frame({ t, domain: fluid.getDomain?.(), geom: disc.euclidGeom,
+          view: m.st?.view, width: box?.width, height: box?.height, zoom: patZoom, inspect });
+        if (inspect && request && fidelity.sampleDye(sceneTex, fm.wPx, fm.hPx, request)) {
+          scheduleFidelityReadback(true);
         }
       }
       if (sceneTex && fm?.wPx > 0 && fm?.hPx > 0 && camMotion) {
@@ -1079,7 +1101,7 @@ export function createPageFidelity(deps) {
       }
     }
     skipLog = createSkipLogger({
-      panDrift, jetMotion, releaseTurn,
+      panDrift, jetMotion, releaseTurn, ringWrap,
       getVisiblePanes: () => viewportWatch?.visiblePanes?.(isShown2(), isShown3()) ?? 'unknown',
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),

@@ -14,6 +14,8 @@ import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { regionReadings } from '../../src/region-ppt.js';
 import { readUhpFold } from '../../src/uhp-fold.js';
 import { readReleaseTurn } from '../../src/release-turn.js';
+import { visibleRingWrap } from '../../src/ring-wrap.js';
+export { visibleRingWrap };
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
@@ -827,6 +829,8 @@ export function dyeSampling(fidelity, raw) {
   }
   return out;
 }
+
+export const RING_WRAP_FIELDS = ['v', 'copies', 'period', 'colors', 'moved', 'steps', 'shift', 'probes', 'rows', 'jumps', 'hits'];
 
 export const UHP_FOLD_FIELDS = ['n', 'left', 'right', 'unknown', 'limit', 'periodPx', 'views'];
 
@@ -1671,6 +1675,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
 
   const panDrift = sanitizePanDrift(diagRaw.panDrift);
   const releaseTurn = readReleaseTurn(diagRaw.releaseTurn);
+  const ringWrap = diagRaw.ringWrap && visibleRingWrap({
+    chart: raw.chart, print: raw.print, frames, visiblePanes: diagRaw.visiblePanes,
+  }, diagRaw.ringWrap);
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
@@ -1697,6 +1704,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
     ...(releaseTurn && { releaseTurn }),
+    ...(ringWrap && { ringWrap }),
     ...(jetMotion ? { jetMotion } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),

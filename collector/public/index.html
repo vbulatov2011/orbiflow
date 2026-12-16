@@ -2304,6 +2304,39 @@
       </section>`;
     }
 
+    // Standalone mirror of visibleRingWrap for the list and inspector.
+    function ringWrapReading(ep) {
+      const r = ep.diagnostics?.ringWrap ?? ep.ringWrap;
+      if (r?.v !== 1 || ep.chart !== 'ring' || !['jets', 'fluid'].includes(ep.print) ||
+          !(ep.frames > 0) || !['pattern', 'both'].includes(ep.visiblePanes)) return null;
+      const { copies, period, colors, moved, steps, shift, probes, rows, jumps, hits } = r;
+      if (![copies, period, colors, moved, steps, shift, probes, rows, jumps, hits].every(Number.isSafeInteger) ||
+          copies < 1 || copies > 256 || period < 1 || period > 24 ||
+          colors < 1 || colors > 8 || moved < 0 || moved === 1 || moved > colors ||
+          steps < 1 || steps > 12 || shift < 0 || shift >= steps ||
+          (copies % period !== 0) !== (moved > 0 || shift > 0) ||
+          probes < 0 || probes > 1e6 || hits < 0 || hits > probes ||
+          rows < hits * 8 || rows > probes * 32 || jumps < hits * 4 || jumps > rows) return null;
+      return r;
+    }
+
+    function renderRingWrap(ep) {
+      const r = ringWrapReading(ep);
+      if (!r) return '';
+      const closure = r.copies % r.period === 0 ? 'The pattern closes.'
+        : `The pattern does not close. ${r.moved} of ${r.colors} colors change places · time shift ${r.shift}/${r.steps} of a cycle.`;
+      const samples = !r.probes ? 'No pre-bloom samples.' : !r.rows ? 'No usable ink samples.'
+        : `${fmtNum(r.jumps)} of ${fmtNum(r.rows)} sampled rows had a color jump at six o’clock before bloom.
+           ${fmtNum(r.hits)} of ${fmtNum(r.probes)} frames had at least four adjacent jumps in eight or more usable rows.`;
+      return `<section id="inspector-ring-wrap" class="drawer-section">
+        <h4>Ring join</h4>
+        <div><b>${r.copies} base copies per turn</b> · repeat every ${r.period} ${r.period === 1 ? 'copy' : 'copies'}</div>
+        <div>${closure}</div>
+        <div>${samples}</div>
+        <div class="muted">Geometry alone cannot confirm a visible seam.</div>
+      </section>`;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2322,6 +2355,9 @@
       const turn = releaseReading(ep);
       if (turn?.flagged && pattern && ep.frames > 0)
         badges.push('Release turn · ' + turn.angleDeg + '°');
+      const wrap = ringWrapReading(ep);
+      if (wrap?.hits >= 2)
+        badges.push('Ring color jump · ' + fmtNum(wrap.hits) + '/' + fmtNum(wrap.probes));
       const tabs = tcTabReading(ep);
       if (tabs?.jumps && !alerted('tc-tab-jump')) {
         badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
@@ -5000,6 +5036,7 @@
         ${renderJetMotion(ep)}
         ${renderPan(ep)}
         ${renderRelease(ep)}
+        ${renderRingWrap(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

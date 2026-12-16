@@ -3,6 +3,7 @@
 import { formatSkipAccount, MAX_WHEEL_SAMPLES } from './skip-log-format.js';
 import { tcParse, tcText } from './tc-store.js';
 import { sanitizeGeneratorMarks } from './generator-marks.js';
+import { recordedRingWrap } from './ring-wrap.js';
 import { validTouchPair, validTouchPath } from '../collector/src/touch-path.js';
 
 export const DEFAULT_API_ORIGIN = 'https://fn-telemetry.mathornament.workers.dev';
@@ -386,7 +387,9 @@ function extractOriginalStats(ep) {
   const recordedDurationMs = resolveRecordedDurationMs(ep);
   const playSpec = resolvePlaySpec(ep, null);
   const starts = ep.webkitBegunLate ?? ep.diagnostics?.webkitBegunLate;
+  const ringWrap = recordedRingWrap(ep);
   return {
+    ...(ringWrap && { ringWrap }),
     skips: Number(ep.skips) || 0, frames: Number(ep.frames) || 0, fps: Number(ep.fps) || 0, hz: Number(ep.hz) || 0,
     ...(Number.isFinite(ep.fpsMotion) && { fpsMotion: ep.fpsMotion }),
     ...(Number.isSafeInteger(starts) && starts >= 0 && { webkitBegunLate: starts }),

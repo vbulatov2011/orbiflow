@@ -8,7 +8,7 @@ import { bandReading, fringeReading, handleAlert, matchingPops, tabReading, visi
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
-import { describeDyeRegions, describeImageAlert, uhpFoldReading } from './image-alerts.mjs';
+import { describeDyeRegions, describeImageAlert, ringWrapReading, uhpFoldReading } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { releaseReading } from './release-turn.mjs';
@@ -44,6 +44,7 @@ const alerts = new Map(Object.entries({
   'tc-tab-jump': 'Time + Color tab shift',
   'viewport-clip': 'Clipped view', 'comma-screen-fill': 'Screen filled by a comma',
   'pan-drift': 'Drift during a pan', 'play-dir-flip': 'Play reversed direction',
+  'ring-wrap': 'Repeated color step at the ring join',
   'release-turn': 'Camera direction changed at release or wheel tail',
   'feature-label-jump': 'Label jump', 'local-figure-pop': 'Figure appeared or disappeared',
   'cut-band-jagged': 'Jagged cut', 'surface-faceting': 'Faceted handle',
@@ -90,6 +91,11 @@ function signals(e) {
     kinds.add('release-turn');
     details.set('release-turn', turn.detail);
   } else kinds.delete('release-turn');
+  const wrap = ringWrapReading(e);
+  if (wrap?.signal) {
+    kinds.add('ring-wrap');
+    details.set('ring-wrap', wrap.detail);
+  } else kinds.delete('ring-wrap');
   popEvidence(e, kinds, details);
   // The count of emitted alerts can outlive the event list. Read just
   // the meter here, then apply pane visibility to both paths together.
@@ -147,6 +153,10 @@ function signals(e) {
   const wide = bandReading(e);
   const wideLabel = 'Repeated bands in Jets before bloom';
   if (wide?.review) add(wideLabel, wide.detail);
+  if (wrap && !wrap.signal) {
+    if (wrap.review) add('Time + Color does not close around the ring', wrap.detail);
+    else if (!wrap.sampled) add('No usable color samples at the ring join', wrap.detail);
+  }
   const fold = uhpFoldReading(e);
   if (fold?.review) add('Half-plane edge samples beyond the fold limit', fold.detail);
   else if (fold?.incomplete) add('Unresolved half-plane edge samples', fold.detail);

@@ -13,7 +13,8 @@ import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { playEvidence as playStart, describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { viewportReading } from './viewport-clips.mjs';
-import { describeDyeRegions, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
+import { describeRingGeometry, describeRingPixels } from '../../../src/ring-wrap.js';
+import { describeDyeRegions, ringWrapReading, ringWrapView, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -223,6 +224,31 @@ function sameFoldView(original, e) {
     param(original.url, 'k') && ['k', 'v', 'p', 'c', 'tc'].every(k => param(original.url, k) === param(e.url, k));
 }
 
+// Earlier daily snapshots kept only the generic "visualization is
+// broken" tag. Read the same words without revising their verdict.
+export function ringReport(n) {
+  return n.symptoms?.includes('ring-wrap') ||
+    (n.symptoms?.includes('broken') && n.text && classifyReport(n).symptoms.includes('ring-wrap'));
+}
+
+export function sameRingView(original, e) {
+  if (!ringWrapView(original) || !ringWrapView(e) || !original.sig || original.sig !== e.sig ||
+      !/^[1-9]\d*[x×][1-9]\d*$/.test(original.vp) || original.vp !== e.vp ||
+      !sameFringeSettings(original, e) || original.print !== e.print) return false;
+  // The period depends on the cover. The visible area at six o'clock
+  // also depends on the camera, viewport and zoom. Match the whole hash.
+  const address = row => {
+    if (row.jetsZoomChanged || [row.act, ...(row.acts ?? [])].some(a => a === 'tc' || a === 'visc')) return;
+    const p = new URLSearchParams(String(row.url || '').split('#').pop());
+    if (!p.get('k') || p.get('chart') !== 'ring' || p.get('print') !== row.print ||
+        p.get('tab') === 'surface' || new Set(p.keys()).size !== p.size) return;
+    p.sort();
+    return p.toString();
+  };
+  const a = address(original);
+  return !!a && a === address(e);
+}
+
 // A response in a later window can be the only measurement there.
 // It describes the earlier input, never a gesture in the receiving window.
 const carried = { carried: true, optional: true, settled: true, independent: true };
@@ -257,6 +283,30 @@ function* probesFor(n, original, gesture, receiver) {
   if (has('tc-tab-jump')) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
     return;
+  }
+  const ring = ringReport(n);
+  if (ring) {
+    // A compatible period and a visible join are separate questions.
+    // Keep both labels when the report has no verified recording yet.
+    const read = e => {
+      if (!original || n.episodeId !== original.id || !jetReadingVisible(e) ||
+          (e !== original && !sameRingView(original, e))) return;
+      return ringWrapReading(e);
+    };
+    yield {
+      label: 'ring wrap compatibility',
+      read(e) {
+        const r = read(e);
+        if (r) return { detail: describeRingGeometry(r.sample), review: r.review };
+      },
+    };
+    yield {
+      label: 'color across the ring join',
+      read(e) {
+        const r = read(e);
+        if (r?.sampled) return { detail: describeRingPixels(r.sample), signal: r.signal };
+      },
+    };
   }
   if (has('uhp-repeat')) yield {
     label: 'half-plane edge fold measurement',
@@ -378,6 +428,7 @@ function* probesFor(n, original, gesture, receiver) {
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
   const other = { ...n, actHint: gesture?.action };
+  if (ring && !has('ring-wrap')) other.symptoms = [...n.symptoms.filter(k => k !== 'broken'), 'ring-wrap'];
   if (has('jets-fringe')) {
     // Fringing already names the artifact. Skip weak visual fallbacks
     // like "edges", but keep an explicit seam, blur or timing complaint.

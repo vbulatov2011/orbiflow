@@ -333,7 +333,7 @@ message says so.
     `fixtures/`, this README, `CONTRACT.md` and the mini's own lab files (`lab/mini-lab.sh`, `lab/mini-result.mjs`,
     `lab/play4x.mjs`), plus `tools/sync-android.mjs` and the files it imports, and the page's files a device run loads
     into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js`, `src/region-ppt.js`,
-    `src/uhp-fold.js` and `src/release-turn.js`. `test/night.test.mjs` fails
+    `src/uhp-fold.js`, `src/release-turn.js` and `src/ring-wrap.js`. `test/night.test.mjs` fails
     when a device run loads a file outside that list.
   - Before any device run, the code checks that this code is the approved commit's. Otherwise every device is refused:
     "the device code differs from the approved commit".
@@ -444,6 +444,11 @@ The headline at the top is the day in one line, for example
   The longest stall of at least 250 ms can come from the frame clock, drawing
   work or presentation. The two measurements can overlap. Neither establishes
   what the screen displayed.
+  For Jets and Fluid on a conformal ring, check whether the copies around
+  one turn complete the Time + Color repeat. Separately, inspect the color
+  across the join at six o’clock. Repeated steps before bloom merit a
+  visual check. Dark or missing samples leave that question open. Revisit
+  the recorded address at the same zoom and viewport to compare.
   In Jets, measured repeats can survive a shortened alert list. Look for
   four to seven identical pairs in a changing burst of nine samples. A
   completely still burst alone gives no such evidence.

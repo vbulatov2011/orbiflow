@@ -8,6 +8,7 @@ import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold } from '../../../src/uhp-fold.js';
+import { ringWrapForView } from '../../../src/ring-wrap.js';
 import { readReleaseTurn } from '../../../src/release-turn.js';
 import { imageAlertSamples } from './image-alerts.mjs';
 import { viewportClips } from './viewport-clips.mjs';
@@ -675,6 +676,7 @@ export function slim(raw, config) {
   const cameraResponse = readCameraResponse(r);
   const frameClock = frameClockOf(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
+  const ringWrap = ringWrapForView(r, diag.ringWrap ?? r.ringWrap);
   const releaseTurn = readReleaseTurn(diag.releaseTurn ?? r.releaseTurn);
   const zr = diag.zoomRange;
   const jetsZoomChanged = r.jetsZoomChanged === true ||
@@ -738,6 +740,7 @@ export function slim(raw, config) {
     ...(['glow', 'fill'].includes(r.jetsLook) ? { jetsLook: r.jetsLook } : {}),
     ...panFields(r),
     ...(releaseTurn && { releaseTurn }),
+    ...(ringWrap && { ringWrap }),
     ...detectorFields(r, dur),
     ...inputLatency(r),
     ...dragEvidence(r),

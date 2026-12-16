@@ -24,7 +24,7 @@ export function paneUncertainty(e) {
 export function allowsObservation(e, symptoms) {
   if (e.visiblePanes === undefined) return true;
   if (!allowsPane(e, 'pattern') && symptoms.some(k =>
-    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe', 'uhp-repeat', 'release-turn'].includes(k))) return false;
+    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe', 'uhp-repeat', 'ring-wrap', 'release-turn'].includes(k))) return false;
   if (!allowsPane(e, 'surface') && symptoms.some(k =>
     ['cut-band', 'faceting', 'surface-alias'].includes(k))) return false;
   return true;
@@ -33,7 +33,7 @@ export function allowsObservation(e, symptoms) {
 // A single warning may arrive as an anomaly, a pop or a retained
 // detector sample. Apply the same ownership rule to all three.
 const patternSignals = new Set(['local-figure-pop', 'clocks-copies', 'scrolls-copies',
-  'disc-rim-gap', 'pan-drift', 'release-turn', 'sampled-scene-repeat', 'sampled-scene-pulse',
+  'disc-rim-gap', 'pan-drift', 'ring-wrap', 'release-turn', 'sampled-scene-repeat', 'sampled-scene-pulse',
   'sampled-scene-fringe', 'sampled-scene-raised-ground']);
 const surfaceSignals = new Set(['surface-faceting', 'cut-band-jagged', 'surface-alias-risk']);
 export function allowsSignal(e, kind) {
@@ -116,7 +116,7 @@ export function patternPane(e) {
 export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false } = {}) {
   if (!allowsObservation(a, symptoms) || !allowsObservation(b, symptoms)) return false;
   // Opening the second pane in Cut does not replace its Pattern.
-  if (symptoms.some(k => ['figure-loss', 'disc-rim-gap', 'release-turn'].includes(k))) {
+  if (symptoms.some(k => ['figure-loss', 'disc-rim-gap', 'ring-wrap', 'release-turn'].includes(k))) {
     const known = a.visiblePanes !== undefined || b.visiblePanes !== undefined;
     return patternPane(a) && patternPane(b) && (known ? !!a.decomposing === !!b.decomposing : sameSurface(a, b));
   }

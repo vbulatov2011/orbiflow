@@ -524,6 +524,21 @@ are unknown. A flagged sample with Pattern visible and frames drawn reaches
 Issues even with zero skips. It adds no event and cannot verify what the
 screen displayed.
 
+For Jets and Fluid on the ring, full episodes keep `diagnostics.ringWrap`
+(version 1). Both full and compact reads expose `ringWrap` when Pattern was
+visible (`pattern` or `both`) and frames were drawn. The assignment closes
+when the number of base `copies` around a turn is a multiple of the Time +
+Color `period`. A mismatch says how many of the `colors` change places
+(`moved`) and the time offset (`shift` out of `steps`). Geometry alone
+cannot show a visible seam.
+
+The probe checks the join at six o’clock before bloom. Across `probes`
+sampled frames, `jumps` counts color steps in `rows` usable rows. A frame
+counts toward `hits` when it has at least eight usable rows and a run of
+at least four jumps. Two such frames qualify for Issues even when the
+assignment closes. The measurement adds no event or blank frame. A missing
+reading or zero usable rows leaves the visible result unknown.
+
 ## What a read costs
 
 D1 counts rows scanned, including rows a query filters out. The
@@ -627,8 +642,8 @@ seen. It holds the doors in a real Chromium (and Playwright's WebKit) against a 
 | `tools/telemetry-hosts.mjs` | both live hosts, as a visitor | no: hidden on purpose, to see that the page reports by itself | the page's own | no: `collector: 'answered'`; its route reads the post, the rule stops what a route misses |
 | `tools/repro-episode.mjs` | 127.0.0.1, or `--live` | yes | the address carries `repro=<id>&api=<collector>` | no; its page's read of the episode it replays (Node read it first and hands it over) is refused too |
 | WebKit view: `contact-sheet.mjs --engine webkit`, `tools/webkit-sweep.mjs` | the page's host only; everything else blocked | yes (set by the view) | a store that is not kept | no |
-| `tools/sync-android.mjs` (device code) | his phone's Chrome, over adb and its debugging protocol; the page from this machine through `adb reverse`, `127.0.0.1:8771` | **no** (a real Chrome) | his own profile, kept | not by default; **yes with `--url <live host>`** (as his own phone), and if an endpoint was ever stored for `127.0.0.1:8771` there |
-| `tools/perf/bench-android.mjs` (device code) | as above, `127.0.0.1:8769`; no `--url` | no | his own profile, kept | only through an endpoint stored for that address in his profile |
+| `tools/sync-android.mjs` (device code) | his phone's Chrome, over adb and its debugging protocol; the page from this machine through `adb reverse`, `127.0.0.1:8771` | **no** (a real Chrome) | his own profile, kept | Loopback ignores stored destinations. Never use a live host or give the page an endpoint. |
+| `tools/perf/bench-android.mjs` (device code) | as above, `127.0.0.1:8769`; no `--url` | no | his own profile, kept | Loopback ignores stored destinations. |
 | `tools/perf/bench-ios.mjs` | his iPad's Safari or Chrome by `devicectl`; this machine's address, a port of the run's own | no | his own profile | only through an endpoint stored for that address and port; the log is paused before each scenario |
 | `tools/perf/bench-safari.mjs`, `eval-fleet.mjs --safari` | Safari through `safaridriver`, a local port (`eval-fleet` takes `--url` too) | yes | the driver's own session | no |
 | The night (`tools/jerk-daily`): `lab/m5-run.mjs` (his Chrome on the laptop), `lab/android-run.mjs` with the patched suite (his phone), `lab/play4x.mjs` (the mini) | 127.0.0.1 | yes on the laptop and the mini; no on the phone | a fresh profile or a browser context of the run's own (else the address's storage cleared); measured only when the page's endpoint reads `''`; the ingest path answered and every post counted | no |

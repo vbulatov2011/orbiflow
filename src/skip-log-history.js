@@ -16,6 +16,7 @@ import { sanitizeVisiblePanes } from '../tools/jerk-daily/lib/visible-panes.mjs'
 import { allowsSignal } from '../tools/jerk-daily/lib/surface-view.mjs';
 import { readPanDrift } from '../tools/jerk-daily/lib/pan-drift.mjs';
 import { readReleaseTurn } from './release-turn.js';
+import { ringWrapForView, ringWrapJump } from './ring-wrap.js';
 
 // Keep in step with the named picture alerts in the daily report. The
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
@@ -59,12 +60,18 @@ export function hasVisualWarning(r) {
   const pattern = d.visiblePanes === undefined ? !r.mode || r.mode === 'pattern'
     : d.visiblePanes === 'pattern' || d.visiblePanes === 'both';
   if (pattern && readReleaseTurn(d.releaseTurn)?.flagged) return true;
+  if (ringWrapJump(localRingWrap(r, d))) return true;
   if (readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return true;
   if (readBands(d.jetMotion?.bands)?.longestSpanPx >= BAND_SPAN_LIMIT) return true;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return true;
   return (validGhostScore(r.ghostMax) && r.ghostMax >= 0.4)
     || [r.fidGrade, r.fidWorstGrade].some(g => g === 'soft' || g === 'blurry')
     || !!sanitizeGeneratorMarks(r.generatorMarks, r)?.empty;
+}
+
+function localRingWrap(r, d) {
+  return r.frames > 0 && (d.visiblePanes === 'pattern' || d.visiblePanes === 'both')
+    ? ringWrapForView(r, d.ringWrap) : null;
 }
 
 export function historyReadings(r) {
@@ -78,6 +85,7 @@ export function historyReadings(r) {
   keep('jetMotion', slimJetMotion(d.jetMotion));
   keep('panDrift', readPanDrift(d.panDrift));
   keep('releaseTurn', readReleaseTurn(d.releaseTurn));
+  keep('ringWrap', localRingWrap(r, d));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));
   if (typeof d.surfaceView === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(d.surfaceView)) out.surfaceView = d.surfaceView;
   if (d.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(d.visiblePanes);

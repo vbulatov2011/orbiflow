@@ -66,6 +66,21 @@ test('human, legacy and contradictory saved entries stay distinct on restore and
   } finally { logger.close(); }
 });
 
+test('a fresh loopback visit leaves a stored destination and its outbox dormant', () => {
+  for (const hostname of ['127.0.0.1', 'localhost', '[::1]', '::1']) {
+    const { logger, sent, cache, before, record } = setup({ hostname }, [{ skips: 1, producer: 'human' }]);
+    try {
+      assert.equal(logger.getEndpoint(), '');
+      assert.equal(record().skips, 7);
+      assert.deepEqual(sent, []);
+      for (const key of [SKIP_LOG_OUTBOX_KEY, SKIP_LOG_ENDPOINT_KEY]) assert.equal(cache.get(key), before.get(key));
+    } finally { logger.close(); }
+  }
+  const local = setup({ hostname: 'localhost', search: '?skiplog=/local-only' });
+  try { assert.equal(local.logger.getEndpoint(), '/local-only'); }
+  finally { local.logger.close(); }
+});
+
 test('the wire conserves skipped pictures when a window has incomplete or contradictory labels', () => {
   for (const [causeCounts, expected] of [
     [{ gpu: 1, clock: 2 }, { gpu: 1, clock: 2, unknown: 4 }],

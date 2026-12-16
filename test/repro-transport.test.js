@@ -679,3 +679,19 @@ test('CLI text, JSON and saved fixtures retain only validated recording omission
     assert.doesNotMatch(JSON.stringify(sanitizeEpisodeFixture(malformed)), /discard-me/);
   }
 });
+
+test('ring replay keeps new observations separate from an unmeasured visit', () => {
+  const view = { chart: 'ring', print: 'jets', frames: 120, visiblePanes: 'pattern' };
+  const join = { v: 1, copies: 8, period: 15, colors: 3, moved: 3, steps: 5, shift: 3,
+    probes: 3, rows: 96, jumps: 22, hits: 2 };
+  const result = { original: { ringWrap: join }, replay: { ringWrap: { ...join, extra: 1 } } };
+  const run = recordingResult(view, result);
+  assert.equal(run.original.ringWrap, undefined);
+  assert.deepEqual(run.replay.ringWrap, join);
+  assert.match(formatReproReport(1, 1, view, result), /Ring join · recorded unmeasured\nRing join · replay 8 base copies.*22 of 96/);
+  for (const recorded of [{ ...view, ringWrap: join }, { ...view, diagnostics: { ringWrap: join } }]) {
+    assert.deepEqual(recordingResult(recorded, {}).original.ringWrap, join);
+    assert.equal(recordingResult({ ...recorded, visiblePanes: 'surface' }, result).original.ringWrap, undefined);
+  }
+  assert.equal(recordingResult({ ...view, chart: 'strip' }, result).replay.ringWrap, undefined);
+});

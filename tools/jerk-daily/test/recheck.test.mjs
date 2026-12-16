@@ -438,6 +438,25 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   assert.match(result.why, /wheel in episode 11/);
 });
 
+test('recheckQueue: a conformal ring return needs the selected camera and cover even for a legacy report', async () => {
+  const w = world(), view = '∞* · jets · ring', url = 'k=i*&chart=ring&print=jets&tc=c3.0.1_t5.0.1&v=1_0_0&z=1';
+  const note = { ...w.notes.A, view, episodeId: 'epA', category: 'visual', symptoms: ['broken'],
+    text: 'The conformal ring does not match up. The visualization is broken.' };
+  const origin = ep('m5', T(THU, 10, 19), short('base0'), view, {
+    id: 'epA', chart: 'ring', url, zoom: 1, vp: '1200x860', browser: 'Chrome', visiblePanes: 'pattern', attended: true,
+  });
+  const next = { ...origin, id: 30, ts: T(THU, 12, 0), build: short('f1') };
+  const check = async (patch, report = note) =>
+    (await run({ notes: [report], episodes: [origin, { ...next, ...patch }] })).items[0];
+  for (const patch of [{ url: url.replace('t5', 't4') }, { url: url.replace('v=1', 'v=2') }, { vp: '860x1200' },
+    { chart: 'plane' }, { url: '' }, { visiblePanes: 'surface' }]) assert.equal((await check(patch)).status, 'waiting');
+  assert.equal((await check({}, { ...note, episodeId: null })).status, 'waiting');
+  const match = await check({});
+  assert.equal(match.status, 're-seen');
+  assert.equal(match.measurement.episodeId, null);
+  assert.equal(match.measurement.also[0].episodeId, null);
+});
+
 test('recheckQueue: a spinning Draw ring needs another recording of Play on that ring', async () => {
   const w = world(), view = '22∞ · draw · ring';
   const note = { ...w.notes.A, view, episodeId: 'epA', hints: { act: 'play' },

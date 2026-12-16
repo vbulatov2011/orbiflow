@@ -20316,3 +20316,22 @@ The class is retiring a projection across all prints and every place that lists,
 - Principle 11. The same report now asks separately for rim direction and ghosting. No matched hardware return yet. No iPad, Pixel, Safari, nightly job or full suite run. The daily runner needs fresh approval for its changed device code.
 
 **Waiting for his look** · [The private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-141253) · laptop and iPad
+
+## Tue 15 Dec 2026 · Hub #179 · n-1215-171013 · Conformal ring join
+
+> Feedback to, feedback to OrbiFlow. I just looked, I just took one of the freezes, and I opened the conformal ring and it doesn't match up, so I think the conformal ring visualization is broken for this kind of, uh, this kind of visualization, so maybe look at my history to fix it.
+
+**Telemetry.** At 17:10:13 Pacific the voice report matched [∞∗ Jets in the conformal ring](https://yaroslavvb.github.io/orbiflow/#k=i*&chart=ring&print=jets&tc=c3.0.1_t5.0.1&v=1.6264367_0_0&z=1.077), laptop Chrome zoom, episode 22748, build `429dd6f`. Six skips and no pops in 299 frames. Replay with `node tools/repro-episode.mjs 22748`. The original has no ring measurements. The earlier classification sent the request to the blank-picture check.
+
+- Principle 0. All Euclidean frieze rings with running Jets or Fluid use the active slide. Checked no cover, time, color, combined assignments and a second mirrored frieze. Other charts, hidden or mixed panes and ambiguous poses cannot supply a positive result.
+- Principle 1. Both supported prints now have browser checks. An idle brush in Draw mode had prevented sampling the default Fluid view.
+- Principle 3. Require a fresh, stable, unshuttered scene before comparing colors. No shutter change.
+- Principle 4. Compare four points at equal radius at 1 and 3 CSS pixels on either side of six o’clock. Ignore the faded edges.
+- Principle 7. Leave the drawing and saved address unchanged in the measurement commit. Eight copies fit in a turn. The selected colors and time repeat after 15 copies. Crossing the join moves all three colors and shifts time by three fifths of a cycle.
+- Principle 8. Share the asynchronous probe slots at most twice a second. Skip busy slots. Keep counts only.
+- Principle 10. Keep compatibility and pre-bloom color steps separate through local history, upload, compact and full reads, replay, dashboard and daily report. Require a run of four high-contrast rows on two sampled frames to alert. A sharp edge on the join can mimic a jump and a faint seam may escape. In a local Chromium segment the saved view triggered on 9 of 10 samples, the four-copy control on 0 of 10. These are new trials, never readings for the original visit.
+- Principle 11. The Pixel 9 showed the six o’clock color break on a local build. The timing tool pauses the logger after startup. The first three probes had no qualifying jump, so the phone does not verify the later alert. Some timing runs were incomplete or disagreed with Android and are excluded from performance conclusions. No logged return on the original laptop, Pixel 10, iPads or Safari. The physical nightly runner needs renewed approval.
+
+**Lab isolation.** The browser on the lab phone had a destination on the reused loopback origin. A narrow collector read showed zero matching ring visits. Plain loopback visits now ignore stored destinations and leave their pending uploads alone. Verified IPv4, IPv6, localhost, explicit local opt-in and existing live-host behavior. No device launcher changes.
+
+**Waiting for his look** · [The private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-171013) · [Original ring](https://yaroslavvb.github.io/orbiflow/#k=i*&chart=ring&print=jets&tc=c3.0.1_t5.0.1&v=1.6264367_0_0&z=1.077) · laptop Chrome

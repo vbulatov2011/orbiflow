@@ -26,7 +26,7 @@ export const DEVICE_PATHSPEC = Object.freeze([
   ':(exclude)tools/jerk-daily/CONTRACT.md',
   ':(exclude)tools/jerk-daily/lab/mini-lab.sh', ':(exclude)tools/jerk-daily/lab/mini-result.mjs', ':(exclude)tools/jerk-daily/lab/play4x.mjs',
   'tools/sync-android.mjs',
-  'tools/lib/devices.mjs', 'src/signature.js', 'src/kinds.js', 'src/region-ppt.js', 'src/uhp-fold.js', 'src/release-turn.js',
+  'tools/lib/devices.mjs', 'src/signature.js', 'src/kinds.js', 'src/region-ppt.js', 'src/uhp-fold.js', 'src/release-turn.js', 'src/ring-wrap.js',
 ]);
 export const SUITE = 'tools/sync-android.mjs';
 /** git's empty tree: what --approve-lab compares against before any commit was approved. */

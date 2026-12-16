@@ -246,6 +246,16 @@ annotated.
   Pattern drag submissions use that threshold too, with separate entries
   for responses to earlier movement. These timings do not establish the
   time a picture appeared on screen or change visual alert counts.
+- Optional `ringWrap` keeps the validated v1 sample from `diagnostics.ringWrap` or its
+  compact equivalent for Jets and Fluid in the ring chart. A visible Pattern recording
+  can answer two questions. First, `copies` modulo the axial Time + Color `period`
+  indicates whether the repeat closes. `moved` of `colors` and `shift` of `steps`
+  describe the change after one turn. A conflict warrants review. Second, `probes`
+  counts pre-bloom frames, `rows` the usable rows, `jumps` the color steps at the join
+  and `hits` the frames with at least four consecutive steps among eight or more usable
+  rows. Two such frames warrant a `ring-wrap` alert. With no usable rows, the pixel
+  check stays unmeasured. Both kinds of evidence are partial. A return needs the
+  same ring address, print, viewport, appearance and stable scale.
 - Optional `releaseTurn` keeps the worst measured turn in v1 `diagnostics.releaseTurn` or its
   compact equivalent. `source` is touch, pen, mouse, pair or wheel. `at` is center or rim.
   `angleDeg` compares projected camera steps of `beforePx` and `afterPx` CSS pixels across

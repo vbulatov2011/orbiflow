@@ -142,6 +142,84 @@ test('compact, detail and export preserve the same dye sampling evidence for the
   }
 });
 
+const ringJump = { v: 1, copies: 8, period: 15, colors: 3, moved: 3, steps: 5, shift: 3,
+  probes: 2, rows: 64, jumps: 16, hits: 2 };
+
+test('ring join reaches Issues on repeated pixel evidence, independently of Time + Color closure', async t => {
+  const request = api(t);
+  const closed = { ...ringJump, period: 1, colors: 1, moved: 0, steps: 1, shift: 0, rows: 16, jumps: 8 };
+  const geometry = { ...ringJump, probes: 0, rows: 0, jumps: 0, hits: 0 };
+  const cases = [
+    [ringJump, 'pattern'], [closed, 'both', 'fluid'], [geometry, 'both'],
+    [{ ...geometry, probes: 2 }, 'pattern'], [{ ...ringJump, hits: 1 }, 'pattern', 'fluid'],
+    [{ ...closed, jumps: 0, hits: 0 }, 'pattern'],
+  ];
+  const { ids } = await request('ingest', { episodes: cases.map(([wrap, visiblePanes, print = 'jets'], i) => ({
+    ...episode, sig: '*22i', chart: 'ring', print, ts: now - 100 - i,
+    diagnostics: { visiblePanes, ringWrap: { ...wrap, discard: 'private' } },
+  })) });
+  assert.equal(ids.length, cases.length);
+  for (const path of ['episodes?compact=1', 'episodes', 'export?format=json']) {
+    const { episodes } = await request(path);
+    assert.equal(episodes.length, cases.length);
+    for (const [i, ep] of episodes.entries()) {
+      check(ep, { skips: 0, pops: 0, anomalyCount: 0, blankFrames: 0 });
+      assert.deepEqual(ep.ringWrap, cases[i][0]);
+      assert.deepEqual(slim(ep, {}).ringWrap, ep.ringWrap);
+      if (ep.diagnostics) assert.deepEqual(ep.diagnostics.ringWrap, ep.ringWrap);
+    }
+  }
+  for (const compact of [0, 1])
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes.map(x => x.id), ids.slice(0, 2));
+  const agent = await request('agent?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.diagnostics.ringWrap), [ringJump, closed]);
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  assert.deepEqual((await request('episodes/' + ids[0])).diagnostics.ringWrap, ringJump);
+  for (const path of ['episodes/' + ids[0] + '?format=md', 'agent?format=md', 'export?format=md']) {
+    const md = await request(path);
+    assert.match(md, /Ring join/);
+    assert.match(md, /16 of 64 sampled rows/);
+    assert.match(md, /six o’clock before bloom/);
+  }
+  assert.match(await request('episodes/' + ids[2] + '?format=md'), /No pre-bloom samples/);
+  assert.match(await request('episodes/' + ids[3] + '?format=md'), /No usable ink samples/);
+  const [header, data] = (await request('export?format=csv')).split('\n');
+  const columns = header.split(','), row = data.split(',');
+  for (const [name, value] of Object.entries(ringJump)) assert.equal(row[columns.indexOf('ringWrap.' + name)], String(value));
+});
+
+test('invalid or out-of-view ring readings stay absent on ingestion and in historical rows', async t => {
+  let db;
+  const request = api(t, 0, value => { db = value; });
+  const invalid = [{ v: true }, { copies: 0 }, { period: 25 }, { colors: 9 }, { moved: 1 }, { moved: 4 },
+    { steps: 13 }, { shift: 5 }, { moved: 0, shift: 0 }, { copies: 15 }, { probes: 1000001 },
+    { rows: 65 }, { rows: 15, jumps: 8 }, { jumps: 7 }, { jumps: 65 }, { jumps: 8.5 },
+    { hits: 3 }, { hits: '2' }, { period: undefined }];
+  const cases = [
+    ...invalid.map(patch => ['pattern', patch]),
+    ...[undefined, null, 'unknown', 'mixed', 'surface', 'covered'].map(pane => [pane]),
+    ['pattern', {}, { chart: 'uhp' }], ['pattern', {}, { print: 'clocks' }], ['both', {}, { frames: 0 }],
+  ].map(([visiblePanes, patch, view], i) => ({
+    ...episode, sig: '*22i', chart: 'ring', ts: now - 50 - i, ...view,
+    diagnostics: { visiblePanes, ringWrap: { ...ringJump, ...patch } },
+  }));
+  const { ids } = await request('ingest', { episodes: cases });
+  assert.equal(ids.length, cases.length);
+  for (const row of db.prepare('SELECT diagnostics_json FROM episodes').all())
+    assert.equal(JSON.parse(row.diagnostics_json).ringWrap, undefined);
+  const update = db.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  for (const [i, record] of cases.entries()) update.run(JSON.stringify(record.diagnostics), ids[i]);
+  for (const compact of [0, 1]) {
+    const { episodes } = await request('episodes?compact=' + compact);
+    assert.equal(episodes.length, cases.length);
+    for (const ep of episodes) {
+      assert.equal(ep.ringWrap, undefined);
+      assert.equal(ep.diagnostics?.ringWrap, undefined);
+    }
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes, []);
+  }
+});
+
 test('release direction reaches full and compact rows, with only visible flagged turns in Issues', async t => {
   const request = api(t);
   const turn = { v: 1, source: 'touch', at: 'rim', beforePx: 3.25, afterPx: 2, angleDeg: 45, samples: 3, flagged: 1 };

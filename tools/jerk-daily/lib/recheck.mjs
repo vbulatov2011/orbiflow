@@ -18,7 +18,7 @@ import { pacific } from './day.mjs';
 import { ancestry, buildIdOf, dirtyBuild, fetchMain, git, MAIN_REF, repoDirOf, repoOf, resolveIds } from './builds.mjs';
 import { loadGroup, slimLoad } from './load-context.mjs';
 import { deviceHintsOf, fringeScale, jetReadingVisible, joinNotes, matchesNamedView, NOTE_NAME_WORDS, visibleReading } from './notes.mjs';
-import { gestureOf, returnMeasurement, sameFringeSettings } from './return-reading.mjs';
+import { gestureOf, returnMeasurement, ringReport, sameFringeSettings, sameRingView } from './return-reading.mjs';
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { param, sameMeasuredPane, sameSurface, surfaceOf } from './surface-view.mjs';
@@ -854,10 +854,12 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     const live = eps.find((e) => holds(e.build, fix.sha)) ?? null;
     // re-seen: the note's device, attended, the note's view, a build holding the fix
     const zoom = target && gestureOf(n, target);
+    const ring = ringReport(n);
     const sameZoom = e => e && e.id !== target.id && e.frames > 0 && e.focused === true && jetReadingVisible(e) &&
       zoom.matches(e) && sameFringeSettings(target, e) && param(target.url, 'v') === param(e.url, 'v');
     const returned = e => e.ts > n.ts && isAttended(e) && sameView(e, v) && holds(e.build, fix.sha) &&
-      (!target || sameZoom(e));
+      (!target || sameZoom(e)) &&
+      (!ring || (n.episodeId != null && n.episodeId === original?.id && sameRingView(original, e)));
     const visits = epsByDev.get(dev) ?? [];
     const problem = ['visual', 'jerk'].includes(n.category);
     const returns = problem ? visits.filter(returned) : [visits.find(returned)];
@@ -883,6 +885,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
       if (!sameView(viewOfNote(m), v)) return false;
       if (m.build && buildIdOf(m.build) ? !holds(m.build, fix.sha) : !(live && m.ts >= live.ts)) return false;
       if (target && (!m.symptoms?.includes('jets-fringe') || !returns.some(e => e.id === m.episodeId))) return false;
+      if (ring && (!ringReport(m) || !returns.some(e => e.id === m.episodeId))) return false;
       const shared = sharedTopic(topic, topicText(m));
       if (shared.length < TOPIC_MIN) return false;
       reopenWords = shared;
@@ -900,6 +903,7 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
     if (status === 'reopened') why = `his note of ${hhmm(reopener.ts)} on the ${device} asks again about ${view} (${reopenWords.join(', ')}), after the fix reached him`;
     else if (status === 're-seen') why = `opened again on the ${device} at ${hhmm(seen.ts)} in ${view}, on ${seen.build}, which holds the fix`;
     else if (!live) why = 'No recorded visit used a build with this change';
+    else if (ring) why = 'No attended return could be matched to the original ring address, zoom and viewport on a build with the change';
     else if (!seeable) why = `live since ${hhmm(live.ts)}; cannot be re-seen: no episode of the last ${days} days, on any device, names the view ${v.sig} (the page names its views otherwise), so only your look can close it`;
     else why = `live since ${hhmm(live.ts)} (first on the ${label(live.devKey, ipadModel(live))}); no attended episode in ${view} on the ${device} on a build that holds it`;
     if (followUp) why += followUp.episodeId == null

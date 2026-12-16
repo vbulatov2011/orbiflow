@@ -37,7 +37,7 @@ import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { BAND_SPAN_LIMIT, readBands, describeBands } from './bands.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
-import { uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
+import { ringWrapView, ringWrapReading, uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
 import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { replaceRequestedView } from './typed-reports.mjs';
 
@@ -456,6 +456,7 @@ function tabShiftAt(text) {
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'ring-wrap', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:quite )?(?:match(?: up)?|line up|join up|close|align|repeat)|(?:ends?|sides?|edges?|colou?rs?|halves) (?:are |is )?(?:misaligned|mismatched|not (?:matching|lining up|aligned))|(?:visible |obvious )?seam (?:at|where|across|in|on|along) (?:the )?(?:join|wrap|bottom|six|6|(?:conformal )?ring))\b/gi),
   R('visual', 'uhp-repeat', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:keep )?(?:repeat|tile)(?! the (?:bug|test|problem))|(?:stops?|stopped|isn't|aren't|not) (?:repeating|tiling)|(?:tiles?|copies|repeats?|tiling) (?:stop|stops|disappear|disappears|cut off|are cut off|are missing))\b/gi),
   R('visual', 'jets-fringe', 3, /\b(?:fringing|(?:bright|white) fringes?)\b/gi),
   R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b|\b(?:low[- ]contrast|washed[- ]out|gr[ae]y) instead of (?:pure )?black\b/gi),
@@ -700,6 +701,12 @@ function scoreText(raw, linkedView) {
             /\b(?:please|want to|can I|should|shouldn't|do not|doesn't|not) $/i.test(text.slice(0, m.index)) ||
             linkedView?.chart === '3D' || param(linkedView?.hash, 'tab') === 'surface') continue;
       }
+      if (tag === 'ring-wrap') {
+        const view = linkedView ?? viewHintParts(text);
+        if (view.chart !== 'ring' || (view.print && !['jets', 'fluid'].includes(view.print)) ||
+            param(view.hash, 'tab') === 'surface' ||
+            /\b(?:count(?:er)?|fps|meter|number|timing|button|label|animation|playback|movie|loop|menu|title|url) $/i.test(text.slice(0, m.index))) continue;
+      }
       if (tag === 'uhp-repeat') {
         const view = linkedView ?? viewHintParts(text);
         if (view.chart !== 'uhp' || (view.print && !['jets', 'fluid'].includes(view.print)) ||
@@ -759,6 +766,12 @@ function scoreText(raw, linkedView) {
     const had = tags.get(tag);
     if (!had) tags.set(tag, { cat: rule.cat, w: rule.w, at });
     else { had.w = Math.max(had.w, rule.w); had.at = Math.min(had.at, at); }
+  }
+  if (tags.has('ring-wrap')) {
+    // "The visualization is broken" refers to this join. An explicit
+    // blank or blur still asks for a separate reading.
+    tags.delete('broken');
+    if (!SEAM_WORDS.test(text.replace(/\bseam (?:at|where|across|in|on|along)\b/gi, ''))) tags.delete('artifacts');
   }
   const tabs = tabShiftAt(text);
   if (tabs >= 0) tags.set('tc-tab-jump', { cat: 'visual', w: 3, at: tabs });
@@ -1088,7 +1101,7 @@ export function classify(text, linkedView) {
 
   // A request to change the controls or display the error must keep the observed fault.
   const tabs = tags.has('tc-tab-jump');
-  if (discrepancy || tabs || fringe || tags.has('release-turn')) category = 'visual';
+  if (discrepancy || tabs || fringe || tags.has('release-turn') || tags.has('ring-wrap')) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -2173,7 +2186,7 @@ function matchingReplay(pool, ctx, c) {
 // later visits. A missing figure or an explicit pop is a different test.
 export function motionChecks({ symptoms = [], category, actHint, genericArtifact, text }) {
   const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
-  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn'));
+  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn') && !symptoms.includes('ring-wrap'));
   const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
     fams.length === 1 && fams[0] === 'pops' && !blind.length;
   // Saved notes keep the words and symptoms, but not the classifier's
@@ -2339,6 +2352,14 @@ function judge(c, ctx) {
     return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
       why: (c.meterMissedClaim ? 'He says the meter missed the direction change. ' : '') +
         (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching release direction measurement.') };
+  }
+  if (sym.has('ring-wrap')) {
+    const e = ctx.best;
+    const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && ringWrapReading(e);
+    return { caught: (reading?.signal || reading?.review) && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the ring mismatch. ' : '') +
+        (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching conformal ring join measurement.') };
   }
   if (sym.has('uhp-repeat')) {
     const e = ctx.best;
@@ -3056,6 +3077,15 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         continue;
       }
     }
+    if (c.symptoms.includes('ring-wrap')) {
+      pool = pool.filter(e => ringWrapView(e) && jetReadingVisible(e) && !telemetry.countedSkips(e, config).whole &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || model === e.devModel) &&
+        matchesNamedView(e, c.viewParts, c.deviceSure));
+      if (!pool.length) {
+        out.push(withBlock(unseen('no visible recording of the named conformal ring Jets or Fluid view')));
+        continue;
+      }
+    }
     if (c.symptoms.includes('uhp-repeat')) {
       pool = pool.filter(e => uhpFoldView(e) && jetReadingVisible(e) &&
         !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure));
@@ -3180,7 +3210,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    const windowEvidence = tentative || pointer || tabSwitch || c.release || c.symptoms.includes('jets-fringe') || c.symptoms.includes('uhp-repeat') ? [best]
+    const windowEvidence = tentative || pointer || tabSwitch || c.release ||
+      c.symptoms.some(k => ['jets-fringe', 'uhp-repeat', 'ring-wrap'].includes(k)) ? [best]
       : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // The same build and picture can be open in two tabs. The device
     // window remains available in episodes, but without a session key
