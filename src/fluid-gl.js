@@ -1456,6 +1456,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const heavyOut = { tabletHeavyR: false, deskHeavyR: false };
   const renderOut = {
     fidelityPpt: 1.0,
+    fidelityRegionPpt: null,
     fidelityCenterPpt: 1.0,
     fidelityWorstPpt: 1.0,
     fidelityChildActive: false,
@@ -1991,11 +1992,14 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         if (kindNow === 'S') return renderSphericalBranch(ctx, renderFrame);
 
         renderOut.fidelityPpt = renderOut.fidelityCenterPpt = renderOut.fidelityWorstPpt = 1.0;
+        renderOut.fidelityRegionPpt = null;
         renderOut.fidelityChildActive = false; renderOut.fidelityChildSpan = 0;
         renderOut.bloomActive = false; renderOut.bloomPassRef = null;
         if (kindNow === 'E') renderEuclideanBranch(ctx, renderFrame, renderOut);
         else renderHyperbolicBranch(ctx, renderFrame, renderOut);
-        return finishTwoDRender(ctx, renderFrame, renderOut);
+        const drawn = finishTwoDRender(ctx, renderFrame, renderOut);
+        if (drawn) ctx.lastFidelityMetrics.regionPpt = renderOut.fidelityRegionPpt;
+        return drawn;
       } finally {
         gpuMonitor.snapshot(true);
         updateGpuHot();

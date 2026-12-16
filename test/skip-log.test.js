@@ -784,6 +784,7 @@ test('skip-log: captures ghostWindowMax without leak, spatial stats, simPpt, drs
     worstPpt: 1.2,
     simPpt: 3.8,
     dyeFootprintCssPx: 1.32, peakDyeFootprintCssPx: 2.112148,
+    regionPpt: { top: 1.32418, bottom: 0.654, center: 0 }, peakRegionPpt: { top: 2.112148, bottom: 1.05 },
     simRes: 192,
     dyeRes: 512,
     drsScale: 1,
@@ -846,6 +847,8 @@ test('skip-log: captures ghostWindowMax without leak, spatial stats, simPpt, drs
   assert.equal(ep1.fidelity.simPpt, 3.8);
   assert.equal(ep1.fidelity.dyeFootprintCssPx, 1.32);
   assert.equal(ep1.peakDyeFootprintCssPx, 2.112);
+  assert.deepEqual(ep1.fidelity.regionPpt, { top: 1.324, bottom: 0.654 });
+  assert.deepEqual(ep1.fidelity.peakRegionPpt, { top: 2.112, bottom: 1.05 });
   assert.equal(ep1.centerBlurRatio, 0.33);
   assert.equal(ep1.blankFrames, 2);
   assert.equal(ep1.viewSwitchMs, 182);

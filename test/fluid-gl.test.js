@@ -2132,6 +2132,7 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     assert.equal(f.stats().hypZoomActive, true, 'of UHP activates hypZoomGL at 1x');
     const fmOf = f.getFidelityMetrics();
     assert.ok(fmOf.worstPpt >= fmOf.centerPpt - 1e-6);
+    assert.ok(fmOf.regionPpt.top > 0 && fmOf.regionPpt.bottom > 0);
 
     // 2. Spherical *532 at 4x activates sphereZoomGL and forwards brush splats
     const m532 = makeModel(parseSignature('*532'));
@@ -2140,6 +2141,7 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     f.render({ W: 1280, H: 800, dpr: 1, chart: 'globe', picToDom: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1] }, zoom: 4 });
     assert.equal(f.stats().sphereZoomActive, true, '*532 globe 4x activates sphereZoomGL');
     assert.ok(f.getFidelityMetrics().dyeFootprintCssPx > 0, 'the sphere draw reports projected dye spacing');
+    assert.ok(f.getFidelityMetrics().regionPpt.center > 0);
     f.queueSplat({ kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.3, 0.9, 0.8], radius: 0.04, isBrush: true, alphaGain: 1.3 });
     assert.equal(f.step(1 / 60), true);
 
@@ -2148,6 +2150,7 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     const d42 = buildFluidDomain(m42);
     f.setDomain(d42, { preserve: false, burst: false });
     f.render({ W: 800, H: 800, dpr: 1, chart: 'logpolar', picToDom: picToDomMatrix(m42, d42), zoom: 4 });
+    assert.ok(f.getFidelityMetrics().regionPpt.left > 0 && f.getFidelityMetrics().regionPpt.right > 0);
     assert.equal(f.stats().dyeRes, 1024);
     assert.equal(f.stats().zoomActive, true);
   } finally {

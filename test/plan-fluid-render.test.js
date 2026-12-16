@@ -68,7 +68,16 @@ proveLevers(test, {
   plan,
   // The device budget stays identical. Travel no longer depends on the
   // budget. fluid-soft-end proves the distance from the exposed step.
-  legacy: { ...legacy, flowShortPasses(cell) {
+  legacy: { ...legacy, hypChildEnterPpt(cell) {
+    // For a high-wall disc on a full-quality desktop, expect the same
+    // thresholds as the ordinary disc. Keep the historical inputs and
+    // thresholds for every other combination.
+    const { chart, frame, wallCountH, DYE_RES, tierR } = cell;
+    const centerDetail = chart === 'disc' && !frame.args?.dyeOnly && wallCountH >= 12 &&
+      DYE_RES >= 1024 && frame.gpuClassNow === 'desktop_high' && tierR === 0;
+    const reference = centerDetail ? { ...cell, wallCountH: 11 } : cell;
+    return { ...legacy.hypChildEnterPpt(reference), centerDetail };
+  }, flowShortPasses(cell) {
     const { tabletUhpFlow, shortPasses } = legacy.flowShortPasses(cell);
     return { tabletUhpFlow, shortPasses };
   } },

@@ -11,6 +11,7 @@ import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.m
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairLatency, pairSamples, probeMode } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
+import { regionReadings } from '../../src/region-ppt.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
@@ -1314,6 +1315,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     clampInt(raw.anomalyCount ?? raw.anomaly_count ?? fidRaw.anomalyCount ?? anomalies.length, 0, 10000, anomalies.length)
   );
   const cleanFidelity = {
+    ...regionReadings(fidRaw),
     grade: fidGrade || 'sharp',
     worstGrade: fidWorstGrade || fidGrade || 'sharp',
     ppt: fidPpt,

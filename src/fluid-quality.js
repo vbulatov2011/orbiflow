@@ -98,6 +98,17 @@ export function regionPpt(samples, W, H) {
   return r;
 }
 
+// Project a capped disc texture into the actual backing store. At
+// radius r the parent spacing falls with (1-r²), whereas the centered
+// child's spacing is constant. Reserve the child for the middle when
+// the 1280 grid would otherwise be stretched across the whole disc.
+export function discDetailRadius(G, dpr, limit) {
+  const onePixel = limit / Math.max(1, 2 * G.Rpx * dpr);
+  // Cover at least the middle half plus the edge feather. Do not chase
+  // transient changes in dynamic resolution by shifting the camera.
+  return Math.min(.92, Math.max(.61, onePixel));
+}
+
 function blendWithChildPpt(parentPpt, childPpt, blendWeight) {
   if (!(childPpt > 0) || !(blendWeight > 0.05)) return parentPpt;
   const target = Math.min(parentPpt, childPpt);
@@ -113,6 +124,25 @@ function blendWithChildPpt(parentPpt, childPpt, blendWeight) {
 export function computeHypChildPlan(chart, { W = 800, H = 600, uhpAngle = 0, zoom = 1, G = null } = {}) {
   const g = G || chartGeom(chart, W, H, uhpAngle, zoom);
   if (g.chartId === 1) {
+    // At large zoom the entire viewport fits inside the fine window.
+    // Center at the geometric mean of the extreme heights so the top
+    // and bottom are equidistant in the disc. For horizontal offset x
+    // and height y, the child coordinates are (2cx, x²+y²-c²) / D.
+    // Check the true extrema (including the interior x maximum), then
+    // leave the shader's blend border plus 3% snap hysteresis outside.
+    const top = g.y0, bottom = top - H, side = W / 2;
+    if (bottom > 0) {
+      const c = Math.sqrt(top * bottom);
+      const bound = (x, y) => Math.max(2 * c * x, Math.abs(x*x + y*y - c*c)) / (x*x + (y+c)*(y+c));
+      const extent = Math.max(bound(0, bottom), bound(side, top), bound(side, bottom),
+        bound(Math.min(side, bottom + c), bottom)) / .79;
+      if (extent < .22) {
+        const vCenter = c / g.S;
+        const C = hypMul(hypRot(-g.uhpAngle), hypTy(Math.log(vCenter)));
+        return { C, Cinv: hypInv(C), wantHalfR: Math.max(.015, extent),
+          vCenter, discPxScale: 2*c, fullViewport: true };
+      }
+    }
     const vBot = Math.max(0.04, (g.y0 - H) / Math.max(10, g.S));
     const vTop = Math.max(vBot + 0.25, (g.y0 - 4) / Math.max(10, g.S));
     // Bias center high toward upper visible UHP region so top-25% stays crystal sharp across full width

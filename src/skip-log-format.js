@@ -4,6 +4,7 @@ import { inferDeviceModelHint } from './device-profile.js';
 import { hasVisualWarning, historyReadings, isPictureAlert, presentationCounts } from './skip-log-history.js';
 import { sampleKey } from './visual-samples.js';
 import { createScaleReversalTracker } from './scale-reversals.js';
+import { regionReadings } from './region-ppt.js';
 
 export const DEFAULT_TELEMETRY_ENDPOINT = 'https://fn-telemetry.mathornament.workers.dev/api/ingest';
 export const DEFAULT_DASHBOARD_URL = 'https://fn-telemetry.mathornament.workers.dev/';
@@ -1076,6 +1077,7 @@ export function formatFidelityAndDiagnostics({
     pptEma: fid && Number.isFinite(fid.pptEma) && fid.pptEma > 0 ? round2(fid.pptEma) : fidPpt,
     worstPpt: fidWorstPpt, simPpt: simPptVal,
     ...shared,
+    ...regionReadings(fid),
     childSpan: fid && Number.isFinite(fid.childSpan) ? round3(fid.childSpan) : 0,
     childBlend: fid && Number.isFinite(fid.childBlend) ? round3(fid.childBlend) : 0,
     source: fidSource, canvasPx, readbacks: deltaReadbacks,

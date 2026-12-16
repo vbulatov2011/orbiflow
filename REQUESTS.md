@@ -20008,6 +20008,12 @@ The original detail window was centered on twelve o'clock. Its horizontal span w
 
 Time approximate. No verified episode. The survey of 86 hyperbolic openings on the laptop profile estimates medians of 2.36 CSS pixels per parent dye sample at the top versus 0.35 at the bottom. The edge of the half-plane can display arbitrarily many tiles. The useful target is an upper bound on visible spacing without throwing away available detail. Added the observer-space rule to principle 10 and separate screen regions to the renderer.
 
+- Principle 0. Survey the 473 supported Jets surface and chart combinations in [the interactive catalog](https://yaroslavvb.github.io/orbiflow/reports/sharpness/). Verify the whole fine window on a 9 by 9 grid across all device and frame profiles at eligible zooms.
+- Principle 4. When the whole half-plane viewport fits, center the fine window at the geometric mean of extreme visible heights. Bound the horizontal and vertical extents in the disc, including the interior maximum, so the blend stays outside the picture.
+- Principle 8. Keep the same texture budget. The guarded laptop run at 16× on 23× went from 5.58 to 1.57 backing pixels per dye sample after refinement. The low-zoom fallback still has a gradient. Multiple overlapping windows and hardware timing remain to try.
+- Principle 10. Report current and peak spacing in the center, top, bottom, left and right. Detailed episodes and retries retain these numbers. Empty regions are omitted. No new compact-list fields. A dye estimate cannot measure velocity detail or visual acuity.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the upper half-plane](https://yaroslavvb.github.io/orbiflow/#k=23x&chart=uhp&print=jets&z=16).
+
 ## Tue 15 Dec 2026 · n-1215-174420-1 · Hub #253 · Disc center with twelve copies
 
 <!-- orbiflow-report visual 2026-12-15T17:44:20-08:00 -->
@@ -20016,3 +20022,10 @@ Time approximate. No verified episode. The survey of 86 hyperbolic openings on t
 Recording at 17:44:11, dfb064a, matching disc camera but no confirmation the screenshot fell within the recording. The 1024 dye grid and 224 velocity grid had fine detail active in that recording. A fresh load at laptop size also showed the case where detail stays off.
 
 10. Measure the coarse grid before changing it. At the laptop preset, a sample in the central half of the disc spans up to 2.38 backing pixels versus 0.42 below. The test covers both charts at the original twelve-copy color and timing.
+
+- Principle 0. Check the hyperbolic window policy against other device classes, wall counts, grids and quality tiers. The new rule is for full-quality desktop discs with at least twelve walls and 1024 dye samples or more per side.
+- Principle 4. Adjust fine coverage to the backing pixels in the middle of the screen. Preserve the camera.
+- Principle 7. Leave the twelve-copy coloring, time shifts and velocity grid alone.
+- Principle 8. Enter fine detail at the ordinary desktop threshold and keep its existing 1280-sample limit. The extra work on a previously coarse view needs timing on real hardware.
+- Principle 10. With the same address in guarded Chromium the laptop center settled at 1.00 backing pixel per dye sample, down from 2.38. The ring at matching radii measured 1.43 above and below. The simulations were not frozen at the same moment. These numbers describe sampling and cannot promise a crisp edge in already mixed dye.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the reported center](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&tc=c3.1.2_t4.0.3&v=0_1.6312854294_0.3283567691_1.783246655_f&dec=0).

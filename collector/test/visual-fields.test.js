@@ -79,6 +79,21 @@ test('POST to detail and JSON export preserves signed pop evidence and distinct 
   }
 });
 
+test('regional dye pitch persists in detail and export with only measured screen regions', async t => {
+  const request = api(t);
+  const fidelity = {
+    regionPpt: { top: 1.03, center: 0, bottom: 2.107, left: null, right: '1.2', extra: 9 },
+    peakRegionPpt: { top: 1.5, bottom: 3.5, left: 1.1, right: 2, center: 32769 },
+  };
+  const { ids } = await request('ingest', { ...episode, fidelity });
+  const detail = await request('episodes/' + ids[0]);
+  const exported = await request('export?format=json');
+  for (const ep of [detail, exported.episodes[0]]) {
+    assert.deepEqual(ep.fidelity.regionPpt, { top: 1.03, bottom: 2.107 });
+    assert.deepEqual(ep.fidelity.peakRegionPpt, { top: 1.5, bottom: 3.5, left: 1.1, right: 2 });
+  }
+});
+
 test('regional measurements and cadence causes survive compact, detail and export', async t => {
   const request = api(t);
   const events = [

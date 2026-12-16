@@ -16,7 +16,7 @@ import {
   SPHERE_CHILD_PPT_THRESHOLD,
   computeHypChildPlan,
   computeSphereChildPlan,
-  computeViewportPptGrid, regionPpt,
+  computeViewportPptGrid, regionPpt, discDetailRadius,
   movingScale,
   softFlowPlan,
 } from './fluid-quality.js';
@@ -1781,7 +1781,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
 const uhpCentreS = { zoom: 1, vBot: 0, vTop: 0 };
 const uhpProbesS = { zoom: 1 };
 const hypChildEnterPptS = { chart: 'disc', args: null, cuspCount: 0, zoom: 1, wallCountH: 0, DYE_RES: 0, tierR: 0 };
-const hypChildEnterPptOut = { isUhpH: false, highCuspTabletUhp: false, enterPptH: 0, stayPptH: 0 };
+const hypChildEnterPptOut = { centerDetail: false, isUhpH: false, highCuspTabletUhp: false, enterPptH: 0, stayPptH: 0 };
 const hypChildEnterS = {
   hypWasActive: false, shut: false, activePlayOrPaintH: false, zoom: 1, highCuspTabletUhp: false, CHILD_PPT_THRESHOLD,
   isUhpH: false, enterPptH: 0, stayPptH: 0, lowTierH: false, hypFlagOn: false, parentGridH: null,
@@ -1798,7 +1798,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
 
   const activePlayOrPaintH = !!(frame.playing || frame.painting);
   let hypPlan = computeHypChildPlan(chart, { W, H, uhpAngle, zoom, G });
-  if (G.chartId === 1) {
+  if (G.chartId === 1 && !hypPlan.fullViewport) {
     const vBot = Math.max(0.04, (G.y0 - H) / Math.max(10, G.S));
     const vTop = Math.max(vBot + 0.25, (G.y0 - 4) / Math.max(10, G.S));
     const sCentre = uhpCentreS;
@@ -1841,7 +1841,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     const wantHalfR = Math.max(0.015, Math.min(0.92, maxCoord * 1.08));
     hypPlan = { C, Cinv, wantHalfR, vCenter, discPxScale: 2 * G.S * vCenter };
   }
-  const wantHalfR = hypPlan.wantHalfR;
+  let wantHalfR = hypPlan.wantHalfR;
   const parentGridH = computeViewportPptGrid(currentDomain, chart, {
     W,
     H,
@@ -1862,7 +1862,8 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const wallCountH = currentDomain && Array.isArray(currentDomain.walls) ? currentDomain.walls.length : 0;
   const sPpt = hypChildEnterPptS;
   sPpt.chart = chart; sPpt.args = frame.args; sPpt.cuspCount = cuspCount; sPpt.zoom = zoom; sPpt.wallCountH = wallCountH; sPpt.DYE_RES = DYE_RES; sPpt.tierR = tierR;
-  const { isUhpH, highCuspTabletUhp, enterPptH, stayPptH } = plan.hypChildEnterPpt(frame.devNow, sPpt, hypChildEnterPptOut);
+  const { isUhpH, highCuspTabletUhp, enterPptH, stayPptH, centerDetail } = plan.hypChildEnterPpt(frame.devNow, sPpt, hypChildEnterPptOut);
+  if (centerDetail) wantHalfR = Math.min(wantHalfR, discDetailRadius(G, curDpr, 1280));
   const sWant = hypChildEnterS;
   sWant.hypWasActive = hypWasActive; sWant.shut = shut; sWant.activePlayOrPaintH = activePlayOrPaintH; sWant.zoom = zoom; sWant.highCuspTabletUhp = highCuspTabletUhp;
   sWant.isUhpH = isUhpH; sWant.enterPptH = enterPptH; sWant.stayPptH = stayPptH; sWant.lowTierH = lowTierH; sWant.hypFlagOn = hypFlagOn; sWant.parentGridH = parentGridH;

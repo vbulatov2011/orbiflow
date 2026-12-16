@@ -6,6 +6,7 @@ import { createFidelityGL } from './fidelity-gl.js';
 import { appendSample, sampleKey } from './visual-samples.js';
 import { createScaleReversalTracker } from './scale-reversals.js';
 import { GAP_SEEN_PX } from './ghost-model.js';
+import { readRegionPpt } from './region-ppt.js';
 
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
@@ -113,6 +114,7 @@ export function createFidelityTracker({
   const events = [], nearMisses = [], anomalies = [], lastAnomalyAt = new Map();
   let reportedPop = 0, reportedAnomaly = 0, reportWorstPpt = null;
   let dyeFootprintCssPx = null, peakDyeFootprintCssPx = null;
+  let regionPpt = null, peakRegionPpt = {};
   let reportedDrops = 0;
   let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
   let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
@@ -173,6 +175,7 @@ export function createFidelityTracker({
     reportedSurfaceFits = surfaceFits;
     reportWorstPpt = null;
     peakDyeFootprintCssPx = null;
+    peakRegionPpt = {};
   }
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
@@ -785,13 +788,14 @@ export function createFidelityTracker({
     source: src = '', simRes: sRes = 0, dyeRes: dRes = 0, drsScale: dScale = 1, canvasW: cW = 0, canvasH: cH = 0,
     displayFilter: dFilter = '', bloomLevels: bLevels = 0, childActive: cActive = false, childSpan: cSpan = 0,
     childBlend: cBlend = 0, filamentSharpness: filSharp = null,
-    dyeFootprintCssPx: footprint = null,
+    dyeFootprintCssPx: footprint = null, regionPpt: regions = null,
   } = {}, exposedStep = 0) {
     exposurePx = Number.isFinite(exposedStep) ? Math.max(0, exposedStep) : 0;
     motionSoft = exposurePx >= (motionSoft ? 2 : 2.5);
     const nextSrc = String(src || '');
     if (nextSrc !== source) { prevApp = null; prevApp2 = null; lastAppPop = null; }
     source = nextSrc;
+    regionPpt = readRegionPpt(regions, peakRegionPpt);
     dyeFootprintCssPx = source === 'fluid-s' && Number.isFinite(footprint) && footprint > 0 ? footprint : null;
     if (dyeFootprintCssPx !== null) {
       peakDyeFootprintCssPx = Math.max(peakDyeFootprintCssPx ?? 0, footprint);
@@ -1349,6 +1353,7 @@ export function createFidelityTracker({
     reportWorstPpt = null;
     ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
     dyeFootprintCssPx = peakDyeFootprintCssPx = null;
+    regionPpt = null; peakRegionPpt = {};
     dyeGrade = 'sharp';
     grade = 'sharp'; hadValidPpt = hadValidFrame = false;
     exposurePx = 0; motionSoft = false;
@@ -1361,12 +1366,15 @@ export function createFidelityTracker({
   }
 
   function get(options) {
+    const reportRegions = options?.episode && Object.keys(peakRegionPpt).length > 0;
     return {
       generation, ghostGeneration, ghostSerial,
       pops, grade: effectiveGrade(), ppt, pptEma,
       worstPpt: options?.episode ? reportWorstPpt ?? curWorstPpt : worstPpt, simPpt, exposurePx, motionSoft,
       ...(dyeFootprintCssPx !== null && { dyeFootprintCssPx }),
       ...(options?.episode && peakDyeFootprintCssPx !== null && { peakDyeFootprintCssPx }),
+      ...(regionPpt && (!options?.episode || reportRegions) && { regionPpt: { ...regionPpt } }),
+      ...(reportRegions && { peakRegionPpt: { ...peakRegionPpt } }),
       canvasUpscale, simRes, dyeRes, drsScale, canvasW, canvasH, displayFilter, bloomLevels,
       childActive, childSpan, childBlend, filamentSharpness, source, readbacks,
       lastScore, maxScore, maxDL, maxDHF, maxDFine,

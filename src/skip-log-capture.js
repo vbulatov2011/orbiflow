@@ -2,6 +2,7 @@
 
 import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { sampleKey } from './visual-samples.js';
+import { regionReadings } from './region-ppt.js';
 import { MAX_TOUCH_POINTS } from '../collector/src/touch-path.js';
 
 import {
@@ -98,11 +99,12 @@ function trimEpisode(json, limit, reason) {
       tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
       play: d.play, surface: d.surface, cutBands: d.cutBands };
-    out = { ...scalars(out), ...legacyInput, stood: raw.stood, generatorMarks: raw.generatorMarks,
+    const fidelity = regionReadings(raw.fidelity);
+    out = { ...scalars(out), ...legacyInput, ...(fidelity && { fidelity }), stood: raw.stood, generatorMarks: raw.generatorMarks,
       actions: raw.actions, causes: raw.causes, device: raw.device,
       diagnostics: { ...scalars(d), ...input, ...readings, transportTrim: trim } };
     if (size(JSON.stringify(out)) > limit * 0.75) {
-      out = { ...legacyInput, diagnostics: { ...input, transportTrim: trim } };
+      out = { ...legacyInput, ...(fidelity && { fidelity }), diagnostics: { ...input, transportTrim: trim } };
       for (const k of ['episodeId', 'sealId', 'producer', 'sessionId', 'deviceId', 'app', 'host', 'buildId',
         'sig', 'kind', 'print', 'chart', 'mode', 'decomposing', 'reason', 'metricVersion', 'primaryAction', 'zoom', 'jetsLook', 'playing',
         'ts', 'episodeStartTs', 'durationMs', 'frames', 'skips', 'totalSkips', 'pops', 'totalPops',

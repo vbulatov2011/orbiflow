@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The State of Sharpness · Orbiflow</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="profiles.js"></script>
+<script defer src="catalog.js"></script>
+</head>
+<body>
+<header>
+  <strong>Orbiflow <span>/</span> Jets</strong>
+  <a href="https://spacesheep.dev/@yaroslavvb/the-state-of-sharpness">Read the report ↗</a>
+</header>
+<main>
+  <div class="intro">
+    <div>
+      <p class="kicker">Sampling in screen space · 15 December 2026</p>
+      <h1>The State of Sharpness</h1>
+      <p class="lead">How much of the screen does one dye sample cover? Smaller numbers mean finer detail. Similar numbers across the screen mean more uniform spacing.</p>
+    </div>
+    <div>
+      <label for="device">Screen profile</label>
+      <select id="device">
+        <option value="laptop">Laptop · 1705 × 1082</option>
+        <option value="phone">Pixel 10 · 443 × 771</option>
+      </select>
+      <p id="resolution"></p>
+    </div>
+  </div>
+  <section class="focus" aria-labelledby="focusTitle">
+    <div class="summary">
+      <p class="kicker" id="context">Upper half-plane · 86 orbifolds</p>
+      <h2 id="focusTitle"></h2>
+      <p id="insight"></p>
+      <a id="clear" href="#catalog">Browse all views ↓</a>
+    </div>
+    <div class="plot">
+      <div class="switches" role="group" aria-label="Compare screen regions">
+        <button data-mode="vertical" aria-pressed="true">Vertical</button>
+        <button data-mode="radial" aria-pressed="false">Radial</button>
+        <button data-mode="tail" aria-pressed="false">Median &amp; p95</button>
+      </div>
+      <div class="legend"><span id="first"></span><span id="second"></span></div>
+      <div id="bars"></div>
+      <p class="unit">CSS pixels per parent dye sample · lower is finer</p>
+    </div>
+  </section>
+  <p class="note"><span id="scope"></span> This snapshot predates the change to the upper half-plane view.</p>
+  <section id="catalog" aria-labelledby="catalogTitle">
+    <p class="kicker">153 signatures · 13 charts · 473 measured views per profile</p>
+    <h2 id="catalogTitle">Explore the catalog</h2>
+    <div class="filters">
+      <label>Signature<select id="sig"><option value="">All orbifolds</option></select></label>
+      <label>Chart<select id="chart"><option value="">All charts</option></select></label>
+      <label>Sort by<select id="order">
+        <option value="p95">Highest p95</option>
+        <option value="p50">Highest median</option>
+        <option value="top">Highest top</option>
+        <option value="outer">Highest outer</option>
+        <option value="spread">Least uniform</option>
+        <option value="sig">Signature</option>
+      </select></label>
+      <button id="reset">Reset</button>
+    </div>
+    <p id="result" aria-live="polite"></p>
+    <div id="table">
+      <table>
+        <caption>Spacing in CSS pixels per parent dye sample at 1×. Open a chart in today's Orbiflow or select a signature to compare it above.</caption>
+        <thead><tr><th>Signature</th><th>Chart</th><th>Median</th><th>p95</th><th>Top</th><th>Bottom</th><th>Inner</th><th>Outer</th><th>p90 ÷ p10</th><th>Dye grid</th><th>Sites</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="paging"><button id="prev">← Previous</button><span id="page"></span><button id="next">Next →</button></div>
+    <p class="note" id="skipped"></p>
+  </section>
+  <section class="methods">
+    <h2>How to read the samples</h2>
+    <div>
+      <p><b>Screen coordinates.</b> A 9 × 9 grid spans the Pattern viewport. The survey uses valid sites on the chart at rest and zoom 1×. Top and bottom are median spacings in the upper and lower quarters of sampled heights. Inner and outer use the nearest and farthest quarters by distance from screen center. Ties stay together.</p>
+      <p><b>Spacing and uniformity.</b> A value of 2 means one parent dye step projects to two CSS pixels. At p95, about 95% of sampled sites have that spacing or finer. The ratio p90 ÷ p10 compares coarse and fine regions. A ratio of 1 means those two percentiles agree.</p>
+      <p><b>Grid limits.</b> The estimates use the quality meter’s local scale on flat and hyperbolic charts and the largest projected cube step on the sphere. Dye grid gives the parent width, or the width of one cube face on a sphere. This model excludes detail and cusp patches, filtering, motion and edge fades.</p>
+      <p><b>What the numbers cover.</b> Both profiles use the full resting grids. They estimate the sampling budget. They do not measure perceived sharpness, physical device performance or the detail added by local refinement. The two unsupported signatures have no Jets domain in this build.</p>
+    </div>
+  </section>
+</main>
+<footer>
+  <span>Source <a href="https://github.com/yaroslavvb/orbiflow/commit/5680b1e">5680b1e</a> · Served build <a href="https://github.com/yaroslavvb/orbiflow/commit/dfb064a">dfb064a</a></span>
+  <button id="export">Download profile JSON ↓</button>
+</footer>
+</body>
+</html>

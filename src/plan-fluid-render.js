@@ -297,7 +297,12 @@ export function hypChildEnterPpt(dev, s, out) {
   const isDyeOnlyH = !!(args && args.dyeOnly);
   const highCuspTabletUhp = isTouch && !isPhone && isUhpH && cuspCount >= 1 && zoom <= 1.1;
   const deferDyeOnlyDiscH = isDyeOnlyH && chart !== 'uhp' && zoom <= 1.25;
-  const highWall1xH = wallCountH >= 12 && !isUhpH && !isDyeOnlyH && zoom <= 1.38 && DYE_RES >= 1024;
+  // A large color cover can leave the disc center coarse even at 1×.
+  // Use the ordinary entry threshold on fast desktops and concentrate
+  // the capped 1280² fine grid on the middle of the disc.
+  const highWall = wallCountH >= 12 && !isDyeOnlyH && DYE_RES >= 1024;
+  const centerDetail = highWall && chart === 'disc' && gpuClassNow === 'desktop_high' && tierR === 0;
+  const highWall1xH = highWall && !isUhpH && !centerDetail && zoom <= 1.38;
   const phoneKleinTier2 = isPhone && tierR >= 2 && chart === 'klein' && zoom <= 1.25;
   // On a native desktop disc a 512² parent can already be soft at 1.65 px/texel
   // (3333 in a wide laptop frame). Keep the extra headroom on costlier paths.
@@ -308,6 +313,7 @@ export function hypChildEnterPpt(dev, s, out) {
   const stayPptH = phoneKleinTier2 ? 3.5 : (deferDyeOnlyDiscH ? 3.0 : (highWall1xH ? 3.60 : (highCuspTabletUhp ? 1.65 : (enterPptH - 0.30))));
   out.isUhpH = isUhpH;
   out.highCuspTabletUhp = highCuspTabletUhp;
+  out.centerDetail = centerDetail;
   out.enterPptH = enterPptH;
   out.stayPptH = stayPptH;
   return out;

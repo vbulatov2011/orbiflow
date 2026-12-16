@@ -17,6 +17,26 @@ import { createChainGpuTimer } from '../src/gpu-monitor.js';
 import { createFidelityGL } from '../src/fidelity-gl.js';
 import { computeMeshSanity } from '../src/gl3.js';
 
+test('regional pitch keeps independent episode peaks and skips unsampled regions', () => {
+  const tracker = createFidelityTracker();
+  const sample = regionPpt => tracker.sampleMetrics({ source: 'fluid-e', regionPpt });
+  const report = () => tracker.get({ episode: true });
+  sample({ top: 1, bottom: 4, center: 0 });
+  const first = report();
+  sample({ top: 3, bottom: 2, left: 1.5, right: NaN });
+  assert.deepEqual(first.peakRegionPpt, { top: 1, bottom: 4 });
+  assert.deepEqual(tracker.get().regionPpt, { top: 3, bottom: 2, left: 1.5 });
+  assert.deepEqual(report().peakRegionPpt, { top: 3, bottom: 4, left: 1.5 });
+  tracker.resetReportWindow();
+  assert.equal(report().regionPpt, undefined);
+  assert.equal(report().peakRegionPpt, undefined);
+  sample({ top: 0, center: 0.125 });
+  assert.deepEqual(report().peakRegionPpt, { center: 0.125 });
+  tracker.resetMetrics();
+  assert.equal(tracker.get().regionPpt, undefined);
+  assert.equal(report().peakRegionPpt, undefined);
+});
+
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
   for (let i = 0; i < src.length; i++) {

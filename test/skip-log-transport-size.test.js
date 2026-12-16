@@ -139,6 +139,7 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       whiteFrac: 0.02, blackFrac: 0, seamScore: 0 };
     const ep = { ...entry('timed'), ...image, skips: 0, pops: 0, anomalies: [], popEvents: [], anomalyCount: 0,
       fidGrade: 'soft', fidWorstGrade: 'blurry', dyeFootprintCssPx: 1.6, peakDyeFootprintCssPx: 2.112,
+      fidelity: { regionPpt: { top: 1.6, right: 0.753 }, peakRegionPpt: { top: 2.112, right: 1.96 } },
       by: 'shown', drawHz: 60, skipRule: 2, skipRuns: 1, lostPictures: 0.5, fpsMotion: 59.6,
       stood: { hz: 120, by: [0, 0, 94, 2, 0], ms: 1617,
         presentation: { pairs: 96, ms: 1617, held: 2, lost: 0, gaps: 0, missing: 0, pending: 0, maxHeldMs: 25,
@@ -197,6 +198,8 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       assert.equal(full.fidWorstGrade, 'blurry');
       assert.equal(full.fidelity.dyeFootprintCssPx, 1.6);
       assert.equal(full.fidelity.peakDyeFootprintCssPx, 2.112);
+      assert.deepEqual(full.fidelity.regionPpt, ep.fidelity.regionPpt);
+      assert.deepEqual(full.fidelity.peakRegionPpt, ep.fidelity.peakRegionPpt);
       for (const key of ['skipMeter', 'cutBands', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) assert.deepEqual(daily[key], coverage[key], key);
       assert.equal(daily.loadContext.cpuPeak, 'serious');

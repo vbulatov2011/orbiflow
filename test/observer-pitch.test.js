@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { regionPpt, computeViewportPptGrid } from '../src/fluid-quality.js';
+import { chartGeom, unproject } from '../src/chart.js';
+import { snapHypSpan } from '../src/fluid-hyp-zoom-gl.js';
+import { apply, toDisc } from '../src/hyp.js';
+import { computeHypChildPlan, discDetailRadius, regionPpt, computeViewportPptGrid } from '../src/fluid-quality.js';
 import { decode } from '../src/model.js';
 import { buildFluidDomain, picToDomMatrix, tcSigOf } from '../src/fluid-domain.js';
 import { tcClear, tcSet, tcParse } from '../src/tc-store.js';
@@ -27,5 +30,37 @@ test('23x twelve-copy disc center and top half-plane are coarser than the bottom
     t.diagnostic(chart + ' ' + JSON.stringify(r));
     if (chart === 'disc') assert.ok(r.center > 2 && r.center > r.bottom);
     else assert.ok(r.top > 2 * r.bottom);
+  }
+});
+
+test('a tight upper half-plane window keeps the whole screen inside the fine grid', () => {
+  for (const { id, viewport: { width: W, height: H } } of pick('all')) {
+    let tight = 0;
+    for (const zoom of [1, 8, 16, 32]) {
+      const G = chartGeom('uhp', W, H, .823, zoom);
+      const plan = computeHypChildPlan('uhp', { W, H, zoom, G });
+      if (!plan.fullViewport) continue;
+      assert.ok(zoom > 1);
+      tight++;
+      const span = snapHypSpan(plan.wantHalfR);
+      for (let i = 0; i <= 8; ++i) for (let j = 0; j <= 8; ++j) {
+        const { p } = unproject(G, W * i / 8, H * j / 8);
+        const [u, v] = toDisc(apply(plan.Cinv, p));
+        assert.ok(Math.max(Math.abs(u), Math.abs(v)) <= .79 * span + 1e-10, id + ' at ' + zoom);
+      }
+    }
+    assert.ok(tight >= 2, id);
+  }
+});
+
+test('disc detail covers the middle at every screen size and tightens at high density', () => {
+  for (const { id, viewport: { width: W, height: H }, dpr } of pick('all')) {
+    const G = chartGeom('disc', W, H);
+    const radius = discDetailRadius(G, dpr, 1280);
+    assert.ok(radius >= .61 && radius <= .92);
+    if (id === 'laptop') {
+      const pitch = 2 * G.Rpx * dpr * snapHypSpan(radius) / 1280;
+      assert.ok(pitch <= 1.1, 'disc center backing pixels per fine dye sample: ' + pitch);
+    }
   }
 });
