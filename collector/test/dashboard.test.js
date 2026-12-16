@@ -300,7 +300,7 @@ function makeMockStore() {
       skipEvents: [
         { tRelMs: 850, n: 2, kinds: ['late'], clockMs: 26, primaryCause: 'clock', cause: 'frame clock',
           clockTiming: { tRelMs: 875, drawGapMs: 26, beatMs: 16.67, every: 2, callback: 'paced', betweenMs: 8.4, prevWorkMs: 3, startLagMs: 0 } },
-        { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held', phase: 'play', jsMs: 2.1, stage: 'fluid.advect', gpuMs: 14.2, fboPasses: 44, compiled: false, resChanged: false, tier: 2 },
+        { tRelMs: 1420, kinds: ['shown-held'], handedMs: 6.4, rafLagMs: 1.2, shownMs: 19.8, clockMs: 16.7, refreshes: 2, cause: 'shown-held', phase: 'play', jsMs: 2.1, stage: 'fluid.advect', gpuMs: 14.2, fboPasses: 44, compiled: false, resChanged: false, tier: 2 },
         { tRelMs: 3180, kinds: ['shown-lost'], handedMs: 14.6, shownMs: 22.8, clockMs: 33.4, refreshes: 2, cause: 'shown-lost', phase: 'drag', jsMs: 11.4, stage: 'fluid.step', gpuMs: 9.8, fboPasses: 38, compiled: false, resChanged: true, tier: 2 },
       ],
       trace: [
@@ -1460,6 +1460,8 @@ async function run() {
     const inspector = await page.textContent('#inspector-body');
     assert.match(inspector, /GPU metrics and skip attribution/);
     assert.match(inspector, /A gap alone cannot identify device load/);
+    assert.match(inspector, /1\.2 ms to animation callback, 5\.2 ms from callback to handover/);
+    assert.equal(inspector.split(' ms to animation callback').length, 2);
     assert.match(inspector, /2 skips in this run.*target 16\.67 ms.*gap ended at \+875 ms.*callback 8\.4 ms after prior draw \(pacer deferred work\).*estimated start lag 0 ms/s);
     assert.ok((await page.textContent('#inspector-body')).includes('44 / 68'));
     assert.ok((await page.textContent('#inspector-body')).includes('phase=play'));

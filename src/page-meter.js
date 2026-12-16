@@ -862,11 +862,11 @@ export function createPageMeter(deps) {
   // (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
   loop.configure({
     perf,
-    onHandoverEvent: (t, late) => {
+    onHandoverEvent: (t, late, rafLagMs) => {
       // ahead.js reports the next beat before running its draws. An older
       // beat cannot belong to the current serial, even if its callback is late.
       if (t > syncSerialT && late >= 0) noteFrameStage(syncSerial, t + late, HANDED);
-      if (syncMon.handed(t, late)) syncChanged();
+      if (syncMon.handed(t, late, rafLagMs)) syncChanged();
     },
     onClockEvent: (t, restedMs) => { if (syncMon.clock(t, restedMs)) { metaDirty = true; clearTimeout(hzPaint); hzPaint = setTimeout(() => schedulePaintLatency(true), 200); } },
     onFrameEnd: (n, at) => {

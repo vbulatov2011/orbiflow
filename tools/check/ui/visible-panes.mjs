@@ -209,3 +209,29 @@ section('Riemann pole coverage on Jets and Weave', async () => {
   }
   ok(errors.length === err0, 'Riemann pole checks produced no browser errors');
 });
+
+// The recording used a fine window already open on returning from zoom.
+// Loading the same hash from rest can legitimately use only the parent.
+section('Velocity sampling in time-offset Jets on a sevenfold disc', async () => {
+  const hash = 'k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547';
+  const { ctx, page } = await openBare(contextOf(pick('laptop')[0]), hash, true, { shipped: true });
+  try {
+    await page.waitForFunction(() => window.orbiflow?.fluid?.()?.ready);
+    const read = () => page.evaluate(() => {
+      const o = window.orbiflow, f = o.fluid(), q = o.fidelity.get();
+      return { gpu: f.gpuClass, sim: f.simRes, child: f.hypZoomActive, dye: q.ppt, flow: q.simPpt,
+        pulls: o.fluid.hold()?.pulls };
+    });
+    const full = await read();
+    ok(full.gpu !== 'desktop_high' || full.sim === 256,
+      'the wide cover resolves narrow nozzles on a high-end desktop', JSON.stringify(full));
+    await page.evaluate(() => window.orbiflow.setZoom(1.8));
+    await waitFrames(page, 60);
+    await page.evaluate(() => window.orbiflow.setZoom(1.154));
+    await waitFrames(page, 96);
+    const back = await read();
+    ok(back.pulls > 0 && (back.gpu !== 'desktop_high' ||
+      (back.child && back.flow > 0 && back.flow < 6 && back.dye > 0 && back.dye < 1.65)),
+      'the fine grid stays sharp on returning to the reported zoom with periodic feedback running', JSON.stringify(back));
+  } finally { await ctx.close(); }
+});

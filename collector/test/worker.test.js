@@ -4551,6 +4551,19 @@ test('Shared additive schema: paid-plan /api/usage, nullable GPU timerSupported,
   assert.match(expMd, /^# Orbiflow Telemetry Perf Brief/);
 });
 
+test('handover split accepts zero and only measured callback lags within the handover', async () => {
+  const now = 1797000000000, { worker, env } = makeTestEnv(now);
+  const skipEvents = [0, 2.346, 8, undefined, null, -1, 9, '2', false, 0].map((rafLagMs, i) => ({
+    tRelMs: 100 + i * 100, primaryCause: 'handover', n: 1, lost: 1, handedMs: i === 9 ? 0 : 8, rafLagMs,
+  }));
+  const ep = { ts: now - 1000, host: 'github-pages', app: 'orbiflow', buildId: '06002d6', sig: '*642', kind: 'H',
+    print: 'jets', chart: 'disc', primaryAction: 'wheel', deviceId: 'test', frames: 439, durationMs: 7564,
+    by: 'handover', skips: skipEvents.length, causes: { handover: skipEvents.length }, skipEvents };
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [ep] }) })).json();
+  const saved = await (await callApi(worker, env, '/api/episodes/' + ids[0])).json();
+  assert.deepEqual(saved.skipEvents.map(e => e.rafLagMs), [0, 2.35, 8, ...Array(7).fill(undefined)]);
+});
+
 test('clock samples retain only measured timing, with no invented callback or load for older skips', async () => {
   const now = 1797000000000, { worker, env } = makeTestEnv(now);
   const base = { drawGapMs: 33.336, beatMs: 16.666, every: 2 };

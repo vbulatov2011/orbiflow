@@ -20,14 +20,37 @@ function browser(t) {
   set('performance', { now: () => now });
   t.after(() => { onClock(null); onHandover(null); });
   return {
-    beat(ts) {
-      now = ts;
+    beat(ts, lag = 0) {
+      now = ts + lag;
       for (const [id, cb] of [...frames]) if (frames.delete(id)) cb(ts);
     },
+    advance(ms) { now += ms; },
     drain() { while (tasks.length) tasks.shift()(); },
     frames, tasks,
   };
 }
+
+test('handover distinguishes a late callback from a delayed task, including a reserved refresh', t => {
+  const b = browser(t), times = [];
+  const loop = createFrameLoop({
+    onHandoverEvent: (ts, total, lag) => times.push([ts, total, lag]),
+    pacer: { div: () => 2 },
+    beforeFrame(ts) {
+      if (ts === 108) b.advance(3);
+      return { run: true, keepGoing: ts < 116 };
+    },
+  });
+  loop.request('wheel');
+  b.beat(100, 4);
+  b.advance(1);
+  b.drain();
+  b.beat(108);
+  b.beat(116, 2); // rescues the delayed 108 task before scheduling the new one
+  b.advance(1);
+  b.drain();
+  loop.close();
+  assert.deepEqual(times, [[100, 5, 4], [108, 10, 0], [116, 6, 2]]);
+});
 
 test('fast wheel on a 120 Hz screen keeps its 60 draw beats when a paced task stalls every half second', t => {
   const b = browser(t);

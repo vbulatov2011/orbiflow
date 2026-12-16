@@ -4674,6 +4674,8 @@
           const detail = [
             ev.n > 1 ? `${ev.n} skips in this run` : '',
             ev.handedMs ? `handed ${num(ev.handedMs).toFixed(1)}ms` : '',
+            ev.handedMs > 0 && Number.isFinite(ev.rafLagMs) && ev.rafLagMs >= 0 && ev.rafLagMs <= ev.handedMs
+              ? `${ev.rafLagMs.toFixed(1)} ms to animation callback, ${(ev.handedMs - ev.rafLagMs).toFixed(1)} ms from callback to handover` : '',
             ev.shownMs ? `shown ${num(ev.shownMs).toFixed(1)}ms` : '',
             ev.clockMs ? `clock ${num(ev.clockMs).toFixed(1)}ms` : '',
             timing ? `draw interval ${timing.drawGapMs} ms (target ${timing.beatMs} ms, ${timing.every} refresh${timing.every === 1 ? '' : 'es'})` : '',

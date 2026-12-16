@@ -20364,10 +20364,10 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 
 **Waiting for his look** · [Telemetry dashboard](https://fn-telemetry.mathornament.workers.dev/)
 
-## Tue 15 Dec 2026 · n-1215-224949 · Quick scrolling on the M5 · Hub #267
+## Tue 15 Dec 2026 · n-1215-224949-1 · Quick scrolling on the M5 · Hub #267
 
-<!-- orbiflow-report visual 2026-12-15T22:49:49-08:00 24849 1cb36b9 -->
-> on my M5, I'm getting skips, significant skips when scrolling quickly, this needs to be fixed
+<!-- orbiflow-report jerk 2026-12-15T22:49:49-08:00 24849 1cb36b9 -->
+> for [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053) on my M5, I'm getting skips, significant skips when scrolling quickly, this needs to be fixed
 
 [His *642 Jets disc at 1.053×](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053) · M5 Chrome at 120 Hz · `node tools/repro-episode.mjs 24849`. On 1cb36b9 the closest wheel episode has 3 skips and one pop in 260 frames, with a 19.6 ms handover. Across 11 wheel episodes on that view there were 39 skips and 7 pops in 3,588 frames (10.9 and 2.0 per thousand). The meter attributed 35 skips to handover and 4 to the clock. Of 34 detailed skip records, 29 clustered within 4–6 ms of a half-second boundary. No long task in the matched episode establishes an overloaded machine. The source of the periodic delay remains unknown.
 
@@ -20377,7 +20377,9 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 7. No change to resolution, zoom, shutter or 60 Hz lock. Checked the late WebKit clock section in Chromium.
 - Principle 8. No spare requests at 60 Hz or after cancellation. Simulated delayed tasks every 500 ms on a 120 Hz clock. Worst gap across three seconds fell from 25 to 16.7 ms. With a missed browser refresh as well, gaps over 30 ms fell from six to three, with 177 of 180 pictures drawn.
 - Principle 10. Delayed handovers remain counted. The same synthetic clock with no reservations reproduces the gaps. The mini replay ran at 60 Hz with 98% CPU busy after the change and cannot validate M5 timing.
-- Principle 11. Awaiting comparable real M5 use for the after rates. No M5, Safari, Pixel or iPad runs.
+- Principle 11. The first five real M5 wheel episodes on e4d0664 with the same disc, print and time offsets recorded 16 skips and one pop in 1,486 frames (10.8 and 0.7 per thousand). These were at 1×. The skip rate was similar to the earlier 1.053× sample. Focus differed across recordings and the original episode was unfocused. No automated M5, Safari, Pixel or iPad runs.
+
+**Follow-up.** The new camera gaps still clustered around half-second intervals. Full skip details now separate time to the browser callback from the wait for the post-commit task. Keep both readings with the longest handover. The source of the recurring stall still needs a return with this split.
 
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
 
@@ -20419,11 +20421,25 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 
 **Waiting for his look** · M5, M4 iPad and Pixel 10 at the four views above.
 
-## Tue 15 Dec 2026 · n-1215-230832 · Soft Jets near a sevenfold center · Hub #272
+## Tue 15 Dec 2026 · n-1215-230832-1 · Soft Jets near a sevenfold center · Hub #272
 
 <!-- orbiflow-report visual 2026-12-15T23:08:32-08:00 25057 1cb36b9 -->
-> looks extremely blurry. Check if the solver is correct and if not fix it. Maybe the periodic solver needs to have an improvement.
+> [733 Jets](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547) looks extremely blurry. Check if the solver is correct and if not fix it. Maybe the periodic solver needs to have an improvement.
 
 [733 Jets, three phases at 1.154×](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547) · M5 Chrome · `node tools/repro-episode.mjs 25057`. The 23:08:32 screenshot falls inside this exact-camera visit on 1cb36b9. No skips, pops, dropped steps or shutter blur. Both clocks advanced 240 steps in four seconds. The disc is hyperbolic. The 6-wall time-and-color cover uses a 160² velocity solve with 1024² dye, then a 192² velocity resampling grid and 1536² dye in the active detail window. At 3230 × 1926, Catmull sampling at full render scale reported 1.251 pixels per dye texel. The center measured 0.037 versus 0.065 around it. The old grade was sharp.
 
 **Meter first.** The old code multiplied fine dye pitch by the parent grid ratio and reported 8.01 pixels per velocity sample. The fine grid was at 10.01. Measure the flow grid separately, including the feathered boundary of the window. A coarse grid together with repeated weak central readings during a stationary view can now flag the problem. A smooth area or a detailed rim by itself cannot.
+
+**Solver and display.** At high desktop quality, choose a 224² or 256² velocity grid for wide, low wall-count hyperbolic domains where narrow jets need it. For this cover the solve is 256². When zoom opens the detail window, the single-scale projection can use an existing 512² buffer. That samples the interpolated velocity more closely, without adding a second pressure solve. It cannot recover features missing from the parent. Kept the usual opening threshold and the cheaper settings on compact domains. Concentrate the window toward the center at modest zoom, then ease back to the usual framing.
+
+- Principle 0. Grid choice follows domain width, nozzle size and quality. Checked narrow cone and mirror jets, ordinary sizes, cusps, funnels and the compact ∗642 case.
+- Principle 1. Checked the three-phase 733 cover alongside the other time and color cases. No catalog-wide device sweep.
+- Principle 3. The captured episode had no shutter blur. The change leaves shutter sampling alone.
+- Principle 4. In mini Chromium at the laptop size, parent spacing fell from 11.11 to 6.95 screen pixels per velocity sample. Zooming in to 1.8× and back gave 4.22 pixels in the window with 1.41 pixels per dye sample.
+- Principle 5. Restored the camera, zoom, colors and time offsets in a browser check.
+- Principle 7. With the two-second shift in a six-second cycle, generator transport matched nozzle positions, directions, colors and phases. Periodic feedback ran in the browser. This checks the forcing, not exact repetition of every simulated frame. Kept the sparks and viscosity.
+- Principle 8. Rejected earlier window activation after a fast pan raised GPU time. With the final policy the p95 on one mini replay was 13.0 ms against 12.62 ms before. The machine was busy, so these timings need a device return.
+- Principle 10. Checked the flow pitch in the active window separately from the dye pitch. A direct visit can start on the parent grid.
+- Principle 11. Checked 80 Chromium captures across the five screen sizes, eight prints and both themes. No physical device or Safari test.
+
+**Waiting for his look** · [M5 Chrome, sevenfold center at 1.154×](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547)

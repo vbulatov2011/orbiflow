@@ -422,6 +422,13 @@ An even submission grid cannot establish that all frames reached the screen. A m
 flag leaves the question open. CPU pressure is independent of this label and the skip
 totals include these estimates. The server derives the flag on read for older builds too.
 
+In a full episode, `skipEvents[].rafLagMs` runs from the browser's refresh
+timestamp to entry into the first drawing callback. Subtract it from the
+same event's `handedMs` to get the delay from callback to handover, including
+other work on the same refresh. The pair follows the longest handover when
+events merge. Missing or invalid splits remain unknown. Neither interval
+identifies the process responsible for a stall.
+
 In a full episode, `skipEvents[].gpuQueueMs` is the age of the oldest pending GPU
 fence at the delay. `gpuMs` is a separate timer reading. `gpuMsSource` says when it
 was obtained. `event` comes from the delay record, `frame` from the latest reading

@@ -394,6 +394,9 @@ function sanitizeSkipEvents(raw) {
       clockMs: round2(clampNum(ev.clockMs ?? ev.ms ?? 0, 0, 60000, 0)),
       refreshes: clampInt(ev.refreshes ?? ev.n ?? 1, 0, 1000, 1),
     };
+    if (entry.handedMs > 0 && Number.isFinite(ev.rafLagMs) && ev.rafLagMs >= 0 && ev.rafLagMs <= entry.handedMs) {
+      entry.rafLagMs = round2(ev.rafLagMs);
+    }
     const timing = entry.clockMs > 0 && sanitizeClockTiming(ev.clockTiming);
     if (timing) entry.clockTiming = timing;
     if (Array.isArray(ev.kinds)) {

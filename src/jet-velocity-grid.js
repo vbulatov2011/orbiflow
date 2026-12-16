@@ -9,6 +9,9 @@ export function jetVelocityGrid(domain, set) {
   if (domain?.kind !== 'H' || !set?.jets || domain.hasFunnel || domain.cusps?.length
       || !domain.walls?.length || domain.walls.length >= 12) return null;
   const half = domain.domHalf ? Math.max(...domain.domHalf) : domain.rBox;
+  // On compact pieces the same grid spans less than a unit of the
+  // Poincaré disc. Keep its lower cost, especially during fast pans.
+  if (!(half >= 0.5)) return null;
   let required = 0, radius = Infinity;
   for (const jet of set.jets) {
     if (jet.kind !== 'cone' && jet.kind !== 'corner') continue;

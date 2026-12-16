@@ -50,7 +50,10 @@ function flush() {
   queue = [];
   // (the frame the browser asked for is out of the way now: its callbacks, and what the browser itself did to hand
   // the picture over. How long that took, from the frame's own time, is what the page can know of being in time.)
-  if (handover && list.length && list[0].t !== lastT && list.some((e) => e.cb)) { lastT = list[0].t; handover(lastT, performance.now() - lastT); }
+  if (handover && list.length && list[0].t !== lastT && list.some((e) => e.cb)) {
+    lastT = list[0].t;
+    handover(lastT, performance.now() - lastT, list[0].rafLagMs);
+  }
   for (let i = 0; i < list.length; i++) {
     const e = list[i], cb = e.cb;
     if (!cb) continue;
@@ -92,7 +95,7 @@ export function isFrameHandoverPending() {
   return posted && queue.length > 0;
 }
 
-function arrive(e, t) {
+function arrive(e, t, rafLagMs = performance.now() - t) {
   e.raf = 0;
   // A delayed post for the intervening beat must not swallow the draw
   // beat. Finish only older work, retaining its actual handover delay.
@@ -100,11 +103,14 @@ function arrive(e, t) {
   if (!e.cb) return;
   beat(t);
   e.t = t;
+  e.rafLagMs = rafLagMs;
   if (e.reserve) {
     const slot = e.next = { cb: e.cb, raf: 0, entry: null };
     slot.raf = requestAnimationFrame((nextT) => {
+      // Record callback entry before rescuing work from the older beat.
+      const lag = performance.now() - nextT;
       if (e.cb) flush();
-      if (slot.entry) arrive(slot.entry, nextT);
+      if (slot.entry) arrive(slot.entry, nextT, lag);
     });
   }
   queue.push(e);
@@ -148,10 +154,11 @@ export function cancelFrame(id) {
 export function setFramesAhead(v) { on = !!v; }
 export function framesAhead() { return on && canDefer(); }
 /**
- * fn(t, tookMs) is called once for every frame the browser asked for while frames are drawn ahead, straight after
+ * fn(t, tookMs, rafLagMs) is called once for every frame the browser asked for while frames are drawn ahead, straight after
  * it: t the frame's time, tookMs how long after that time the frame was out of the way. In that frame the picture
  * drawn before was handed over, so a long tookMs is a picture handed over late: the main thread was busy when the
  * browser asked (a drawing that ran into the next frame), or something else on the page held the frame up.
+ * rafLagMs measures time from t to the first draw callback. The remainder includes work before flush.
  */
 export function onHandover(fn) { handover = typeof fn === 'function' ? fn : null; }
 /**

@@ -1789,7 +1789,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   if (centerDetail) wantHalfR = Math.min(wantHalfR, discDetailRadius(G, curDpr, 1280));
   // At modest zoom on a dense screen the 1536² dye window can spend
   // more than a pixel per sample. Leave the compressed rim to the parent.
-  // Keep the existing hysteresis and the ordinary deep-zoom framing.
+  // Keep the existing opening threshold and ordinary deep-zoom framing.
   const fineJets = ctx.jetRadius > 0 && chart === 'disc' && tierR === 0 && !frame.args?.dyeOnly;
   if (fineJets && zoom < 1.6) {
     // Match the 1.45–1.60 changeover in hypZoomDyeRes without a jump.
@@ -1799,10 +1799,9 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   const sWant = hypChildEnterS;
   sWant.hypWasActive = hypWasActive; sWant.shut = shut; sWant.activePlayOrPaintH = activePlayOrPaintH; sWant.zoom = zoom; sWant.highCuspTabletUhp = highCuspTabletUhp;
   sWant.isUhpH = isUhpH; sWant.enterPptH = enterPptH; sWant.stayPptH = stayPptH; sWant.lowTierH = lowTierH; sWant.hypFlagOn = hypFlagOn; sWant.parentGridH = parentGridH;
-  if (fineJets) {
-    sWant.enterPptH = Math.min(enterPptH, 1.65);
-    sWant.stayPptH = Math.min(stayPptH, 1.35);
-  }
+  // Retain a window opened by zoom until the parent can take over.
+  // Opening one from rest here is costly on a fast wheel pan.
+  if (fineJets && hypWasActive) sWant.stayPptH = Math.min(stayPptH, 1.35);
   const { syncEnterPptH, syncExitPptH, wantHypEnter, wantHypStay } = plan.hypChildEnter(ctx.dev, sWant, hypChildEnterOut);
   let hypChildOn = false;
   const hStep = stepChildLifecycle(

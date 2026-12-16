@@ -90,7 +90,7 @@ function carryDir(q, dir, M) {
 }
 
 test('the hyperbolic plane: what the fluid\'s piece hands the hand is the law the jets are laid by', () => {
-  for (const [sig, text, entries] of [['*2223', 't2.1.0.1.0', 2], ['2223', 't2.0.0.1', 1], ['*237', 't2.1.1.1', 3], ['3333', 't3.1.0.0', 1], ['o2', 't2.1.0', 1], ['2223', 'c2.0.1.0_t2.0.0.1', 2]]) {
+  for (const [sig, text, entries] of [['733', 'c3.0.1_t3.0.1', 1], ['*2223', 't2.1.0.1.0', 2], ['2223', 't2.0.0.1', 1], ['*237', 't2.1.1.1', 3], ['3333', 't3.1.0.0', 1], ['o2', 't2.1.0', 1], ['2223', 'c2.0.1.0_t2.0.0.1', 2]]) {
     const { d, jets } = lay(sig, text), h = d.tc.hold, m = d.tc.m;
     assert.equal(d.kind, 'H');
     assert.ok(h && h.kind === 'H' && h.list.length === Math.min(3, entries), `${sig} ${text}: ${entries} generators cost something (${h ? h.list.length : 0})`);

@@ -113,6 +113,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
   const tRaf = new Float64Array(ring), tPres = new Float64Array(ring), work = new Float64Array(ring), beat = new Float64Array(ring), due = new Float64Array(ring);
   const presentation = createPresentationWindow({ tRaf, tPres, due, breakMs: BREAK_MS });
   const handMs = new Float32Array(ring).fill(-1);
+  const rafLag = new Float32Array(ring).fill(-1);
   const linked = new Uint8Array(ring), judged = new Uint8Array(ring), heavy = new Uint8Array(ring), pos = new Uint8Array(ring);
   const onsetSeen = new Uint8Array(ring), begunLateSeen = new Uint8Array(ring);
   const usualBuf = new Float64Array(90), usualSort = new Float64Array(90), latBuf = new Float64Array(64), latSort = new Float64Array(64);
@@ -364,7 +365,12 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
 
   function absorbInfo(e, info) {
     if (!info) return;
-    if (info.handedMs > e.handedMs) e.handedMs = info.handedMs;
+    // Keep the split from the longest handover, never the maxima of
+    // two different frames. A later, unsplit reading clears the split.
+    if (info.handedMs > e.handedMs) {
+      e.handedMs = info.handedMs;
+      e.rafLagMs = info.rafLagMs;
+    }
     if (info.shownMs > e.shownMs) e.shownMs = info.shownMs;
     if (info.clockMs > e.clockMs) {
       e.clockMs = info.clockMs; e.beatMs = info.beatMs;
@@ -493,7 +499,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
           const beatBudget = Math.max(floorMs, beat[i] * div);
           lose('work', s, ms, { workMs: work[i], budgetMs: beatBudget, why: `frame work took ${work[i].toFixed(1)} ms (budget ${beatBudget.toFixed(1)} ms)` }, false, true);
         } else {
-          lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true }, true, true);
+          lose('late', s, ms, handMs[i] > LATE_SHARE * acc.place() ? { handedMs: handMs[i], rafLagMs: rafLag[i] } : { clockMs: tRaf[i] - tRaf[(s - 1 + ring) % ring], beatMs: Math.max(floorMs, beat[i]), fromClock: true }, true, true);
         }
       }
     }
@@ -861,7 +867,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     return acc.places() !== was;
   }
 
-  function handed(t, lateMs) {
+  function handed(t, lateMs, rafLagMs) {
     if (!(lateMs >= 0) || serial < 0 || !inStreak) return false;
     const i = serial % ring, T = 1000 / hz, drawBeat = T * div, effDrawBeat = Math.max(floorMs, drawBeat);
     if (!(t > tRaf[i])) return false;
@@ -875,7 +881,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       const begunLateMs = t - refT;
       if (begunLateMs > 0.25 && (begunLateMs + lateMs) > limit) recordWebkitBegunLate(serial);
     }
-    const told = () => lose('late', serial, ms, { handedMs: lateMs });
+    const told = () => lose('late', serial, ms, { handedMs: lateMs, rafLagMs });
     if (t - tRaf[i] > 1.6 * effDrawBeat) return told();
     if ((div > 1 || floorMs > T) && handMs[i] >= 0 && lateMs <= 0.5 * effDrawBeat) return told();
     answerBuf[answerHead] = lateMs; answerHead = (answerHead + 1) % answerBuf.length; if (answerN < answerBuf.length) answerN++;
@@ -887,6 +893,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       }
     }
     handMs[i] = lateMs;
+    rafLag[i] = Number.isFinite(rafLagMs) && rafLagMs >= 0 && rafLagMs <= lateMs ? rafLagMs : -1;
     lastHanded = serial;
     recordCoarseSample(isIntMs(t) && isIntMs(lateMs));
     if (pos[i] <= GRACE_FRAMES) {
@@ -895,7 +902,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
       return false;
     }
     if (lateMs <= limit) return told();
-    slip('late', serial, Math.max(1, Math.round(lateMs / Math.max(T, floorMs))), { handedMs: lateMs });
+    slip('late', serial, Math.max(1, Math.round(lateMs / Math.max(T, floorMs))), { handedMs: lateMs, rafLagMs });
     return told();
   }
 
@@ -1172,6 +1179,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     };
     // (each by its name: the telemetry reads the whole log at every skip, and a loop over the names took twice as long)
     if (e.handedMs > 0) o.handedMs = e.handedMs;
+    if (Number.isFinite(e.rafLagMs) && e.rafLagMs >= 0 && e.rafLagMs <= e.handedMs) o.rafLagMs = e.rafLagMs;
     if (e.shownMs > 0) o.shownMs = e.shownMs;
     if (e.clockMs > 0) o.clockMs = e.clockMs;
     if (e.clockTiming) o.clockTiming = { ...e.clockTiming };

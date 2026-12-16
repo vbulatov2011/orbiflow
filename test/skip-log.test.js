@@ -187,8 +187,8 @@ test('skip-log: reads real vsync.js handoverMs { usual, worst }, ev.handedMs, an
     handoverMs: { usual: 1.4, worst: 16.8 },
     slowFrames: [{ ms: 9.2, what: 'disc.draw' }, { ms: 16.8, what: 'fluid.render' }],
     events: [
-      { cause: "handed over 11.4 ms after the frame's time", handedMs: 11.4 },
-      { cause: "handed over 16.8 ms after the frame's time", handedMs: 16.8 },
+      { cause: "handed over 11.4 ms after the frame's time", handedMs: 11.4, rafLagMs: 0 },
+      { cause: "handed over 16.8 ms after the frame's time", handedMs: 16.8, rafLagMs: 12.3456 },
     ],
   };
   const logger = createSkipLogger({
@@ -202,6 +202,7 @@ test('skip-log: reads real vsync.js handoverMs { usual, worst }, ev.handedMs, an
   const entry = logger.flush('manual');
   assert.ok(entry);
   assert.equal(entry.maxHandoverMs, 16.8);
+  assert.deepEqual(entry.skipEvents.map(e => e.rafLagMs), [0, 12.35]);
   assert.equal(entry.handoverMaxMs, 16.8);
   assert.equal(entry.handoverUsualMs, 1.4);
   assert.equal(entry.slowFrames, 2);

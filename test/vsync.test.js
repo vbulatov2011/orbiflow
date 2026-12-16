@@ -221,6 +221,21 @@ test('the address: sync=direct draws inside the browser\'s call, sync=probe also
   assert.match(syncTitle(createSyncMonitor().stats(), { ahead: true }), /drawn ahead and its handover timed: a skip is a picture handed to the browser more than 5\.3 ms after the frame's time.*still not shown cannot be seen from a page/);
 });
 
+test('merged skips keep callback delay paired with the largest handover', () => {
+  for (const lag of [0, 2.5, 13, undefined, -1, 14, NaN]) {
+    const mon = createSyncMonitor();
+    let { t } = run(mon, 1000, 40);
+    mon.handed(t += T, 9, 8);
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t += T, 13, lag);
+    mon.frame('pattern', t, 60, 1);
+    mon.handed(t + T, 10, 7);
+    const e = mon.stats().events[0];
+    assert.equal(e.handedMs, 13);
+    assert.equal(e.rafLagMs, lag >= 0 && lag <= 13 ? lag : undefined);
+  }
+});
+
 test('frames drawn ahead: a picture handed over too late for its refresh is a skip, and says why', () => {
   const mon = createSyncMonitor();
   let t = 1000, s = -1;

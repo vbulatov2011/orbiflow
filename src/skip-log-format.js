@@ -843,6 +843,8 @@ export function formatSkipEventsBatch(newEvents, newSlowFrames, by, episodeStart
         primaryCause: causeKey,
         kinds: kindsArr ? kindsArr.slice(0, 6) : [causeKey],
         handedMs: hm > 0 ? round2(hm) : null,
+        ...(hm > 0 && Number.isFinite(ev.rafLagMs) && ev.rafLagMs >= 0 && ev.rafLagMs <= hm
+          ? { rafLagMs: round2(ev.rafLagMs) } : {}),
         shownMs: sm > 0 ? round2(sm) : null,
         clockMs: cm > 0 ? round2(cm) : null,
         ...(wmVal > 0 ? { workMs: round2(wmVal) } : {}),

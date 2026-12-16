@@ -116,10 +116,10 @@ export function createFrameLoop(initialOpts = {}) {
     if (hooksBound) return;
     hooksBound = true;
     if (typeof hookHandover === 'function' && onHandoverEvent) {
-      hookHandover((t, lateMs) => {
+      hookHandover((t, lateMs, rafLagMs) => {
         lastHandoverT = t;
         lastHandoverMs = lateMs;
-        if (onHandoverEvent) onHandoverEvent(t, lateMs);
+        if (onHandoverEvent) onHandoverEvent(t, lateMs, rafLagMs);
       });
     }
     if (typeof hookClock === 'function' && onClockEvent) {

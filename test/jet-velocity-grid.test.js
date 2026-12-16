@@ -28,6 +28,15 @@ test('the narrow cone in the three-phase 733 disc raises velocity resolution on 
   }
 });
 
+test('a compact time-offset disc keeps its velocity budget on fast pans', () => {
+  const model = decode('k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1');
+  tcSet({ ...tcParse('c2.0.0.1_t2.0.0.1'), sig: tcSigOf(model) });
+  try {
+    const d = buildFluidDomain(model);
+    assert.equal(jetVelocityGrid(d, buildJets(model, d)), null);
+  } finally { tcClear(); }
+});
+
 test('resolution follows local sampling demand, preserving ordinary grids, caps and lower-cost modes', () => {
   const domain = { kind: 'H', domHalf: [0.4, 0.5], walls: Array(6) };
   for (const kind of ['cone', 'corner']) {
