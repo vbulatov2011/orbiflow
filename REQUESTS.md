@@ -21627,3 +21627,22 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 11. Mini passed 243 focused unit tests and all affected browser checks after the centre correction. Inspected 80 Chromium layout stills across five sizes and both themes. Some simulations were dim at capture, so also checked the moving band after 216 stepped frames on M5. No full suite, physical phone, iPad or Safari run.
 
 **Waiting for his look** · M5 [∞∞f Jets band Play](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&chart=band&print=jets&v=0_-2.026785443_2.1944809341_2.2045969891&dir=0&play=1).
+
+## Wed 16 Dec 2026 · The last pinch step on release (Hub #267)
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Observation.** The iPad ∗2223 disc Jets pinch on a77ba4c (26759) had 0 skips and 2 pops in 383 frames, or 0 and 5.22 per thousand. Five frames flagged. At 2166 ms the meter reported 107.77 CSS px with no exposure, peak 1.2. The second pair's first finger lifted at 2165 ms. Two nearby drags (26741, 26756) had moderate warnings during covered steps.
+
+**Cause.** A lift finishes two-finger motion immediately. Zoom applied between frames was absent from the next shutter request. Replaying this case showed a log-radius change of 0.270 with no corresponding input delta. The renderer correctly declined to blur an unexplained change. Keep the actual gesture alongside the pan and turn until the next frame consumes them together. The guard against unrelated view changes stays in place.
+
+- Principle 0. Checked disc, Klein and Riemann with simulated touch on iPad and Pixel 10 sizes. Included a fixed midpoint, an off-centre pivot and both zoom directions.
+- Principle 2. Final positions were the same. Release and coast factors multiply, and Centre clears the pending move.
+- Principle 3. Each test pinch exposed the final movement once, with a sharp frame while the remaining finger held still. Kept existing shutter length and weights.
+- Principle 4. On the M5 the replayed 107.94 px step now covered the change of radius. No camera fitting or coordinate change.
+- Principle 7. Only gesture-driven moves enter the accumulator. An address and a reset stay outside it.
+- Principle 8. No additional animation tick requested. Skip counts were 1 and 0 on each side of two alternating replay pairs.
+- Principle 10. Against 5b74d1b0 in M5 Chromium at the recorded size, coverage went from 110/111 and 111/112 to 111/111 and 112/112. Each run went from five warnings to four. Peak scores fell from 1.2 to 0.533 and 0.537. This measures exposure risk. The four lesser warnings on covered frames remain, with no change to scoring.
+- Principle 11. Mini passed 171 units and 19 browser checks across four sections. No full suite, physical iPad, Pixel or Safari run. Awaiting comparable live visits.
+
+**Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_c2.0.0.1&v=1_2.6373845543_0.4965670981_0.8282368727&dec=0&rate=2.46&dir=orbit.2).

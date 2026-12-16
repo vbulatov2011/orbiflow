@@ -98,6 +98,27 @@ test('what the meter sums from the pans is left alone: only the views it compare
   assert.equal(acc.fid.prevSphereView, null);
 });
 
+test('pinch release and coast compose once, including a stationary midpoint or a reset before the next frame', () => {
+  for (const ratio of [0.6, 1.05, 1.33]) {
+    const acc = createCameraAccumulator();
+    acc.beforePan();
+    acc.addZoom(Math.log(ratio));
+    acc.beforePan();
+    acc.addE([1, 0, 3, 4], false);
+    assert.ok(acc.beginFrame());
+    acc.addZoom(Math.log(1.1));
+    assert.ok(Math.abs(acc.frame.zoomLogDelta - Math.log(ratio * 1.1)) < 1e-12);
+    assert.deepEqual(acc.frame.E, [1, 0, 3, 4]);
+    assert.equal(acc.beginFrame(), false);
+    assert.equal(acc.frame.zoomLogDelta, 0);
+    acc.beforePan();
+    acc.addZoom(Math.log(ratio));
+    acc.resetAll();
+    assert.equal(acc.beginFrame(), false);
+    assert.equal(acc.frame.zoomLogDelta, 0);
+  }
+});
+
 test('the loop: a frame that begins with nothing having moved the picture since the last one tells the meter so', () => {
   const loop = read('page-loop.js');
   assert.ok(loop.includes('let movesAtFrameEnd = -1;'), 'the count of moves at the last frame\'s end is kept');

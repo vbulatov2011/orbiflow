@@ -1,5 +1,6 @@
 import { section, errors, ok } from '../harness.mjs';
 import { jetsAlone } from '../helpers/jets-alone.mjs';
+import { stepped } from '../helpers/stepped.mjs';
 
 section('Disc and Klein Jets zoom follows the mean of sharp frames in both directions', async () => {
   const err0 = errors.length;
@@ -26,3 +27,44 @@ section('Disc and Klein Jets zoom follows the mean of sharp frames in both direc
   }
   ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
 }, 40);
+
+section('Jets exposes the final pinch movement on lift exactly once', async () => {
+  const err0 = errors.length;
+  for (const [id, hash, offset, width] of [
+    ['ipad-chrome', 'k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_c2.0.0.1&dec=0', 36, 80],
+    ['pixel-10', 'k=*642&print=jets&chart=klein', 0, 44],
+    ['ipad-chrome', 'k=442&chart=riemann&print=jets', 0, 80],
+  ]) {
+    const { page, ctx } = await stepped(hash, id);
+    try {
+      const r = await page.evaluate(async ([offset, width]) => {
+        const f = window.orbiflow, S = window.__step, c = document.getElementById('c2');
+        await S.frames(55);
+        const b = c.getBoundingClientRect(), pv = f.paintView();
+        const x = Math.round(b.left + pv.cx) + offset, y = Math.round(b.top + pv.cy);
+        const send = (type, id, dx) => c.dispatchEvent(new PointerEvent(type, {
+          pointerId: id, pointerType: 'touch', isPrimary: id === 1, bubbles: true,
+          cancelable: true, clientX: x + dx, clientY: y, button: 0, buttons: type === 'pointerup' ? 0 : 1,
+        }));
+        const z = f.state().zoom;
+        f.fidelity.reset();
+        await S.frame(() => { send('pointerdown', 1, -60); send('pointerdown', 2, 60); });
+        // Lift one finger before the frame has consumed either movement.
+        await S.frame(() => {
+          send('pointermove', 1, -width); send('pointermove', 2, width);
+          send('pointerup', 2, width);
+        });
+        const g = f.fidelity.get().ghost, fl = f.fluid();
+        const ratio = f.state().zoom / z;
+        await S.frame();
+        const held = f.fluid();
+        send('pointerup', 1, -width);
+        return { ratio, travel: fl.flowTaps?.tentTravel, shutter: !!fl.shut, held: !!held.shut, moving: g.movingFrames, covered: g.shutterCoveredFrames };
+      }, [offset, width]);
+      ok(Math.abs(r.ratio - width / 60) < 1e-5 && r.travel > 10 && r.shutter && !r.held &&
+        r.moving === 1 && r.covered === 1,
+        id + ' ' + hash + ' exposes the radius change, then holds sharp', JSON.stringify(r));
+    } finally { await ctx.close(); }
+  }
+  ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
+});

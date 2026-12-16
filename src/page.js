@@ -404,7 +404,12 @@ disc = createDisc($('c2'), {
     const moved = movePattern(from, to, batch, anew, sample);
     if (sample) meter.finish(sample, m, disc, from, to, moved !== false);
   },
-  onTurn: (p, a) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('turn'); glide = null; handOnPlay(); unslide(); turnPattern(p, a); },
+  onTurn: (p, a) => {
+    const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('turn');
+    glide = null; handOnPlay(); unslide();
+    if (!inTick) pageLoop.beforePan();
+    turnPattern(p, a);
+  },
   onPanEnd: () => {
     settleAll();
     if (!inTick) panePush(false);
@@ -1422,6 +1427,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   // of the axis. The chart stays full-height at 1x in either direction.
   if (zoomAxis && patZoom === 1 && !playCtrl.getPlay()) {
     if (Math.abs(factor - 1) < 1e-9) return false;
+    if (!inTick) pageLoop.beforePan();
     const moved = movePattern([0, 1], [0, factor], false, true);
     if (moved && !inTick) touch();
     return moved;
@@ -1429,6 +1435,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   const prevZoomForLog = patZoom;
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
+  // A final two-finger sample can arrive on release, before the next
+  // animation tick. Include its pivot correction even for a fixed midpoint.
+  if (!inTick) pageLoop.beforePan();
   const isPlaying = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
   const ec = m && m.kind === 'E' ? activeEuclidChart() : null;
   let beforePt = null, beforeUhp = null, beforeBand = null, box = null;
@@ -1478,8 +1487,8 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true);
     }
   }
-  if (inTick) pageLoop.noteZoomStep(Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)));
-  else { if (paneBridge.on) panePush(false); touch(); }
+  pageLoop.camAcc.addZoom(Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)));
+  if (!inTick) { if (paneBridge.on) panePush(false); touch(); }
   if ((pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) || (m && m.kind === 'E' && activeEuclidChart() === 'riemann')) {
     if (pageLoop.isFluidBare()) fluid.setNeedsRender(true);
     else fluid.markDirty();
