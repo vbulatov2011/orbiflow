@@ -20442,4 +20442,13 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 10. Checked the flow pitch in the active window separately from the dye pitch. A direct visit can start on the parent grid.
 - Principle 11. Checked 80 Chromium captures across the five screen sizes, eight prints and both themes. No physical device or Safari test.
 
+**Follow-up on the same visit.** Matched clock comparisons showed another loss when returning from zoom. The window covered the sparks that were visible on the parent. Transport only dye into the hyperbolic window and composite the current spark and speck layer above that dye before the window fades into the lit parent. This keeps flashes out of the simulated ink. The URL stores neither the fluid history nor the exact phase of the screenshot.
+
+- Principles 0 and 1. Covered cached and direct hyperbolic display, with and without the shutter. Inspected this camera in both themes at all five screen sizes on mini Chromium.
+- Principle 3. Fold each shutter sample and apply the same color permutation to its particles. Count the actual samples, including the one-tap fold limit.
+- Principle 7. Preserve the spark visibility control and the existing quality fade. The cusp keeps its own ink.
+- Principle 8. Use the existing particle texture. No extra render pass, framebuffer or simulation step.
+- Principle 10. Compare the center with sparks visible and hidden at the same simulation step, with the window still active.
+- Principle 11. The earlier speck check still expects a larger parent dye grid after zoom. It is on the baseline. No new physical device result.
+
 **Waiting for his look** · [M5 Chrome, sevenfold center at 1.154×](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547)

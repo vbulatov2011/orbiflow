@@ -630,7 +630,15 @@ function bindHypChildDisplay(ctx, u, hypOn = false, nTaps = 0, mAlphaR = 0, acti
   const gl = ctx.gl;
   const hypZoomGL = ctx.hypZoomGL;
   const mat3Scratch = ctx.mat3Scratch;
-  if (hypOn && hypZoomGL && hypZoomGL.isActive()) {
+  const active = hypOn && hypZoomGL && hypZoomGL.isActive();
+  // Units 0–6 are the parent, four cusps, cached UVs and the window.
+  // Reset the sampler when inactive so a previous window cannot leak.
+  if (u.uHypSpark != null) {
+    const ink = active && ctx.sparks?.ink;
+    gl.uniform1i(u.uHypSpark, ink ? ink.attach(7) : 0);
+    gl.uniform1f(u.uHypSparkGain, ink ? ctx.sparks.inkGain : 0);
+  }
+  if (active) {
     const hr = hypZoomGL.halfR();
     const tapOver = (!activePlay && nTaps >= 6) ? Math.max(0, (nTaps - 5) / 3) : 0;
     const mThresh = activePlay ? 0.78 : 0.45;
@@ -1818,7 +1826,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     hypChildOn = applyChildStep(
       ctx, 'lastViewH', existingHypZoom, hStep, currentDomain,
       { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH },
-      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.shownDye(), parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
       shut, activePlayOrPaintH, activeMovingTouch,
     );
   }

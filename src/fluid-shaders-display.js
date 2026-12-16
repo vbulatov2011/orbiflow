@@ -637,11 +637,23 @@ vec2 computeHypUvDom(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx,
 
 const HYP_CHILD_UNIFORMS_GLSL = `
 uniform sampler2D uHypChildDye;
+uniform sampler2D uHypSpark;
+uniform float uHypSparkGain;
 uniform vec2 uHypChildParams; // (halfR > 0 ? 1/(2*halfR) : 0, blendWeight)
 uniform float uHypChildDyeRes;
 uniform mat3 uHypChildInvC;
 `;
 export const HYP_CHILD_SAMPLE_GLSL = `
+// Only dye is simulated in the window. Composite the parent's current
+// premultiplied particles on it before feathering against the lit parent.
+// Still pixels share the fold of the dye. Moving pixels accumulate each
+// tap in display colors, since successive taps may cross a color wall.
+vec2 gHypSparkUv = vec2(0.0);
+vec4 gHypSparkSum = vec4(0.0);
+float gHypSparkCount = 0.0;
+vec4 hypSpark(vec2 uv) {
+  return clamp(textureLod(uHypSpark, uv, 0.0), 0.0, 1.0) * uHypSparkGain;
+}
 vec2 screenToZPicH(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
   vec3 qChild = uHypChildInvC * screenToQPic(pos, chart, uhpParam, center, rpx);
   return qChild.xy / max(1.0, 1.0 + qChild.z);
@@ -660,6 +672,10 @@ vec4 applyHypChild(vec4 baseDye, vec2 pos, float mag) {
       float cMag = uFilter == 0 ? viewMagFromUv(cUv, uHypChildDyeRes) : 0.0;
       float cPpt = uFilter == 0 ? viewPptFromUv(cUv, uHypChildDyeRes) : 0.0;
       vec4 childCol = sampleDyeClamped(uHypChildDye, cUv, uHypChildDyeRes, uFilter, cMag, cPpt, uSimTime);
+      if (uHypSparkGain > 0.0) {
+        vec4 s = gHypSparkCount > 0.0 ? gHypSparkSum / gHypSparkCount : hypSpark(gHypSparkUv);
+        childCol = childCol * (1.0 - s.a) + s;
+      }
       return mix(baseDye, childCol, edge * uHypChildParams.y * keep);
     }
   }
@@ -728,16 +744,21 @@ vec3 foldHypQColor(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, m
 }`;
 
 const SAMPLE_TAP_H_GLSL = `
-vec4 sampleTapRawH(vec2 pos, vec3 qTap) {
+vec4 sampleTapRawH(vec2 pos, vec3 qTap, ivec3 perm) {
   vec2 zTap = toDisc(qTap);
   vec2 uvTap = uHasFunnel != 0 ? ((zTap - uDomCenter) / (2.0 * uDomHalf) + 0.5) : zToUv(zTap, uDomCenter, uDomHalf);
+  if (uHypSparkGain > 0.0 && uHypChildParams.y > 0.001) {
+    vec4 s = hypSpark(uvTap);
+    gHypSparkSum += uColorSym != 0 ? applyColorSym3(s, perm) : s;
+    gHypSparkCount += 1.0;
+  }
   float lodTap = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvTap, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
   return sampleDyeClampedLod(uDye, uvTap, float(uDyeRes), uFilter, 0.0, 0.0, 0.0, lodTap, uUseMip);
 }`;
 
 const blendTapH = (qExpr, permExpr) =>
-  `if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleTapRawH(pos, ${qExpr}), ${qExpr}), ${permExpr});
-      else dye += blendCuspInkH(sampleTapRawH(pos, ${qExpr}), ${qExpr});`;
+  `if (uColorSym != 0) dye += applyColorSym3(blendCuspInkH(sampleTapRawH(pos, ${qExpr}, ${permExpr}), ${qExpr}), ${permExpr});
+      else dye += blendCuspInkH(sampleTapRawH(pos, ${qExpr}, ${permExpr}), ${qExpr});`;
 
 const MOBIUS_H_APPLY_GLSL = `
 vec2 mobiusApplyH(vec4 g, vec2 w) {
@@ -762,6 +783,7 @@ const makeDisplayHRestGlsl = (linearOut = false) => `
     float mag = uFilter == 0 ? viewMagFromUv(uvDom, float(uDyeRes)) : 0.0;
     float ppt = uFilter == 0 ? viewPptFromUv(uvDom, float(uDyeRes)) : 0.0;
     float lod = uUseMip > 0.5 ? hypConformalLod(pos, uChart, uUhp, uCenter, uRpx, uDpr, uvDom, uDomCenter, uDomHalf, float(uDyeRes)) : 0.0;
+    gHypSparkUv = uvDom;
     dye = blendCuspInkH(sampleDyeClampedLod(uDye, uvDom, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip), q);
     dye = applyHypChild(dye, pos, mag);
     if (uColorSym != 0) {
@@ -870,7 +892,7 @@ void main() {` + rimSetupH(true, true) + `
       foldSteps++;
     }
     if (foldSteps >= uMaxFoldSteps) {
-      dye = blendCuspInkH(sampleTapRawH(pos, q), q);
+      dye = blendCuspInkH(sampleTapRawH(pos, q, permFast), q);
       if (uColorSym != 0) dye = applyColorSym3(dye, permFast);
     } else {
       vec2 endXY = mix(q.xy, qp.xy, uOpen);
@@ -1106,6 +1128,7 @@ void main() {` + rimSetupH(false, true) + `
     dye = sampleDyeClampedLod(uDye, uvRec.xy, float(uDyeRes), uFilter, mag, ppt, uSimTime, lod, uUseMip);
     if (uCuspCount < 0) { gCuspWCount = 1.0; dye = veilInkH(dye, uvRec.xy); }
   }
+  gHypSparkUv = uvRec.xy;
   dye = applyHypChild(dye, pos, mag);
   float specMask = smoothstep(1.0, 3.0, -distRim * uDpr);
   o = shadeFluidLod(dye, uDark, rimCov, rimSoft, 1.0, specMask, mag, lod);

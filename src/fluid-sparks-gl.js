@@ -531,6 +531,10 @@ export function createSparkSystem(deps) {
     setSparkLook,
     setSpecks,
     readSpecks,
+    // The zoom solver transports dye alone. Its display needs the same
+    // transient layer and governor fade as the already-lit parent.
+    get ink() { return sparkShow && sparkLit && litFbo ? sparkInkFbo : null; },
+    get inkGain() { return shown; },
     shownDye: (dyeRead) => (sparkShow && sparkLit && litFbo ? litFbo : dyeRead),
     isOk: () => sparkOk,
     getStats: (currentDomain) => ({

@@ -233,5 +233,27 @@ section('Velocity sampling in time-offset Jets on a sevenfold disc', async () =>
     ok(back.pulls > 0 && (back.gpu !== 'desktop_high' ||
       (back.child && back.flow > 0 && back.flow < 6 && back.dye > 0 && back.dye < 1.65)),
       'the fine grid stays sharp on returning to the reported zoom with periodic feedback running', JSON.stringify(back));
+    if (back.gpu === 'desktop_high') {
+      // Compare one frozen simulation state. The parent already includes
+      // sparks so only count the middle of the active window.
+      const sample = await page.evaluate(() => {
+        const o = window.orbiflow;
+        const a = o.shot(), w = a.w, h = a.data.length / (4 * w);
+        o.jetsTune({ sparks: { show: 0 } });
+        let b;
+        try { b = o.shot(); } finally { o.jetsTune({ sparks: { show: 1 } }); }
+        const r = Math.floor(Math.min(w, h) * 0.18);
+        let lit = 0;
+        for (let y = (h >> 1) - r; y < (h >> 1) + r; y++) {
+          for (let x = (w >> 1) - r; x < (w >> 1) + r; x++) {
+            const i = 4 * (y * w + x);
+            if (a.data[i] + a.data[i + 1] + a.data[i + 2] >
+                b.data[i] + b.data[i + 1] + b.data[i + 2] + 90) lit++;
+          }
+        }
+        return { lit, child: o.fluid().hypZoomActive };
+      });
+      ok(sample.child && sample.lit > 5, 'the zoom window keeps the live spark layer', JSON.stringify(sample));
+    }
   } finally { await ctx.close(); }
 });
