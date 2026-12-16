@@ -212,6 +212,9 @@ export function mapTilingHyp(scene, u) {
   return T;
 }
 
+/** A cusped tile's outer copy outlines fade smoothly to invisible toward the rim (disc radii). */
+const CUSP_EDGE_FADE = Object.freeze([0.85, 0.96]);
+
 export function tilingLinesHyp(scene, u, k = 1, look = {}) {
   if (scene.hyp.own) return scene.hyp.own.tilingLines(scene, u, k, look);
   const T = tilingOfHyp(scene), lines = [], thin = Math.max(k, 0.85), ink = look.ink || [0.1, 0.1, 0.12];
@@ -220,16 +223,16 @@ export function tilingLinesHyp(scene, u, k = 1, look = {}) {
   if (rim > 0.004) lines.push({ points: RIM, color: look.rim || look.copy || COPY_RGB, width: UNFOLD_WIDTHS.rim * thin, alpha: 0.8 * rim, xray: 0 });
   const ca = scene.fold.still ? 0 : 1 - smooth(u / CREASE_GONE);
   if (ca > 0.004) for (const c of scene.creases) lines.push({ points: c.out, color: CREASE_RGB, width: UNFOLD_WIDTHS.crease * thin, alpha: ca, dashed: true, xray: 0.5 });
-  const byEdge = new Map(scene.edges.map((e) => [e.edge, e]));
+  const byEdge = new Map(scene.edges.map((e) => [e.edge, e])), edgeFade = T.D && T.D.cusped ? CUSP_EDGE_FADE : null;
   for (const L of T.outlines) {
     if (!L.shown || L.kind === 'mirror') continue;
     // (a copy's waist: a thin line, as the tile's own)
     const first = L.moving && L.first && L.kind !== 'open';
     if (!first && L.alpha <= 0.004) continue;
     const e = byEdge.get(L.edge);
-    lines.push({ points: L.out, color: first && e ? seamColour(e) : look.copy || COPY_RGB, width: (first ? UNFOLD_WIDTHS.copyMoving : UNFOLD_WIDTHS.copy) * thin, alpha: first ? 1 : L.alpha, xray: L.under ? 0 : 0.25 });
+    lines.push({ points: L.out, color: first && e ? seamColour(e) : look.copy || COPY_RGB, width: (first ? UNFOLD_WIDTHS.copyMoving : UNFOLD_WIDTHS.copy) * thin, alpha: first ? 1 : L.alpha, xray: L.under ? 0 : 0.25, ...(edgeFade && !first ? { fade: edgeFade } : {}) });
   }
-  for (const L of T.outlines) if (L.shown && L.kind === 'mirror' && L.alpha > 0.004) lines.push({ points: L.out, color: look.mirror || ink, width: UNFOLD_WIDTHS.copyMirror * thin * (0.5 + 0.5 * L.alpha), alpha: L.alpha, xray: L.under ? 0 : 0.3 });
+  for (const L of T.outlines) if (L.shown && L.kind === 'mirror' && L.alpha > 0.004) lines.push({ points: L.out, color: look.mirror || ink, width: UNFOLD_WIDTHS.copyMirror * thin * (0.5 + 0.5 * L.alpha), alpha: L.alpha, xray: L.under ? 0 : 0.3, ...(edgeFade && !L.moving ? { fade: edgeFade } : {}) });
   pushBaseEdges(lines, scene, k, look, seamColour);
   return lines;
 }

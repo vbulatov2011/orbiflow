@@ -205,7 +205,7 @@ const FRAME_TAU = 0.16;            // s; easing of setFrame
 const RESET_DUR = 0.35;            // s; resetView glide
 const MAX_DPR = 2;
 const MAX_PIXELS = 2.4e6;          // drawing-buffer budget (reached only by canvases beyond ~775 x 775 css px at dpr 2)
-const LINE_STRIDE = 22;            // floats per line segment instance
+const LINE_STRIDE = 24;            // floats per line segment instance
 const MARKER_STRIDE = 10;          // floats per marker instance
 const DASH_PERIOD = 0.055;         // default dash period, in units of the reference frame radius
 const MARKER_XRAY = 0.45;
@@ -740,6 +740,7 @@ function packLines(lines, dashUnit, pxWorld, state) {
       on = Math.max(on, 0.02 * period);
       if (!(period > 0)) { on = 0; period = 0; }
     }
+    const f0 = L.fade && L.fade[1] > L.fade[0] ? +L.fade[0] : 0, f1 = L.fade && L.fade[1] > L.fade[0] ? +L.fade[1] : 0;
     const segs = k === 1 ? 1 : (loop ? k : k - 1);
     for (let i = 0; i < segs; i++) {
       const ia = i, ib = k === 1 ? 0 : (i + 1) % k;
@@ -751,7 +752,7 @@ function packLines(lines, dashUnit, pxWorld, state) {
       data[o + 9] = P[3 * inx]; data[o + 10] = P[3 * inx + 1]; data[o + 11] = P[3 * inx + 2];
       data[o + 12] = col[0]; data[o + 13] = col[1]; data[o + 14] = col[2]; data[o + 15] = alpha;
       data[o + 16] = width; data[o + 17] = xray; data[o + 18] = cum[i]; data[o + 19] = ib === 0 && k > 1 ? total : (k === 1 ? 0 : cum[ib]);
-      data[o + 20] = on; data[o + 21] = period;
+      data[o + 20] = on; data[o + 21] = period; data[o + 22] = f0; data[o + 23] = f1;
       o += LINE_STRIDE;
     }
   }
@@ -1183,7 +1184,7 @@ layout(location=3) in vec3 aB;
 layout(location=4) in vec3 aNext;
 layout(location=5) in vec4 aColor;
 layout(location=6) in vec4 aParam;    // width (css px), xray, arc length at A, at B
-layout(location=7) in vec2 aDash;     // on, period (world); period <= 0: solid
+layout(location=7) in vec4 aDash;     // on, period (world; <= 0: solid), radial fade [r0, r1]
 uniform mat4 uPV;
 uniform vec2 uViewport;               // drawing-buffer px
 uniform float uDpr;
@@ -1194,8 +1195,9 @@ flat out vec4 vT;                     // joint directions at A and at B (zero ve
 flat out vec2 vR;                     // radius round each joint inside which the two segments share the pixels out
 flat out vec4 vCol;
 flat out vec4 vW;                     // half width (px), xray, arc length at A, at B
-flat out vec2 vDash;
+flat out vec4 vDash;
 flat out vec2 vZ;                     // the (biased) depth of the two ends, NDC
+flat out vec4 vEnd;                   // world xy of A and B (for optional radial fade)
 vec2 toScreen(vec4 c) { return (c.xy / max(c.w, uNear) * 0.5 + 0.5) * uViewport; }
 float biasedDepth(vec4 c, float hw) {
   float delta = min(uBias.y * hw * c.w + uBias.z, 0.5 * c.w);   // toward the eye, in view-space units
@@ -1204,7 +1206,7 @@ float biasedDepth(vec4 c, float hw) {
 void main() {
   vec4 ca = uPV * vec4(aA, 1.0), cb = uPV * vec4(aB, 1.0);
   float sA = aParam.z, sB = aParam.w;
-  vJ = vec4(0.0); vT = vec4(0.0); vR = vec2(0.0); vCol = aColor; vW = vec4(0.0); vDash = aDash; vZ = vec2(0.0);
+  vJ = vec4(0.0); vT = vec4(0.0); vR = vec2(0.0); vCol = aColor; vW = vec4(0.0); vDash = aDash; vZ = vec2(0.0); vEnd = vec4(aA.xy, aB.xy);
   if (ca.w < uNear && cb.w < uNear) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   if (ca.w < uNear) { float t = (uNear - ca.w) / (cb.w - ca.w); ca = mix(ca, cb, t); sA = mix(sA, sB, t); }
   else if (cb.w < uNear) { float t = (uNear - cb.w) / (ca.w - cb.w); cb = mix(cb, ca, t); sB = mix(sB, sA, t); }
@@ -1234,8 +1236,9 @@ flat in vec4 vT;
 flat in vec2 vR;
 flat in vec4 vCol;
 flat in vec4 vW;
-flat in vec2 vDash;
+flat in vec4 vDash;
 flat in vec2 vZ;
+flat in vec4 vEnd;
 uniform float uHidden;
 out vec4 o;
 void main() {
@@ -1267,7 +1270,8 @@ void main() {
     float gap = m <= vDash.x ? 0.0 : min(m - vDash.x, vDash.y - m);
     dist = max(dist, length(vec2(gap * pxPerS + abs(along - al), across)));
   }
-  float alpha = vCol.a * clamp(hw + 0.5 - dist, 0.0, 1.0) * mix(1.0, vW.y, uHidden);
+  float radial = vDash.w > vDash.z ? 1.0 - smoothstep(vDash.z, vDash.w, length(mix(vEnd.xy, vEnd.zw, clamp(along / max(len, 1e-3), 0.0, 1.0)))) : 1.0;
+  float alpha = vCol.a * radial * clamp(hw + 0.5 - dist, 0.0, 1.0) * mix(1.0, vW.y, uHidden);
   if (alpha < 0.003) discard;
   o = vec4(vCol.rgb * alpha, alpha);
 }`;
@@ -1502,7 +1506,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.bindBuffer(gl.ARRAY_BUFFER, g.cornerBuf); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, g.lineBuf);
     const LS = LINE_STRIDE * 4;
-    [[1, 3, 0], [2, 3, 12], [3, 3, 24], [4, 3, 36], [5, 4, 48], [6, 4, 64], [7, 2, 80]].forEach(([loc, size, off]) => {
+    [[1, 3, 0], [2, 3, 12], [3, 3, 24], [4, 3, 36], [5, 4, 48], [6, 4, 64], [7, 4, 80]].forEach(([loc, size, off]) => {
       gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, LS, off); gl.vertexAttribDivisor(loc, 1);
     });
     // markers

@@ -13,6 +13,7 @@ import {
 } from '../src/unfold.js';
 import { hypUnfoldKey, canUnfoldHyp, buildUnfoldHyp, patternDisc, DENSITY, HORN_MOUTH } from '../src/unfold-hyp.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
+import { __test as R3 } from '../src/vendor/zipper/render3d.js';
 import { build, pose } from '../src/figure.js';
 import { marked } from '../src/marks.js';
 
@@ -772,11 +773,12 @@ function bare(T, radii, n = 360) {
 }
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 // (closed tiles: a kaleidoscope of the smallest triangles and his own, cone points alone, a cone point and
-//  mirrors, four and six corners)
+//  mirrors, four and six corners; and closed-core cusped tiles: n-1214-221333)
 const CLOSED = ['h:*6.4.2', 'h:*2.3.7', 'h:6.4.2', 'h:2.2.2.3', 'h:3.3.3.3', 'h:2*3.2', 'h:*2.2.2.2.2', 'h:2.2.2.2.2.2'];
+const CUSPED_CLOSED = ['h:2.4.i', 'h:2.3.i', 'h:3.3.i', 'h:*2.3.i', 'h:2.2.2.i', 'h:i.i.i', 'h:*i.i.i', 'h:i.i.i.i', 'h:2.2*i', 'h:3.3.3*i'];
 
-test('a closed tile unfolds until the last instant, then fills only the gaps at the rim', () => {
-  for (const key of CLOSED) {
+test('a closed or closed-core cusped tile unfolds until the last instant, then fills only the gaps at the rim', () => {
+  for (const key of [...CLOSED, ...CUSPED_CLOSED]) {
     const scene = buildUnfold(key), T = tilingOf(scene), plan = T.plan, last = plan.phases.at(-1);
     assert.ok(last.copies.length && last.layer === plan.layers && last.t1 === plan.T, `${key}: copies move throughout the pattern`);
     assert.equal(plan.stops.length, plan.phases.length - 1, `${key}: no extra stop before the end`);
@@ -816,8 +818,25 @@ test('a closed tile unfolds until the last instant, then fills only the gaps at 
   }
 });
 
-test('the pattern keeps its natural end on a tile that reaches the rim, an open edge and a tile with handles', () => {
-  for (const key of ['h:2.3.i', 'h:*i.i.i', 'h:2.3f', 'h:fff', 'h:oo', 'h:o2', 'h:ooo']) {
+test('cusped tiling copy outlines fade smoothly toward the rim and packLines encodes fade bounds (n-1214-221333)', () => {
+  for (const key of ['h:2.4.i', 'h:2.3.i', 'h:*2.3.i', 'h:i.i.i']) {
+    const sc = buildUnfold(key);
+    mapUnfold(sc, 0);
+    mapTiling(sc, 1);
+    const lines = tilingLines(sc, 1, 1, pageLook(THEME, false));
+    const faded = lines.filter((l) => l.fade && l.fade[1] > l.fade[0]);
+    assert.ok(faded.length >= 20, `${key}: copy outlines carry smooth radial rim fade (${faded.length})`);
+    for (const l of faded) assert.ok(l.fade[0] > 0.7 && l.fade[1] < 1, `${key}: fade range inside disc (${l.fade})`);
+    const state = { data: new Float32Array(0), pts: new Float32Array(0), cum: new Float32Array(0) };
+    const segs = R3.packLines(faded.slice(0, 4), 1, 0.002, state);
+    assert.ok(segs > 0);
+    near(state.data[22], faded[0].fade[0], 1e-6);
+    near(state.data[23], faded[0].fade[1], 1e-6);
+  }
+});
+
+test('the pattern keeps its natural end on an open funnel edge and a tile with handles', () => {
+  for (const key of ['h:2.3f', 'h:fff', 'h:iff', 'h:i.if', 'h:oo', 'h:o2', 'h:ooo']) {
     const scene = buildUnfold(key);
     assert.ok(scene, key);
     const T = tilingOf(scene);

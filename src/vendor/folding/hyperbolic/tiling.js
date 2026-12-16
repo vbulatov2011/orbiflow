@@ -157,12 +157,14 @@ export function buildPlan(O, D, limits = {}) {
     phases.push({ layer: k, key: 'layer' + k, t0: t, t1: t + d, copies: copies.filter((c) => c.depth === k).map((c) => c.index), edge: -1 });
     t += d;
   }
-  // Closed tiles only. Every point at least one tile radius inside the cutoff is already
-  // covered. The missing pieces lie in the annulus outside that circle. The rim costs
-  // no time on the slider, so the final layer runs all the way to Pattern (15 Dec 14:18).
+  // Closed tiles and closed-core cusped tiles (everything without an open funnel). Every point inside the
+  // inner rim is already covered; the missing pieces lie in the annulus outside that circle. The rim costs
+  // no time on the slider, so the final layer runs all the way to Pattern (15 Dec 14:18; cusped: 14 Dec 22:13).
   let fill = null;
-  if (!own && !D.cusped && !(D.O && D.O.opened) && lim.fill !== false && layers >= 2 && rim > 0 && rim < 1) {
-    const inner = Math.tanh(Math.atanh(rim) - D.radius / 2);
+  if (!own && !(D.O && D.O.opened) && lim.fill !== false && layers >= 2 && rim > 0 && rim < 1) {
+    const reachR = D.cusped ? D.body : D.radius;
+    let inner = Math.tanh(Math.atanh(rim) - reachR / 2);
+    if (D.cusped) inner = Math.min(inner, rim - 1.1 * needle);
     if (inner > 0.6) fill = { inner };
   }
   for (const ph of phases) for (const i of ph.copies) { copies[i].t0 = ph.t0; copies[i].t1 = ph.t1; copies[i].phase = phases.indexOf(ph); }
@@ -420,13 +422,15 @@ export function strayOf(L, g) {
 const RIM_STEPS = 240; // matches the circle in unfold-hyp.js
 function makeRim(D, inner, first, tri, uv) {
   const points = new Float32Array(6 * RIM_STEPS), centre = toDisc(D.centre);
+  const rUv = D.cusped ? Math.min(0.6, Math.tanh((D.body || 1) / 2)) : 0;
   for (let i = 0; i < RIM_STEPS; i++) {
     const a = 2 * Math.PI * i / RIM_STEPS, x = Math.cos(a), y = Math.sin(a);
     const p = first + 2 * i, q = first + 2 * ((i + 1) % RIM_STEPS);
     points.set([inner * x, inner * y, 0, x, y, 0], 6 * i);
     tri.set([p, p + 1, q, q, p + 1, q + 1], 6 * i);
     uv.set(centre, 2 * p);
-    uv.set(toDisc(D.verts[i % D.verts.length]), 2 * (p + 1));
+    if (D.cusped) uv.set([centre[0] + rUv * x, centre[1] + rUv * y], 2 * (p + 1));
+    else uv.set(toDisc(D.verts[i % D.verts.length]), 2 * (p + 1));
   }
   return points;
 }

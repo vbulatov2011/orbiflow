@@ -53,6 +53,26 @@ section('the pattern of a closed tile ends as a whole disc only at the last poin
   }
   ok(rows.length === 0 && said.length === 6, 'the last layer is still unfolding at 99.9%. Tapping the end fills the disc on ∗642 with Jets and Pebbles, ∗237, 2223, 2∗32 and 222222',
     rows.length ? rows.join('; ') : `(places of 360 that showed the ground, before and after: ${said.join('; ')})`);
+  // closed-core cusped hyperbolic tiles (24∞ and peers) fill the disc completely round at the endpoint too (n-1214-221333)
+  const cuspRows = [], cuspSaid = [];
+  for (const sig of ['24i', '23i', '33i', '*23i', '222i', 'iii']) {
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&theme=light&marks=0'); await P.reload();
+    await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 30000 }).catch(() => null);
+    await rest(P); await P.evaluate(() => window.orbiflow.theme('light'));
+    await P.evaluate(() => window.orbiflow.unfold.open(0));
+    await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 60000 }).catch(() => null);
+    await P.evaluate(() => window.orbiflow.unfold.to(0.999)); await waitFrames(P, 6);
+    const before = await ringOf(P, 0.992);
+    const box = await P.locator('#unf-scrub').boundingBox();
+    await P.mouse.click(box.x + box.width - 2, box.y + box.height / 2); await waitFrames(P, 6);
+    const after = await ringOf(P, 0.992), w1 = await P.evaluate(() => window.orbiflow.unfold.state());
+    cuspSaid.push(`${sig} ${before.bare}, ${after.bare} of ${after.seen}`);
+    if (!(before.seen >= 340 && after.seen >= 340 && before.bare >= 30 && after.bare === 0 && w1.j === 1 && w1.stop === 'pattern')) {
+      cuspRows.push(`${sig}: of ${after.seen} places at 0.992 of the radius ${before.bare} showed the ground at 0.999 and ${after.bare} at the end (j=${w1.j}, stop=${w1.stop})`);
+    }
+  }
+  ok(cuspRows.length === 0 && cuspSaid.length === 6, 'closed-core cusped hyperbolic unfoldings (24∞, 23∞, 33∞, ∗23∞, 222∞, ∞∞∞) fill the rim completely round at the endpoint',
+    cuspRows.length ? cuspRows.join('; ') : `(places of 360 that showed the ground, before and after: ${cuspSaid.join('; ')})`);
   // a tile with handles, and one that reaches the rim: their patterns end as they did (no such step, no such words)
   const none = [];
   for (const sig of ['oo', '23i']) {
