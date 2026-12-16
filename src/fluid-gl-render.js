@@ -16,7 +16,7 @@ import {
   SPHERE_CHILD_PPT_THRESHOLD,
   computeHypChildPlan,
   computeSphereChildPlan,
-  computeViewportPptGrid, regionPpt, discDetailRadius,
+  computeViewportPptGrid, regionPpt, discDetailRadius, sampleUhpFold,
   movingScale,
   softFlowPlan,
 } from './fluid-quality.js';
@@ -1986,7 +1986,8 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
     gl.useProgram(bakeDisplayUvP.prog);
     bindHypScreenUniforms(ctx, frame, bakeDisplayUvP.u, meshMode, meshR, meshYMax, wPx, hPx, 1);
     gl.uniformMatrix3fv(bakeDisplayUvP.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
-    gl.uniform1f(bakeDisplayUvP.u.uUhpPeriod, uhpPeriodPx(ctx.currentDomain, M, G));
+    uvCache.uhpPeriod = uhpPeriodPx(ctx.currentDomain, M, G);
+    gl.uniform1f(bakeDisplayUvP.u.uUhpPeriod, uvCache.uhpPeriod);
     gl.uniform1i(bakeDisplayUvP.u.uWallCount, wallCount);
     gl.uniform1i(bakeDisplayUvP.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
     gl.uniform1f(bakeDisplayUvP.u.uInradiusCosh, ctx.inradiusCosh);
@@ -2039,7 +2040,8 @@ function drawDisplayHPass(
   gl.useProgram(dispH.prog);
   bindCommonDisplayHUniforms(ctx, frame, u, ctx.shownDye(), meshMode, meshR, meshYMax, outW, outH, outW / Math.max(1, frame.wPx), frame.shutFilter, useMip, hasCusps, showCusps, hypChildOn, nTaps, mAlphaR, activePlay);
   gl.uniformMatrix3fv(u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
-  gl.uniform1f(u.uUhpPeriod, uhpPeriodPx(ctx.currentDomain, M, frame.G, nTaps > 1 ? prevM : null));
+  frame.uhpPeriod = uhpPeriodPx(ctx.currentDomain, M, frame.G, nTaps > 1 ? prevM : null);
+  gl.uniform1f(u.uUhpPeriod, frame.uhpPeriod);
   gl.uniform1i(u.uTaps, nTaps);
   gl.uniform1f(u.uOpen, shutOpen);
   gl.uniform1f(u.uTurn, turnVal);
@@ -2241,6 +2243,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const mainOutFbo = out.bloomActive ? out.bloomPassRef.sceneFbo().fbo : null;
 
   const uvCache = ctx.uvCache;
+  frame.uhpPeriod = null;
   if (!isUhp || meshYMax > 0) {
     const shownDyeFbo = ctx.shownDye();
     // The fine window covers the magnified region only. The disc rim and
@@ -2252,6 +2255,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
     try {
       if (cuspMip) ctx.cuspGL.displayMip(setMipFilter, true);
       if (!shut && canCacheUv && uvCache.valid && uvCache.fbo && uvCache.fbo.isCusp === needCuspUv) {
+        frame.uhpPeriod = uvCache.uhpPeriod;
         const displayCachedHP = ctx.displayCachedHP;
         gl.useProgram(displayCachedHP.prog);
         bindCommonDisplayHUniforms(ctx, frame, displayCachedHP.u, shownDyeFbo, meshMode, meshR, meshYMax, wPx, hPx, 1, useBilinear, didMip, hasCusps && needCuspUv, needCuspUv, hypChildOn, 0, 0, false);
@@ -2285,6 +2289,22 @@ export function renderHyperbolicBranch(ctx, frame, out) {
       })
     : parentGridH;
   setFidelityOut(out, fidelityGridH, parentGridH, hChildActive, hChildActive ? 2 * hypZoomGL.halfR() : 0, W, H);
+  // Sample from the actual uniform (or the baked UVs), never a second
+  // guess about the shutter path. No extra WebGL work or readback.
+  if (isUhp && frame.uhpPeriod != null) {
+    const now = performance.now();
+    // A short turn can lose periodic reduction and go back to the
+    // cached view before the next poll. Check that direct pass too,
+    // but never resample it every frame at the boundary.
+    if (frame.foldDomain !== ctx.domainSeq || now >= frame.foldDue ||
+        (!frame.uhpPeriod && now >= frame.directDue)) {
+      frame.foldDomain = ctx.domainSeq;
+      frame.foldDue = now + 250;
+      if (!frame.uhpPeriod) frame.directDue = frame.foldDue;
+      out.uhpFold = sampleUhpFold(G, M, currentDomain.walls, wallCount, ctx.inradiusCosh,
+        ctx.MAX_FOLD_STEPS, frame.uhpPeriod);
+    }
+  }
 }
 
 export function finishTwoDRender(ctx, frame, out) {

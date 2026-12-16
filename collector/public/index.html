@@ -2255,6 +2255,30 @@
       return tabs;
     }
 
+    // The standalone dashboard can show a compact row or its full record.
+    // Mirror readUhpFold, including unresolved positions in the sample.
+    function uhpFoldReading(ep) {
+      const f = ep.fidelity?.uhpFold ?? ep.uhpFold;
+      if (!f || ep.chart !== 'uhp' || !['jets', 'fluid'].includes(ep.print)) return null;
+      const { n, left, right, unknown, limit, periodPx, views } = f;
+      if (![n, left, right, unknown, limit, views].every(Number.isSafeInteger) ||
+          n < 1 || n > 48 || left < 0 || left > n || right < 0 || right > n ||
+          unknown < 0 || unknown > 2 * n - left - right ||
+          limit < 1 || limit > 48 || views < 1 || views > 1000000 ||
+          !Number.isFinite(periodPx) || periodPx < 0 || periodPx > 32768) return null;
+      return f;
+    }
+
+    function halfPlaneEdges(ep) {
+      const fold = uhpFoldReading(ep);
+      if (!fold) return '';
+      const { n, left, right, unknown, limit, periodPx, views } = fold;
+      const period = periodPx ? 'period ' + Number(periodPx.toPrecision(4)) + ' CSS px' : 'direct fold';
+      return `<p id="inspector-uhp-fold"><strong>Half-plane edges</strong> · Beyond ${limit} reflections · left ${left}/${n}, right ${right}/${n}, unknown ${unknown} · ${period}${
+        views > 1 ? ' · worst of ' + fmtNum(views) + ' sampled frames' : ''
+      }. Geometry estimate only. Visible gaps unconfirmed.</p>`;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2266,6 +2290,10 @@
       const alerted = kind => Array.isArray(ep.anomalies) && ep.anomalies.some(a => a?.kind === kind);
       const positive = n => Number.isSafeInteger(n) && n > 0;
       const badges = [];
+      const fold = uhpFoldReading(ep);
+      const pattern = ep.visiblePanes === undefined ? !ep.mode || ep.mode === 'pattern' : ['pattern', 'both'].includes(ep.visiblePanes);
+      if (fold && pattern && ep.frames > 0 && fold.left + fold.right > 0)
+        badges.push('Half-plane fold risk · ' + (fold.left + fold.right) + '/' + (2 * fold.n));
       const tabs = tcTabReading(ep);
       if (tabs?.jumps && !alerted('tc-tab-jump')) {
         badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
@@ -4972,6 +5000,7 @@
 
         <div class="drawer-section">
           <h4>Fidelity, Visual Pops &amp; Quality</h4>
+          ${halfPlaneEdges(ep)}
           ${ep.fidelity?.droppedComparisons > 0 ? `<p class="sev-warn">Incomplete GPU coverage. ${fmtNum(ep.fidelity.droppedComparisons)} comparisons were lost.</p>` : ''}
           <div class="metric-grid">
             <div class="metric-mini"><div class="m-k">Pops (ep / session)</div><div class="m-v num ${pops > 0 ? 'sev-pop' : ''}">${fmtNum(pops)} / ${fmtNum(ep.totalPops ?? pops)}</div></div>

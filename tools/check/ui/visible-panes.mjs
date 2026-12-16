@@ -72,3 +72,28 @@ section('Visible panes in a settled Cut recording', async () => {
     } finally { await ctx.close(); }
   }
 });
+
+// n-1215-172220-1. Read the actual sealed record. A grade from a
+// different chart or the configured step budget alone is insufficient.
+section('Upper half-plane edge fold telemetry for Jets and Fluid', async () => {
+  if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Local build required');
+  for (const device of pick('pixel-10,laptop')) {
+    const print = device.id === 'pixel-10' ? 'jets' : 'fluid';
+    const hash = 'k=*iii&p=k0-k1-k2&c=&chart=uhp&print=' + print + '&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535';
+    const { ctx, page } = await openBare(contextOf(device), hash, true, { shipped: true });
+    try {
+      await page.waitForFunction(() => window.orbiflow?.fidelity.get().uhpFold?.views > 0);
+      await waitFrames(page, 3);
+      const state = await page.evaluate(() => {
+        const log = window.orbiflow.skipLog;
+        if (log.getEndpoint() !== '') throw new Error('Expected local telemetry only');
+        const e = log.flush('marker');
+        return [e.chart, e.print, e.diagnostics.visiblePanes, e.frames, e.fidelity.uhpFold];
+      });
+      const [chart, kind, panes, frames, m] = state;
+      ok(chart === 'uhp' && kind === print && ['both', 'pattern'].includes(panes) && frames > 0 &&
+        m?.periodPx > 0 && m.limit > 0 && m.n === 10 && m.left + m.right + m.unknown === 0,
+        device.id + ' records the reduced period and checks both edges on ' + print, JSON.stringify(state));
+    } finally { await ctx.close(); }
+  }
+});

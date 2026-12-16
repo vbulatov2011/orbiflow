@@ -902,3 +902,55 @@ test('Jets counter follow-ups keep submitted and pending counts separate on the 
     }
   }
 });
+
+test('half-plane edge evidence survives sealing, both SQL reads and a quiet daily review exactly once', () => {
+  const risk = { n: 10, left: 5, right: 4, unknown: 0, limit: 28, periodPx: 0, views: 1 };
+  const reduced = { ...risk, left: 0, right: 0, periodPx: 12.876 };
+  for (const print of ['jets', 'fluid']) for (const pane of ['pattern', 'both', 'surface', 'unknown']) {
+    const st = { frames: 0, skips: 0, clockHz: 60, events: [] };
+    const { tracker, logger, sent, tick } = visit({ sig: '*iii', chart: 'uhp', print }, {
+      hostname: 'yaroslavvb.github.io', getSync: () => st, getVisiblePanes: () => pane,
+    });
+    try {
+      logger.recordAction('drag');
+      const frame = uhpFold => {
+        tracker.sampleMetrics({ source: 'fluid-h', uhpFold });
+        st.frames++; tick(); logger.noteFrameRendered(null, { pane: 'pattern' });
+      };
+      frame(risk); frame(risk); frame(reduced);
+      const entry = logger.flush('marker');
+      assert.equal(sent.length, 1);
+      if (pane === 'pattern' || pane === 'both') {
+        const { full, compact, alerts } = dailyReport(sent[0]);
+        const expected = { ...risk, views: 2 };
+        assert.deepEqual(full.uhpFold, expected);
+        assert.deepEqual(compact.uhpFold, expected);
+        assert.equal(alerts.measuredOnly, 1);
+        assert.equal(alerts.flagged, 0);
+        assert.match(alerts.groups[0].label, /Half-plane edge/);
+      } else assert.equal(entry.fidelity.uhpFold, undefined);
+      frame(reduced);
+      assert.equal(logger.flush('marker').fidelity.uhpFold, undefined);
+      frame({ ...reduced });
+      if (pane === 'pattern') assert.deepEqual(logger.flush('marker').fidelity.uhpFold, reduced);
+    } finally { logger.close(); }
+  }
+});
+
+test('one quiet half-plane draw keeps a fold overrun without manufacturing a skip, pop or second episode', () => {
+  const base = { n: 10, left: 0, right: 0, unknown: 0, limit: 40, periodPx: 0, views: 1 };
+  for (const patch of [{ left: 1 }, { right: 1 }, { unknown: 1 }, {}]) {
+    const st = { frames: 0, skips: 0, clockHz: 60, events: [] };
+    const { tracker, logger, tick } = visit({ chart: 'uhp' }, { getSync: () => st, getVisiblePanes: () => 'pattern' });
+    try {
+      tracker.sampleMetrics({ source: 'fluid-h', uhpFold: { ...base, ...patch } });
+      tick(); st.frames++; logger.noteFrameRendered(null, { pane: 'pattern' });
+      const entry = logger.flush('periodic');
+      if (Object.keys(patch).length) {
+        assert.deepEqual(entry.fidelity.uhpFold, { ...base, ...patch });
+        assert.deepEqual([entry.skips, entry.pops], [0, 0]);
+      } else assert.equal(entry, null);
+      assert.equal(logger.flush('periodic'), null);
+    } finally { logger.close(); }
+  }
+});

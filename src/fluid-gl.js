@@ -374,6 +374,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const symABuf = new Float32Array(12 * 4);
   const uvCache = {
     key: new Float64Array(22),
+    uhpPeriod: 0,
     streak: 0,
     valid: false,
     bakedDomainSeq: -1,
@@ -1433,6 +1434,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   // Persistent zero-allocation render context & scratch bags passed to fluid-gl-render.js helpers.
   const renderFrame = {
+    uhpPeriod: null, foldDomain: -1, foldDue: 0, directDue: 0,
     args: null, W: 0, H: 0, wPx: 0, hPx: 0, cx: 0, cy: 0, Rpx: 0, curDpr: 1, scaleE: 1,
     chart: 'disc', uhpAngle: 0, zoom: 1, G: null, Ge: null, euclidChartId: 0, subtypeE: null,
     picToDom: null, dark: false, before: null, useBilinear: 0, tierR: 0, activeDrs: 1,
@@ -1455,6 +1457,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   const shutOut = { wideTabletUhpShut: false, shutFilter: 0 };
   const heavyOut = { tabletHeavyR: false, deskHeavyR: false };
   const renderOut = {
+    uhpFold: null,
     fidelityPpt: 1.0,
     fidelityRegionPpt: null,
     fidelityCenterPpt: 1.0,
@@ -1989,16 +1992,21 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.turnVal = turnVal; renderFrame.mAlphaR = mAlphaR; renderFrame.fastTouchShut = fastTouchShut;
         renderFrame.shutFilter = shutFilter; renderFrame.bloomLevels = bloomLevels;
         renderFrame.cuspCadenceR = cuspCadenceR; renderFrame.baseShutScale = baseShutScale; renderFrame.leastShutScale = leastShutScale;
+        if (kindNow !== 'H' || G?.chartId !== 1) renderFrame.foldDomain = -1;
         if (kindNow === 'S') return renderSphericalBranch(ctx, renderFrame);
 
         renderOut.fidelityPpt = renderOut.fidelityCenterPpt = renderOut.fidelityWorstPpt = 1.0;
         renderOut.fidelityRegionPpt = null;
+        renderOut.uhpFold = null;
         renderOut.fidelityChildActive = false; renderOut.fidelityChildSpan = 0;
         renderOut.bloomActive = false; renderOut.bloomPassRef = null;
         if (kindNow === 'E') renderEuclideanBranch(ctx, renderFrame, renderOut);
         else renderHyperbolicBranch(ctx, renderFrame, renderOut);
         const drawn = finishTwoDRender(ctx, renderFrame, renderOut);
-        if (drawn) ctx.lastFidelityMetrics.regionPpt = renderOut.fidelityRegionPpt;
+        if (drawn) {
+          ctx.lastFidelityMetrics.regionPpt = renderOut.fidelityRegionPpt;
+          if (renderOut.uhpFold) ctx.lastFidelityMetrics.uhpFold = renderOut.uhpFold;
+        }
         return drawn;
       } finally {
         gpuMonitor.snapshot(true);

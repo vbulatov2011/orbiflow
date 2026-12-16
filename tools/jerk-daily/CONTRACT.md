@@ -162,6 +162,15 @@ annotated.
   check of the named regions. Each region must have a positive reading in
   the same last Pattern sample at stable zoom. Never combine peaks or visits
   to fill a gap. Each return describes its own screen and camera.
+- `uhpFold` comes from `fidelity.uhpFold` in compact and full episodes for
+  visible upper half-plane Jets and Fluid. Keep the worst single sample of
+  `views` sampled frames. Of `n` sites per side, `left` and `right` count
+  sites needing another reflection after `limit` steps. `unknown` counts
+  inconclusive sites across both sides. `periodPx` is the horizontal repeat
+  used in that frame in CSS pixels, or zero for direct folding. A positive
+  count warrants inspection even on a quiet frame. Missing or inconclusive
+  measurements cannot clear the report. This estimates geometry and cannot
+  confirm what the GPU painted or how the visitor judged it.
 - `verySlowF` keeps the measured very slow frame count, including zero. Missing readings stay
   null. The shared `hasLongDrawGap(ep)` in `lib/interaction.mjs` needs a drawing episode and
   a positive count. Only when the count is missing can a positive slow-frame count and a worst

@@ -5,6 +5,7 @@ import { chartGeom, defaultUhpAngle, uhpTranslate, unproject } from '../src/char
 import { apply, mul, rot, ty, toDisc } from '../src/hyp.js';
 import { buildFluidDomain, foldPoint, picToDomMatrix, tcSigOf } from '../src/fluid-domain.js';
 import { uhpPeriodPx } from '../src/fluid-gl-render.js';
+import { sampleUhpFold } from '../src/fluid-quality.js';
 import { createFluidGL, FLUID_SHADERS } from '../src/fluid-gl.js';
 import { tcClear, tcParse, tcSet } from '../src/tc-store.js';
 import { base } from '../src/plan-fluid.js';
@@ -66,6 +67,16 @@ test('One complete horocycle period recovers both UHP edges within the existing 
     const { left, right, worst } = coverage(s, device, uhpPeriodPx);
     assert.equal(left + right, 0, device.id);
     assert.ok(worst <= 2, `${device.id} still needs ${worst} reflections`);
+    const { width, height } = device.viewport;
+    const G = chartGeom('uhp', width, height, s.angle);
+    const { domain, M } = s;
+    const limit = base({ isPhone: width < 600 }, {}, {}).MAX_FOLD_STEPS;
+    const sample = px => sampleUhpFold(G, M, domain.walls, domain.walls.length, 1, limit, px);
+    const raw = sample(0), reduced = sample(uhpPeriodPx(domain, M, G));
+    const reference = coverage(s, device);
+    assert.equal(raw.left > 0, reference.left > 0, device.id);
+    assert.equal(raw.right > 0, reference.right > 0, device.id);
+    assert.deepEqual([reduced.n, reduced.left, reduced.right, reduced.unknown], [10, 0, 0, 0], device.id);
   }
 });
 
@@ -119,10 +130,43 @@ test('The UV bake and moving Jets display receive the same period and drop it af
     const period = uhpPeriodPx(domain, M, chartGeom('uhp', W, H, angle));
     assert.equal(fluid.render(args), true);
     assert.equal(events.uniformsByTag.get('BAKE_DISPLAY_UV_FS').uUhpPeriod, period);
+    const measured = fluid.getFidelityMetrics().uhpFold;
+    assert.equal(measured.periodPx, period);
+    assert.equal(measured.left + measured.right + measured.unknown, 0);
     const moving = { ...args, before: picToDom, open: 1, taps: 4 };
     assert.equal(fluid.render(moving), true);
     assert.equal(events.uniformsByTag.get('DISPLAY_H_FAST_FS').uUhpPeriod, period);
     assert.equal(fluid.render({ ...moving, uhpAngle: angle + 1e-6 }), true);
     assert.equal(events.uniformsByTag.get('DISPLAY_H_FAST_FS').uUhpPeriod, 0);
+    const direct = fluid.getFidelityMetrics().uhpFold;
+    assert.equal(direct.periodPx, 0);
+    assert.ok(direct.left && direct.right, 'a turn can exhaust the direct fold on either edge');
   } finally { env.restore(); }
+});
+
+test('a fold that finishes on the last allowed step is complete, and missing sites stay unknown', () => {
+  const { domain, M, angle } = scene(view);
+  const { width, height } = pick('pixel-10')[0].viewport;
+  const G = chartGeom('uhp', width, height, angle);
+  const check = (g, m, walls, n) => sampleUhpFold(g, m, walls, walls.length, 1, n, 0);
+  assert.equal(check({ ...G, chartId: 0 }, M, domain.walls, 28), null);
+  assert.equal(check(G, M, [], 40), null);
+  const invalid = check(G, M.map(() => NaN), domain.walls, 40);
+  assert.equal(invalid.unknown, 2 * invalid.n);
+  const nearHorizon = check({ ...G, y0: 0 }, M, domain.walls, 40);
+  assert.equal(nearHorizon.unknown, 2 * nearHorizon.n);
+  // Find the last step used by any of these sites with the longer
+  // reference walk. Exactly that many steps must yield zero misses.
+
+  let need = 0;
+  for (const fy of [.05, .5, .85, .95, .99]) for (const margin of [.5, width / 8]) {
+    for (const x of [margin, width - margin]) {
+      need = Math.max(need, foldPoint(domain, apply(M, unproject(G, x, height * fy).p), 512).steps);
+    }
+  }
+  const at = n => check(G, M, domain.walls, n);
+  assert.ok(need > 1 && need <= 48);
+  const full = at(need), short = at(need - 1);
+  assert.equal(full.left + full.right + full.unknown, 0);
+  assert.ok(short.left + short.right > 0);
 });

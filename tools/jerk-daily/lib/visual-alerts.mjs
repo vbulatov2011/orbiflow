@@ -8,7 +8,7 @@ import { bandReading, fringeReading, handleAlert, matchingPops, tabReading, visi
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
-import { describeDyeRegions, describeImageAlert } from './image-alerts.mjs';
+import { describeDyeRegions, describeImageAlert, uhpFoldReading } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
@@ -138,6 +138,9 @@ function signals(e) {
   const wide = bandReading(e);
   const wideLabel = 'Repeated bands in Jets before bloom';
   if (wide?.review) add(wideLabel, wide.detail);
+  const fold = uhpFoldReading(e);
+  if (fold?.review) add('Half-plane edge samples beyond the fold limit', fold.detail);
+  else if (fold?.incomplete) add('Unresolved half-plane edge samples', fold.detail);
   const ground = groundReading(e);
   if (ground?.signal) {
     kinds.add('sampled-scene-raised-ground');

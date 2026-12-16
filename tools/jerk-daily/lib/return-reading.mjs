@@ -12,7 +12,7 @@ import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { playEvidence as playStart, describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { viewportReading } from './viewport-clips.mjs';
-import { describeDyeRegions } from './image-alerts.mjs';
+import { describeDyeRegions, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -195,6 +195,17 @@ export function sameFringeSettings(original, e) {
     param(e.url, 'tc') === param(original.url, 'tc');
 }
 
+// Zoom alone does not identify this part of the half-plane. The
+// camera sets the apparent period and the window determines how many
+// copies must fit. A changed Time + Color cover can change the period.
+function sameFoldView(original, e) {
+  const zoom = fringeScale(original);
+  return uhpFoldView(original) && uhpFoldView(e) && original.print === e.print && original.sig === e.sig &&
+    !original.jetsZoomChanged && !e.jetsZoomChanged && zoom && fringeScale(e) === zoom &&
+    /^[1-9]\d*[x×][1-9]\d*$/.test(original.vp) && e.vp === original.vp &&
+    param(original.url, 'k') && ['k', 'v', 'p', 'c', 'tc'].every(k => param(original.url, k) === param(e.url, k));
+}
+
 // A response in a later window can be the only measurement there.
 // It describes the earlier input, never a gesture in the receiving window.
 const carried = { carried: true, optional: true, settled: true, independent: true };
@@ -217,6 +228,14 @@ function* probesFor(n, original, gesture, receiver) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
     return;
   }
+  if (has('uhp-repeat')) yield {
+    label: 'half-plane edge fold measurement',
+    read(e) {
+      if (!original || n.episodeId !== original.id || !jetReadingVisible(e)) return;
+      if (e !== original && !sameFoldView(original, e)) return;
+      return uhpFoldReading(e);
+    },
+  };
   if (has('jets-fringe')) {
     // A zero in the narrow patches tells us nothing about wider contours.
     // Keep independent coverage and cite each reading's own recording.

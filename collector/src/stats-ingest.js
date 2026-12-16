@@ -12,6 +12,7 @@ import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairLatency, pairSamples, probeMode } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { regionReadings } from '../../src/region-ppt.js';
+import { readUhpFold } from '../../src/uhp-fold.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
@@ -824,6 +825,13 @@ export function dyeSampling(fidelity, raw) {
     if (Number.isFinite(spacing) && spacing > 0 && spacing <= 32768) out[field] = spacing;
   }
   return out;
+}
+
+export const UHP_FOLD_FIELDS = ['n', 'left', 'right', 'unknown', 'limit', 'periodPx', 'views'];
+
+// A different chart can still carry the last half-plane camera.
+export function uhpFoldForView(view, value) {
+  return view.chart === 'uhp' && (view.print === 'jets' || view.print === 'fluid') ? readUhpFold(value) : null;
 }
 
 export function reportedImage(raw, fidelity = raw.fidelity ?? {}, spatial = fidelity.spatial ?? {}) {
@@ -1810,6 +1818,8 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const printStr = sanitizeStr(raw.print ?? '', 64);
   const chartStr = sanitizeStr(raw.chart ?? '', 64);
   const modeStr = sanitizeStr(raw.mode ?? raw.fluidMode ?? '', 64);
+  const fold = uhpFoldForView(raw, raw.uhpFold ?? fidRaw.uhpFold);
+  if (fold) cleanFidelity.uhpFold = fold;
   // A trace excerpt cannot replace measured swipes omitted in transit.
   const cleanSwipes = sanitizeSwipes(raw.swipes, transportTrim?.swipesDropped ? [] : cleanTrace, {
     ts,

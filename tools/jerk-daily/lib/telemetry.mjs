@@ -7,6 +7,7 @@
 import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { regionReadings } from '../../../src/region-ppt.js';
+import { readUhpFold } from '../../../src/uhp-fold.js';
 import { imageAlertSamples } from './image-alerts.mjs';
 import { viewportClips } from './viewport-clips.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
@@ -615,6 +616,8 @@ function detectorFields(raw, dur) {
 // Older builds sent a lifetime total or used blankProbes as an alias.
 function visualCoverage(raw, out) {
   Object.assign(out, regionReadings(raw.fidelity ?? raw));
+  const fold = readUhpFold(raw.uhpFold ?? raw.fidelity?.uhpFold);
+  if (fold && raw.chart === 'uhp' && ['jets', 'fluid'].includes(raw.print)) out.uhpFold = fold;
   const count = v => Number.isSafeInteger(v) && v >= 0 && v <= 100_000_000;
   for (const k of ['dyeFootprintCssPx', 'peakDyeFootprintCssPx']) {
     const spacing = raw[k] ?? raw.fidelity?.[k];

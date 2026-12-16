@@ -245,22 +245,28 @@ export function computeSphereChildPlan(chart, { W = 800, H = 600, zoom = 1, peir
   return { B, lookDir: L, e1, e2, wantHalfR, originScale, Gs: g };
 }
 
-function foldHyperboloidQ(qPic, M, walls, maxFoldSteps) {
+// Same descent test as worstWallGLSL. Hitting the step limit alone
+// doesn't establish a miss. Another wall must still be nearer.
+function nearerWall(qx, qy, qz, walls, wallCount) {
+  let best = -1;
+  let bestZn = qz * (1 - 1e-5);
+  for (let wi = 0; wi < wallCount; wi++) {
+    const w = walls[wi].w;
+    const zn = qz * w[2] - qx * w[0] - qy * w[1];
+    if (zn < bestZn) {
+      bestZn = zn;
+      best = wi;
+    }
+  }
+  return best;
+}
+
+function foldHyperboloidQ(qPic, M, walls, maxFoldSteps, wallCount = walls?.length ?? 0, inradiusCosh = 0) {
   let qx = M[0] * qPic[0] + M[1] * qPic[1] + M[2] * qPic[2];
   let qy = M[3] * qPic[0] + M[4] * qPic[1] + M[5] * qPic[2];
   let qz = Math.sqrt(1 + qx * qx + qy * qy);
-  const wallCount = walls ? walls.length : 0;
-  for (let step = 0; step < maxFoldSteps && wallCount > 0; step++) {
-    let best = -1;
-    let bestZn = qz * (1 - 1e-5);
-    for (let wi = 0; wi < wallCount; wi++) {
-      const w = walls[wi].w;
-      const zn = qz * w[2] - qx * w[0] - qy * w[1];
-      if (zn < bestZn) {
-        bestZn = zn;
-        best = wi;
-      }
-    }
+  for (let step = 0; step < maxFoldSteps && wallCount > 0 && qz > inradiusCosh; step++) {
+    const best = nearerWall(qx, qy, qz, walls, wallCount);
     if (best < 0) break;
     const g = walls[best].gInv;
     const nx = g[0] * qx + g[1] * qy + g[2] * qz;
@@ -270,6 +276,31 @@ function foldHyperboloidQ(qPic, M, walls, maxFoldSteps) {
     qz = Math.sqrt(1 + nx * nx + ny * ny);
   }
   return [qx, qy, qz];
+}
+
+// Look along both sides of the actual upper half-plane viewport. Use
+// the base pass's period and wall limit, including the shutter's direct
+// fold. Leave the adaptive resolution grid and its decisions alone.
+const edgeRows = [0.05, 0.5, 0.85, 0.95, 0.99];
+export function sampleUhpFold(G, M, walls, wallCount, inradiusCosh, maxSteps, periodPx) {
+  if (G?.chartId !== 1 || !(G.W >= 4 && G.H >= 4 && G.S > 0) || !M ||
+      !Number.isInteger(wallCount) || !(wallCount > 0 && wallCount <= walls?.length) ||
+      !(inradiusCosh >= 1 && Number.isFinite(inradiusCosh)) || !Number.isInteger(maxSteps) ||
+      maxSteps < 1 || !Number.isFinite(periodPx) || periodPx < 0) return null;
+  const limit = Math.min(48, maxSteps);
+  const sample = { n: 2 * edgeRows.length, left: 0, right: 0, unknown: 0, limit, periodPx, views: 1 };
+  for (const side of ['left', 'right']) for (const inset of [0.5, G.W / 8]) {
+    let x = side === 'left' ? inset : G.W - inset;
+    if (periodPx) x -= periodPx * Math.round((x - G.cx) / periodPx);
+    for (const y of edgeRows) {
+      const point = unprojectHyp(G, x, G.H * y);
+      if (!point) { sample.unknown++; continue; }
+      const [qx, qy, qz] = foldHyperboloidQ(point.p, M, walls, limit, wallCount, inradiusCosh);
+      if (!Number.isFinite(qz)) sample.unknown++;
+      else if (qz > inradiusCosh && nearerWall(qx, qy, qz, walls, wallCount) >= 0) sample[side]++;
+    }
+  }
+  return sample;
 }
 
 function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild = null) {

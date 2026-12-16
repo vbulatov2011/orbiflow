@@ -24,7 +24,7 @@ export function paneUncertainty(e) {
 export function allowsObservation(e, symptoms) {
   if (e.visiblePanes === undefined) return true;
   if (!allowsPane(e, 'pattern') && symptoms.some(k =>
-    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe'].includes(k))) return false;
+    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe', 'uhp-repeat'].includes(k))) return false;
   if (!allowsPane(e, 'surface') && symptoms.some(k =>
     ['cut-band', 'faceting', 'surface-alias'].includes(k))) return false;
   return true;

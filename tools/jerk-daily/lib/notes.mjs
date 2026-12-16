@@ -36,6 +36,7 @@ import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { BAND_SPAN_LIMIT, readBands, describeBands } from './bands.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
+import { uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
 import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { replaceRequestedView } from './typed-reports.mjs';
 
@@ -416,6 +417,7 @@ function tabShiftAt(text) {
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'uhp-repeat', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:keep )?(?:repeat|tile)(?! the (?:bug|test|problem))|(?:stops?|stopped|isn't|aren't|not) (?:repeating|tiling)|(?:tiles?|copies|repeats?|tiling) (?:stop|stops|disappear|disappears|cut off|are cut off|are missing))\b/gi),
   R('visual', 'jets-fringe', 3, /\b(?:fringing|(?:bright|white) fringes?)\b/gi),
   R('visual', 'jets-background', 3, /\b(?:never|doesn't|don't|won't|does not|do not|will not) (?:quite |really |ever )?(?:turn|go|become|get) (?:exactly |fully |completely |truly |pure )*black\b|\b(?:background|ground) (?:isn't|is not|never is) (?:quite |really |exactly |fully |completely |truly |pure )*black\b|\b(?:low[- ]contrast|washed[- ]out|gr[ae]y) instead of (?:pure )?black\b/gi),
   // jerk: the motion is not smooth, what the skip counter is for
@@ -639,7 +641,7 @@ function shapeSubject(before) {
     /^(?:[0-9OFX×∞∗*•]+|stars?|infinity|double|triple|quadruple)$/i.test(s)) && !!sigHint(name));
 }
 
-function scoreText(raw) {
+function scoreText(raw, linkedView) {
   const text = unComma(raw);
   const score = { jerk: 0, visual: 0, math: 0, ui: 0, feature: 0 };
   const tags = new Map(); // tag -> {cat, w, at}
@@ -651,6 +653,11 @@ function scoreText(raw) {
     let m, at = -1, tag = rule.tag;
     while ((m = rule.re.exec(text))) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
+      if (tag === 'uhp-repeat') {
+        const view = linkedView ?? viewHintParts(text);
+        if (view.chart !== 'uhp' || (view.print && !['jets', 'fluid'].includes(view.print)) ||
+            param(view.hash, 'tab') === 'surface' || /\b(?:animation|playback|movie|loop) $/i.test(text.slice(0, m.index))) continue;
+      }
       const neg = !rule.noNeg && (rule.cat === 'jerk' || rule.cat === 'visual') && negated(text, m.index);
       if (neg) continue;
       if (tag === 'jets-fringe' && /\b(?:avoid|prevent|reduce|test for|check for|look for) (?:any )?$/i.test(text.slice(0, m.index))) continue;
@@ -843,7 +850,7 @@ const PRINT_RULES = [
 // chart ids as the telemetry has them; '3D' is the surface view (the telemetry's mode 'surface')
 const CHART_RULES = [
   ['klein', /\bklein\b(?![- ]bottle\b)|\bclient (?:disc|disk|view|visuali[sz]\w*|model)\b/i],
-  ['uhp', /\bhalf[- ]?plane\b|\bhalf blade\b/i],
+  ['uhp', /\bhalf[- ]?plane\b|\bhalf blade\b|\buhp\b/i],
   ['stereo', /\bstereographic\b/i],
   ['lambert', /\blambert\b|\bequal[- ]area dis[ck]\b/i],
   ['peirce', /\bpeirce\b|\bpierce\b|\bquincuncial\b/i],
@@ -988,10 +995,10 @@ function qualityView(text, tags) {
 // doing: zoom, play, draw, twist, rotate, scroll, unfold), viewParts ({sig, print, chart} of viewHint) and
 // meterMissedClaim (his words say the meter missed what he saw, all of it or some: symptom 'missed-by-meter' or
 // 'meter-missed-some').
-export function classify(text) {
+export function classify(text, linkedView) {
   const t = typeof text === 'string' ? unComma(text.replace(/[’‘]/g, "'")
     .replace(/\b(?:the )?skip\s*[—–-]\s*(?=(?:the )?(?:scrolling|panning|dragging)\b)/gi, '')) : '';
-  const { score, tags } = scoreText(t);
+  const { score, tags } = scoreText(t, linkedView);
   let category = topCategory(score);
   const extra = [];
   const discrepancy = tags.has('tc-discrepancy');
@@ -1149,7 +1156,7 @@ export function classifyReport(n, { joined = true } = {}) {
     view = v;
     return [label, v.print].filter(Boolean).join(' ');
   });
-  const c = classify(text);
+  const c = classify(text, view);
   if (['jerk', 'visual'].includes(n.reportKind)) c.category = n.reportKind;
   if (view) {
     c.requestedView = view;
@@ -2274,6 +2281,16 @@ function judge(c, ctx) {
       'This window cannot confirm a new Play gesture or a visible jump.' };
   }
 
+  if (sym.has('uhp-repeat')) {
+    const e = ctx.best;
+    const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && uhpFoldReading(e);
+    // A geometry probe supplies a lead only. A blank image or an
+    // unrelated pop cannot stand in for missing copies at the edges.
+    return { caught: reading?.review && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the missing repeats. ' : '') +
+        (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching half-plane edge fold measurement.') };
+  }
   if (sym.has('jets-fringe')) {
     const e = ctx.best;
     const matches = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
@@ -2970,6 +2987,14 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       out.push(withBlock(unseen(`no telemetry from your devices${browser ? ' in ' + browser : ''} ${window}${others}`)));
       continue;
     }
+    if (c.symptoms.includes('uhp-repeat')) {
+      pool = pool.filter(e => uhpFoldView(e) && jetReadingVisible(e) &&
+        !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure));
+      if (!pool.length) {
+        out.push(withBlock(unseen('no visible recording of the named half-plane Jets or Fluid view')));
+        continue;
+      }
+    }
     if (c.symptoms.includes('jets-fringe')) {
       pool = pool.filter(e => e.print === 'jets' && jetReadingVisible(e) && !surfaceOnly(e) &&
         !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure) &&
@@ -3086,7 +3111,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    const windowEvidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') ? [best]
+    const windowEvidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') || c.symptoms.includes('uhp-repeat') ? [best]
       : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // The same build and picture can be open in two tabs. The device
     // window remains available in episodes, but without a session key

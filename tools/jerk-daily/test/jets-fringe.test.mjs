@@ -128,7 +128,8 @@ test('spoken and pinned fringing reports keep independent blur and ghost observa
   for (const n of [join([row], 'Feedback for Orbiflow. ' + words), typed]) {
     assert.equal(n.episodeId, row.id, n.why);
     const { checks } = report(n, [row]).rows[0];
-    assert.equal(checks.length, 4);
+    assert.equal(checks.length, 5);
+    assert.match(checks.find(m => m.label === 'dye spacing at center').detail, /center 2\.25 backing/);
     assert.match(checks[0].detail, /2\/18 patches/);
     assert.match(checks[1].detail, /3\/16 profiles/);
     assert.match(checks.find(m => m.label === 'blur detector').detail, /bar read blurry.*center 2\.25/);
@@ -136,6 +137,7 @@ test('spoken and pinned fringing reports keep independent blur and ghost observa
     const later = { ...row, id: 8, jetsZoomChanged: true };
     const m = returnMeasurement(n, row, [later], null);
     assert.equal(m.episodeId, later.id);
+    assert.equal(m.also.find(x => x.label === 'dye spacing at center').episodeId, null);
     assert.equal(m.also.find(x => x.label === 'blur detector').episodeId, null);
     assert.equal(m.also.find(x => x.label === 'ghosting detector').episodeId, later.id);
   }

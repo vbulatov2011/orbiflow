@@ -10,6 +10,7 @@ import { FRINGE_PATCH_LIMIT, FRINGE_CONTRAST } from '../../tools/jerk-daily/lib/
 import { GROUND_LIMIT, GROUND_LUMA } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
+import { describeUhpFold } from '../../src/uhp-fold.js';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
@@ -17,7 +18,7 @@ import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
-  IMAGE_FIELDS, imageCoverage, dyeSampling,
+  IMAGE_FIELDS, imageCoverage, dyeSampling, uhpFoldForView, UHP_FOLD_FIELDS,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -201,11 +202,33 @@ function groundSql(p) {
     ELSE 0 END)`;
 }
 
+// Match readUhpFold on stored measurements. Unknown sites alone are
+// not evidence that the edge of the picture ran out of reflections.
+function uhpFoldSql(p) {
+  const f = p + 'fidelity_json';
+  const d = p + 'diagnostics_json';
+  const value = key => `json_extract(${f}, '$.uhpFold.${key}')`;
+  const ints = UHP_FOLD_FIELDS.filter(k => k !== 'periodPx')
+    .map(k => `json_type(${f}, '$.uhpFold.${k}') = 'integer'`).join(' AND ');
+  const n = value('n'), left = value('left'), right = value('right');
+  return `(CASE WHEN ${p}frames > 0 AND ${p}chart = 'uhp' AND ${p}print IN ('jets','fluid')
+    AND instr(${f}, '"uhpFold"') AND json_valid(${f}) THEN
+    (CASE WHEN json_type(CASE WHEN json_valid(${d}) THEN ${d} END, '$.visiblePanes') IS NOT NULL
+      THEN json_extract(${d}, '$.visiblePanes') IN ('pattern','both')
+      ELSE coalesce(${p}mode, '') IN ('','pattern') END) AND
+    ${ints} AND ${n} BETWEEN 1 AND 48
+    AND ${left} BETWEEN 0 AND ${n} AND ${right} BETWEEN 0 AND ${n}
+    AND ${left} + ${right} > 0 AND ${value('unknown')} BETWEEN 0 AND 2 * ${n} - ${left} - ${right}
+    AND ${value('limit')} BETWEEN 1 AND 48 AND ${value('views')} BETWEEN 1 AND 1000000
+    AND json_type(${f}, '$.uhpFold.periodPx') IN ('integer','real')
+    AND ${value('periodPx')} BETWEEN 0 AND 32768 ELSE 0 END)`;
+}
+
 // Preserve the diagnostic measurements ahead of routine grade flags in
 // the brief. Zero is the sole negative result, including missing fields.
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
-  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)} OR ${emptyGeneratorSql(p)} THEN 2
+  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)} OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -354,7 +377,7 @@ export const COMPACT_EPISODE_SELECT = `
   CASE WHEN json_valid(fidelity_json) THEN
     json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks',
       '$.ghostMovingFrames', '$.ghostShutterFrames', '$.imageSamples', '$.imageSource', '$.blankProbes',
-      '$.regionPpt', '$.peakRegionPpt', '$.dyeFootprintCssPx', '$.peakDyeFootprintCssPx')
+      '$.regionPpt', '$.peakRegionPpt', '$.dyeFootprintCssPx', '$.peakDyeFootprintCssPx', '$.uhpFold')
     ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
@@ -647,6 +670,9 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
       parsedFidelity.ghostMovingFrames, parsedFidelity.ghostShutterFrames,
       parsedFidelity.imageSamples, parsedFidelity.imageSource, parsedFidelity.blankProbes];
   if (Array.isArray(ghostWindow)) {
+    const fold = uhpFoldForView(base, compact ? ghostWindow[13] : parsedFidelity.uhpFold);
+    if (fold) (compact ? base : parsedFidelity).uhpFold = fold;
+    else if (!compact) delete parsedFidelity.uhpFold;
     Object.assign(base, imageCoverage(ghostWindow[6], ghostWindow[7]));
     if (Number.isSafeInteger(ghostWindow[8]) && ghostWindow[8] >= 0) base.blankProbes = ghostWindow[8];
     if (compact) Object.assign(base, dyeSampling({
@@ -1112,6 +1138,7 @@ export function inputTimingSummary({ inputToHandoffMs, inputToShownMs }) {
 }
 
 export function formatEpisodeMarkdown(ep) {
+  const fold = describeUhpFold(ep.fidelity?.uhpFold ?? ep.uhpFold);
   const timing = presentationSummary(ep);
   const inputTiming = inputTimingSummary(ep);
   const samples = ep.stood?.presentation?.samples || [];
@@ -1180,6 +1207,7 @@ export function formatEpisodeMarkdown(ep) {
     `- **Actions:** primary=\`${ep.primaryAction || '-'}\`, all=[${(ep.actions || []).join(', ')}]`,
     '',
     '## Fidelity, Pops & Quality',
+    ...(fold ? ['- **Half-plane edges** · ' + fold] : []),
     ...(ep.fidelity?.droppedComparisons ? [`- **Incomplete GPU coverage.** ${ep.fidelity.droppedComparisons} comparisons were lost.`] : []),
     ...(ep.fidelity?.blankProbes > 0 ? [`- Blank readings in ${ep.blankFrames} of ${ep.fidelity.blankProbes} probes.`] : []),
     ...(ep.fidelity?.dyeFootprintCssPx || ep.fidelity?.peakDyeFootprintCssPx

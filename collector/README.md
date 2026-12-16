@@ -217,6 +217,20 @@ Compact episodes expose both footprint fields at the top level. They also keep
 `regionPpt` and `peakRegionPpt` from the full episode's `fidelity` object.
 Those fields measure backing pixels per dye texel by region. Peaks can occur
 on different frames. A large spacing alone cannot establish visible blur.
+
+For Jets and Fluid on the upper half-plane, `fidelity.uhpFold` records the
+worst edge sample among `views` sampled frames. On each side the CPU checks
+`n` sites. The counts `left` and `right` say how many sites needed more
+than `limit` reflections. The total `unknown` counts unresolved sites across
+both sides. `periodPx` is the horizontal period in CSS pixels used for that
+frame, or zero for direct folding. Compact rows expose `uhpFold` at the top
+level. The agent keeps these values in `metrics.uhpFold`.
+
+When a frame was drawn and Pattern was visible, a positive left or right
+count appears in Issues, including episodes without a skip or pop. Unknown
+sites alone do not create a warning. A missing sample says nothing about
+coverage. This geometry estimate cannot confirm missing ink on the screen.
+
 When a positive pop total exceeds the length of the stored event array,
 `popsOmitted` reports the difference even on a compact read. An unnamed
 event still occupies a slot. Missing or malformed arrays supply no estimate.

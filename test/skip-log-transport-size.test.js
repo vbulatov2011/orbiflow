@@ -150,6 +150,10 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       startUrlHash: '#k=3333&z=1', url: '#k=3333&z=2', playing: true, actions: ['play'], ghostSamples: 2, ghostFrames: 1,
       generatorMarks: { samples: 2, drawn: 1, empty: 1, sharp: 1, exposed: 0, ghostFrames: 1 } });
     ep.device = { ...ep.device, vp: '900x600', dpr: 2 };
+    if (ep.print === 'jets') {
+      ep.chart = 'uhp';
+      ep.fidelity.uhpFold = { n: 10, left: 5, right: 3, unknown: 2, periodPx: 0, limit: 28, views: 4 };
+    }
     // A later gesture can supply a peak even when the first never drew.
     // Explicit null peaks must not turn into first-draw values on retry.
     const timing = reason === 'request' ? {
@@ -200,6 +204,7 @@ test('timing and visual coverage survive both metadata fallbacks for upload and 
       assert.equal(full.fidelity.peakDyeFootprintCssPx, 2.112);
       assert.deepEqual(full.fidelity.regionPpt, ep.fidelity.regionPpt);
       assert.deepEqual(full.fidelity.peakRegionPpt, ep.fidelity.peakRegionPpt);
+      if (ep.print === 'jets') assert.deepEqual(daily.uhpFold, ep.fidelity.uhpFold);
       for (const key of ['skipMeter', 'cutBands', 'jetMotion', 'patternViewportFits', 'surfaceViewportFits',
         'surfaceAliasQueued', 'surfaceAliasChecks', 'surfaceAliasRisks']) assert.deepEqual(daily[key], coverage[key], key);
       assert.equal(daily.loadContext.cpuPeak, 'serious');

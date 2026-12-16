@@ -3,6 +3,7 @@
 import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { sampleKey } from './visual-samples.js';
 import { regionReadings } from './region-ppt.js';
+import { readUhpFold } from './uhp-fold.js';
 import { MAX_TOUCH_POINTS } from '../collector/src/touch-path.js';
 
 import {
@@ -99,7 +100,9 @@ function trimEpisode(json, limit, reason) {
       tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
       play: d.play, surface: d.surface, cutBands: d.cutBands };
-    const fidelity = regionReadings(raw.fidelity);
+    let fidelity = regionReadings(raw.fidelity);
+    const fold = readUhpFold(raw.fidelity?.uhpFold);
+    if (fold) (fidelity ??= {}).uhpFold = fold;
     out = { ...scalars(out), ...legacyInput, ...(fidelity && { fidelity }), stood: raw.stood, generatorMarks: raw.generatorMarks,
       actions: raw.actions, causes: raw.causes, device: raw.device,
       diagnostics: { ...scalars(d), ...input, ...readings, transportTrim: trim } };

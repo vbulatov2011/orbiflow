@@ -5,13 +5,14 @@ import { describeTcTabs, readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.m
 import { describeCameraResponse } from '../../tools/jerk-daily/lib/camera-response.mjs';
 import { describeCutBands, readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
+import { describeUhpFold } from '../../src/uhp-fold.js';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, BAND_FIELDS, GROUND_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
-import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
+import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter, uhpFoldForView, UHP_FOLD_FIELDS } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -1155,6 +1156,10 @@ function csvCell(val) {
   return s;
 }
 
+function halfPlaneFold(ep) {
+  return uhpFoldForView(ep.view ?? ep, ep.metrics?.uhpFold ?? ep.fidelity?.uhpFold ?? ep.uhpFold);
+}
+
 export function episodesToCsv(episodes) {
   const loadKeys = ['logicalCores', 'memoryGiB', 'cpuStatus', 'cpuPeak', 'cpuLast', 'cpuAgeMs', 'cpuUpdates',
     'lagSamples', 'lagMaxMs', 'lagLate', 'longTaskSupported', 'longTaskTotalMs'];
@@ -1173,6 +1178,7 @@ export function episodesToCsv(episodes) {
     ...BAND_FIELDS.map(k => 'jetMotion.bands.' + k),
     ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
+    ...UHP_FOLD_FIELDS.map(k => 'uhpFold.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
     'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
     'playSubmitMs', 'cameraResponse.kind', 'cameraResponse.actualMs', 'cameraResponse.ms',
@@ -1180,6 +1186,7 @@ export function episodesToCsv(episodes) {
   ];
   const lines = [headers.join(',')];
   for (const ep of episodes) {
+    const fold = halfPlaneFold(ep);
     lines.push([
       ep.id,
       ep.ts,
@@ -1253,6 +1260,7 @@ export function episodesToCsv(episodes) {
       ...BAND_FIELDS.map(k => ep.jetMotion?.bands?.[k] ?? ''),
       ...GROUND_FIELDS.map(k => ep.jetMotion?.ground?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
+      ...UHP_FOLD_FIELDS.map(k => fold?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
       ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
@@ -1335,6 +1343,7 @@ function formatAgentEpisode(ep, baseUrl) {
   const shutter = sanitizeGhostShutter(ep.ghostMovingFrames ?? ep.fidelity?.ghostMovingFrames,
     ep.ghostShutterFrames ?? ep.fidelity?.ghostShutterFrames, ghostSamples);
   const generatorMarks = sanitizeGeneratorMarks(ep.generatorMarks ?? ep.fidelity?.generatorMarks, { ghostFrames, ghostSamples });
+  const uhpFold = halfPlaneFold(ep);
   return {
     id,
     ...(ep.producer ? { producer: ep.producer } : {}),
@@ -1402,6 +1411,7 @@ function formatAgentEpisode(ep, baseUrl) {
       ...(Number.isInteger(ghostFrames) ? { ghostFrames } : {}),
       ...(Number.isInteger(ghostSamples) ? { ghostSamples } : {}),
       ...(generatorMarks ? { generatorMarks } : {}),
+      ...(uhpFold && { uhpFold }),
       ...((ep.ghostLostDetail ?? ep.fidelity?.ghostLostDetail) === true ? { ghostLostDetail: true } : {}),
       ghostGrade: ep.ghostGrade || '',
       ghostStepPx: ep.ghostStepPx ?? 0,
@@ -1602,6 +1612,7 @@ export function buildAgentReport({
         simPpt: 'Physical screen pixels per coarse velocity/advection texel.',
         ghostMax: 'Modelled scrolling ghosting risk (>=0.40 moderate, >=0.70 severe). It estimates what could be visible.',
         ghostFrames: 'Samples crossing the risk threshold among ghostSamples for this window. Missing counts are unknown. ghostLostDetail flags incomplete evidence.',
+        uhpFold: 'Half-plane Jets or Fluid. The CPU estimates how many sites need extra reflections on the left and right. Each side has n sites. The worst frame supplies the counts, step limit and period in CSS pixels. A zero period means a direct fold. Unresolved sites are unknown. Visible gaps are unconfirmed.',
         generatorMarks: 'Motion samples with marks enabled. Drawn and empty count confirmed presence and absence of draw commands. Others are unknown. Sharp and exposed distinguish sharp overlays from marks blurred with the picture. Remaining draws had no shutter. ghostFrames counts risk among the sharp overlays. Commands alone cannot prove what appeared on screen.',
         ghostStepPx: 'Worst CSS-pixel displacement per frame step during scroll.',
         ghostCopies: 'Estimated visible stroboscopic ghost copies across ~55ms persistence window.',
@@ -1948,11 +1959,19 @@ function appendMotionEvidence(lines, episodes) {
 function visualPriority(ep) {
   const m = ep.metrics ?? ep;
   const d = ep.diagnostics ?? ep;
+  if (foldRisk(ep)) return 2;
   if (readTcTabs(d.tcTabs)?.jumps > 0 || readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return 2;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return 2;
   if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
   if (m.frames > 0 && sanitizeGeneratorMarks(m.generatorMarks ?? m.fidelity?.generatorMarks, m)?.empty > 0) return 2;
   return m.ghostMax >= 0.4 || [m.fidGrade, m.fidWorstGrade].some(g => g === 'soft' || g === 'blurry') ? 1 : 0;
+}
+
+function foldRisk(ep) {
+  const fold = halfPlaneFold(ep);
+  if (!fold || !(fold.left + fold.right) || !((ep.metrics ?? ep).frames > 0)) return false;
+  const v = ep.view ?? ep;
+  return v.visiblePanes === undefined ? !v.mode || v.mode === 'pattern' : ['pattern', 'both'].includes(v.visiblePanes);
 }
 
 function appendVisualMeasurements(lines, episodes = []) {
@@ -1971,6 +1990,7 @@ function appendVisualMeasurements(lines, episodes = []) {
     const { metrics: m, diagnostics: d, view, repro } = ep.metrics ? ep : formatAgentEpisode(ep, '');
     const parts = [];
     if (view.visiblePanes) parts.push(`panes=${view.visiblePanes}`);
+    if (foldRisk(ep)) parts.push(describeUhpFold(m.uhpFold));
     const bands = readCutBands(d.cutBands);
     if (bands?.jagged) parts.push(describeCutBands(bands));
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));

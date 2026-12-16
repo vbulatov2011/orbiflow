@@ -33,7 +33,7 @@ function api(t, cacheTtlMs = 0, onDb = null) {
       method: 'POST', headers: { 'Content-Type': 'text/plain;charset=UTF-8' }, body: JSON.stringify(body),
     } : {});
     const response = await worker.fetch(request, { DB: { prepare } });
-    const data = response.headers.get('content-type')?.startsWith('text/markdown')
+    const data = response.headers.get('content-type')?.startsWith('text/')
       ? await response.text() : await response.json();
     assert.equal(response.status, 200, JSON.stringify(data));
     return data;
@@ -140,6 +140,76 @@ test('compact, detail and export preserve the same dye sampling evidence for the
       assert.deepEqual(daily[key], value, 'daily ' + key);
     }
   }
+});
+
+test('half-plane edge estimates survive ingestion and flag only measured risks without creating events', async t => {
+  const request = api(t);
+  const direct = { n: 15, left: 5, right: 3, unknown: 2, limit: 28, periodPx: 0, views: 4 };
+  const wrapped = { ...direct, periodPx: 30.81, left: 0, right: 0, unknown: 0 };
+  const right = { ...wrapped, right: 2 };
+  const unresolved = { ...wrapped, unknown: 30 };
+  const cases = [
+    { fidelity: { uhpFold: { ...direct, discard: true } }, diagnostics: { prevView: { visiblePanes: 'surface' } } },
+    { uhpFold: right, print: 'fluid', diagnostics: { visiblePanes: 'both' } },
+    { uhpFold: wrapped }, { uhpFold: unresolved },
+    { uhpFold: direct, diagnostics: { visiblePanes: 'surface' } },
+    { uhpFold: direct, diagnostics: { visiblePanes: 'mixed' } },
+    { uhpFold: direct, mode: 'surface' },
+  ];
+  const expected = [direct, right, wrapped, unresolved, direct, direct, direct];
+  const { ids } = await request('ingest', { episodes: cases.map((patch, i) => ({ ...episode, ts: now - 50 - i, ...patch })) });
+  assert.equal(ids.length, cases.length);
+  for (const path of ['episodes?compact=1', 'episodes', 'export?format=json']) {
+    const { episodes } = await request(path);
+    assert.equal(episodes.length, cases.length);
+    for (const [i, ep] of episodes.entries()) {
+      check(ep, { skips: 0, pops: 0, anomalyCount: 0 });
+      assert.deepEqual((ep.fidelity ?? ep).uhpFold, expected[i]);
+      assert.deepEqual(slim(ep, {}).uhpFold, expected[i]);
+    }
+  }
+  for (const compact of [0, 1]) {
+    const { episodes } = await request('episodes?onlyIssues=1&compact=' + compact);
+    assert.deepEqual(episodes.map(x => x.id), ids.slice(0, 2));
+  }
+  const agent = await request('agent?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.metrics.uhpFold), [direct, right]);
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  assert.deepEqual((await request('episodes/' + ids[0])).fidelity.uhpFold, direct);
+  for (const path of ['episodes/' + ids[0] + '?format=md', 'agent?format=md', 'export?format=md']) {
+    const md = await request(path);
+    assert.match(md, /left 5\/15, right 3\/15, unknown 2 · direct fold/);
+    assert.match(md, /Visible gaps unconfirmed/);
+  }
+  assert.match(await request('episodes/' + ids[2] + '?format=md'), /left 0\/15, right 0\/15, unknown 0 · period 30\.81 CSS px/);
+  const [header, data] = (await request('export?format=csv')).split('\n');
+  const columns = header.split(','), row = data.split(',');
+  for (const [name, value] of Object.entries(direct)) assert.equal(row[columns.indexOf('uhpFold.' + name)], String(value));
+});
+
+test('invalid or mismatched half-plane measurements cannot turn into clean readings or quiet issues', async t => {
+  let db;
+  const request = api(t, 0, value => { db = value; });
+  const fold = { n: 3, left: 2, right: 1, unknown: 0, limit: 40, periodPx: 27.3, views: 1 };
+  const invalid = [{ n: 0 }, { n: 49 }, { left: true }, { left: 4 }, { right: -1 }, { unknown: 4 },
+    { periodPx: 32769 }, { views: null }, { limit: '40' }, { limit: 49 }];
+  const cases = [{}, { uhpFold: fold, chart: 'disc' }, { uhpFold: fold, print: 'scrolls' },
+    ...invalid.map(patch => ({ fidelity: { uhpFold: { ...fold, ...patch } } }))];
+  const { ids } = await request('ingest', { episodes: cases.map((patch, i) => ({ ...episode, ts: now - 50 - i, ...patch })) });
+  assert.equal(ids.length, cases.length);
+  const absent = async () => {
+    for (const compact of [0, 1]) {
+      const { episodes } = await request('episodes?compact=' + compact);
+      assert.equal(episodes.length, cases.length);
+      for (const ep of episodes) assert.equal((ep.fidelity ?? ep).uhpFold, undefined);
+      assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes, []);
+    }
+  };
+  await absent();
+  // Exercise old rows independently of the current ingest sanitizer.
+  const update = db.prepare('UPDATE episodes SET fidelity_json=? WHERE id=?');
+  for (const [i, patch] of cases.entries()) update.run(JSON.stringify({ uhpFold: patch.uhpFold ?? patch.fidelity?.uhpFold }), ids[i]);
+  await absent();
 });
 
 test('compact dye sampling leaves missing and malformed historical readings unknown', async t => {

@@ -1,5 +1,6 @@
 // skip-log.js — zero-UI smooth & skip telemetry recorder for Orbiflow.
 
+import { readUhpFold } from './uhp-fold.js';
 import {
   SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
   METRIC_VERSION, INTERACTION_ACTIONS, paneForAction, PRIMARY_CAUSES,
@@ -577,7 +578,7 @@ export function createSkipLogger(deps = {}) {
     const hasRealTrace = episodeTrace.some((step) => !entryTraceSteps.has(step));
     const hasRealPendingData = deltaSk > 0 || deltaPo > 0 || hasLateStart(st) || recentActions.length > 0 || hasRealTrace
       || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0
-      || hasPendingVisualEvidence(fid) || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
+      || hasPendingVisualEvidence(fid, deltaF) || hasUiEventInEpisode || episodeJsErrors > 0 || episodeLongTasks > 0;
     const canDropStrayFrames = allowDropSubThresholdFrames && deltaF > 0 && deltaF < 10;
     if (!hasRealPendingData && (deltaF === 0 || canDropStrayFrames) && !hasDrawGap(deltaF) && !pendingPresentationIssue() && !hasCounterCompletion()) {
       if (canDropStrayFrames) {
@@ -653,7 +654,16 @@ export function createSkipLogger(deps = {}) {
   const resetRingCursor = (c) => { c.idx = 0; c.serial = -1; c.idSerial = 0; };
   // The tracker evicts the oldest entry after 24 anomalies. A full ring
   // can change while its length stays constant, even with zero new draws.
-  function hasPendingVisualEvidence(fid, reset = false) {
+  function foldEvidence(fid, view, panes) {
+    if (!fid?.uhpFold || view?.chart !== 'uhp' || !['jets', 'fluid'].includes(view.print) ||
+        (panes !== 'pattern' && panes !== 'both')) return null;
+    return readUhpFold(fid.uhpFold);
+  }
+
+  function hasPendingVisualEvidence(fid, frames, reset = false, view = boundView ?? currentView) {
+    // A short visit can show the missing tiles without a skip or pop.
+    const fold = frames > 0 && foldEvidence(fid, view, measuredPanes ?? startPanes);
+    if (fold && (fold.left || fold.right || fold.unknown)) return true;
     // The delayed mesh check can arrive after the last draw and input.
     if (fid?.cutBands?.checked > 0 || fid?.surfaceAliasRisks > 0) return true;
     if (episodeExtraAnomalies.length) return true;
@@ -959,7 +969,7 @@ export function createSkipLogger(deps = {}) {
       const deltaFrames = (syncGenReset || frames < lastReportedFrames) ? frames : frames - lastReportedFrames;
       const deltaSkips = (syncGenReset || skips < lastReportedSkips) ? skips : skips - lastReportedSkips;
       const deltaPops = (fidGenReset || popsNow < lastReportedPops) ? popsNow : popsNow - lastReportedPops;
-      const hasEvidence = hasPendingVisualEvidence(fid, fidGenReset);
+      const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, fidGenReset);
       let hasGhosting = false;
       if (typeof deps.getGhostWindowMax === 'function') {
         const gwPeek = readGhostWindow(true);
@@ -1107,7 +1117,7 @@ export function createSkipLogger(deps = {}) {
     const openMotions = gestureCapture.openPointerMotions();
     for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
-    const hasEvidence = hasPendingVisualEvidence(fid);
+    const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, false, view);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const skipMeter = tryCall(deps.getSkipMeter);
     const keepCounterWait = !viewOverride && !skipReset && !paused && !isHidden() &&
@@ -1405,6 +1415,8 @@ export function createSkipLogger(deps = {}) {
     // ui is the live UI at flush. The measurements belong to the view
     // being left, which can differ from that UI on a tab or guest change.
     const visiblePanes = measuredPanes ?? (viewOverride ? startPanes : readPanes());
+    const fold = deltaFrames > 0 && foldEvidence(fidForEpisode, view, visiblePanes);
+    if (fold) fidelitySummary.uhpFold = fold;
     const viewport = measuredViewport ?? (viewOverride ? startViewport : deviceViewport());
     if (visiblePanes !== undefined) diagnostics.visiblePanes = visiblePanes;
     if (view.surfaceView) diagnostics.surfaceView = view.surfaceView;
@@ -1849,7 +1861,7 @@ export function createSkipLogger(deps = {}) {
       const hasActionsOrTrace = recentActions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || openSwipe !== null || episodeTierEvents.length > 0 || currentView.playing || hasUiEventInEpisode;
       // A short gesture can change the picture before the usual visit threshold.
       const moved = openSwipe || episodeSwipes.length || measuredMovement(gestureCapture.openPointerMotions());
-      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue() || hasCounterCompletion()) {
+      if (moved || deltaSkips > 0 || deltaPops > 0 || hasPendingVisualEvidence(fid, deltaFrames, fidGenReset) || episodeTierEvents.length > 0 || hasDeltaGhost || deltaFrames >= 10 || hasUiEventInEpisode || (elapsed >= 1500 && hasActionsOrTrace) || hasLateStart(st) || hasDrawGap(deltaFrames) || pendingPresentationIssue() || hasCounterCompletion()) {
         flush(reason, { ...leavingView, tier: next.tier ?? leavingView.tier });
       } else {
         clearTimers(); syncCursors(st, fid);

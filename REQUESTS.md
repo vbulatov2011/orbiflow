@@ -20235,3 +20235,19 @@ See n-1215-172220-1 above for the original half-plane observation and the absenc
 - Principle 11. Mini passed 175 focused checks and a 62-check subset after the wording edit. No physical Pixel, iPad, M5, Safari or nightly run. Changed daily device code requires renewed approval.
 
 **Waiting for his look** · [Half-plane report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-172220-1)
+
+## Tue 15 Dec 2026 · Hub #179 · Measuring lost repeats at both edges
+
+> why can I zoom out in this view, And it doesn't repeat infinitely. Is that a problem with rendering?
+
+Follow-up to n-1215-172220-1 at about 17:22. No confirmed original episode. The earlier change in dfb064ae restored repeated tiles for the aligned cusp. This adds a way to see whether the renderer's reflection budget still runs out. An unfinished walk or an inconclusive reading survives even in a one-frame visit with no skips. The tracker requests the missing measurement and keeps the original observation open.
+
+- Principle 0. Covered upper half-plane Jets and Fluid, including Pattern beside Shape. Compared both edges with a longer reference walk across nine screen profiles.
+- Principle 3. Followed the period used for the cached coordinates, shutter and direct draw. Checked loss of the period after a quick turn. CPU geometry cannot prove what appeared on the GPU.
+- Principle 4. Used ten locations per edge at five heights, measured from the visible viewport in CSS pixels.
+- Principle 7. Preserved one complete sample through transport, the collector, export and daily report. Kept unknowns separate from zeros and historical verdicts unchanged.
+- Principle 8. Limited periodic sampling to four times a second plus a throttled check on loss of the period. No GPU readback. Mini CPU spot checks took under 0.01 ms per sample on average for the reported pose.
+- Principle 10. With the old direct fold the Pixel 10 profile exceeded its budget at 5 of 10 sites per side. With period reduction it exceeded the budget at zero. Guarded Chromium captured all 20 sites in Pixel 10 Jets and laptop Fluid with no overruns or unknowns.
+- Principle 11. On the mini, 591 distinct focused checks passed after corrections and 31 checks passed across four browser sections. Inspected the expanded tracker on mobile and laptop layouts. No full gate, physical Pixel, iPad, M5, Safari or nightly run. The daily device code requires renewed approval before the next device run.
+
+**Waiting for his look** · [Reported half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535) · [Daily report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-172220-1)

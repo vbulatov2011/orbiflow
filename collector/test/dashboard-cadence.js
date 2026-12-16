@@ -123,6 +123,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
+      uhpFold: { n: 15, left: 2, right: 0, unknown: 1, limit: 28, periodPx: 30.81, views: 3 },
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
       stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
   ];
@@ -132,6 +133,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.uhpFold) {
+      const { uhpFold, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, fidelity: { uhpFold } } });
+    }
     if (ep?.tcTabs) {
       const { tcTabs, ...fields } = ep;
       return route.fulfill({ json: { ...fields, diagnostics: { tcTabs } } });
@@ -414,11 +419,17 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       await close();
     }
     assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
+    assert.match(await row(18901).textContent(), /Half-plane fold risk · 2\/30/);
     await open(18901);
+    const fold = page.locator('#inspector-uhp-fold');
+    assert.match(await fold.textContent(), /left 2\/15, right 0\/15, unknown 1 · period 30\.81 CSS px · worst of 3 sampled frames/);
+    assert.match(await fold.textContent(), /Visible gaps unconfirmed/);
+    await checkFits(fold);
     assert.match(await estimate.textContent(), /17 of 18 skips were attributed to GPU work.*visible skips are unconfirmed/);
     assert.deepEqual(await panel.locator('.cadence-bins b').allTextContents(), ['1', '0', '244', '0', '1']);
     await close();
     await open(208);
+    assert.equal(await fold.count(), 0);
     assert.equal(await panel.count(), 0);
     assert.equal(await estimate.count(), 1);
     await close();

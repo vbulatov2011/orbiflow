@@ -319,7 +319,7 @@ message says so.
   - The device code is `DEVICE_PATHSPEC` in `lib/lab/approval.mjs`: `tools/jerk-daily` apart from `test/`,
     `fixtures/`, this README, `CONTRACT.md` and the mini's own lab files (`lab/mini-lab.sh`, `lab/mini-result.mjs`,
     `lab/play4x.mjs`), plus `tools/sync-android.mjs` and the files it imports, and the page's files a device run loads
-    into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js` and `src/region-ppt.js`. `test/night.test.mjs` fails
+    into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js`, `src/region-ppt.js` and `src/uhp-fold.js`. `test/night.test.mjs` fails
     when a device run loads a file outside that list.
   - Before any device run, the code checks that this code is the approved commit's. Otherwise every device is refused:
     "the device code differs from the approved commit".

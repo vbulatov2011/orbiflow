@@ -1,5 +1,20 @@
 import { regionReadings } from '../../../src/region-ppt.js';
+import { readUhpFold, describeUhpFold } from '../../../src/uhp-fold.js';
 import { patternPane } from './surface-view.mjs';
+
+export function uhpFoldView(e) {
+  return e?.chart === 'uhp' && ['jets', 'fluid'].includes(e.print) && patternPane(e);
+}
+
+// A budget overrun is a reason to inspect a drawing. Even complete
+// geometric coverage cannot say whether dye reached the display.
+export function uhpFoldReading(e) {
+  if (!uhpFoldView(e) || !Number.isSafeInteger(e.frames) || e.frames <= 0) return;
+  const m = readUhpFold(e.uhpFold ?? e.fidelity?.uhpFold);
+  if (!m) return;
+  const detail = describeUhpFold(m) + (e.jetsZoomChanged ? ' Zoom changed during the recording.' : '');
+  return { detail, review: m.left + m.right > 0, incomplete: m.unknown > 0 };
+}
 
 // Context for an existing reading only. Each region can reach its
 // peak in a different frame. Never infer a blur from the spacings.
