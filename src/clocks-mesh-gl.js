@@ -116,8 +116,9 @@ function makeRenderer(gl) {
   function prepare(width, height) {
     if (width !== w || height !== h) {
       w = width; h = height; drawn = false;
+      const msaa = w * h > 5_000_000 ? 2 : 4;
       gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
-      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, gl.RGBA8, w, h);
+      gl.renderbufferStorageMultisample(gl.RENDERBUFFER, msaa, gl.RGBA8, w, h);
       gl.bindFramebuffer(gl.FRAMEBUFFER, ms);
       gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, rb);
       ready = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;

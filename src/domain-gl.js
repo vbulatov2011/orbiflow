@@ -1643,9 +1643,9 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
       gl.uniform1i(u.uLineInk, lines ? 2 : 0);
       if (lines) gl.uniform2f(u.uLineLaw, lines.law[0], lines.law[1] * Math.max(1, p.zoom || 1));
     }
-    held.forEach((tex, i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, tex); });
+    for (let i = 0; i < held.length; i++) { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, held[i]); }
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    held.forEach((_, i) => { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, null); });
+    for (let i = 0; i < held.length; i++) { gl.activeTexture(gl.TEXTURE1 + i); gl.bindTexture(gl.TEXTURE_2D, null); }
     if (held.length) gl.activeTexture(gl.TEXTURE0);
   }
 
@@ -2007,25 +2007,36 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     if (isH) psoWarmedH = true; else psoWarmedE = true;
     const cw = Math.max(2, gl.canvas ? gl.canvas.width : 2);
     const ch = Math.max(2, gl.canvas ? gl.canvas.height : 2);
-    beginDomainDrawState(null, cw, ch, false, entry.tex);
-    gl.bindVertexArray(emptyVao);
-    if (isH) {
-      mat3Buf.set(WARM_I3);
-      submitDomainHPass(domain, entry, {
-        chartId: 0, y0: 2, S: 1, cosA: 1, sinA: 0, cx: 1, cy: 1, Rpx: 1, fboDpr: 1,
-        W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, dstLinear: 0.0, opaqueRim: 0.0,
-        groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false, permD: WARM_PERM,
-        inkBasisD: null, dark: false,
-      });
-    } else {
-      submitDomainEPass(domain, entry, {
-        cx: 1, cy: 1, scaleE: 1, chartId: 0, projR: 0, stereoR: 0, Rpx: 1, fboDpr: 1,
-        riemannView: WARM_I3, W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, Vi: WARM_VI,
-        dstLinear: 0.0, groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false,
-        permD: WARM_PERM, dark: false,
-      });
+    const submitWarm = (fbo, w, h, dstLinear) => {
+      beginDomainDrawState(fbo, w, h, false, entry.tex);
+      gl.bindVertexArray(emptyVao);
+      if (isH) {
+        mat3Buf.set(WARM_I3);
+        submitDomainHPass(domain, entry, {
+          chartId: 0, y0: 2, S: 1, cosA: 1, sinA: 0, cx: 1, cy: 1, Rpx: 1, fboDpr: 1,
+          W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, dstLinear, opaqueRim: 0.0,
+          groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false, permD: WARM_PERM,
+          inkBasisD: null, dark: false,
+        });
+      } else {
+        submitDomainEPass(domain, entry, {
+          cx: 1, cy: 1, scaleE: 1, chartId: 0, projR: 0, stereoR: 0, Rpx: 1, fboDpr: 1,
+          riemannView: WARM_I3, W: 2, H: 2, invPxScaleX: 1, invPxScaleY: 1, Vi: WARM_VI,
+          dstLinear, groundLin: WARM_GLIN, groundSrgb: WARM_GSRGB, colorSym: false,
+          permD: WARM_PERM, dark: false,
+        });
+      }
+      gl.disable(gl.SCISSOR_TEST);
+    };
+    if (!(chainGL && typeof chainGL.isActive === 'function' && chainGL.isActive())) {
+      submitWarm(null, cw, ch, 0.0);
     }
-    gl.disable(gl.SCISSOR_TEST);
+    // Warm the SRGB8_ALPHA8 offscreen blur target format too so first motion never pays a Metal PSO compile.
+    const blurTarget = chainGL && typeof chainGL.getBlurTarget === 'function' ? chainGL.getBlurTarget(cw, ch, 0) : null;
+    if (blurTarget && blurTarget.sharpFbo && blurTarget.sharpSrgb) {
+      submitWarm(blurTarget.sharpFbo, blurTarget.w || cw, blurTarget.h || ch, 1.0);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    }
     gl.bindVertexArray(null);
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
@@ -2035,10 +2046,10 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     const domain = resolveDomain(opts);
     if (!canRenderDomainGL(opts, { gl, chainGL, domain })) return false;
     const bakeSize = resolvedBakeSize(opts);
-    const entry = getOrBakeEntry(opts, domain, bakeSize);
-    if (!entry) return false;
+    const baked = getOrBakeEntry(opts, domain, bakeSize);
+    if (!baked || !baked.entry) return false;
     const emptyVao = chainGL && typeof chainGL.getEmptyVao === 'function' ? chainGL.getEmptyVao() : null;
-    warmScreenPso(domain, entry, emptyVao);
+    warmScreenPso(domain, baked.entry, emptyVao);
     return true;
   }
 

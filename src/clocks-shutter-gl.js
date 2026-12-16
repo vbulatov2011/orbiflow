@@ -241,6 +241,7 @@ export function createClocksShutter(under) {
     cv.addEventListener('webglcontextlost', (e) => { e.preventDefault(); dead = true; gl = null; shown = false; cv.hidden = true; overlayTex = null; overlayTexW = 0; overlayTexH = 0; if (fence) fence.onContextLost(); });
     return true;
   }
+  const DEFAULT_AXIS = [0, 0, 1];
   const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } };
   function prepare(w, h, mesh = false) {
     if (!(w >= 2 && h >= 2) || !init()) return false;
@@ -353,7 +354,7 @@ export function createClocksShutter(under) {
     gl.uniform2f(loc.uPixels, w, h);
     gl.uniform3f(loc.uGeom, o.geom[0], o.geom[1], o.geom[2]);
     gl.uniform1i(loc.uMode, o.mode);
-    const ax = o.axis || [0, 0, 1];
+    const ax = o.axis || DEFAULT_AXIS;
     gl.uniform3f(loc.uAxis, ax[0], ax[1], ax[2]);
     gl.uniform2f(loc.uSlide, o.slide ? o.slide[0] : 0, o.slide ? o.slide[1] : 0);
     const taps = Math.max(1, Math.min(96, Math.round(o.taps || 8)));
@@ -409,6 +410,32 @@ export function createClocksShutter(under) {
     return !mesh || warmClockMesh(gl, target, w, h);
   }
   /** The moving picture once, onto the shutter's own source, while nothing of it shows; on a globe with the target between a long turn's two passes. */
-  const rehearse = (w, h, paintMesh, globe = false) => !shown && prepare(w, h, true) && (!globe || prepareShort(w, h)) && paintMesh(gl, target, w, h);
+  function rehearse(w, h, paintMesh, globe = false) {
+    if (shown || !prepare(w, h, true) || (globe && !prepareShort(w, h)) || !paintMesh(gl, target, w, h)) return false;
+    if (typeof gl.scissor === 'function' && gl.SCISSOR_TEST !== undefined) {
+      // Compile and execute FRAG's GPU pipeline during idle turn 3 (cv stays hidden) so first motion never stalls.
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.viewport(0, 0, w, h);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, 0, 1, 1);
+      gl.useProgram(prog);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(loc.uTex, 0);
+      gl.uniform2f(loc.uSize, w, h);
+      gl.uniform2f(loc.uPixels, w, h);
+      gl.uniform3f(loc.uGeom, 0.5 * w, 0.5 * h, 0.4 * Math.min(w, h));
+      gl.uniform1i(loc.uMode, globe ? 0 : 3);
+      gl.uniform3f(loc.uAxis, 0, 0, 1);
+      gl.uniform2f(loc.uSlide, 0, 0);
+      gl.uniform1i(loc.uPass, 0);
+      gl.uniform1f(loc.uSoft, 0);
+      gl.uniform1f(loc.uAngle, 0.01);
+      gl.uniform1f(loc.uTaps, 6);
+      gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.disable(gl.SCISSOR_TEST);
+    }
+    return true;
+  }
   return { blur, warm, rehearse, hide, getGpuMetrics, passes: () => passes, moments: () => moments, isShown: () => shown, canvas: () => cv };
 }

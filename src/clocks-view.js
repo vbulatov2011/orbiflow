@@ -557,13 +557,23 @@ export function createClocksView(deps) {
     return { toPicM: V, toPieceM: Vi, toPic: (x) => apply3(V, x), toPiece: (p) => apply3(Vi, p) };
   }
 
+  const slidPool = [], itemPool = [];
   /** The arrays of points of a layout that is done with, for the next one to use. */
   function giveBack(L) {
-    if (L) for (const lists of [L.items, L.flats, ...L.faint]) for (const list of lists) for (const it of list || []) for (const a of [it.pts, it.pts3]) {
-      if (!a) continue;
-      let b = spare.get(a.length);
-      if (!b) spare.set(a.length, (b = []));
-      if (b.length < 4000) b.push(a);
+    if (!L) return;
+    if (L.slid) for (let i = 0; i < L.slid.length; i++) {
+      const list = L.slid[i];
+      if (!list) continue;
+      for (let j = 0; j < list.length && slidPool.length < 4000; j++) slidPool.push(list[j]);
+    }
+    for (const lists of [L.items, L.flats, ...L.faint]) for (const list of lists) for (const it of list || []) {
+      for (const a of [it.pts, it.pts3]) {
+        if (!a) continue;
+        let b = spare.get(a.length);
+        if (!b) spare.set(a.length, (b = []));
+        if (b.length < 4000) b.push(a);
+      }
+      if (!it.pts3 && !it.cells && itemPool.length < 4000) { it.pts = null; it.runs = null; itemPool.push(it); }
     }
   }
 
@@ -619,12 +629,27 @@ export function createClocksView(deps) {
     // (a copy's matrix in the picture: the picture's matrix times the copy's, with nothing made on the way)
     const inPic = (M) => { for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j]; return PM; };
     const travelBefore = kind === 'H' && deps.cameraTravel ? deps.cameraTravel() : null, popsBefore = pops;
+    const isHypDisc = kind === 'H' && disc.chart === 'disc';
     if (!sameViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy)) {
       const pv = typeof disc.paintView === 'function' ? disc.paintView() : null;
       const midX = pv ? pv.cx : W / 2, midY = pv ? pv.cy : H / 2, rpx = pv ? pv.Rpx : 0;
       copiesPose = saveViewPose(copiesPose, W, H, zoom, chartKey, T, ox, oy);
-      const stand = W + '|' + H + '|' + zoom + '|' + chartKey + '|' + midX.toFixed(1) + '|' + rpx.toFixed(1);
+      // In the Poincaré disc, reuse the walked copy neighborhood across moderate zoom/pan steps
+      // within the WALK_PAD / WALK_LEAST margin instead of rewalking 2400 copies on every wheel tick.
+      const stand = isHypDisc
+        ? W + '|' + H + '|' + chartKey
+        : W + '|' + H + '|' + zoom + '|' + chartKey + '|' + midX.toFixed(1) + '|' + rpx.toFixed(1);
       let again = !walked || walked.stand !== stand || walked.set !== set;
+      if (!again && isHypDisc) {
+        const zPrev = walked.zoom || 1;
+        if ((zPrev < 4 && zoom >= 4) || (zPrev >= 4 && zoom < 4)) again = true;
+        else if (zoom > zPrev && zoom / zPrev >= 1.35) again = true;
+        else if (zoom < zPrev) {
+          const outLimit = 1 + Math.min(0.25, (0.5 * REWALK_PX) / Math.max(100, walked.rpx || rpx || 300));
+          if (zPrev / Math.max(1e-6, zoom) >= outLimit) again = true;
+        }
+        if (!again && Math.hypot(midX - (walked.midX ?? midX), midY - (walked.midY ?? midY)) > REWALK_PX) again = true;
+      }
       const walkBasePad = C.uhp ? UHP_PAD : WALK_PAD, rewalkLim = C.uhp ? UHP_REWALK : REWALK_PX;
       if (!again && walked.ref) {
         const s0 = disc.toScreen(fix0(kind, F.toPic(walked.ref)));
@@ -708,7 +733,7 @@ export function createClocksView(deps) {
           const places = walkPlaces(W, H, limb);
           // The controls can leave the disc well to one side. Start at
           // the same centre used to measure travel, even with a pane open.
-          if (C.rim) places[0] = [midX, midY];
+          if (C.rim || pv) places[0] = [midX, midY];
           // At strong zoom a single tile can exceed the viewport; also seed the viewport corners
           // so any neighbouring scroll intruding at an edge is reached directly without vanishing.
           if (!limb && (disc.zoom || 1) >= 4) {
@@ -729,7 +754,7 @@ export function createClocksView(deps) {
         const cam = kind === 'H' && deps.cameraMark ? deps.cameraMark() : null;
         // (on the plane as it lies every copy is one size, and a size to go by would leave out all of them at once: in a
         // picture under 370 px the finest wallpapers had no scroll at all at the least zoom. The walk stops at the farthest there)
-        walked = { stand, set, ref, list, chartKey, cut: list.cut && !C.rigid ? CUT_ROOM * list.least : 0, toPic: Array.from(T), serial: cam ? cam.serial : 0 };
+        walked = { stand, set, ref, list, chartKey, zoom, midX, midY, rpx, cut: list.cut && !C.rigid ? CUT_ROOM * list.least : 0, toPic: Array.from(T), serial: cam ? cam.serial : 0 };
         if (kind === 'H' && (disc.chart === 'uhp' || disc.chart === 'band')) {
           // The horizon itself has no finite inverse. Step just inside
           // the chart, past the v = .004 numerical limit of unproject. (The band has one at its head as well.)
@@ -822,7 +847,8 @@ export function createClocksView(deps) {
       copyView = Array.from(T);
     }
     // (dots are gone by the least size drawn; where the walk stopped at MOST, by what it left out and some room)
-    const leastPx = Math.max(LEAST_PX, walked.cut || 0), dotFull = Math.max(DOT_FULL, 2.2 * leastPx);
+    const cutScale = (isHypDisc && walked.zoom > 0) ? Math.max(1, zoom / walked.zoom) : 1;
+    const leastPx = Math.max(LEAST_PX, (walked.cut || 0) * cutScale), dotFull = Math.max(DOT_FULL, 2.2 * leastPx);
 
     const tWalk = now();
     // -- where the scrolls stand on the screen: worked out once for a view, since they do not move while it stands
@@ -933,16 +959,18 @@ export function createClocksView(deps) {
         if (!C.pieces) {
           // ---- a scroll drawn whole: its outline carried to the screen, then one smooth curve through it
           // Use the finest outline (SCROLLS[0]) above 240 px on both 2D and WebGL so strong zoom matches across rest and motion.
-          const lod = px > 240 ? 0 : lodOf(px), src = set.bodies[lod], n = src.length, pts = take(2 * n);
-          let ok = true, done = false;
+          const lod = px > 240 ? 0 : lodOf(px), src = set.bodies[lod], n = src.length;
+          let ok = true, done = false, pts = null;
           if (px <= FIT_PX) {
             // A scroll that is not large: seven places of its frame are carried to the screen (CLOCK_NODES). The map of
             // the second order through the first six puts the seventh somewhere; where that is within FIT_TOL of where
             // the chart puts it, the outline goes by that map (a fifth to a twentieth of the points to carry), and
             // where it is not, point by point. On the flat plane the map is the chart itself.
+            const maxR2 = (0.25 * rim) * (0.25 * rim);
             for (let k = 0; k < 7 && ok; k++) {
-              if (C.put(P, set.nodes[k], o4) !== 1 || (k && Math.sqrt((o4[0] - f[0]) * (o4[0] - f[0]) + (o4[1] - f[1]) * (o4[1] - f[1])) > 0.25 * rim)) ok = false;
-              else { f[2 * k] = o4[0]; f[2 * k + 1] = o4[1]; }
+              if (C.put(P, set.nodes[k], o4) !== 1) { ok = false; break; }
+              if (k) { const dx = o4[0] - f[0], dy = o4[1] - f[1]; if (dx * dx + dy * dy > maxR2) { ok = false; break; } }
+              f[2 * k] = o4[0]; f[2 * k + 1] = o4[1];
             }
             if (ok) {
               const a = CLOCK_NODES[5][0], own = canonPoints()[lod], cx = CLOCK_NODES[6][0], cy = CLOCK_NODES[6][1];
@@ -958,15 +986,18 @@ export function createClocksView(deps) {
               // step, with no point of it carried here. Most of the scrolls of a fine tiling are such, hundreds in
               // a frame.
               if (miss <= FIT_TOL && px < SLID_PX && canon && Math.abs(co[3]) + Math.abs(co[4]) + Math.abs(co[5]) < SLID_BEND * px && Math.abs(co[9]) + Math.abs(co[10]) + Math.abs(co[11]) < SLID_BEND * px) {
-                const mat = { a: co[1], b: co[7], c: co[2], d: co[8], e: co[0], f: co[6] };
+                let sl = slidPool.length ? slidPool.pop() : null;
+                if (!sl) sl = { lod: 0, mat: { a: 0, b: 0, c: 0, d: 0, e: 0, f: 0 }, px: 0 };
+                sl.lod = lod; sl.px = px;
+                sl.mat.a = co[1]; sl.mat.b = co[7]; sl.mat.c = co[2]; sl.mat.d = co[8]; sl.mat.e = co[0]; sl.mat.f = co[6];
                 const path = laidIn(px).both;
-                if (path) path.addPath(canon[lod], mat);
-                laid.slid[c.vi].push({ lod, mat, px });
+                if (path) path.addPath(canon[lod], sl.mat);
+                laid.slid[c.vi].push(sl);
                 laid.drawn++; laid.fitted++;
-                spare.get(2 * n) ? spare.get(2 * n).push(pts) : spare.set(2 * n, [pts]);
                 continue;
               }
               if (miss <= FIT_TOL) {
+                pts = take(2 * n);
                 const a0 = co[0], a1 = co[1], a2 = co[2], a3 = co[3], a4 = co[4], a5 = co[5], b0 = co[6], b1 = co[7], b2 = co[8], b3 = co[9], b4 = co[10], b5 = co[11];
                 for (let i = 0, e = 2 * n; i < e; i += 2) {
                   const x = own[i], y = own[i + 1], xx = x * x, yy = y * y, xy = x * y;
@@ -979,6 +1010,7 @@ export function createClocksView(deps) {
             ok = true;
           }
           if (!done) {
+            pts = take(2 * n);
             // On a continuous chart even a long projected edge is valid at high zoom.
             for (let i = 0; i < n; i++) {
               if (C.put(P, src[i], o4) !== 1) { ok = false; break; }
@@ -990,7 +1022,10 @@ export function createClocksView(deps) {
           const flat = px < FLAT_PX, runs0 = FULL_RUNS[lod], targetList = (flat ? laid.flats : laid.items)[c.vi];
           const path0 = P2 ? laidIn(px).both : null;
           if (path0) { if (flat) flatAll(path0, pts, n); else smoothAll(path0, pts, n); }
-          targetList.push({ lod, px, pts, runs: runs0, flat });
+          let it = itemPool.length ? itemPool.pop() : null;
+          if (!it) it = { lod: 0, px: 0, pts: null, runs: null, flat: false };
+          it.lod = lod; it.px = px; it.pts = pts; it.runs = runs0; it.flat = flat;
+          targetList.push(it);
           laid.drawn++;
           continue;
         }

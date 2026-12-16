@@ -35,11 +35,31 @@ export function createKagomeCells() {
   let hyp = false, G = null, W = 0, H = 0, scaleE = 1, minPx = 1, bendMul = 1, cellOf = null, emit = null;
   let nb = 0, DISC = false, GR = 0, GX = 0, GY = 0;
 
+  let ovBuf = new Uint8Array(16), ovLen = 0;
+  const upsPool = [], ups3Pool = [], ls3Pool = [], hitsPool = [], hitF = [], candPool = [], candF = [];
+  const byKey = new Map(), after = new Map(), indeg = new Map(), setPool = [], free = [], ord2 = [];
+  const makeFrame = () => ({ X: [0, 0, 0], na: null, nb: null, g: 0, den: 0, id: 0, c: [0, 0, 0], cc: 0, sc: 1, k: 0, det: 0, sin: 0, px: 0, ppu: 1 });
+  const tmpFrame = makeFrame();
+  const growF64 = (pool, idx, need) => {
+    let a = pool[idx];
+    if (!a || a.length < need) { a = new Float64Array(Math.max(need, 24)); pool[idx] = a; }
+    return a;
+  };
+  const copyFrame = (src, pool, idx) => {
+    let f = pool[idx];
+    if (!f) { f = makeFrame(); pool[idx] = f; }
+    f.X[0] = src.X[0]; f.X[1] = src.X[1]; f.X[2] = src.X[2];
+    f.na = src.na; f.nb = src.nb; f.g = src.g; f.den = src.den; f.id = src.id;
+    f.c[0] = src.c[0]; f.c[1] = src.c[1]; f.c[2] = src.c[2];
+    f.cc = src.cc; f.sc = src.sc; f.k = src.k; f.det = src.det; f.sin = src.sin; f.px = src.px; f.ppu = src.ppu;
+    return f;
+  };
+
   // (how far along a line a strip of half-width w across it runs, from where the two meet)
   const farOf = (w, sin) => (hyp ? Math.asinh(Math.sinh(w) / Math.max(1e-6, sin)) : w / Math.max(1e-6, sin));
   // (where lines a and b meet, and what their cells are laid from, with the pixels to a unit there; null if they do
   // not, or a cell there of half-widths wa and wb would be out of sight or less than minPx across)
-  const frameOf = (a, b, wa, wb) => {
+  const frameOf = (a, b, wa, wb, f = tmpFrame) => {
     const na = a.n, nb = b.n;
     if (hyp) {
       const g = na[0] * nb[0] + na[1] * nb[1] - na[2] * nb[2], den = 1 - g * g;
@@ -52,14 +72,20 @@ export function createKagomeCells() {
       projectInto(G, y3, p3);
       const sin = Math.sqrt(den), px = (p3[2] * (wa + wb)) / sin, m = 2 * px + 4;
       if (!(px > minPx) || !(p3[0] > -m && p3[0] < W + m && p3[1] > -m && p3[1] < H + m)) return null;
-      return { X: [y3[0], y3[1], y3[2]], na, nb, g, den, id: 1 / den, c: [c0, c1, c2], cc, sc, k, sin, px, ppu: p3[2] };
+      f.X[0] = y3[0]; f.X[1] = y3[1]; f.X[2] = y3[2];
+      f.na = na; f.nb = nb; f.g = g; f.den = den; f.id = 1 / den;
+      f.c[0] = c0; f.c[1] = c1; f.c[2] = c2;
+      f.cc = cc; f.sc = sc; f.k = k; f.sin = sin; f.px = px; f.ppu = p3[2];
+      return f;
     }
     const det = na[0] * nb[1] - na[1] * nb[0];
     if (!(Math.abs(det) > 1e-9)) return null;
     const x0 = (na[2] * nb[1] - na[1] * nb[2]) / det, y0 = (na[0] * nb[2] - nb[0] * na[2]) / det;
     const sin = Math.abs(det), px = (scaleE * (wa + wb)) / sin, m = 2 * px + 4, sx = G.cx + scaleE * x0, sy = G.cy - scaleE * y0;
     if (!(sx > -m && sx < W + m && sy > -m && sy < H + m)) return null;
-    return { X: [x0, y0, 1], na, nb, det, sin, px, ppu: scaleE };
+    f.X[0] = x0; f.X[1] = y0; f.X[2] = 1;
+    f.na = na; f.nb = nb; f.det = det; f.sin = sin; f.px = px; f.ppu = scaleE;
+    return f;
   };
   // (a point of the hyperboloid on the screen, into buf at nb: the Poincare disc's here, without making an array a
   // point, the others' by chart.js projectInto)
@@ -204,28 +230,34 @@ export function createKagomeCells() {
   function layCells(P, nls, cmax, hyp_, G_, W_, H_, scaleE_, minPx_, bendMul_, cellOf_, emit_) {
     hyp = hyp_; G = G_; W = W_; H = H_; scaleE = scaleE_; minPx = minPx_; bendMul = bendMul_; cellOf = cellOf_; emit = emit_;
     DISC = hyp && G.chartId === 0; GR = G.Rpx; GX = G.cx; GY = G.cy;
-    const NP = P.length, OV = new Uint8Array(NP * NP);
+    const NP = P.length;
+    ovLen = NP * NP;
+    if (ovBuf.length < ovLen) ovBuf = new Uint8Array(ovLen);
+    const OV = ovBuf;
+    OV.fill(0, 0, ovLen);
     for (let i = 0; i < NP; i++) for (const j of P[i].g.over || []) if (j < NP) OV[i * NP + j] = 1;
     for (let i = 0; i < NP; i++) for (let j = i + 1; j < NP; j++) if (!OV[i * NP + j]) OV[j * NP + i] = 1;
     // (for each colour the bands of the colours that lie over it)
-    const ups = P.map((_, i) => {
-      const L = [];
+    for (let i = 0; i < NP; i++) {
+      let L = upsPool[i];
+      if (!L) L = upsPool[i] = [];
+      L.length = 0;
       for (let s = 0; s < NP; s++) if (s !== i && OV[s * NP + i] && !P[s].g.on && P[s].any) for (const c of P[s].ls) L.push(c);
-      return L;
-    });
-    // (the same normals one after another, and each colour's own, for the long scans below)
-    const flat3 = (L) => { const A = new Float64Array(3 * L.length); for (let k = 0; k < L.length; k++) { const c = L[k]; A[3 * k] = c.n0; A[3 * k + 1] = c.n1; A[3 * k + 2] = c.n2; } return A; };
-    const ups3 = ups.map(flat3), ls3 = P.map((q) => flat3(q.ls));
+      const U = growF64(ups3Pool, i, 3 * L.length);
+      for (let k = 0; k < L.length; k++) { const c = L[k]; U[3 * k] = c.n0; U[3 * k + 1] = c.n1; U[3 * k + 2] = c.n2; }
+      const Q = P[i].ls, LQ = growF64(ls3Pool, i, 3 * Q.length);
+      for (let k = 0; k < Q.length; k++) { const c = Q[k]; LQ[3 * k] = c.n0; LQ[3 * k + 1] = c.n1; LQ[3 * k + 2] = c.n2; }
+    }
     // ---- level 1: a cell at each crossing of a band with one of a colour it lies over that is painted after it; and
     // where it is more than a speck, the crossing (a hit), for the coats below
-    const hits = [];
+    let hitCount = 0;
     for (let i = 0; i < NP; i++) {
       const q = P[i];
       if (q.g.on || !q.any || !q.g.over || !q.g.over.length) continue;
       for (const j of q.g.over) {
         const r = P[j];
         if (!r || r.g.on || !r.any) continue;
-        const R3 = ls3[j], RL = r.ls;
+        const R3 = ls3Pool[j], RL = r.ls;
         for (const a of q.ls) for (let t = 0, kb = 0; kb < RL.length; kb++, t += 3) {
           if (hyp) { const gv = a.n0 * R3[t] + a.n1 * R3[t + 1] - a.n2 * R3[t + 2]; if (!(gv * gv < 1 - 1e-12)) continue; }
           const b = RL[kb], F = frameOf(a, b, a.halo, b.halo);
@@ -234,22 +266,21 @@ export function createKagomeCells() {
           lay(cl.halo, F, a.halo, b.halo, pp.side, pp.ends);
           lay(cl.rim, F, a.rim, b.halo + 0.5 * px, pp.side, pp.ends);
           lay(cl.body, F, a.half, b.halo + px, pp.side, pp.ends);
-          if (F.px < 2 || !ups[i].length) continue;
+          if (F.px < 2 || !upsPool[i].length) continue;
           const lim = farOf(a.halo + b.halo + px, F.sin) + cmax + px;
-          hits.push({ i, j, a, b, F, px, lim: hyp ? Math.sinh(lim) : lim });
+          const hf = copyFrame(F, hitF, hitCount);
+          let slot = hitsPool[hitCount];
+          if (!slot) slot = hitsPool[hitCount] = { i: 0, j: 0, a: null, b: null, F: null, px: 0, lim: 0 };
+          slot.i = i; slot.j = j; slot.a = a; slot.b = b; slot.F = hf; slot.px = px; slot.lim = hyp ? Math.sinh(lim) : lim;
+          hitCount++;
         }
       }
     }
-    // ---- the coats. A band c of a colour over the cell's band a, and over the band b under it, whose halo meets the
-    // cell (its box, a pixel either way) is painted again after all the cells: its own cell round its crossing with a,
-    // within a's halo and a pixel of a's line (round its crossing with b where it does not cross a), in the three
-    // layers of a cell. One coat of c over a's band serves every cell along it. A band z of a colour over c's whose
-    // halo meets the coat must still lie over it: where z has a coat over the same band, the coats go in the order of
-    // their colours, c's first; where it has none, z's strip is cut out of c's coat. (Where c lies under b's colour,
-    // the three stand in a ring: c has no coat, and the cell lies over it within b's halo.)
-    const byKey = new Map(), NLS = nls, cand = [];
-    for (let hi = 0; hi < hits.length; hi++) {
-      const h = hits[hi], X0 = h.F.X[0], X1 = h.F.X[1], X2 = h.F.X[2], lim = h.lim, L = ups[h.i], L3 = ups3[h.i], a = h.a, b = h.b;
+    byKey.clear();
+    const NLS = nls;
+    let candCount = 0;
+    for (let hi = 0; hi < hitCount; hi++) {
+      const h = hitsPool[hi], X0 = h.F.X[0], X1 = h.F.X[1], X2 = h.F.X[2], lim = h.lim, L = upsPool[h.i], L3 = ups3Pool[h.i], a = h.a, b = h.b;
       let nk = 0;
       for (let k = 0, t = 0; k < L.length; k++, t += 3) {
         const off = X0 * L3[t] + X1 * L3[t + 1] - X2 * L3[t + 2];
@@ -263,10 +294,14 @@ export function createKagomeCells() {
         if (lo > Wc || up < -Wc) continue;
         let x = a, F = frameOf(c, a, c.halo, a.halo);
         if (!F) { x = b; F = frameOf(c, b, c.halo, b.halo); if (!F) continue; }
+        const cf = copyFrame(F, candF, candCount);
         // (the bands of colours over c's whose halos meet the coat, a pixel either way)
-        const pc = 1 / F.ppu, A = pbuf(0), na = basePoly(F, c.halo, x.halo + pc, 2, A, 2), Lz = ups[c.gi], Z3 = ups3[c.gi];
-        const Y0 = F.X[0], Y1 = F.X[1], Y2 = F.X[2], lz0 = farOf(c.halo + x.halo + pc, F.sin) + cmax + pc, lz = hyp ? Math.sinh(lz0) : lz0;
-        let by = null;
+        const pc = 1 / cf.ppu, A = pbuf(0), na = basePoly(cf, c.halo, x.halo + pc, 2, A, 2), Lz = upsPool[c.gi], Z3 = ups3Pool[c.gi];
+        const Y0 = cf.X[0], Y1 = cf.X[1], Y2 = cf.X[2], lz0 = farOf(c.halo + x.halo + pc, cf.sin) + cmax + pc, lz = hyp ? Math.sinh(lz0) : lz0;
+        let q = candPool[candCount];
+        if (!q) q = candPool[candCount] = { c: null, x: null, F: null, pc: 0, by: null, outs: null, tops: null };
+        let by = q.by;
+        if (by) by.length = 0;
         for (let k2 = 0, t2 = 0; k2 < Lz.length; k2++, t2 += 3) {
           const o0 = Y0 * Z3[t2] + Y1 * Z3[t2 + 1] - Y2 * Z3[t2 + 2];
           if (o0 > lz || o0 < -lz) continue;
@@ -275,39 +310,52 @@ export function createKagomeCells() {
           for (let t3 = 0; t3 < 3 * na; t3 += 3) { const o = A[t3] * z.n0 + A[t3 + 1] * z.n1 - A[t3 + 2] * z.n2; if (o < lo2) lo2 = o; if (o > up2) up2 = o; }
           if (up2 > -Wz && lo2 < Wz) (by || (by = [])).push(z);
         }
-        const q = { c, x, F, pc, by, outs: null, tops: null };
-        cand.push(q); byKey.set(c.g * NLS + x.g, q);
+        q.c = c; q.x = x; q.F = cf; q.pc = pc; q.by = by;
+        if (q.outs) q.outs.length = 0;
+        if (q.tops) q.tops.length = 0;
+        candCount++; byKey.set(c.g * NLS + x.g, q);
       }
     }
     // (the coats in turn: each colour's before those of the colours over it whose coats over the same band its own
     // meet. Colours that stand in a ring there have no right order, and go in the pile's)
-    const after = new Map(), indeg = new Map();
-    for (const q of cand) {
-      const g = q.c.gi;
+    for (const s of after.values()) { s.clear(); setPool.push(s); }
+    after.clear(); indeg.clear();
+    for (let ci = 0; ci < candCount; ci++) {
+      const q = candPool[ci], g = q.c.gi;
       if (!indeg.has(g)) indeg.set(g, 0);
-      if (!q.by) continue;
+      if (!q.by || !q.by.length) continue;
       let nxt = after.get(g);
-      if (!nxt) after.set(g, (nxt = new Set()));
+      if (!nxt) after.set(g, (nxt = setPool.length ? setPool.pop() : new Set()));
       for (const z of q.by) {
         if (byKey.has(z.g * NLS + q.x.g)) { (q.tops || (q.tops = [])).push(z); if (!nxt.has(z.gi)) { nxt.add(z.gi); indeg.set(z.gi, (indeg.get(z.gi) || 0) + 1); } }
         else (q.outs || (q.outs = [])).push(z);
       }
     }
-    const ord2 = [], free = [...indeg.keys()].filter((g) => !indeg.get(g)).sort((x, y) => x - y);
+    ord2.length = 0; free.length = 0;
+    for (const [g, d] of indeg) if (!d) free.push(g);
+    free.sort((x, y) => x - y);
     while (free.length) {
       const g = free.shift();
       ord2.push(g);
-      for (const z of after.get(g) || []) { indeg.set(z, indeg.get(z) - 1); if (!indeg.get(z)) { free.push(z); free.sort((x, y) => x - y); } }
+      const nxt = after.get(g);
+      if (nxt) for (const z of nxt) { const d = indeg.get(z) - 1; indeg.set(z, d); if (!d) { free.push(z); free.sort((x, y) => x - y); } }
     }
-    for (const g of [...indeg.keys()].sort((x, y) => x - y)) if (!ord2.includes(g)) ord2.push(g);
+    if (ord2.length < indeg.size) {
+      free.length = 0;
+      for (const g of indeg.keys()) if (!ord2.includes(g)) free.push(g);
+      free.sort((x, y) => x - y);
+      for (const g of free) ord2.push(g);
+    }
     // (each coat in the three layers of a cell; with the strips of the bands over it that have no coat cut out, the
     // halo's a pixel wider and the edge's half a pixel, so that the soft end of each falls on the next. A band over it
     // with a coat over the same band x goes on after it; but that coat's halo stops at x's halo and its edge half a
     // pixel on, where this one's band runs on a pixel, so in the last pixel or two before its ends this coat has that
     // band's strip cut out too. Without, its colour showed across the other's edge and gap as a hairline where the two
     // cross at a small angle on x: in the half-plane, 222222 after a cut and a twist)
-    for (const q of cand) {
-      const { c, x, F, pc, outs, tops } = q, cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : PC1;
+    for (let ci = 0; ci < candCount; ci++) {
+      const q = candPool[ci], { c, x, F, pc } = q;
+      const outs = q.outs && q.outs.length ? q.outs : null, tops = q.tops && q.tops.length ? q.tops : null;
+      const cl = cellOf(2048 + c.gi), pp = hyp ? pieces(F, c.halo, x.halo + pc, x.halo) : PC1;
       if (tops && x.halo > 2 * pc) {
         const all = outs ? outs.concat(tops) : tops, vm = hyp ? Math.sinh(x.halo - pc) : x.halo - pc, A = pbuf(0);
         for (let k = 0; k < 3; k++) {
@@ -315,10 +363,10 @@ export function createKagomeCells() {
           const xe = x.halo + 0.5 * k * pc, ve = hyp ? Math.sinh(xe) : xe, wo = (1 - 0.5 * k) * pc, se = Math.max(1, Math.ceil((pp.side * (ve - vm)) / (2 * ve)));
           let nPts = polyV(F, w, -vm, vm, pp.side, A, pp.ends);
           if (nPts >= 3) { if (outs) cutOut(dst, A, nPts, outs, wo, 0); else layPoly(dst, A, nPts); }
-          for (const [va, vb] of [[vm, ve], [-ve, -vm]]) {
-            nPts = polyV(F, w, va, vb, se, A, pp.ends);
-            if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
-          }
+          nPts = polyV(F, w, vm, ve, se, A, pp.ends);
+          if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
+          nPts = polyV(F, w, -ve, -vm, se, A, pp.ends);
+          if (nPts >= 3) cutOut(dst, A, nPts, all, wo, 0);
         }
         continue;
       }
@@ -328,13 +376,16 @@ export function createKagomeCells() {
         lay(cl.body, F, c.half, x.halo + pc, pp.side, pp.ends);
         continue;
       }
-      for (const [dst, cw, xw, wo] of [[cl.halo, c.halo, x.halo, pc], [cl.rim, c.rim, x.halo + 0.5 * pc, 0.5 * pc], [cl.body, c.half, x.halo + pc, 0]]) {
+      for (let k = 0; k < 3; k++) {
+        const dst = k === 0 ? cl.halo : k === 1 ? cl.rim : cl.body;
+        const cw = k === 0 ? c.halo : k === 1 ? c.rim : c.half;
+        const xw = x.halo + 0.5 * k * pc, wo = (1 - 0.5 * k) * pc;
         const nPts = basePoly(F, cw, xw, pp.side, pbuf(0), pp.ends);
         if (nPts >= 3) cutOut(dst, pbuf(0), nPts, outs, wo, 0);
       }
     }
     cellOf = null; emit = null; G = null;
-    return ord2;
+    return ord2.slice();
   }
 
   return { lay: layCells };
