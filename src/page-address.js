@@ -182,7 +182,7 @@ export function lookOf(hash, model, opts) {
     scrollFrame: model.kind === 'H' || (model.kind === 'E' && !model.euclid) ? readScrollFrame(q.get('sf')) : null,
     theta: Array.from({ length: n }, (_, f) => (Number.isFinite(a[f]) ? a[f] : 0)),
     eye: (eye.length === 3 || eye.length === 4) && eye.every(Number.isFinite) ? { az: eye[0], el: lim(eye[1], -Math.PI / 2, Math.PI / 2), zoom: lim(eye[2], 0.45, 3.5), roll: eye.length === 4 ? eye[3] : 0 } : { ...eye0 },
-    unpainted: !!printedShape(model) && (q.get('coat') === 'plane' || q.get('print') === 'plane'),
+    unpainted: !!printedShape(model) && (q.get('coat') === 'plane' || q.get('coat') === 'plain' || q.get('print') === 'plane' || q.get('print') === 'plain'),
     sv: /^[a-z][a-z0-9-]{0,23}$/.test(q.get('sv') || '') ? q.get('sv') : '',
     g: q.get('g') || '',
     s: q.get('s') || '',

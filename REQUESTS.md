@@ -20452,3 +20452,18 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 11. The earlier speck check still expects a larger parent dye grid after zoom. It is on the baseline. No new physical device result.
 
 **Waiting for his look** · [M5 Chrome, sevenfold center at 1.154×](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547)
+
+
+## Tue 15 Dec 2026 · n-1215-175109 · Rename Shape's unpainted "Plane" layer to "Plain"
+
+> one of the layers says plane as in the airplane, but it should say plain
+
+Root cause: `addOption('plane')` in `src/page-ui-input.js` fell through `nameOfPrint` to default capitalization (`"Plane"`). Renamed the display label to `"Plain"` (keeping `plane` out of `linkLabels` so it stays in the Shape menu after switching prints), while preserving internal/URL `'plane'` (`coat=plane`, `data-print="plane"`, `surfacePrint === 'plane'`) and also accepting `coat=plain`, `print=plain`, and `setPrint('plain')`.
+
+- Principle 0. Swept every printed Shape offering the unpainted layer (`o`, `oo`, `**`), not `o` alone, plus non-printed surfaces (`*642`, `3333`, `ooo`, `o2`, `oo2`, `*x`, `x`) and Pattern/figure switches.
+- Principle 1. Added `test/plain-layer-label.test.js` and extended `tools/check/ui/torus-print.mjs` to assert `"Plain"` (and no `"Plane"`) across `o`, `oo`, `**`, `pixel-10`, `ipad-chrome`, and `laptop` profiles in both dark and light themes.
+- Principle 5. Preserved `coat=plane` in generated addresses and `surfacePrint`/`torusMode` for saved-link compatibility, while accepting `coat=plain` and `print=plain` in `lookOf` and `'plain'` in `setPrint`.
+- Principle 9. Replaced the one-word menu label `"Plane"` with `"Plain"` (`nameOfPrint` in `src/page-ui-input.js`); no descriptions or extra options added.
+- Principle 11. Guarded Chromium ratchet passed 92 of 92 checks across 9 UI/torus/print sections; focused unit tests passed and full `node --test` ran 4470 passing with 21 pre-existing failures on `704285e` (0 new failures); visually inspected dark (`pixel-10` on `o`) and light (`laptop` on `oo`) screenshots. Physical iPad, Pixel, and Safari were not tried.
+
+**Waiting for his look** · [o Shape with Plain](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tab=surface&coat=plane) · [oo Shape with Plain](https://yaroslavvb.github.io/orbiflow/#k=oo&print=weave&tab=surface&coat=plane)

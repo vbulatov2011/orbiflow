@@ -2113,7 +2113,7 @@ function load(model, { keepField = false, look = null, card = null, saved = fals
 }
 
 // Shape borrows the existing Pattern renderer while the flat stage is away.
-// Plane is a coating choice. It never replaces a print or its saved assignment.
+// Plain ('plane' in URL/state) is a coating choice. It never replaces a print or its saved assignment.
 function syncTorus(force = false) {
   const available = mainTab === 'surface' && surfaceViews.front() === printedShape(m);
   const mode = !available ? '' : print.unpainted ? 'plane' : pageLoop.torusPrint.tiled ? 'tiled' : 'paint';
@@ -2356,7 +2356,7 @@ tcListen((a, how) => {
   touch(); request('tc');
 });
 function setPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {
-  if (kind === 'plane') {
+  if (kind === 'plane' || kind === 'plain') {
     if (!print.torusMode) return;
     print.unpainted = true;
     syncTorus();

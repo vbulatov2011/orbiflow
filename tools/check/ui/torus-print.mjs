@@ -35,12 +35,17 @@ section('o inherits Layers on its torus and Plane leaves the flat print intact',
         .map(b => b.dataset.print + (b.getAttribute('aria-checked') === 'true' ? '*' : '')));
     };
     const choose = async k => tap('.print-opt[data-print="' + k + '"]');
+    const menuLabels = async () => page.evaluate(() => [...document.querySelectorAll('.print-opt')]
+      .filter(b => b.offsetWidth)
+      .map(b => ({ id: b.dataset.print, name: (b.querySelector('.print-name')?.textContent || '').trim(), checked: b.getAttribute('aria-checked') === 'true' })));
     await rest(page);
     const flat = await menu();
     await tap('#print-pick'); await tap('#tab-surface'); await rest(page);
-    const initial = await state(page), printed = await material(page), inherited = await menu();
-    ok(initial.surfacePrint === 'weave' && printed.coloured > 60 && inherited.join() === [...flat,'plane'].join(),
-      'a sheared o inherits Weave, visibly paints the donut and adds only Plane', JSON.stringify({flat, inherited, printed}));
+    const initial = await state(page), printed = await material(page), inherited = await menu(), labels = await menuLabels();
+    const plainEntry = labels.find(x => x.id === 'plane');
+    ok(initial.surfacePrint === 'weave' && printed.coloured > 60 && inherited.join() === [...flat,'plane'].join()
+      && plainEntry?.name === 'Plain' && !labels.some(x => x.name === 'Plane'),
+      'a sheared o inherits Weave, visibly paints the donut and adds only Plain', JSON.stringify({flat, inherited, labels, printed}));
     await choose('plane'); await rest(page);
     const plain = await state(page), unprinted = await material(page);
     ok(plain.surfacePrint === 'plane' && /coat=plane/.test(plain.address) && unprinted.mint > 700 && unprinted.coloured < 10,
@@ -86,4 +91,85 @@ section('Donut Jets keeps the long circle sharp at the reported iPad eye', async
     ok(flat.dye === shape.dye && flat.sim === shape.sim && flat.pitch < shape.pitch,
       'Pattern uses the same solver at the saved camera', JSON.stringify(flat));
   } finally { await ctx.close(); }
+});
+
+section('Plain replaces Plane across all printed Shapes, devices, themes, and plain URL aliases', async () => {
+  const runs = [
+    ['o', 'pixel-10', 'dark'],
+    ['oo', 'ipad-chrome', 'light'],
+    ['**', 'laptop', 'dark'],
+    ['o', 'laptop', 'light'],
+  ];
+  const bad = [];
+  for (const [sig, devId, theme] of runs) {
+    const dev = pick(devId)[0];
+    const { ctx, page } = await openBare(contextOf(dev, { colorScheme: theme }), `k=${sig}&print=jets&tab=surface&theme=${theme}`);
+    try {
+      await rest(page);
+      const press = async (sel) => {
+        if (dev.touch) await page.tap(sel); else await page.click(sel);
+        await waitFrames(page, 4);
+      };
+      const readMenu = async () => {
+        await press('#print-pick');
+        return page.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')]
+          .filter((b) => !b.hidden && b.offsetWidth > 0)
+          .map((b) => ({ id: b.dataset.print, name: (b.querySelector('.print-name')?.textContent || '').trim(), checked: b.getAttribute('aria-checked') === 'true' })));
+      };
+      const rows1 = await readMenu();
+      const plain1 = rows1.find((r) => r.id === 'plane');
+      if (!plain1 || plain1.name !== 'Plain' || rows1.some((r) => r.name === 'Plane')) {
+        bad.push(`${sig}/${devId}/${theme} initial: ${JSON.stringify(rows1)}`);
+      }
+      await press('#print-menu .print-opt[data-print="plane"]');
+      await rest(page);
+      const stPlain = await state(page);
+      if (stPlain.surfacePrint !== 'plane' || !/coat=plane/.test(stPlain.address)) {
+        bad.push(`${sig}/${devId}/${theme} select Plain: ${stPlain.surfacePrint} ${stPlain.address}`);
+      }
+      const rows2 = await readMenu();
+      const plain2 = rows2.find((r) => r.id === 'plane');
+      if (!plain2?.checked || plain2.name !== 'Plain') {
+        bad.push(`${sig}/${devId}/${theme} checked Plain: ${JSON.stringify(rows2)}`);
+      }
+      // Switch to Weave and verify Plain remains in the Shape menu
+      await press('#print-menu .print-opt[data-print="weave"]');
+      await rest(page);
+      const rows3 = await readMenu();
+      const plain3 = rows3.find((r) => r.id === 'plane');
+      if (!plain3 || plain3.checked || plain3.name !== 'Plain') {
+        bad.push(`${sig}/${devId}/${theme} after Weave: ${JSON.stringify(rows3)}`);
+      }
+      // Close menu, switch to Pattern and confirm Plain is removed
+      await press('#print-pick');
+      await press('#tab-pattern');
+      await rest(page);
+      const rowsPat = await readMenu();
+      if (rowsPat.some((r) => r.id === 'plane' || r.name === 'Plane' || r.name === 'Plain')) {
+        bad.push(`${sig}/${devId}/${theme} in Pattern: ${JSON.stringify(rowsPat)}`);
+      }
+    } finally { await ctx.close(); }
+  }
+  ok(bad.length === 0, 'all printed Shapes (o, oo, **) show Plain across devices and both themes, keep it across prints, and drop it on Pattern', bad.join(' | '));
+
+  // Verify coat=plain and print=plain aliases open unpainted and display Plain
+  const aliasBad = [];
+  for (const [sig, param] of [['o', 'coat=plain'], ['oo', 'print=plain'], ['**', 'coat=plain']]) {
+    const hash = param.startsWith('print=') ? `k=${sig}&tab=surface&${param}` : `k=${sig}&print=jets&tab=surface&${param}`;
+    const { ctx, page } = await openBare(contextOf(pick('laptop')[0]), hash);
+    try {
+      await rest(page);
+      const st = await state(page);
+      await page.click('#print-pick');
+      await waitFrames(page, 3);
+      const row = await page.evaluate(() => {
+        const b = document.querySelector('#print-menu .print-opt[data-print="plane"]');
+        return b ? { name: (b.querySelector('.print-name')?.textContent || '').trim(), checked: b.getAttribute('aria-checked') === 'true' } : null;
+      });
+      if (st.surfacePrint !== 'plane' || !/coat=plane/.test(st.address) || row?.name !== 'Plain' || !row?.checked) {
+        aliasBad.push(`${sig}&${param}: ${st.surfacePrint} ${st.address} ${JSON.stringify(row)}`);
+      }
+    } finally { await ctx.close(); }
+  }
+  ok(aliasBad.length === 0, 'coat=plain and print=plain aliases open unpainted on o, oo, and ** with Plain checked', aliasBad.join(' | '));
 });

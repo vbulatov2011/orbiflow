@@ -845,6 +845,13 @@ export function computePrintMenuLayout({
   return { compact: false, maxHeight: null };
 }
 
+/** Display label for a print or surface-coat entry in the Layers menu. */
+const LINK_PRINT_LABELS = new Map([['drops', 'Commas'], ['waves', 'Ripples']]);
+export function nameOfPrint(k) {
+  if (!k) return '';
+  return LINK_PRINT_LABELS.get(k) ?? (k === 'plane' || k === 'plain' ? 'Plain' : k === 'ripples' ? 'Still ripples' : k[0].toUpperCase() + k.slice(1));
+}
+
 export function createPrintMenuUI(deps) {
   const {
     $,
@@ -969,8 +976,7 @@ export function createPrintMenuUI(deps) {
   }
   // A saved link still identifies its current print. Leave no extra choice
   // behind once the visitor switches away (13 Dec 10:08, 15 Dec 14:29).
-  const linkLabels = new Map([['drops', 'Commas'], ['waves', 'Ripples']]);
-  const nameOfPrint = (k) => linkLabels.get(k) ?? (k === 'ripples' ? 'Still ripples' : k[0].toUpperCase() + k.slice(1));
+  const linkLabels = LINK_PRINT_LABELS;
   function listed(kind) {
     if (!PRINTS.includes(kind)) return;
     addOption(entryOf(kind));
