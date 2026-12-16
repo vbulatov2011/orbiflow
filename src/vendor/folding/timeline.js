@@ -178,7 +178,7 @@ const finite = (v, fallback) => { const n = Number(v); return v !== '' && v != n
  * value, focus, keyboard and accessibility; 'input' events (and 'change' on release) are dispatched as the browser
  * would. Idempotent. Without a wrapper it does nothing and the native behaviour stays. Returns a function that undoes it.
  */
-export function enhanceRange(input) {
+export function enhanceRange(input, tapEnd) {
   const wrap = scrubWrap(input);
   if (!wrap || typeof wrap.addEventListener !== 'function' || wrap.hasAttribute('data-enhanced')) return () => {};
   wrap.setAttribute('data-enhanced', '');
@@ -205,7 +205,10 @@ export function enhanceRange(input) {
     const x0 = r.left + thumb / 2, usable = Math.max(1, r.width - thumb);   // where the thumb's centre can be
     const thumbX = x0 + fraction() * usable;
     const onThumb = Math.abs(e.clientX - thumbX) <= Math.max(22, thumb);    // grabbed: keep the offset, no jump
-    drag = { id: e.pointerId, x0, usable, off: onThumb ? e.clientX - thumbX : 0, start: input.value };
+    // A stationary press on the end cap can select an exact final state even
+    // inside the thumb's grab zone. Keep the offset for a drag as usual.
+    const finish = onThumb && e.clientX >= x0 + usable && tapEnd && tapEnd();
+    drag = { id: e.pointerId, x0, usable, off: onThumb ? e.clientX - thumbX : 0, start: input.value, finish, x: e.clientX, y: e.clientY };
     try { wrap.setPointerCapture(e.pointerId); } catch { /* synthetic or stale pointer */ }
     if (typeof input.focus === 'function') input.focus({ preventScroll: true });
     if (!onThumb) setFraction((e.clientX - x0) / usable);
@@ -213,11 +216,13 @@ export function enhanceRange(input) {
   };
   const onMove = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (e.clientX !== drag.x || e.clientY !== drag.y) drag.finish = false;
     setFraction((e.clientX - drag.off - drag.x0) / drag.usable);
     e.preventDefault();
   };
   const onEnd = (e) => {
     if (!drag || e.pointerId !== drag.id) return;
+    if (drag.finish && e.type === 'pointerup' && e.clientX === drag.x && e.clientY === drag.y) setFraction(1);
     const changed = input.value !== drag.start;
     drag = null;
     try { wrap.releasePointerCapture(e.pointerId); } catch { /* already released */ }
@@ -516,7 +521,7 @@ export function createTimeline(opts = {}) {
     keyTarget.addEventListener('focusin', onFocusIn, true);
     keyTarget.addEventListener('pointerdown', onPress, true);
   }
-  const unenhance = enhanceRange(slider);
+  const unenhance = enhanceRange(slider, opts.tapEnd);
   renderTicks();
   sync();
 

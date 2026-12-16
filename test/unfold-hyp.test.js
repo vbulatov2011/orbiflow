@@ -8,14 +8,13 @@ import assert from 'node:assert/strict';
 
 import {
   UNFOLD_IDS, canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldPoints, unfoldMarkers, paperOf, pageLook, seenTop, creaseAlpha,
-  tilingOf, mapTiling, tilingLines, tilingMarkers, layoutOf, stateWithLead, wordsAt,
+  tilingOf, mapTiling, tilingLines, tilingMarkers, layoutOf, stateWithLead, stopOf, wordsAt,
   placeOnFigure, mapLead, leadLook, leadSecondsOf, frameFor, frameOverPattern, eyeFor, HORN_LOG, HORN_TOP, HORN_BLEND,
 } from '../src/unfold.js';
 import { hypUnfoldKey, canUnfoldHyp, buildUnfoldHyp, patternDisc, DENSITY, HORN_MOUTH } from '../src/unfold-hyp.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
 import { build, pose } from '../src/figure.js';
 import { marked } from '../src/marks.js';
-import { drawOut, RIM_RING, RIM_SHARE, TIMING } from '../src/vendor/folding/hyperbolic/tiling.js';
 
 const THEME = { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] };
 const ROOM = 1.16;
@@ -256,9 +255,7 @@ test('the pattern: the copies out to the rim of the Poincaré disc, the scrubber
     assert.equal(few.filter((l) => l.dashed).length, sc.creases.length);
     if (!kal) assert.ok(few.some((l) => l.width === 2.6 && look.seams.includes(l.color)), `${s}: a copy on its way, its seam coloured`);
     assert.ok(wordsAt(sc, { t: 0, tile: 0.02, w: 1 }).length > 5, `${s}: words for the first copies`);
-    // (late in the pattern: a layer, or the last step out to the rim that a closed tile's pattern ends with:
-    //  his note of Fri 11 Dec 2026, 20:44; the rim's tests, at the end)
-    assert.match(wordsAt(sc, { t: 0, tile: 0.9, w: 1 }), /^layer \d+ of \d+$|^out to the rim$|^$/);
+    assert.match(wordsAt(sc, { t: 0, tile: 0.9, w: 1 }), /^layer \d+ of \d+$/);
     assert.equal(wordsAt(sc, { t: 0.5, tile: 0, w: 1 }), '');
     assert.equal(wordsAt(sc, { t: 0, tile: 0, w: 1 }), '');
     assert.equal(wordsAt(sc, { t: 0, tile: 1, w: 1 }), '');
@@ -396,12 +393,7 @@ test('the eye: the page\'s own frame on the figure, the whole disc at the patter
       prev = f;
     }
     assert.ok(worst < 0.06, `${s}: the frame steps by ${worst.toFixed(4)} of itself at its worst`);
-    // over the pattern the bound is for the same motion in the time of play: since Fri 11 Dec 2026 the pattern ends
-    // with a step out to the rim (his note of 20:44 that day), which has a part of the pattern's half of the slider,
-    // so the layers before it each have a little less of it and the eye crosses them as fast as it did
-    const plan = tilingOf(sc).plan, layersHave = plan.fill ? plan.fill.t0 / plan.T : 1;
-    assert.ok(layersHave > 0.8 && layersHave <= 1, `${s}: the layers have ${layersHave.toFixed(3)} of the pattern's time`);
-    assert.ok(over * layersHave < 0.06, `${s}: over the pattern the frame steps by ${(over * layersHave).toFixed(4)} of itself at its worst, in a four-hundredth of the slider as the layers had it (${over.toFixed(4)} as it is)`);
+    assert.ok(over < 0.06, `${s}: over the pattern the frame steps by ${over.toFixed(4)} of itself at its worst`);
     assert.ok(back < 1e-9 * prev.r, `${s}: over the pattern the eye never comes nearer (${back})`);
     // where the fold hands over to the pattern: no jump
     const e = 1e-5, p = frameAt(a - e), q = frameAt(a + e);
@@ -740,7 +732,7 @@ test('a surface with funnels: its tile is what is left inside the waists, a wais
 }
 
 // ---- (until Sun 13 Dec 2026 unfold-rim.test.js)
-// The pattern's last step, out to the rim (src/vendor/folding/hyperbolic/tiling.js: RIM_RING, drawOut).
+// The pattern fills its rim only at the endpoint, without stretching the tiles (15 Dec 2026, 14:18).
 //
 // His note of Fri 11 Dec 2026, 20:44, on ∗642: "For the hyperbolic ones like star 642 I really like the fractal
 // tiling. And I think maybe add the very last point, which fills in the jagged edge completely. So add a little
@@ -779,74 +771,54 @@ const sum = (a) => a.reduce((x, y) => x + y, 0);
 //  mirrors, four and six corners)
 const CLOSED = ['h:*6.4.2', 'h:*2.3.7', 'h:6.4.2', 'h:2.2.2.3', 'h:3.3.3.3', 'h:2*3.2', 'h:*2.2.2.2.2', 'h:2.2.2.2.2.2'];
 
-test('a closed tile\'s pattern ends as a whole disc: before the last step its end is jagged, after it every point up to the circle is in a copy', () => {
+test('a closed tile unfolds until the last instant, then fills only the gaps at the rim', () => {
   for (const key of CLOSED) {
-    const scene = buildUnfold(key), T = tilingOf(scene), plan = T.plan, f = plan.fill;
-    assert.ok(f && f.r0 > 0.5 && f.r0 < f.r1 && f.r1 < 0.99 && f.t1 > f.t0, `${key}: the plan has the step (${JSON.stringify(f)})`);
-    const last = plan.phases[plan.phases.length - 1];
-    const took = last.t1 - last.t0;
-    assert.ok(last.key === 'rim' && last.copies.length === 0 && Math.abs(last.t1 - plan.T) < 1e-9 && took >= TIMING.rim - 1e-9 && took / plan.T >= RIM_SHARE - 1e-9 && took < 2.5,
-      `${key}: it is the pattern's last ${took.toFixed(2)} s of ${plan.T.toFixed(2)}`);
-    assert.ok(Math.abs(plan.stops[plan.stops.length - 1].t - f.t0 / plan.T) < 1e-9, `${key}: and has a stop of its own where it begins`);
-    // ("the very last point": on the slider too, where a stop too near the next is left out)
-    // (with the page's figure before the fold, as the page opens it, and without)
+    const scene = buildUnfold(key), T = tilingOf(scene), plan = T.plan, last = plan.phases.at(-1);
+    assert.ok(last.copies.length && last.layer === plan.layers && last.t1 === plan.T, `${key}: copies move throughout the pattern`);
+    assert.equal(plan.stops.length, plan.phases.length - 1, `${key}: no extra stop before the end`);
     for (const lead of [0, 1.5]) {
-      const L = layoutOf(scene, lead), ticks = L.stops.map((x) => x.t).sort((a, b) => a - b), want = L.lay.a + (1 - L.lay.a) * (f.t0 / plan.T);
-      assert.ok(ticks.some((x) => Math.abs(x - want) < 1e-6), `${key}, lead ${lead}: the slider has the stop at ${want.toFixed(3)} (its stops: ${ticks.map((x) => x.toFixed(3)).join(' ')})`);
-      assert.ok(1 - want >= 0.06 - 1e-9, `${key}, lead ${lead}: and the thumb can tell it from the end (${(1 - want).toFixed(3)} of the slider before it)`);
-      for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i] - ticks[i - 1] >= 0.06 - 1e-9, `${key}, lead ${lead}: two stops ${(ticks[i] - ticks[i - 1]).toFixed(3)} apart`);
+      const L = layoutOf(scene, lead), ticks = L.stops.map((x) => x.t);
+      assert.equal(L.lay.tile, last.t1);
+      assert.equal(ticks.at(-1), 1);
+      assert.equal(stopOf(L.lay, 0.99999), null);
+      assert.equal(stopOf(L.lay, 1), 'pattern');
+      assert.equal(wordsAt(scene, stateWithLead(L, 0.99999)), `layer ${plan.layers} of ${plan.layers}`);
+      assert.equal(wordsAt(scene, stateWithLead(L, 1)), '');
+      for (let i = 1; i < ticks.length; i++) assert.ok(ticks[i] - ticks[i - 1] >= 0.06 - 1e-9, `${key}: two stops too close`);
     }
-    // (the ring: three times as wide as what is left beyond r1; everything nearer the middle than r1 is covered)
-    assert.ok(Math.abs((f.r1 - f.r0) - RIM_RING * (1 - f.r1)) < 1e-9 || Math.abs(f.r0 - 0.5 * f.r1) < 1e-9, `${key}: the ring`);
-    const inner = [0.5 * f.r0, f.r0, 0.5 * (f.r0 + f.r1), f.r1 - 0.004], outer = [0.99, 0.995, 0.998];
-    mapTiling(scene, f.t0 / plan.T);
-    const before = new Float32Array(T.pos);
-    assert.equal(sum(bare(T, inner)), 0, `${key}: before the step the disc is covered as far as r1`);
-    assert.ok(sum(bare(T, outer)) > 300, `${key}: and jagged beyond (${bare(T, outer)} of 360 bare at 0.99, 0.995, 0.998)`);
+    // The old fill started at 85% of the pattern. The final layer now comes out like any other.
+    const mid = (last.t0 + last.t1) / (2 * plan.T);
+    mapTiling(scene, mid);
+    assert.ok(last.copies.every((k) => T.state[k] === 1), `${key}: last layer moves`);
+    assert.equal(wordsAt(scene, { t: 0, tile: mid }), `layer ${plan.layers} of ${plan.layers}`);
+    const inner = [0.5, 0.75, 0.9], outer = [0.99, 0.995, 0.998];
+    const almost = 1 - Number.EPSILON;
+    mapTiling(scene, almost);
+    const before = T.pos.slice(), outlines = T.outlines.map((l) => l.out.slice());
+    const missing = bare(T, outer);
+    assert.equal(sum(bare(T, inner)), 0, `${key}: the middle is already covered`);
+    assert.ok(sum(missing) > 300, `${key}: still jagged at the last instant (${missing} of 360 bare)`);
     mapTiling(scene, 1);
-    assert.equal(sum(bare(T, [...inner, ...outer])), 0, `${key}: after it every point is in a copy, up to 0.998 of the radius (${bare(T, [...inner, ...outer])})`);
-    let far = 0, moved = 0;
-    for (let i = 0; i < T.pos.length; i += 3) {
-      const r = Math.hypot(T.pos[i], T.pos[i + 1]), r0 = Math.hypot(before[i], before[i + 1]);
-      far = Math.max(far, r);
-      if (r0 <= f.r0 && (T.pos[i] !== before[i] || T.pos[i + 1] !== before[i + 1])) moved++;
-      assert.ok(r >= r0 - 1e-6, `${key}: no point goes inward`);
-    }
-    assert.ok(far <= 1 + 1e-6 && far > 0.9999, `${key}: the farthest point is on the circle (${far})`);
-    assert.equal(moved, 0, `${key}: nothing nearer the middle than the ring is moved`);
-    // half-way it is on its way, and taken back it is as it was
-    mapTiling(scene, (f.t0 + 0.5 * (f.t1 - f.t0)) / plan.T);
-    const half = sum(bare(T, outer));
-    assert.ok(half > 0 && half < sum(bare({ pos: before, tri: T.tri }, outer)), `${key}: half-way some of the jags are closed (${half})`);
-    mapTiling(scene, f.t0 / plan.T);
-    assert.deepEqual(Array.from(T.pos), Array.from(before), `${key}: taken back, the pattern is as it was`);
-    assert.equal(wordsAt(scene, { t: 0, tile: (f.t0 + 0.5 * (f.t1 - f.t0)) / plan.T }), 'out to the rim', `${key}: and the words say what the step is`);
+    const after = bare(T, [...inner, ...outer]);
+    assert.equal(sum(after), 0, `${key}: the whole disc is covered at the endpoint (${after} of 360 bare)`);
+    const end = 3 * T.off[T.copies.length];
+    assert.ok(T.pos.subarray(0, end).every((x, i) => Math.abs(x - before[i]) < 1e-6), `${key}: no tile stretches`);
+    assert.ok(T.outlines.every((l, k) => l.out.every((x, i) => Math.abs(x - outlines[k][i]) < 1e-6)), `${key}: no outline stretches`);
+    let far = 0;
+    for (let i = 0; i < T.pos.length; i += 3) far = Math.max(far, Math.hypot(T.pos[i], T.pos[i + 1]));
+    near(far, 1, 1e-6, `${key}: the edge is on the circle`);
+    mapTiling(scene, almost);
+    assert.ok(T.pos.every((x, i) => x === before[i]), `${key}: moving back removes the fill and restores every vertex`);
   }
 });
 
-test('no such step where the pattern has an end of its own: a tile that reaches the rim, an open edge, a tile with handles', () => {
-  for (const key of ['h:2.3.i', 'h:*i.i.i', 'h:oo', 'h:o2', 'h:ooo']) {
+test('the pattern keeps its natural end on a tile that reaches the rim, an open edge and a tile with handles', () => {
+  for (const key of ['h:2.3.i', 'h:*i.i.i', 'h:2.3f', 'h:fff', 'h:oo', 'h:o2', 'h:ooo']) {
     const scene = buildUnfold(key);
-    if (!scene) continue;                                   // (a key this tree does not unfold)
-    const plan = tilingOf(scene).plan;
-    assert.equal(plan.fill || null, null, `${key}: no last step`);
-    assert.ok(!plan.phases.some((p) => p.key === 'rim'), `${key}: no phase for it`);
+    assert.ok(scene, key);
+    const T = tilingOf(scene);
+    assert.equal(T.plan.fill, null, `${key}: no fill`);
+    assert.equal(stopOf(layoutOf(scene).lay, 0.99999), 'pattern', `${key}: ordinary stop tolerance`);
+    assert.equal(T.n, T.off[T.copies.length], `${key}: no extra vertices`);
   }
-});
-
-test('the step itself: the ring from r0 to r1 goes onto the ring from r0 to the circle, what is beyond r1 onto the circle, the rest stays', () => {
-  const f = { r0: 0.9, r1: 0.96 }, pts = [[0.5, 0], [0, 0.9], [0.93, 0], [0, -0.96], [0.7, 0.7], [-0.99, 0.05]];
-  const a = Float32Array.from(pts.flatMap(([x, y]) => [x, y, 0.25]));
-  drawOut(a, 0, pts.length, f, 1);
-  const r = (i) => Math.hypot(a[3 * i], a[3 * i + 1]);
-  assert.ok(Math.abs(r(0) - 0.5) < 1e-6 && Math.abs(r(1) - 0.9) < 1e-6, 'inside r0: where it was');
-  assert.ok(Math.abs(r(2) - 0.95) < 1e-6, 'half-way through the ring: half-way to the circle');
-  assert.ok(Math.abs(r(3) - 1) < 1e-6 && Math.abs(r(4) - 1) < 1e-6 && Math.abs(r(5) - 1) < 1e-6, 'at r1 and beyond: on the circle');
-  // (straight out: the direction is kept, and the height)
-  pts.forEach(([x, y], i) => { assert.ok(Math.abs(Math.atan2(a[3 * i + 1], a[3 * i]) - Math.atan2(y, x)) < 1e-6); assert.equal(a[3 * i + 2], 0.25); });
-  const b = Float32Array.from([0.93, 0, 0, 0.98, 0, 0]);
-  drawOut(b, 0, 2, f, 0.5);
-  assert.ok(Math.abs(b[0] - 0.94) < 1e-6 && Math.abs(b[3] - 0.99) < 1e-6, 'at half its way: half as far');
-  drawOut(b, 0, 2, f, 0);
-  assert.ok(Math.abs(b[0] - 0.94) < 1e-6, 'at none: nothing');
 });

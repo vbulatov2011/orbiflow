@@ -1,7 +1,7 @@
 import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { section, errors, ok, waitFrames, baseFor, open, rest } from '../harness.mjs';
 
-section('his note of Fri 11 Dec 2026, 20:44 ("add the very last point, which fills in the jagged edge completely ... fills like a bleed circle"): the pattern of a closed tile ends with one step more, out to the rim, and the picture is then a whole disc', async () => {
+section('the pattern of a closed tile ends as a whole disc only at the last point of Unfold (11 Dec 20:44 and 15 Dec 14:18)', async () => {
   const err0 = errors.length;
   const ipad = { ...contextOf(pickDevices('ipad-chrome')[0]), colorScheme: 'light' };
   // By the picture. The Unfold view says where a point of the pattern, whose disc has the radius 1, stands on the
@@ -32,29 +32,26 @@ section('his note of Fri 11 Dec 2026, 20:44 ("add the very last point, which fil
   // (the list: his own surface, ∗642, with the print he had on it; the smallest triangles; cone points alone; a
   // cone point with mirrors; six corners. And two whose pattern has an end of its own, which have no such step)
   const rows = [], said = [];
-  const { ctx: xc, page: P } = await open(ipad, 'k=*642&tab=surface&print=pebbles&marks=0', true, true);
-  for (const [sig, extra] of [['*642', '&print=pebbles&marks=0'], ['*237', ''], ['2223', ''], ['2*32', ''], ['222222', '']]) {
+  const { ctx: xc, page: P } = await open(ipad, 'k=*642&tab=surface&print=jets&marks=0', true, true);
+  for (const [sig, extra] of [['*642', '&print=jets&marks=0'], ['*642', '&print=pebbles&marks=0'], ['*237', ''], ['2223', ''], ['2*32', ''], ['222222', '']]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&theme=light' + extra); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig, null, { timeout: 30000 }).catch(() => null);
     await rest(P); await P.evaluate(() => window.orbiflow.theme('light'));
     await P.evaluate(() => window.orbiflow.unfold.open(0));
     await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 60000 }).catch(() => null);
-    const u0 = await P.evaluate(() => { const s = window.orbiflow.unfold.state(); return { a: s.a, ticks: s.ticks.map((t) => t.at) }; });
-    // the stop before the last: every copy is laid, the end of the pattern is jagged
-    const stop = u0.ticks.filter((t) => t < 1 - 1e-6).pop();
-    await P.evaluate((j) => window.orbiflow.unfold.to(j), stop); await waitFrames(P, 6); await P.waitForTimeout(500);
+    // One thousandth short, the final layer is still moving. A tap right at the end must work
+    // even when the nearby thumb is inside the rail's grab zone.
+    await P.evaluate(() => window.orbiflow.unfold.to(0.999)); await waitFrames(P, 6);
     const before = await ringOf(P, 0.992), w0 = await P.evaluate(() => window.orbiflow.unfold.state());
-    // half-way through the step the words say what it is
-    await P.evaluate((j) => window.orbiflow.unfold.to(j), (stop + 1) / 2); await waitFrames(P, 6); await P.waitForTimeout(300);
-    const words = await P.evaluate(() => window.orbiflow.unfold.state().words);
-    await P.evaluate(() => window.orbiflow.unfold.to(1)); await waitFrames(P, 6); await P.waitForTimeout(500);
+    const box = await P.locator('#unf-scrub').boundingBox();
+    await P.mouse.click(box.x + box.width - 2, box.y + box.height / 2); await waitFrames(P, 6);
     const after = await ringOf(P, 0.992), w1 = await P.evaluate(() => window.orbiflow.unfold.state());
-    said.push(`${sig} ${before.bare}, ${after.bare} of ${after.seen}`);
-    if (!(before.seen >= 340 && after.seen >= 340 && before.bare >= 60 && after.bare === 0 && w0.shown === w0.copies && w1.shown === w1.copies && /out to the rim/i.test(words) && stop > u0.a && stop < 0.99)) {
-      rows.push(`${sig}: of ${after.seen} places at 0.992 of the disc's radius ${before.bare} showed the ground at the stop before the last (${stop.toFixed(3)}, ${w0.shown} of ${w0.copies} copies) and ${after.bare} at the end; the words in the step "${words}"`);
+    said.push(`${sig}${extra} ${before.bare}, ${after.bare} of ${after.seen}`);
+    if (!(before.seen >= 340 && after.seen >= 340 && before.bare >= 60 && after.bare === 0 && w0.shown === w0.copies && w1.shown === w1.copies && w1.j === 1 && w1.stop === 'pattern' && w0.words === `layer ${w0.layers} of ${w0.layers}`)) {
+      rows.push(`${sig}${extra}: of ${after.seen} places at 0.992 of the radius ${before.bare} showed the ground just before Pattern ("${w0.words}") and ${after.bare} after tapping the end (j=${w1.j}, ${w1.shown} of ${w1.copies} copies)`);
     }
   }
-  ok(rows.length === 0 && said.length === 5, 'the pattern of a closed tile ends as a whole disc: at the stop before the last, with every copy laid, the ground shows through the jagged end of the pattern just inside the disc\'s circle; at the end it shows nowhere there, and the step between says "out to the rim": on ∗642 with the pebbles, where he spoke, and on ∗237, 2223, 2∗32 and 222222',
+  ok(rows.length === 0 && said.length === 6, 'the last layer is still unfolding at 99.9%. Tapping the end fills the disc on ∗642 with Jets and Pebbles, ∗237, 2223, 2∗32 and 222222',
     rows.length ? rows.join('; ') : `(places of 360 that showed the ground, before and after: ${said.join('; ')})`);
   // a tile with handles, and one that reaches the rim: their patterns end as they did (no such step, no such words)
   const none = [];

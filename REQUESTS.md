@@ -19567,3 +19567,69 @@ the optional help button and a missing or unavailable view.
 - Principle 11. Reopened the reported view in Chromium on the mini. The physical Pixel and both iPads were not tried.
 
 **Waiting for his look** on the Pixel 10 in [Unfold and Zip](https://yaroslavvb.github.io/orbiflow/#k=x&print=clocks&marks=0&v=-0.0625929_-0.1894349_-0.5229588_0.8286801&eye=2.758_-0.216_1_-1.268&tab=surface&unf=0).
+
+## Tue 15 Dec 2026, 14:18, spoken · n-1215-141811 · Hub #242 · Finish the disc at the endpoint
+
+> Feedback to OrbiFlow. Right now, when I— in the unfolding, when I go all the way to pattern, it does, uh, it does
+> deformation. But it doesn't need to be sharp. I can just keep unfolding, and then at the very end I just fill it
+> in appropriately. So, reduce the amount of slider which is used for go from half-finished view to finished view to
+> be infinitesimal. And at the very end, if I click to the very end, you can just— it's fine to snap and fill in the
+> missing pieces in a more ad hoc way, not deforming.
+
+**Telemetry**, 14:14 to 14:22 (54 episodes):
+
+- macOS 26 · Chrome 159 · M5 Max, build `4862ffd` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  3548x2380; 25 episodes, 176 skips, 16 pops, ghost 0.9, 12.7 fps (min1s 15.9)@60Hz, i95=233.2/iWorst=251.2ms,
+  workMax=250.2ms, hoMax=50ms, gpuQ=23.5ms, slowFrames=104, onsetSkips=27, maxStall=251.2ms,
+  anomalies=50(moderate-ghosting,severe-ghosting,tab-return); idle-sleep, surface-turn, tab-return, unfold-scrub,
+  ambient
+- macOS 26 · Chrome 159 · M5 Max, build `1ef54e4`, on Spacesheep: `oo33` · chain · disc, zoom 1, picture 1596x1596;
+  4 episodes, 0 skips, 4 pops, ghost 0.91, 58.1 fps@60Hz, i95=17.4/iWorst=33.34ms, workMax=163.09ms, hoMax=1.4ms,
+  gpuQ=26.5ms, slowFrames=5, anomalies=4(cold-start-hitch,generator-ghosting,severe-ghosting); idle-sleep, load,
+  slide
+- macOS 26 · Chrome 159 · M5 Max, build `4862ffd` (Orbiflow), on GitHub Pages: `*225` · jets · globe, zoom 1,
+  picture 3548x2380; 3 episodes, 2 skips, 1 pop, ghost 0.51, soft, 59.5 fps (min1s 58)@60Hz,
+  i95=17.23/iWorst=33.3ms, workMax=23.4ms, hoMax=22.9ms, slowFrames=3, anomalies=2(moderate-ghosting); idle-sleep,
+  wheel
+- macOS 26 · Chrome 159 · M5 Max, build `4862ffd` (Orbiflow), on Spacesheep: `*642` · jets · disc, zoom 1, picture
+  2742x1432; 5 episodes, 0 skips, 0 pops, ghost 0.5, 59 fps (min1s 55.9)@60Hz, i95=17.4/iWorst=49.68ms,
+  workMax=53.28ms, hoMax=55.7ms, gpuQ=16.6ms, slowFrames=1, onsetSkips=2,
+  anomalies=7(tab-return,moderate-ghosting,cold-start-hitch); tab-return, ambient, wheel
+- macOS 26 · Chrome 158 · M4 Pro, build `4862ffd` (Orbiflow), on Spacesheep: `*642` · jets · disc, zoom 1, picture
+  3302x1700; 2 episodes, 37 skips, 0 pops, 50 fps (min1s 50)@100Hz(d2), i95=21/iWorst=21ms, workMax=2.5ms,
+  hoMax=2.4ms, anomalies=1(sampled-scene-raised-ground); ambient, idle-wake
+- iPad (M4) · Chrome 159 · GPU, build `4862ffd` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  2237x1453; 12 episodes, 8 skips, 0 pops, 60 fps (min1s 59.5)@120Hz(d2), i95=16.88/iWorst=24.98ms, workMax=21.28ms,
+  hoMax=11.82ms, gpuQ=3.26ms, slowFrames=21, webkitLate=7, anomalies=1(sampled-scene-raised-ground); ambient (nobody
+  at it)
+- and 1 more view
+- Episode 21592 · System CPU pressure peak nominal · 18 logical cores · 32 GiB reported · 0/7 timers late (max 4 ms)
+  · 0 ms in long tasks
+- Episode 21592 · Frame clock · 5 retained runs covering 12 counted skips · longest counted gap 108.2 ms ending at
+  +2494 ms · 108.2 ms between draws, target 16.67 ms every 1 refresh · callback unknown · previous work 3 ms. Screen
+  timing and cause unknown.
+- nearest to the note: episode 21592 on macOS 26, ended 14:18:10, `*642` · jets · disc, 12 skips and 0 pops in 215
+  frames, 56.8 fps (min1s 50.9)@60Hz, i95=17.5/iWorst=108.2ms, workMax=9.7ms, slowFrames=9. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&tab=surface&unf=0.931 . Replay:
+  `node tools/repro-episode.mjs 21592`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797373091000&padSec=240&compact=1&limit=200`
+
+**The class.** Closed hyperbolic patterns reserved a final phase for stretching the outer tiles.
+The last copies now use the remaining track. Only at the right endpoint does a 240-segment band
+of printed paper fill uncovered gaps behind them. This approximates the infinitely small tiles
+at the edge. Existing vertices and outlines stay put. Reversing the slider removes the fill.
+An endpoint tap can finish from inside the thumb's grab zone. Partial positions survive a reload.
+
+- Principle 0. Swept closed patterns and controls with handles, open edges and cusps. The latter keep their own finish.
+- Principle 2. Checked stationary tap, partial tap, drag, cancellation, lost capture and Play near the end.
+- Principle 4. Checked actual rim pixels at iPad width and inspected the reported view on a simulated laptop.
+- Principle 5. Partial positions that would round up to 1 in the URL keep their precision on reload.
+- Principle 7. Compared every existing vertex and outline before and after the fill, then moved back.
+- Principle 8. The band shares the same mesh and changes only at the boundary. No performance claim.
+- Principle 9. The transport and layer caption reserve the final state for the exact endpoint.
+- Principle 11. The complaint concerns the transition. This change makes no claim about the skips logged beside it.
+
+No full suite, physical device, overnight run or Safari. The mini used Chromium at the recorded sizes.
+
+**Waiting for his look** on the laptop in [the *642 view at 93.1%](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&tab=surface&unf=0.931).

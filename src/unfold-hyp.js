@@ -234,7 +234,10 @@ export function tilingLinesHyp(scene, u, k = 1, look = {}) {
 export function wordsAtHyp(scene, st) {
   if (scene && scene.hyp.own) return scene.hyp.own.wordsAt(scene, st);
   if (!scene || !st || st.t > 0) return '';
-  if (st.tile > 1e-4 && st.tile < 1 - 1e-4) { const plan = tilingOfHyp(scene).plan; return planCaption(plan, clamp01(st.tile) * plan.T); }
+  if (st.tile > 1e-4 && st.tile < 1) {
+    const plan = tilingOfHyp(scene).plan;
+    if (plan.fill || st.tile < 1 - 1e-4) return planCaption(plan, st.tile * plan.T);
+  }
   return '';
 }
 

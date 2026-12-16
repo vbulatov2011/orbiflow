@@ -8,7 +8,7 @@ import { createFold, foldMeshOptions } from './vendor/folding/folds/index.js';
 import { printFor, printUniforms, DEFAULT_PATTERN } from './vendor/folding/pattern.js';
 import { replicationPlan, planCaption } from './vendor/folding/replicate.js';
 import { buildTiling3D, mapTiling3D, copyPlace, placePoint } from './vendor/folding/tiling3d.js';
-import { journeyLayout, journeyStops, keptFirst } from './vendor/folding/journey.js';
+import { journeyLayout, journeyStops } from './vendor/folding/journey.js';
 import { classColor, hexToRgb, CREASE_COLOR, RECUT_COLOR, PRINT_FRONT, PRINT_BACK, PRINT_OPACITY, SURFACE_FRONT, SURFACE_BACK, SURFACE_OPACITY } from './vendor/folding/palette.js';
 import {
   clamp01, smooth, frameOf, UNFOLD_WIDTHS, CREASE_GONE,
@@ -534,14 +534,15 @@ export function tilingMarkers(scene, k = 1, look = DAY_LOOK) {
  */
 export function layoutOf(scene, lead = 0) {
   const T = tilingOf(scene), plan = T.plan;
+  const fold = Math.max(0, scene.duration), lay = journeyLayout(fold + (lead > 0 ? lead : 0), plan.T);
+  if (plan.fill) lay.exactPattern = true;
   if (!(lead > 0)) {
-    const lay = journeyLayout(scene.duration, plan.T);
     return { lay, stops: journeyStops(lay, scene.stops, plan.stops), lam: 0 };
   }
   // With a first leg (the page's figure becomes the surface that is cut) the surface's half of the scrubber holds
   // the leg and then the fold, each as long as it takes; a kaleidoscope, which has no fold, has the leg alone, and
   // so three places like every other surface: its plate, its tile, its pattern.
-  const fold = Math.max(0, scene.duration), lay = journeyLayout(fold + lead, plan.T), lam = lead / (fold + lead), a = lay.a;
+  const lam = lead / (fold + lead), a = lay.a;
   const stops = [{ t: 0, label: 'surface', main: true }, { t: a, label: 'tile', main: true }, { t: 1, label: 'pattern', main: true }];
   const far = (j) => stops.every((s) => Math.abs(s.t - j) >= STOP_GAP);
   // (where the figure has become the surface that is cut: a place the thumb finds, named by the shape)
@@ -552,7 +553,7 @@ export function layoutOf(scene, lead = 0) {
     const j = a * (lam + (1 - lam) * (1 - t));
     if (far(j)) stops.push({ t: j, label: (s && s.label) || '' });
   }
-  for (const s of keptFirst(plan.stops)) {
+  for (const s of plan.stops || []) {
     const u = Number(s && s.t);
     if (!(u > 0 && u < 1)) continue;
     const j = a + (1 - a) * u;

@@ -147,7 +147,11 @@ export function fullAddress(state) {
   if (toyAsked && toy) parts.push('toy=1');                                // (the page on one screen, where an address asked for it)
   if (guestKind === 'zip') parts.push('gk=zip');                           // (of the Surface's two guests he chose Zip it up last: said only where it is not Unfold, page-guest-kinds.js)
   if (zipPos !== null && zipPos !== undefined) parts.push('zip=' + zipPos);    // (Zip it up is open, with so many steps done: 2.4, and the third has come so far)
-  if (unfPos !== null && unfPos !== undefined) parts.push('unf=' + r3(unfPos));  // (Unfold is open: 0 the surface, 1 the pattern, the tile between)
+  if (unfPos !== null && unfPos !== undefined) {
+    // Only the endpoint fills a closed pattern. Don't reopen a partial layer as a whole disc.
+    const at = r3(unfPos);
+    parts.push('unf=' + (at === '1' && unfPos < 1 ? unfPos : at));
+  }
   parts.push(...pathTokens(playPath));                                      // (Play's path, where it is not the page's own: play-path.js)
   if (isPlayingGo) parts.push('play=1');                                   // (the slide that goes on is going: a page opened on this sets it going)
   else if (printPaused) {

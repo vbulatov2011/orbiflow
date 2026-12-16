@@ -4,6 +4,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { routeToPattern, TILE_REST_MS, OPEN_HOLD_MS, holdLeft } from '../src/unfoldview.js';
+import { enhanceRange } from '../src/vendor/folding/timeline.js';
+import { fullAddress, lookOf } from '../src/page-address.js';
+import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
+import { build } from '../src/figure.js';
 import { flag, flagDefs } from '../src/flags.js';
 
 const lay = { a: 0.45 };
@@ -32,6 +36,28 @@ test('at the pattern a press makes the copies once more: back onto the tile, qui
   const pts = routeToPattern(lay, 1, true);
   assert.equal(shape(pts), 'to 0.45, to 1');
   assert.ok(pts[0].gather > 1, 'the copies are gathered faster than they were made');
+});
+
+test('a press just short of a closed pattern finishes it, and only the endpoint replays', () => {
+  const closed = { ...lay, exactPattern: true };
+  assert.equal(shape(routeToPattern(closed, 0.99999)), 'to 1');
+  assert.equal(shape(routeToPattern(closed, 1)), 'to 0.45, to 1');
+  assert.equal(shape(routeToPattern(lay, 0.99999)), 'to 0.45, to 1', 'ordinary stop tolerance');
+});
+
+test('the address keeps a partial layer distinct from Pattern on reopening', () => {
+  const m = makeModel(parseSignature('*642'));
+  const viewOf = () => ({ orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) });
+  const opts = { prints: ['jets'], defaultTabOf: () => 'pattern', eye0: { az: 0, el: 0, zoom: 1 } };
+  const state = {
+    m, viewOf, fresh: {}, L: build(viewOf()), chartKind: 'disc', print: { kind: 'jets', theta: [0, 0, 0] },
+    patZoom: 1, sel: [], mainTab: 'surface', defaultTabOf: opts.defaultTabOf, decomposing: false,
+  };
+  for (const j of [0, 0.5, 0.9312, 0.9994, 0.9995, 0.99999, 1 - Number.EPSILON, 1]) {
+    const hash = fullAddress({ ...state, unfPos: j }), read = lookOf(hash, m, opts).unf;
+    assert.equal(read, j >= 0.9995 ? j : Math.round(j * 1000) / 1000);
+    assert.equal(fullAddress({ ...state, unfPos: read }), hash);
+  }
 });
 
 test('a surface that is its own tile (a kaleidoscope: no fold) has the one leg, and no rest', () => {
@@ -70,4 +96,34 @@ test('the hold before the first play is counted from the press: a sheet that tak
   assert.equal(130 + holdLeft(130), OPEN_HOLD_MS);
   assert.equal(300 + holdLeft(300), OPEN_HOLD_MS);
   assert.ok(holdLeft(2000) >= 150, 'and the picture is drawn before it moves');
+});
+
+test('only a stationary tap on the end cap finishes a closed pattern from inside the thumb grab zone', () => {
+  // Thumb 22 px wide, track from x = 11 to x = 211, thumb centre at x = 210.
+  for (const pointerType of ['mouse', 'pen', 'touch']) {
+    const rail = Object.assign(new EventTarget(), {
+      hasAttribute: (k) => k === 'data-scrub', setAttribute() {}, removeAttribute() {},
+      getBoundingClientRect: () => ({ left: 0, width: 222 }),
+    });
+    const input = Object.assign(new EventTarget(), { parentElement: rail, min: '0', max: '1' });
+    let closed = true;
+    const undo = enhanceRange(input, () => closed);
+    const send = (type, clientX) => rail.dispatchEvent(Object.assign(new Event(type), { pointerType, pointerId: 1, button: 0, clientX, clientY: 10 }));
+    function gesture(x, moves = [], end = 'pointerup') {
+      input.value = '0.995';
+      send('pointerdown', x);
+      assert.equal(input.value, '0.995', `${pointerType}: press alone keeps the thumb in place`);
+      for (const at of moves) send('pointermove', at);
+      send(end, x);
+      return Number(input.value);
+    }
+    assert.equal(gesture(211), 1);
+    assert.equal(gesture(210), 0.995, 'just short of the end');
+    assert.equal(gesture(219, [182, 219]), 0.995, 'dragged away and back');
+    assert.equal(gesture(219, [], 'pointercancel'), 0.995);
+    assert.equal(gesture(219, [], 'lostpointercapture'), 0.995);
+    closed = false;
+    assert.equal(gesture(219), 0.995, 'ordinary rail still grabs the thumb');
+    undo();
+  }
 });

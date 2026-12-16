@@ -46,7 +46,7 @@ defineFlag('unfold.through', true, { desc: 'One press of Unfold goes on from the
  * the pause only needs for the surfaces where I need to do some cuts").
  */
 export function routeToPattern(lay, j, through = true, cut = true) {
-  if (j >= 1 - AT_STOP) return [{ j: lay.a, gather: REPLAY_GATHER }, { j: 1, gather: 1 }];
+  if (stopOf(lay, j) === 'pattern') return [{ j: lay.a, gather: REPLAY_GATHER }, { j: 1, gather: 1 }];
   const next = nextTarget(lay, j, 'pattern'), pts = [{ j: next, gather: 1 }];
   if (through && next < 1 - AT_STOP) { if (cut) pts.push({ rest: TILE_REST_MS }); pts.push({ j: 1, gather: 1 }); }
   return pts;
@@ -279,7 +279,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   }
 
   // ---- the journey's transport (The Folding's app.js, for these two keys) -----------------------------------------
-  const restLead = () => { const j = timeline.get(); return j <= AT_STOP ? 'pattern' : j >= 1 - AT_STOP ? 'surface' : lead; };
+  const restLead = () => { const j = timeline.get(); return j <= AT_STOP ? 'pattern' : stopOf(lay, j) === 'pattern' ? 'surface' : lead; };
   function syncTransport() {
     if (!timeline || !lay) return;
     // (the rest at the tile is part of the play: the key is Pause through it)
@@ -297,13 +297,13 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const foldSays = foldPlays ? 'Pause the folding' : 'Fold: gather the pattern onto the tile, and fold the tile back up into the surface';
       attr(els.fold, 'aria-label', foldSays); attr(els.fold, 'title', foldPlays ? 'Pause' : 'Fold it back up');
     }
-    const onFold = j < a - AT_STOP;
+    const onFold = j < a - AT_STOP, stop = stopOf(lay, j);
     attr(els.next, 'data-state', nextPlays ? 'pause' : onFold ? 'unfold' : 'tile');
     attr(els.next, 'data-quiet', !els.fold || solid === 'pattern' ? null : '');   // (alone, it is the solid key)
-    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its ' + tileWords() + (flag('unfold.through') ? ', and then make the copies of the tile: the pattern' : '') : j >= 1 - AT_STOP ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
-    attr(els.next, 'aria-label', nextSays); attr(els.next, 'title', nextPlays ? 'Pause' : onFold ? 'Unfold' : j >= 1 - AT_STOP ? 'Tile again' : 'Tile');
+    const nextSays = nextPlays ? 'Pause' : onFold ? 'Unfold the surface into its ' + tileWords() + (flag('unfold.through') ? ', and then make the copies of the tile: the pattern' : '') : stop === 'pattern' ? 'Tile again: make the copies of the tile once more' : 'Tile: make the copies of the tile, the pattern';
+    attr(els.next, 'aria-label', nextSays); attr(els.next, 'title', nextPlays ? 'Pause' : onFold ? 'Unfold' : stop === 'pattern' ? 'Tile again' : 'Tile');
     els.root.dataset.playing = playing ? '1' : '0';
-    els.root.dataset.stop = stopOf(lay, j) || '';
+    els.root.dataset.stop = stop || '';
   }
   function applyJourney(j) {
     const now = stateWithLead(L, j), part = gather ? gather.seconds / (gather.seconds + leadSecondsOf(place)) : 0;
@@ -345,8 +345,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   }
   function startLeg(target, gather = 1) {
     const j = timeline.get();
-    if (Math.abs(target - j) < 1e-9) return false;
-    if (still()) { timeline.set(target); onJourney(target); return false; }
+    const fillNow = lay.exactPattern && target === 1 && j < 1 && j >= 1 - AT_STOP;
+    if (!fillNow && Math.abs(target - j) < 1e-9) return false;
+    if (fillNow || still()) { timeline.set(target); onJourney(target); return false; }
     timeline.setDuration(Math.max(0.2, segmentSeconds(lay, j, target, gather)) / Math.abs(target - j));
     leg = target;
     plays++;
@@ -438,6 +439,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     const paceIds = new Map();
     timeline = createTimeline({
       slider: els.range, button: null, keyTarget: null,
+      tapEnd: () => lay?.exactPattern,
       // (the play draws in the frames that the page's pacer says are pictures: sixty a second on a screen of 120 Hz, and
       //  the same frames as the page's own loop, which draws the figure under the sheet)
       raf: (f) => {

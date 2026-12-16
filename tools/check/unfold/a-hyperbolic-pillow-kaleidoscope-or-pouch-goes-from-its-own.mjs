@@ -1,5 +1,4 @@
-import path from 'node:path';
-import { here, section, errors, ok, waitFrames, baseFor, open } from '../harness.mjs';
+import { section, errors, ok, waitFrames, baseFor, open } from '../harness.mjs';
 import { gvCorner } from '../helpers/gv-corner.mjs';
 
 section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperbolic surfaces ... get some of the hyperbolic surfaces in the mix"): a hyperbolic pillow, kaleidoscope or pouch goes from its own figure to its pattern in the Poincaré disc with no jump', async () => {
@@ -11,11 +10,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   // figure the sheet cannot be laid on point for point fades into it
   const CASES = [['237', 'h:2.3.7', 'morph'], ['2223', 'h:2.2.2.3', 'morph'], ['3333', 'h:3.3.3.3', 'morph'], ['22222', 'h:2.2.2.2.2', 'morph'], ['*237', 'h:*2.3.7', 'plate'], ['*2223', 'h:*2.2.2.3', 'plate'], ['3*4', 'h:3*4', 'cone-plate'], ['23*', 'h:2.3*', 'necks']];
   const bad = [], kinds = [], jumps = [], loose = [], out = [], said = [], lit = [], notes = [];
-  // (how far the eye may back away in a hundredth of the pattern's half: 0.12 of the frame while the layers had all of
-  // that half. The last step out to the rim, his note of Fri 11 Dec 2026, 20:44, has a share of it, so the layers are
-  // crossed that much faster by the slider, and as fast as before under Play.)
-  const { RIM_SHARE } = await import(path.join(here, '..', 'src', 'vendor', 'folding', 'hyperbolic', 'tiling.js'));
-  const stepMost = 0.12 / (1 - RIM_SHARE);
+  const stepMost = 0.12; // the layers have the entire pattern half of the slider
   let worstJump = 0;
   for (const [sig, key, want] of CASES) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
@@ -67,7 +62,7 @@ section('his note of Tue 8 Dec 2026, 13:54 ("get the unfolding for the hyperboli
   }
   ok(bad.length === 0, 'each of eight hyperbolic surfaces (four pillows, two kaleidoscopes, two pouches) has the Unfold key and unfolds in the box: the page\'s own figure in its own frame, the sheet, the tile, the pattern with every copy out to the rim, with no bad point on the way', `(${bad.length ? 'not: ' + bad.join('; ') : said.join('; ')})`);
   ok(kinds.length === 0, 'every one has three places, surface — tile — pattern, the tile in the middle; the four balls with spikes become their pillow by a motion, the two kaleidoscopes\' plates become their tile, and the two pouches start on their figure, the plate with a cone point and the ball with a neck', kinds.join('; '));
-  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by a seventh of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
+  ok(jumps.length === 0, 'the frame does not jump where one part of the journey gives way to the next, and over the pattern the eye backs away without ever coming nearer, by 12% of the frame at a hundredth of the way at most', jumps.length ? `(${jumps.join('; ')})` : `(${(100 * worstJump).toFixed(3)} % of the frame at most, a hair before to a hair after)`);
   ok(loose.length === 0, 'and the Surface\'s camera holds the frame the view asks for, at once, at every place', loose.join(' '));
   ok(out.length === 0, 'at the tile and at the pattern the marked points are in the box and above the strip', out.join('; '));
   ok(lit.length === 0, 'at the pattern a fifth of the picture\'s box or more is the sheet', lit.join('; '));
