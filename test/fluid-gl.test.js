@@ -4120,7 +4120,7 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
     f.setVisible(true);
     f.setDomain(buildFluidDomain(makeModel(parseSignature('*3.'))), { preserve: false, burst: false });
 
-    // Extreme single-frame angular spin (2.8 rad ~ 160 deg) must clamp angular sweep <= 1.15 rad and clear rosette backdrop
+    // Extreme single-frame angular spin (2.8 rad ~ 160 deg) must clamp angular sweep <= 1.85 rad and clear rosette backdrop
     const th = 2.8;
     const c = Math.cos(th), s = Math.sin(th);
     clearCalls = 0;
@@ -4135,7 +4135,7 @@ test('UHP 3*4 horizon anti-moire LOD fade and *3. rapid spin angular clamp + cir
     for (const w of tapWrites) {
       for (let j = 0; j < w.taps; j++) {
         const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
-        assert.ok(Number.isFinite(ang) && ang <= 1.16, `tap ${j} rotation angle ${ang} clamped <= 1.15 rad`);
+        assert.ok(Number.isFinite(ang) && ang <= 1.86, `tap ${j} rotation angle ${ang} clamped <= 1.85 rad`);
       }
     }
   } finally {
@@ -4261,7 +4261,7 @@ test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zo
     assert.ok(gm432.childRes > 0 && gm432.childRes <= 768, `tablet_high sphereZoomGL childRes capped <= 768 (got ${gm432.childRes})`);
     assert.ok(fTab.getFidelityMetrics().dyeRes <= 1024, `tablet_high parent cubemap drops to <= 1024 while covered by sphereZoomGL (got ${fTab.getFidelityMetrics().dyeRes})`);
 
-    // 3. Issue 4: 6• rosette spin on iPad touch stays on zoomChildOn (no rotation dropout), clamps sweep <= 0.50 rad, avoids 4x5 ghosting
+    // 3. Issue 4: 6• rosette spin on iPad touch stays on zoomChildOn (no rotation dropout), uses unified 1.85 rad sweep without 4x5 ghosting
     const m6dot = makeModel(parseSignature('6•'));
     const d6dot = buildFluidDomain(m6dot);
     fTab.setDomain(d6dot, { preserve: false, burst: false });
@@ -4285,7 +4285,7 @@ test('R2 fixes: continuous drag advection, 333333 child cap, *432 iPad sphere zo
     for (const w of tapWrites) {
       for (let j = 0; j < w.taps; j++) {
         const ang = Math.abs(Math.atan2(w.slice[j * 4 + 1], w.slice[j * 4]));
-        assert.ok(ang <= 0.50, `6• tap ${j} rotation angle ${ang.toFixed(3)} bounded < half symmetry sector (<= 0.50 rad)`);
+        assert.ok(ang <= 1.86, `6• tap ${j} rotation angle ${ang.toFixed(3)} bounded <= 1.85 rad`);
       }
     }
     const lastTwoTaps = lastPlaneTaps.slice(-2);
@@ -5055,6 +5055,72 @@ test('n-1206-201950: phone UHP Jets upgrades parent to >= 512 and child hypZoomG
     clearForcedKnobs();
     if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
     if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('n-1210-140920: 6• and peer rosettes keep soft-ended shutter tent (blurSteps >= 1.9) during fast touch spin', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    setFlags({ 'fluid.fastShutter': true, 'fluid.bloom': false });
+    globalThis.screen = { width: 443, height: 771 };
+    globalThis.window = { innerWidth: 443, innerHeight: 771, matchMedia: () => ({ matches: true }) };
+    const f = createFluidGL(env.overlayCanvas, { gpuClass: 'mobile_mid' });
+    f.setVisible(true);
+    const dAng = 0.45;
+    for (const sig of ['6•', '4•', '8•', '*6•']) {
+      f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
+      let prev = { kind: 'E', Vi: [1, 0, 0, 0, 1, 0, 0, 0, 1] };
+      for (let k = 1; k <= 3; k++) {
+        const thSpin = k * dAng;
+        const cS = Math.cos(thSpin), sS = Math.sin(thSpin);
+        const cur = { kind: 'E', Vi: [cS, -sS, 0, sS, cS, 0, 0, 0, 1] };
+        f.render({
+          W: 443, H: 771, dpr: 2.44, chart: 'plane', subtype: 'rosette', scaleE: 240,
+          picToDom: cur, before: prev, open: 2.0, taps: 8, shutter: 2, movingTouch: true, tier: 1, gpuClass: 'mobile_mid',
+        });
+        prev = cur;
+      }
+      const flow = f.stats().flowTaps;
+      assert.ok(flow && flow.steps >= 1.9, `${sig} fast spin preserves soft-ended tent blurSteps >= 1.9 (got ${flow && flow.steps})`);
+      assert.ok(flow && flow.total >= 1, `${sig} engages shutter on fast spin`);
+    }
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
+    if (prevWin === undefined) delete globalThis.window; else globalThis.window = prevWin;
+    if (prevScreen === undefined) delete globalThis.screen; else globalThis.screen = prevScreen;
+    env.restore();
+  }
+});
+
+test('n-1207-143159: tier 1 -> 2 transition fades floating specks over SPARK_LEAVE instead of wiping in 1 frame', () => {
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    clearForcedKnobs();
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+    f.setSpecks({ n: 9, life: 30, size: 0.008, rest: 0.6, halo: 0.25 });
+    for (let i = 0; i < 4; i++) f.step(1 / 60, { tier: 1 });
+    assert.equal(f.stats().sparks.lit, true, 'floating specks are lit at tier 1');
+
+    // Dropping to tier 2 clears speck generation (setSpecks n=0), then step({ tier: 2 }) fades existing
+    // sparkInkFbo via uShown over SPARK_LEAVE (0.6 s) instead of cutting out on frame 0.
+    f.setSpecks({ n: 0 });
+    for (let i = 0; i < 10; i++) f.step(1 / 60, { tier: 2 });
+    assert.equal(f.stats().sparks.lit, true, 'specks stay lit and fade smoothly during early tier 2 leave');
+
+    // After > SPARK_LEAVE (0.6 s), the fade completes and wipes cleanly.
+    for (let i = 0; i < 35; i++) f.step(1 / 60, { tier: 2 });
+    assert.equal(f.stats().sparks.lit, false, 'specks finish fading and turn off after SPARK_LEAVE');
+  } finally {
+    resetFlags();
+    clearForcedKnobs();
     env.restore();
   }
 });

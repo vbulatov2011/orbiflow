@@ -244,7 +244,9 @@ export function createSparkSystem(deps) {
     upload();
     const alive = simTime < sparkAliveUntil;
     const specks = speckN > 0;
-    if (!alive && !specks && !(simTime < sparkGlowUntil)) {
+    // When leaving to tier 2 (`to === 0`), fade existing spark/speck ink over SPARK_LEAVE via uShown
+    // rather than wiping sparkInkFbo in a single frame (which produces an abrupt sharpness cliff on 3333).
+    if (!alive && !specks && !(simTime < sparkGlowUntil) && !(to === 0 && shown > 0 && sparkInkDirty)) {
       sparkLit = false;
       if (sparkInkDirty) inkWipe();
       return;
@@ -276,7 +278,9 @@ export function createSparkSystem(deps) {
     gl.viewport(0, 0, DYE_RES, DYE_RES);
     deps.setViewportCache(DYE_RES, DYE_RES);
     gl.enable(gl.BLEND);
-    const keep = Math.pow(sparkTrail, dt * 60.0);
+    // While leaving to tier 2 without speck redraws, hold sparkInkFbo gently instead of decaying specks by 0.45/frame.
+    const trail = (to === 0 && !specks) ? Math.max(sparkTrail, 0.96) : sparkTrail;
+    const keep = Math.pow(trail, dt * 60.0);
     gl.blendColor(keep, keep, keep, keep);
     gl.blendFunc(gl.ZERO, gl.CONSTANT_COLOR);
     gl.useProgram(sparkFadeP.prog);
@@ -383,7 +387,7 @@ export function createSparkSystem(deps) {
 
   function resizeGridFbos(canKeep, dyeRes, dyeFmt) {
     const gl = deps.getGl();
-    const oldSparkInk = (canKeep && sparkOk && sparkInkFbo && sparkGlowUntil > 0) ? sparkInkFbo : null;
+    const oldSparkInk = (canKeep && sparkOk && sparkInkFbo && (sparkGlowUntil > 0 || (sparkInkDirty && shown > 0))) ? sparkInkFbo : null;
     if (!sparkOk) return oldSparkInk;
     try {
       deleteFbo(gl, litFbo);

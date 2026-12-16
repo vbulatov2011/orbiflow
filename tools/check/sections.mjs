@@ -264,6 +264,7 @@ export const FILES = [
   'fluid/jets-black-color-cycle-and-cone-disc.mjs',
   'fluid/jets-cusp-veil-and-uhp-substeps.mjs',
   'fluid/uhp-jets-pixel10-sharpness.mjs',
+  'fluid/rosette-spin-and-gradual-quality.mjs',
   'motion/cusped-chain-zoom-to-limit-stays-smooth.mjs',
   'motion/play-way-dial-every-surface.mjs',
   'scrolls/clocks-paint-overlay-and-nearest-scroll-colour.mjs',

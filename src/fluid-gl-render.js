@@ -1281,10 +1281,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
       if (candX && Number.isFinite(candX.k + candX.br + candX.bi)) {
         flowXE = candX;
         const rotSweep = Math.abs(2 * (flowXE.k || 0) * shutOpenE);
-        const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
-        const maxRotSweep = currentDomain.rosette
-          ? Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos))
-          : 1.85;
+        // Rosettes use the same angular sweep budget as the other Euclidean surfaces so fast spins keep
+        // their soft-ended tent (otherwise 0.45*2pi/nRos cuts off blurSteps ~ 1 on 6• and leaves ghosts).
+        const maxRotSweep = 1.85;
         if (rotSweep > maxRotSweep) {
           shutOpenE *= maxRotSweep / rotSweep;
         }
@@ -1509,8 +1508,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           Vi[0] * before.Vi[3] - Vi[3] * before.Vi[0],
           Vi[0] * before.Vi[0] + Vi[3] * before.Vi[3],
         ));
-        const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
-        const maxFbRot = Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos));
+        const maxFbRot = 1.85;
         if (dAng * fbOpenE > maxFbRot) fbOpenE = maxFbRot / Math.max(1e-4, dAng);
         fbSweep = maxFbRot / Math.max(1e-6, dAng);
       }

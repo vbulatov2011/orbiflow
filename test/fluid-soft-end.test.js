@@ -387,7 +387,7 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
   }
 });
 
-test('the flat plane, the strip and its ring: the same, and a rosette\'s soft end has only the room its turn\'s cap leaves', () => {
+test('the flat plane, the strip and its ring: the same, and a rosette\'s soft end shares the 1.85 rad turn cap', () => {
   const E = (a, x, y) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), y];
   for (const device of ['phone', 'tablet', 'desktop']) {
     const { f, draws, size: [W, H], restore } = flatEngine(device);
@@ -396,7 +396,7 @@ test('the flat plane, the strip and its ring: the same, and a rosette\'s soft en
       for (const [sig, chart, way, before, most] of [
         ['2222', 'plane', 'a drag', E(0, 0.5, 0.2)], ['2222', 'plane', 'a fast drag', E(0, -1.6, 0.4)], ['2222', 'plane', 'a slow drag', E(0, 0.03, 0)],
         ['*632', 'plane', 'a turn with a drag', E(0.2, 0.3, -0.2)], ['22∞', 'strip', 'a drag', E(0, 0.6, 0)], ['∞∞', 'ring', 'a drag', E(0, 0.5, 0)],
-        ['6•', 'plane', 'a turn', E(0.16, 0, 0), 0.4712], ['6•', 'plane', 'a fast turn', E(0.4, 0, 0), 0.4712],
+        ['6•', 'plane', 'a turn', E(0.16, 0, 0), 1.85], ['6•', 'plane', 'a fast turn', E(0.4, 0, 0), 1.85], ['6•', 'plane', 'an extreme turn', E(1.2, 0, 0), 1.85],
       ]) {
         f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
         const subtype = /•/.test(sig) ? 'rosette' : /∞/.test(sig) ? 'frieze' : 'wallpaper', Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1 });
@@ -467,8 +467,8 @@ test('the one-pass charts (Riemann\'s sphere and the projective disc): the shade
         //  theme went on Sun 13 Dec 2026)
         assert.equal(u.uLinearLight, 1, `${label}: as light`);
         for (const dark of [true, false]) { draw({ dark }); assert.equal(draws.filter((d) => d.src.includes('softLight(') && !d.clip).at(-1).u.uLinearLight, 1, `${label}, ${dark ? 'dark' : 'light'}: as light`); }
-        // (a rosette's turn is cut to its cap, 0.47 of a radian for six, so that its soft end has the room that is left)
-        const soft = sig === '6•' ? Math.min(want, Math.max(0, 0.4712389 / (0.7 * a) - 1)) : want;
+        // (a rosette's turn shares the 1.85 rad cap so fast 6• spins keep their full soft end)
+        const soft = sig === '6•' ? Math.min(want, Math.max(0, 1.85 / (0.7 * a) - 1)) : want;
         assert.ok(Math.abs(ft.steps - 1 - soft) < 1e-6 && Math.abs(u.uSoft - soft) < 1e-6 && Math.abs(u.uOpen - 1 - soft) < 1e-6, `${label}: ${shown(ft)}, uOpen ${u.uOpen}, uSoft ${u.uSoft}, the rule's ${soft}`);
         assert.equal(ft.effective, Math.floor(u.uTaps / (1 + ft.steps - 1) + 1e-9), label);
         if (way === 'a drag') assert.ok(soft > 0, `${label}: ${ft.tentTravel.toFixed(0)} px`);
