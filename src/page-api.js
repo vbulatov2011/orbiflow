@@ -306,6 +306,7 @@ export function installPageApi(deps) {
         pane: paneBridge.on,
         chainGL: disc.chainGL(),
         print: print.kind,
+        surfacePrint: print.surfacePrint || '',
         zipSteps: page.figure.zipSteps,
         guest: typeof deps.getGuest === 'function' ? deps.getGuest() : null,
         unfold: unfoldKey(),

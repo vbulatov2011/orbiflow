@@ -942,7 +942,8 @@ export function createPageFidelity(deps) {
     }
     lodGov.justRestored = false;
     const drewNonFluid2ThisFrame = !!fstate.drewNonFluid2; fstate.drewNonFluid2 = false;
-    const drewPattern2ThisFrame = !!(fstate.drewPattern2 || drewNonFluid2ThisFrame || isFluidNow || (shown2Now && activeDraw)); fstate.drewPattern2 = false;
+    // The offscreen flat tile is an input to a single visible Surface frame.
+    const drewPattern2ThisFrame = shown2Now && !!(fstate.drewPattern2 || drewNonFluid2ThisFrame || isFluidNow || activeDraw); fstate.drewPattern2 = false;
     const drewSurface3ThisFrame = !!fstate.drewSurface3; fstate.drewSurface3 = false;
     const notifiedSurface3ThisFrame = !!fstate.notifiedSurface3; fstate.notifiedSurface3 = false;
     const seqMeta = fstate.hasConsumedInputSeq ? { consumedInputSeq: fstate.consumedInputSeq } : {};
@@ -1101,8 +1102,8 @@ export function createPageFidelity(deps) {
       getView: () => {
         const m = getModel(), print = getPrint(), fl = getFluid(), pc = getPlayCtrl(), ui = getUiFlags();
         return {
-          sig: m ? sigText(m) : '', kind: m ? m.kind : '', print: print.kind, chart: m ? activeChart() : '',
-          mode: ui.unfoldOpen ? 'unfold' : ui.zipOpen ? 'zip' : ui.full ? 'full' : (fluidy() ? fl.getMode() : ui.mainTab),
+          sig: m ? sigText(m) : '', kind: m ? m.kind : '', print: print.surfacePrint || print.kind, chart: m ? activeChart() : '',
+          mode: ui.unfoldOpen ? 'unfold' : ui.zipOpen ? 'zip' : ui.full ? 'full' : (fluidy() && !print.surfacePrint ? fl.getMode() : ui.mainTab),
           jetsLook: print.kind === 'jets' ? (fl.getJetsLook() || '') : '', zoom: getPatZoom(),
           tier: governor ? governor.tier : 0, toy: !!ui.toy, decomposing: !!ui.decomposing,
           surfaceView: ui.surfaceView,

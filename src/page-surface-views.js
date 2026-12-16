@@ -86,7 +86,7 @@ export function createSurfaceViews(deps) {
   const surfaceKey = () => { const s = surfaceOf(sigNow()); return s ? s.key : ''; };
   /** The drawing chosen for the surface on the page ('': its figure). */
   function now() {
-    const id = chosen.get(surfaceKey()) || '';
+    const id = chosen.get(surfaceKey()) ?? (getModel()?.st?.key === 'o' ? 'torus' : '');
     return id && list().some((d) => d.id === id) ? id : '';
   }
   const poseOf = (id) => { if (!poses.has(id)) poses.set(id, modelPose(id)); return poses.get(id); };
@@ -188,8 +188,8 @@ export function createSurfaceViews(deps) {
     id = id === 'figure' || !id ? '' : String(id);
     if (id && !list().some((d) => d.id === id)) return false;
     const k = surfaceKey();
-    if ((chosen.get(k) || '') === id) return true;
-    if (id) chosen.set(k, id); else chosen.delete(k);
+    if (now() === id) return true;
+    chosen.set(k, id);
     selected = id;
     syncKey(); syncBoard();
     redraw();
@@ -203,7 +203,9 @@ export function createSurfaceViews(deps) {
   function load(sv = null) {
     if (sv !== null && sv !== undefined) {
       const k = surfaceKey();
-      if (sv && list().some((d) => d.id === sv)) chosen.set(k, sv); else chosen.delete(k);
+      if (sv === 'figure') chosen.set(k, '');
+      else if (sv && list().some((d) => d.id === sv)) chosen.set(k, sv);
+      else chosen.delete(k);
     }
     selected = now();
     keyFor = '';
@@ -276,5 +278,11 @@ export function createSurfaceViews(deps) {
   // Only set and load change the selection. Avoid reading the signature
   // on every telemetry sample. Cut and the guests keep the choice in sv=.
   const front = () => (figureOnly() ? '' : selected) || 'figure';
-  return { now, front, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };
+  function addressId(tab) {
+    const id = now();
+    if (getModel()?.st?.key !== 'o') return id;
+    // The default donut need not lengthen a Pattern link. The older figure is explicit.
+    return !id ? 'figure' : tab === 'surface' ? id : '';
+  }
+  return { now, front, addressId, set, load, drawing, close, isOpen: () => open, sync: () => { keyFor = ''; boardFor = ''; syncKey(); syncBoard(); } };
 }

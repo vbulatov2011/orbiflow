@@ -17,6 +17,7 @@ import { genLog, genIsZero, psuMaxTravel, buildPlaneLattice, eI, eMul, eLog, eIs
 import { psuI, psuMul, psuInv } from './vendor/psu.js';
 import { rampedMotion } from './chain-gl-geom.js';
 import { modelOf } from './flat.js';
+import { createTorusPrint } from './torus-print.js';
 import { modelOfEuclid } from './euclidean.js';
 import { sceneSphere } from './sphere.js';
 import { sphereDeltaOmega } from './sphere-gl.js';
@@ -1466,7 +1467,9 @@ export function createPageLoop(deps) {
     }
   }, { order: 20, perfSpan: false });
 
-  loop.registerStage('surface.render', (ctx) => {
+  const torusPrint = createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDark });
+  const paintingTorus = () => getPrint()?.torusMode === 'paint';
+  function renderSurface(ctx) {
     if (!shown3()) return;
     // (under Unfold's opaque sheet the figure is not worked out anew, and waits, stale, until it is seen again; the
     // stage has its turn all the same, for the eye: a hand on the sheet turns the stage's camera)
@@ -1482,6 +1485,9 @@ export function createPageLoop(deps) {
       }
     }
     if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
+  }
+  loop.registerStage('surface.render', (ctx) => {
+    if (!paintingTorus()) renderSurface(ctx);
   }, { order: 30, perfSpan: false });
 
   loop.registerStage('fluid.step', (ctx) => {
@@ -1578,9 +1584,16 @@ export function createPageLoop(deps) {
       animatedScrollFallback = true;
     }
   }, { order: 50, perfSpan: false });
+  // The donut needs the just-painted layers before WebGL discards them.
+  // A camera-only turn can reuse the tile already uploaded.
+  loop.registerStage('surface.torus', (ctx) => {
+    if (!paintingTorus()) return;
+    if (fstate.drewPattern2) torusPrint.paint();
+    renderSurface(ctx);
+  }, { order: 55, perfSpan: false });
 
   return {
-    camAcc,
+    torusPrint, camAcc,
     beforePan: () => camAcc.beforePan(snapshotCamera()),
     protoStats,
     lodGov,

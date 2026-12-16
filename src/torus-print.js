@@ -1,0 +1,62 @@
+// The two sides of the tile are *translations*, including any extra copies
+// needed to get back to the same colour and time. Keep the visible camera
+// and its URL independent of the plane used to supply the texture.
+import { modelOfEuclid } from './euclidean.js';
+import { planeSublatticeVectors } from './plane-sublattice.js';
+
+export function torusCell(model, print) {
+  if (model?.kind !== 'E' || model.st?.key !== 'o') return null;
+  const [a, b] = planeSublatticeVectors(model, modelOfEuclid(model.st), print);
+  if (!a || !b) return null;
+  const V = model.st.view;
+  // CSS y points down. Translation of the camera changes only the phase
+  // at the centre of this repeat. Rotation changes both edge vectors.
+  const vector = ([x,y]) => [V[0]*x + V[1]*y, -V[3]*x - V[4]*y];
+  const [ax, ay] = vector(a), [bx, by] = vector(b);
+  const span = Math.max(Math.abs(ax) + Math.abs(bx), Math.abs(ay) + Math.abs(by));
+  const det = ax*by - ay*bx;
+  if (!(Math.abs(det) > 1e-9 && Number.isFinite(span))) return null;
+  // Inverse basis, for un-shearing the flat parallelogram into a UV tile.
+  return { inverse: [by/det, -ay/det, -bx/det, ax/det], span };
+}
+
+// The same painters and living simulation that supply Pattern draw on the
+// off-screen stage. Sample immediately, before WebGL discards its buffers.
+// No readPixels, style/label overlays, extra solver step or page screenshot.
+export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDark }) {
+  let tile, ctx, cell = null;
+  function reset(on) {
+    cell = on ? torusCell(getModel(), getPrint().kind) : null;
+    if (!cell) { stage.setTorusTile?.(null); tile = ctx = null; return; }
+    disc.setChart('plane');
+    // The off-screen stage is square. Leave a gutter on every side.
+    disc.setZoom(4.7 / (cell.span * disc.cellScale));
+  }
+  function paint() {
+    if (!cell) return;
+    const box = stage2.getBoundingClientRect();
+    if (!box.width || !box.height || !disc.scaleE) return;
+    const size = Math.min(1024, Math.round(box.width * Math.min(2, window.devicePixelRatio || 1)));
+    if (!tile) {
+      tile = document.createElement('canvas');
+      ctx = tile.getContext('2d', { alpha: false });
+    }
+    if (!ctx) return;
+    if (tile.width !== size || tile.height !== size) tile.width = tile.height = size;
+    ctx.resetTransform();
+    ctx.fillStyle = isDark() ? '#141418' : '#ffffff';
+    ctx.fillRect(0, 0, size, size);
+    const [a,b,c,d] = cell.inverse, scale = size / disc.scaleE;
+    ctx.setTransform(a*scale, b*scale, c*scale, d*scale, size/2, size/2);
+    ctx.translate(-box.width/2, -box.height/2);
+    for (const layer of stage2.querySelectorAll('canvas:not(#tc-over)')) {
+      if (layer.hidden || !layer.width || !layer.height) continue;
+      const style = getComputedStyle(layer);
+      if (style.display === 'none' || style.visibility === 'hidden') continue;
+      const r = layer.getBoundingClientRect();
+      if (r.width && r.height) ctx.drawImage(layer, r.left - box.left, r.top - box.top, r.width, r.height);
+    }
+    stage.setTorusTile?.(tile);
+  }
+  return { reset, paint };
+}

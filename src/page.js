@@ -174,10 +174,20 @@ const PAT_ZOOM_MIN = 0.35, PAT_ZOOM_MAX = 8.0, PAT_ZOOM_MAX_H = 32.0;
 const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H : (kind === 'E' && typeof activeEuclidChart === 'function' && activeEuclidChart() === 'ring' ? 3.2 : PAT_ZOOM_MAX));
 const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(patZoomMax(kind), z)) : 1);
 let patZoom = 1, zKeyHeld = false;
+const paintingTorus = () => print.torusMode === 'paint';
+const patternNeeded = () => shown2() || paintingTorus();
+const renderChart = () => paintingTorus() ? 'plane' : activeChart();
+const renderFlatChart = () => paintingTorus() ? 'plane' : activeEuclidChart();
+const renderMarks = () => !paintingTorus() && marksOn();
+const renderZoom = () => paintingTorus() ? disc.zoom : patZoom;
 const isTypingTarget = (el) => !!(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable));
 const unslide = () => { if (slid !== null) { slid = null; sayAnew(); } };
 
-const print = { kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [] };
+const print = {
+  torusMode: '', unpainted: false,
+  get surfacePrint() { return this.torusMode === 'plane' ? 'plane' : this.torusMode && this.kind; },
+  kind: 'chain', theta: [], size: [], shift: [], polys: [], under: null, corner: [], cornerUnder: null, cornerSize: [],
+};
 const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks', 'draw'];
 // (The Geodesics print, travellers along straight lines from every feature on the Jets' engine, came on Wed 9 Dec
 // 2026 and left the page on Fri 11 Dec: his note of 12:09, "I can get rid of the geodesics. Geodesics looks kind of
@@ -349,7 +359,7 @@ fluid = createFluidLoop({
   getPrintKind: () => enginePrint(print.kind),
   getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),
   isPrintPaused: () => playCtrl.isPrintPaused(),
-  getChartKind: () => activeChart(),
+  getChartKind: renderChart,
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
   getLpPanY: () => lpPanY,
@@ -357,7 +367,7 @@ fluid = createFluidLoop({
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
   getTier: () => (governor ? governor.tier : 0),
-  isShown2: () => shown2(),
+  isShown2: patternNeeded,
   isDecomposing: () => decomposing,
   getDisc: () => disc,
   hitAt: (p, unit) => hitAt(p, unit),
@@ -833,12 +843,14 @@ function setMain(tab, quiet = false) {
   const big = tab === 'pattern' ? stage2 : stage3El, small = tab === 'pattern' ? stage3El : stage2;
   const changed = tab !== mainTab || big.parentElement !== slotMain;
   mainTab = tab;
+  if (tab === 'pattern') print.unpainted = false;
   if (big.parentElement !== slotMain) { slotSmall.append(small); slotMain.append(big); }
   if (cutBtnEl.parentElement !== big) big.prepend(cutBtnEl);
   workEl.dataset.main = tab;
   if (barEl) barEl.dataset.main = tab;
   for (const b of document.querySelectorAll('.tab')) { const on = b.dataset.tab === tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
   slotMain.setAttribute('aria-labelledby', 'tab-' + tab);
+  syncTorus();
   rowKeys();
   if (!changed) return;
   const skipLog = pageFidelity.getSkipLog();
@@ -894,6 +906,7 @@ function setDecompose(on, quiet = false) {
   if (decBtn) { decBtn.setAttribute('aria-pressed', String(on)); syncDecOff(); }
   if (!changed) return;
   if (on && workEl) closeGuests();
+  syncTorus();
   setToy(toyDue(), { quiet: true });
   standReset();
   fidelity.suppress(450);
@@ -977,7 +990,7 @@ const guestKinds = createGuestKinds({
 const surfaceViews = createSurfaceViews({
   key: $('sv-key'), board: $('sv-board'), stage, getModel: () => m, isDark,
   figureOnly: () => decomposing || !!guestFrame || !!guestFigure || !!(zipView && zipView.isOpen()) || !!(unfView && unfView.isOpen()),
-  redraw: () => { markViewSwitch(); dirty3 = true; request(); },
+  redraw: () => { syncTorus(); markViewSwitch(); dirty3 = true; request(); },
   changed: () => { if (m && !addrQuiet) address(); },
   swapped: () => {
     // The scissors and the guest views can also change the drawing.
@@ -994,7 +1007,7 @@ function zipUp(at = 0, quiet = false) {
   closePrintMenu(false); closeViewsNote(false);
   if (unfView && unfView.isOpen()) hushed(() => unfView.close({ focus: false, now: true }));
   guestStage(quiet);
-  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), nav: $('zip-nav'), next: $('zip-next'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), key: unfOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { guestKinds.sync(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
+  if (!zipView) zipView = createZipView({ root, host: stage3El, bar: decBtn ? decBtn.parentElement : null, stageEl: $('zip-stage'), canvas: $('zipc'), labels: $('zip-labels'), cap: $('zip-cap'), nav: $('zip-nav'), next: $('zip-next'), nextDot: $('zip-next-dot'), scrub: $('zip-scrub'), range: $('zip-range'), ticks: $('zip-ticks'), count: $('zip-count'), key: unfOpenBtn, under: [$('c3'), $('labels3')] }, { isDark, onChange: () => { guestKinds.sync(); syncTorus(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface') });
   const patch = patchOf(feats);
   zipView.open(patch, { name: describe(sigOf(m)).name, at, from: unfOpenBtn });
   const skipLog = pageFidelity.getSkipLog();
@@ -1073,7 +1086,7 @@ function unfoldUp(at = null, quiet = false) {
         zoomBy: (k) => { if (stage.zoomBy) stage.zoomBy(k); },
         resetView: () => stage.resetView(),
       },
-      onChange: () => { guestKinds.sync(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
+      onChange: () => { guestKinds.sync(); syncTorus(); if (m && !addrQuiet) address(); }, onFrame: (at2, pace) => pageFidelity.recordFrame('surface', at2, pace), onStill: (at2) => syncMon.idle(at2), onIdle: () => endStreak('surface'),
     });
     guestEye = () => unfView.eye();
   }
@@ -1558,10 +1571,10 @@ const sceneCtrl = createSceneHelper({
   getDisc: () => disc, getFluid: () => fluid, getTimes: () => times, getCollar: () => collar,
   getMoves: () => moves, getMainTab: () => mainTab, getSel: () => sel, getActive: () => active, getPv: () => pv,
   getLodGov: () => pageLoop.lodGov, getGovernor: () => governor,
-  getChartKind: () => chartKind, getUhpAngle: () => uhpAngle, getPatZoom: () => patZoom,
+  getChartKind: () => chartKind, getUhpAngle: () => uhpAngle, getPatZoom: renderZoom,
   isPaneOn: () => paneBridge.on, isInLodStill: () => pageLoop.isInLodStill(),
-  both, fluidy, strandy, woven, marksOn, figured, styleOf, figureTheta,
-  activeEuclidChart, isFrieze, isRosette,
+  both, fluidy, strandy, woven, marksOn: renderMarks, figured, styleOf, figureTheta,
+  activeEuclidChart: renderFlatChart, isFrieze, isRosette,
   fluidHasStructuralOverlay: () => pageLoop.fluidHasStructuralOverlay(),
   ensureCommas, layCorners, say,
   markDirty2AndRequest: () => { dirty2 = true; request(); },
@@ -1607,7 +1620,7 @@ pageLoop = createPageLoop({
   getProbe: () => probe, clearProbe: () => { probe = null; },
   getMoves: () => moves, getMovedAt: () => movedAt,
   getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), getUhpAngle: () => uhpAngle,
-  getRiemannView: () => riemannView, getLpPanY: () => lpPanY, getPatZoom: () => patZoom,
+  getRiemannView: () => riemannView, getLpPanY: () => lpPanY, getPatZoom: renderZoom,
   getSlideUntil: () => slideUntil, getPendingSlide: () => pendingSlide, getGlide: () => glide,
   getPhases: () => phases, getPhaseAt: () => phaseAt, setPhaseAt: (v) => { phaseAt = v; },
   getNow3: () => now3, setNow3: (v) => { now3 = v; }, setLayout: (v) => { L = v; }, setLayoutStale: (v) => { layoutStale = v; },
@@ -1624,8 +1637,8 @@ pageLoop = createPageLoop({
   getFlagsSnap: () => flagsSnap, getKnobsSnap: () => knobsSnap,
   getOmitGen: () => (tcOverlay && tcOverlay.omitFilter ? tcOverlay.omitFilter() : null),
   ensureGeoFresh, ensureLayoutFresh, ensureCommas, figureTheta, viewOf,
-  activeChart, activeEuclidChart, isFrieze, isRosette, isDark, shown2, shown3,
-  isDecomposing: () => decomposing, fluidy, strandy, woven, figured, styleOf, marksOn, cutNo, carvedSide,
+  activeChart: renderChart, activeEuclidChart: renderFlatChart, isFrieze, isRosette, isDark, shown2: patternNeeded, shown3,
+  isDecomposing: () => decomposing, fluidy, strandy, woven, figured, styleOf, marksOn: renderMarks, cutNo, carvedSide,
   hint, movedInSight, flushSlide, stepGlide, stepPlay, paneBuild, panePush,
   touch, setInTick: (v) => { inTick = v; }, getTimes: () => times, isFeat, schedulePlayWarm,
   page,
@@ -1897,7 +1910,8 @@ function fullAddress() {
     m, viewOf, fresh, L, chartKind, sphereChart: activeSphereChart(), activeEuclidChart: activeEuclidChart(), opensIn,
     print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
-    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sv: surfaceViews.now(), sel, mainTab, defaultTabOf,
+    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sv: surfaceViews.addressId(mainTab),
+    unpainted: print.torusMode === 'plane', sel, mainTab, defaultTabOf,
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     guestKind: guestKinds.kind(),
     zipPos: zipView && zipView.isOpen() ? zipView.pos() : null,
@@ -2022,6 +2036,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   // (which guest he chose last: an address says it; without one it stays as it is, from surface to surface)
   if (look) guestKinds.load(look.gk); else guestKinds.sync();
   surfaceViews.load(look ? look.sv : null);
+  print.unpainted = !!look?.unpainted;
   {
     const pointy = feats.filter((x) => x.kind === 'cone' || x.kind === 'cusp'), cornery = feats.filter((x) => x.kind === 'corner' || x.kind === 'ideal-corner');
     wv.pointAt = new Map(pointy.map((x, j) => [x.i, j])); wv.cornerAt = new Map(cornery.map((x, j) => [x.corner, pointy.length + j]));
@@ -2053,6 +2068,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   if (look && (look.jets || (look.named && look.print === 'jets'))) fluid.setJetsLook(look.jets || 'glow', true);
   if (look) fluid.setWaveInks(look.inks || 'kind', true);
   fluid.applyOnLoad(look?.print === 'waves' ? look.printTime : null);
+  syncTorus(true);
   syncPrintUI();
   // (the card "Time + Color" stays open from one surface to the next)
   printMenuUI.syncTimeColorKey();
@@ -2085,6 +2101,27 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
   schedulePlayWarm(420);
 }
 
+// Shape borrows the existing Pattern renderer while the flat stage is away.
+// Plane is a coating choice. It never replaces a print or its saved assignment.
+function syncTorus(force = false) {
+  const available = mainTab === 'surface' && m?.kind === 'E' && m.st.key === 'o' && surfaceViews.front() === 'torus';
+  const mode = available ? (print.unpainted ? 'plane' : 'paint') : '';
+  if (mode === print.torusMode && (!mode || !force)) return;
+  const previous = print.torusMode;
+  print.torusMode = mode;
+  if (mode) workEl.dataset.torus = mode;
+  else delete workEl.dataset.torus;
+  slotSmall.inert = paintingTorus();
+  if (previous && !mode) closePrintMenu(false);
+  if (previous === 'paint' && !paintingTorus()) {
+    disc.setChart(activeChart(), uhpAngle);
+    disc.setZoom(patZoom);
+  }
+  pageLoop.torusPrint.reset(paintingTorus());
+  invalidateLayouts();
+  syncPrintUI();
+  redrawAll();
+}
 const printMenuUI = createPrintMenuUI({
   $, PRINTS, entryOf, noPrintOn, defaultPrintOf, isWoven, figured, fluidy, enginePrint, marksDefault, marksOn,
   setMarksHis: (v) => { marksHis = v; }, getModel: () => m, getPrint: () => print,
@@ -2165,9 +2202,10 @@ function scrollBase() {
   return scrollMemo.base;
 }
 clocksView = createClocksView({
-  isShown: shown2, pictureDue, requestFrame, cancelFrame,
+  isShown: patternNeeded, pictureDue, requestFrame, cancelFrame,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
   onFrame: (t) => {
+    if (paintingTorus()) { pageLoop.torusPrint.paint(); return; }
     pageFidelity.recordFrame('pattern', t);
     const gm = clocksView?.getGpuMetrics?.() || null;
     if (gm) pageFidelity.meter.noteGpuMetrics(gm, t);
@@ -2197,10 +2235,11 @@ clocksView = createClocksView({
 // drawing at each frame, and the hand asks the view for the piece: each is handed the other through these closures.)
 const drawStore = (() => { try { const s = window.localStorage; s.getItem('orbiflow.draw.tool'); return s; } catch { return null; } })();
 const drawView = createDrawView({
-  isShown: shown2, pictureDue, requestFrame, cancelFrame,
+  isShown: patternNeeded, pictureDue, requestFrame, cancelFrame,
   paneAnimating: () => disc.moving() || !!glide || !!playCtrl.getPlay(),
   // (its wheels and balls move while the pattern stands: those frames are the pattern's to the meters, as the Clocks')
   onFrame: (t) => {
+    if (paintingTorus()) { pageLoop.torusPrint.paint(); return; }
     pageFidelity.recordFrame('pattern', t);
     pageFidelity.getSkipLog()?.noteFrameRendered?.(null, { pane: 'pattern', drawPerfT: performance.now() });
   },
@@ -2300,7 +2339,17 @@ tcListen((a, how) => {
   touch(); request('tc');
 });
 function setPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {
+  if (kind === 'plane') {
+    if (!print.torusMode) return;
+    print.unpainted = true;
+    syncTorus();
+    if (!quiet) address();
+    pageFidelity.getSkipLog()?.onViewChange('print');
+    return;
+  }
+  if (print.unpainted && PRINTS.includes(kind)) { print.unpainted = false; syncTorus(); }
   if (!printMenuUI.applyPrint(kind, exact, { explicit, quiet })) return;
+  if (print.torusMode) syncTorus(true);
   if (explicit) printExplicit = true;
   if (!takesTc(print.kind)) tcDialog.close(false);                          // (a print that takes no assignment)
   else tcDialog.sync(true);                                                 // (and says what it says in the print's own words)

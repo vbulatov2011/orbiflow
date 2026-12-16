@@ -19792,3 +19792,45 @@ the permutation. A saved five-colour 532 remains clearable and no longer offers 
 - Principle 11. Chromium at phone, iPad and laptop sizes on the mini. No physical iPad.
 
 **Waiting for his look** on the M4 iPad in Chrome at [∗23∞](https://yaroslavvb.github.io/orbiflow/#k=*23i&p=k0-k1-k2&c=&print=jets&v=0_1.2152696024_0.4257993621_1.0662152931).
+
+## Tue 15 Dec 2026 · Shape inherits Layers on o · Hub #245
+
+> The shape view inherits layers menu from pattern view, and paints the corresponding thing on the torus.
+> Maybe I reuse the basic math from [The twist of o](https://spacesheep.dev/@yaroslavvb/the-twist-of-o#t=0),
+> But I want to have a selector for the same shapes, except there is also a pattern called `plane`, which
+> paints nothing. Also, switching from the pattern view to the shape view will inherit the current pattern.
+> Use the donut as the basic default shape in that setting. For now, only implement it for O.
+
+**The class.** Every layer on the flat torus, through tab changes, a saved link, a turn, a
+different chart, and Cut. The example link opens ∗642. The scope is the lowercase signature
+`o` only. Its Shape tab (called Surface in the code) defaults to the donut. The original
+sphere with a handle remains on the drawings board and is still used for cuts.
+
+**Built.** The same menu and painters supply both views. The texture is one repeating
+parallelogram from the flat lattice, including shear and extra copies needed by Time + Color.
+As in The twist of o, one coordinate wraps the short circle and the other the long one.
+The donut uses duplicate texture coordinates at the joins without changing its welded mesh.
+The texture is lit, with a reflection at grazing angles. The camera can turn without
+rebaking a still layer. An animated print updates the texture as it draws.
+
+Choosing a regular layer changes the shared print. Plane clears just the surface.
+Its link keeps the underlying print and adds `coat=plane`. Returning to Pattern keeps
+the flat camera, then entering Shape again takes the current print. The Draw layer shows
+the drawing made in Pattern. Dragging the donut turns it.
+
+- Principle 0. Checked all seven regular layers and Plane on o. The example ∗642 kept its ordinary Surface controls.
+- Principle 1. Compared the two menus and checked the selected row, including a visit back to Pattern.
+- Principle 2. Tapped every layer at Pixel 10 width and turned a two-colour Jets donut at Pixel 9 width.
+- Principle 3. Retained the stage shutter and tested the mesh joins and its separate texture unit.
+- Principle 4. Inspected 80 stills at five simulated screen sizes in both themes and a sheared tile from a zoomed Riemann view.
+- Principle 5. Reloaded Plane and returned to the original Weave, chart and zoom.
+- Principle 6. Pressed each visible choice. Checked the plain material by sampling the rendered donut.
+- Principle 7. The alternative drawing stays selectable. Cut shows the figure and the chosen print returns afterward.
+- Principle 8. The flat texture uses the existing painter. Its backing canvas is reused and released on exit. No hardware timing claim.
+- Principle 9. Plane adds one word to Layers. The normal flat menu has no extra row.
+- Principle 10. The visible print is recorded separately from the saved flat choice. The hidden tile contributes no second visible pane.
+- Principle 11. Used Chromium on the mini. Neither Pixel, either physical iPad, M5 evaluations nor Safari were tried for this feature.
+
+**Waiting for his look** at [Jets on o](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface),
+[Weave](https://yaroslavvb.github.io/orbiflow/#k=o&print=weave&tab=surface) and
+[an unpainted donut](https://yaroslavvb.github.io/orbiflow/#k=o&print=weave&tab=surface&coat=plane).

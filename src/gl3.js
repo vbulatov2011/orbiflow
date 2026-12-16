@@ -9,6 +9,7 @@
 //   S.view                    where the eye is, in the numbers the page's address holds: { az, el, zoom, roll } (read whole, or set whole)
 //   S.frame(centre, radius, immediate)   what must stay in view (eased)
 //   S.render()                draw now;  S.resetView();  S.ok (false without WebGL2)
+//   S.setTorusTile(canvas)    copy the Pattern tile onto the torus now (null for the unpainted surface)
 //   S.blurInfo()              what the shutter did at the last frame (blur3.js);  S.setMotion({ rate, shutter })
 //
 // A ball is one unit sphere mesh, moved and scaled; where an end stands on it the fragments are dropped (a clean
@@ -34,7 +35,7 @@ import { stampOf, gestureReleaseVelocity, GEST_R, createTwinTracker, twinRelease
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
 import { classifyGpu, readGlRenderer, detectGovernorDevice } from './governor.js';
-import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer } from './gl-utils.js';
+import { GLSL_HEAD, compileProgramWithUniforms, createGlBuffer, createTex2D } from './gl-utils.js';
 import { createGpuFenceTracker } from './gpu-monitor.js';
 
 defineFlag('gl3.fastSliderMesh', true, {
@@ -110,6 +111,7 @@ uniform mat4 uVP;
 out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
 void main() { vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT; gl_Position = uVP * vec4(aPos, 1.0); }`;
 const FS_PATCH = `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
+uniform highp sampler2D uTorus;
 ${FS_COMMON}
 void main() {
   vec3 n = normalize(vN);
@@ -117,9 +119,23 @@ void main() {
   vec3 base = gl_FrontFacing ? uFront : uBack;
   // vT.x: 0 at the tip of a spike or the rim of a neck, 1 at the foot; vT.y: 0 a spike, 1 a neck, 2 faded open rim, 3 solid colour,
   // 4 the surface itself where an end of it runs on for ever and fades (vT.x: how much of it is left; a solid colour's is vCol.a),
-  // 5 the same of a crown's cup, whose edge is told as a neck's rim is (vCol.a: how much of it is left)
+  // 5 the same of a crown's cup, whose edge is told as a neck's rim is (vCol.a: how much of it is left),
+  // 6 the torus (vCol.rg: where on the tile, from its upper left corner)
   float w = fwidth(vT.x) * 1.2;
   if (vT.y < 0.5) base = mix(base, vCol.rgb, smoothstep(0.36 + w, 0.24, vT.x) * vCol.a);
+  else if (vT.y > 5.5) {
+    vec4 tile = texture(uTorus, vCol.rg);
+    base = mix(uFront, tile.rgb, tile.a);
+    if (dot(n, uEye - vWorld) < 0.0) n = -n;
+    // Keep some of the print's original light even on the inner wall. An empty tile has the figure's full shading.
+    vec3 lit = mix(shade(base, n, vWorld), base, 0.25 * tile.a);
+    // A grazing reflection keeps black ink distinct from the dark page.
+    float edge = pow(1.0 - clamp(dot(n, normalize(uEye - vWorld)), 0.0, 1.0), 2.5);
+    float dark = 1.0 - smoothstep(0.07, 0.45, max(base.r, max(base.g, base.b)));
+    lit += vec3(0.65, 0.83, 1.0) * tile.a * dark * (0.055 * max(dot(n, uLight), 0.0) + 0.21 * edge);
+    o = vec4(lit, 1.0);
+    return;
+  }
   else if (vT.y > 4.5) { o = vec4(shade(mix(base, vCol.rgb, smoothstep(0.17 + w, 0.17, vT.x) * (gl_FrontFacing ? 1.0 : 0.55)), n, vWorld) * vCol.a, vCol.a); return; }
   else if (vT.y > 3.5) { o = vec4(shade(base, n, vWorld) * vT.x, vT.x); return; }
   else if (vT.y > 2.5) { base = vCol.rgb; n = normalize(vN); if (dot(n, normalize(uEye - vWorld)) < 0.0) n = -n; o = vec4(shade(base, n, vWorld) * vCol.a, vCol.a); return; }      // a pane of glass or solid rim/seam: its own colour, lit from whichever side it is seen
@@ -421,6 +437,41 @@ export function pickFeature(x, y, { pose, cam, rectW, rectH, fov = 0.5, tubeLine
 /** The stage's view at home (its first view, S.resetView, the 0 and Home keys): round-plate.js's eye, at zoom 1. */
 export const EYE0 = { az: HOME_EYE.az, el: HOME_EYE.el, zoom: 1 };
 
+// The shutter uses units 0 and 1. Keep the print on its own unit for every moment, including the sharp
+// frame. A transparent texel leaves the torus plain and the patch sampler complete on all other figures.
+const TORUS_UNIT = 2;
+export function createTorusTile(gl, changed) {
+  let source = null, tex = null, w = 0, h = 0;
+  function upload() {
+    const width = source ? source.width : 1, height = source ? source.height : 1;
+    gl.activeTexture(gl.TEXTURE0 + TORUS_UNIT);
+    try {
+      if (!tex || !source || w !== width || h !== height) {
+        if (tex) gl.deleteTexture(tex);
+        w = width; h = height;
+        tex = createTex2D(gl, w, h, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR_MIPMAP_LINEAR, gl.REPEAT, gl.LINEAR);
+      } else gl.bindTexture(gl.TEXTURE_2D, tex);
+      if (source && tex) {
+        // The first row is y = 0. The same canvas can carry a fresh picture every frame.
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        gl.generateMipmap(gl.TEXTURE_2D);
+      }
+    } finally { gl.activeTexture(gl.TEXTURE0); }
+  }
+  gl.canvas.addEventListener('webglcontextlost', () => { tex = null; });
+  gl.canvas.addEventListener('webglcontextrestored', () => { upload(); if (source) changed(); });
+  upload();
+  return (canvas) => {
+    const next = canvas && canvas.width && canvas.height ? canvas : null;
+    if (!next && !source) return;
+    source = next;
+    if (gl.isContextLost()) return;
+    upload();
+    changed();
+  };
+}
+
 export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = () => {}, onFrame = null, onIdle = null, onStill = null, pacer = null, loop = null, perf: perfHooks = defaultPerf, isWheelZoomKey = () => false, sideKeysShift = () => false } = {}) {
   const gl = canvas.getContext('webgl2', { antialias: true, alpha: true, premultipliedAlpha: true });
   const stage3GpuClass = gl ? classifyGpu(readGlRenderer(gl), detectGovernorDevice(typeof window !== 'undefined' ? window : undefined, gl)).gpuClass : 'desktop_high';
@@ -476,6 +527,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   S.getGpuMetrics = () => null;
   S.resetGpuMonitor = () => {};
   S.setTheme = (t) => { Object.assign(S.theme, t); };
+  S.setTorusTile = () => {};
   // (nor had it cuffs to set: there a press of the scissors threw, before the pattern was drawn anew and the address
   //  written, and so did an address with the scissors on, as the page opened: found on Sat 12 Dec 2026)
   S.setCuff = () => {}; S.cuff = () => ({ at: 0, to: 0, ms: CUFF_MS });
@@ -776,6 +828,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
+  let tileDirty = false;
+  S.setTorusTile = createTorusTile(gl, () => { tileDirty = true; request(); });
   const cutBands = [];
   // The figure's sheets that are no balls, coarse (gl3-mesh.js, shadeOf). One hides a point when it is nearer to the eye by
   // more than a corner's bead stands out of its own sheet.
@@ -1461,6 +1515,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     // the ends (cached VBO)
     if (pi > 0) {
       gl.useProgram(patch.p); common(patch);
+      if (first) gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
       gl.bindVertexArray(pvao);
       gl.drawElements(gl.TRIANGLES, piSolid, gl.UNSIGNED_INT, 0);
     }
@@ -1813,10 +1868,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     } finally {
       if (perfHooks) perfHooks.endSpan(spanLabels, NOOP_GPU);
     }
+    const hadTile = tileDirty && S.pose.model === 'torus';
+    tileDirty = false;
     onChange();
-    const activeMotion = wasMoving || moving || smeared || hadMesh;
+    const activeMotion = wasMoving || moving || smeared || hadMesh || hadTile;
     if ((fromRaf || extPace) && activeMotion && onFrame) onFrame(at, pace);
-    if (hadMesh) { lastPoseAt = at; poseIdleTicks = 0; }
+    if (hadMesh || hadTile) { lastPoseAt = at; poseIdleTicks = 0; }
     else if (moving || smeared) { lastPoseAt = 0; poseIdleTicks = 0; }
     if (moving || smeared) request();
     else if (pts.size > 0 && moved > 5) alive();

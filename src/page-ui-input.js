@@ -973,7 +973,9 @@ export function createPrintMenuUI(deps) {
   const nameOfPrint = (k) => linkLabels.get(k) ?? (k === 'ripples' ? 'Still ripples' : k[0].toUpperCase() + k.slice(1));
   function listed(kind) {
     if (!PRINTS.includes(kind)) return;
-    const entry = entryOf(kind);
+    addOption(entryOf(kind));
+  }
+  function addOption(entry) {
     if (printMenuEl && !printOpts().some((b) => b.dataset.print === entry)) {
       const b = document.createElement('button');
       b.className = 'print-opt'; b.type = 'button'; b.setAttribute('role', 'menuitemradio');
@@ -994,10 +996,12 @@ export function createPrintMenuUI(deps) {
       printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
     }
     if (isBad) closePrintMenu(false);
-    const selected = entryOf(print.kind);
+    const layer = print.surfacePrint;
+    if (layer) addOption('plane');
+    const selected = layer === 'plane' ? 'plane' : entryOf(print.kind);
     for (const b of printOpts()) {
       const kind = b.dataset.print;
-      if (kind !== selected && linkLabels.has(kind)) {
+      if ((kind === 'plane' && !layer) || (kind !== selected && linkLabels.has(kind))) {
         b.remove();
         continue;
       }
@@ -1005,7 +1009,7 @@ export function createPrintMenuUI(deps) {
       b.hidden = noPrintOn(m, kind);
     }
     if (printViscEl) {
-      printViscEl.hidden = isBad || print.kind !== 'jets';
+      printViscEl.hidden = isBad || selected !== 'jets';
       syncViscosityUI();
     }
     syncTimeColorKey();
