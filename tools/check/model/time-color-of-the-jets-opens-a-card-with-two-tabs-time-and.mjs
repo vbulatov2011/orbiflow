@@ -279,5 +279,83 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
       `(the key ${R(p0.key.w)} by ${R(p0.key.h)} px; the sheet from ${R(p1.pop.y)} to ${R(p1.pop.b)} of ${p1.vh}, the picture from ${R(p1.stage.y)} to ${R(p1.stage.b)}; tabs ${R(Math.min(...p1.tabs.map((t) => t.h)))} px, offsets ${R(Math.min(...p1.chips.map((x) => x.h)))} px; ${p2.text}, index ${p2.index}; drawn ${p2.over.on} with ${p2.ink} inked samples, then ${p3.over.on})`);
     await c4.close();
   }
+
+  // -- n-1213-100718: generator-set selector fits on one compact line with diagrams across devices and themes
+  {
+    const MULTI_SIGS = ['*23i', '*632', '2223', '*2223', '23*', '2*32'];
+    const CASES = [
+      { id: 'pixel-10', theme: 'dark', sigs: MULTI_SIGS },
+      { id: 'pixel-10', theme: 'light', sigs: ['*23i', '2223'] },
+      { id: 'pixel-9', theme: 'dark', sigs: ['*23i', '2223', '23*'] },
+      { id: 'ipad-chrome', theme: 'dark', sigs: MULTI_SIGS },
+      { id: 'laptop', theme: 'dark', sigs: MULTI_SIGS },
+      { id: 'laptop', theme: 'light', sigs: ['*23i', '2223'] },
+    ];
+    const bad = [];
+    for (const c of CASES) {
+      const dev = pickDevices(c.id)[0];
+      const { ctx, page } = await openBare(contextOf(dev, { colorScheme: c.theme }), `k=*23i&print=jets${c.theme === 'light' ? '&theme=light' : ''}`);
+      try {
+        for (const sig of c.sigs) {
+          await page.evaluate(() => window.orbiflow.tcCard(false));
+          await page.fill('#custom-in', sig);
+          await page.keyboard.press('Enter');
+          await settled(page);
+          await page.evaluate(() => window.orbiflow.tcCard('color'));
+          await page.waitForFunction(() => {
+            const t = window.orbiflow.tc();
+            return !t.info.wait && t.card.open && document.querySelectorAll('#tc-pop .tc-setchip').length > 1;
+          });
+          await waitFrames(page, 3);
+          const m = await page.evaluate(() => {
+            const pop = document.getElementById('tc-pop');
+            const row = pop.querySelector('.tc-sets');
+            const wrap = row.querySelector('.tc-chips');
+            const chips = [...row.querySelectorAll('.tc-setchip')];
+            const tops = new Set(chips.map((b) => Math.round(b.getBoundingClientRect().top)));
+            const maxH = Math.max(...chips.map((b) => b.getBoundingClientRect().height));
+            const svgs = chips.map((b) => b.querySelectorAll('svg.tc-gdiag').length);
+            const genCount = document.querySelectorAll('#tc-pop .tc-gen').length;
+            return {
+              chipCount: chips.length,
+              rows: tops.size,
+              maxH,
+              svgs,
+              genCount,
+              popOver: pop.scrollWidth > pop.clientWidth + 1,
+              rowOver: row.scrollWidth > row.clientWidth + 1,
+              wrapOver: wrap.scrollWidth > wrap.clientWidth + 1,
+            };
+          });
+          const limitH = dev.touch ? 41 : 31;
+          if (m.chipCount < 2 || m.rows !== 1 || m.maxH > limitH || m.popOver || m.rowOver || m.wrapOver || m.svgs[0] !== m.genCount || m.svgs.some((n) => n < 1)) {
+            bad.push(`${c.id}/${c.theme}/${sig}: ${JSON.stringify(m)}`);
+          }
+        }
+        // Switch generator set via the compact chip on *23i and confirm row count updates to match the diagram
+        await page.evaluate(() => window.orbiflow.tcCard(false));
+        await page.fill('#custom-in', '*23i');
+        await page.keyboard.press('Enter');
+        await settled(page);
+        await page.evaluate(() => window.orbiflow.tcCard('color'));
+        await page.waitForFunction(() => document.querySelectorAll('#tc-pop .tc-setchip').length === 2);
+        await page.click('#tc-pop .tc-setchip[data-val="1"]');
+        await waitFrames(page, 4);
+        const switched = await page.evaluate(() => ({
+          set: window.orbiflow.tc().card.set,
+          gens: document.querySelectorAll('#tc-pop .tc-gen').length,
+          svgs: document.querySelectorAll('#tc-pop .tc-setchip[data-val="1"] svg.tc-gdiag').length,
+        }));
+        if (switched.set !== 1 || switched.gens !== 2 || switched.svgs !== 2) {
+          bad.push(`${c.id}/${c.theme}/*23i switch: ${JSON.stringify(switched)}`);
+        }
+      } finally {
+        await ctx.close();
+      }
+    }
+    ok(bad.length === 0,
+      'generator-set selector renders compact SVG diagrams on a single line without wrapping or horizontal overflow across pixel-10, pixel-9, ipad-chrome, and laptop in both themes (n-1213-100718)',
+      bad.join('; '));
+  }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 14);

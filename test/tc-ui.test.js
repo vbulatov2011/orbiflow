@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { fracText, genLabel, setLabel, parseCycles, tcSummary, inkCss } from '../src/tc-ui.js';
+import { fracText, genLabel, setLabel, genDiagramSvg, setDiagramHtml, parseCycles, tcSummary, inkCss } from '../src/tc-ui.js';
 import { tcGenShapes, motionSteps } from '../src/tc-over.js';
 import { tcGroup, tcGenSets } from '../src/tc-kernel.js';
 import { tcClear } from '../src/tc-store.js';
@@ -242,4 +242,35 @@ test('approved on Fri 11 Dec 2026: the drawing for Viscosity, and what a gray co
   assert.match(src, /`No offsets in \$\{partWord\(x\)\} of the period on this surface`/, '"No offsets in thirds of the period on this surface."');
   assert.match(src, /else if \(whyNot\) note = whyNot \+ '\.';/, 'in the card\'s own line, with a full stop');
   assert.match(src, /const WHY_MS = 2600;/, 'for 2.6 s');
+});
+
+test('n-1213-100718: generator-set selector renders compact SVG diagrams on one non-wrapping line across all generator types', () => {
+  const src = read('src/tc-ui.js'), css = read('src/page.css');
+  // Unit coverage for every generator type that describeIso can produce
+  assert.match(genDiagramSvg({ type: 'mirror' }), /class="tc-gdiag" viewBox="0 0 20 20"/);
+  assert.match(genDiagramSvg({ type: 'turn', order: 6 }), />6<\/text>/);
+  assert.match(genDiagramSvg({ type: 'turn', order: 12 }), /font-size="7\.6"[^>]*>12<\/text>/);
+  assert.doesNotMatch(genDiagramSvg({ type: 'turn' }), /<text/);
+  assert.match(genDiagramSvg({ type: 'limit' }), />∞<\/text>/);
+  assert.match(genDiagramSvg({ type: 'slide' }), /<path d="M3 10h13\.8/);
+  assert.match(genDiagramSvg({ type: 'glide' }), /stroke-dasharray=/);
+  assert.match(genDiagramSvg({ type: 'roto', antipodal: true }), /<circle cx="10" cy="10"/);
+  assert.match(genDiagramSvg({ type: 'roto', order: 4 }), />4<\/text>/);
+
+  // Sweep representative orbifolds with multiple generator sets across mirror, turn, limit, slide, and glide
+  for (const sig of ['*23i', '*632', '2223', '*2223', '23*', '2*32', '*532']) {
+    const sets = groupOf(sig).sets;
+    assert.ok(sets.length > 1, `${sig} has multiple generator sets`);
+    for (const s of sets) {
+      const diag = setDiagramHtml(s);
+      const svgs = diag.match(/<svg class="tc-gdiag"/g) || [];
+      assert.equal(svgs.length, s.length, `${sig} set (${setLabel(s)}) has one diagram glyph per generator`);
+      assert.doesNotMatch(diag, /mirrors|rotation|translation|glide|cusp/i, 'compact diagram has no descriptive prose');
+    }
+  }
+
+  // Selector markup keeps full description in aria-label/title while CSS enforces one non-wrapping line
+  assert.match(src, /aria-label="\$\{esc\(text\)\}"[\s\S]*?\$\{setDiagramHtml\(s\)\}/);
+  assert.match(css, /\.tc-sets \.tc-chips \{ flex-wrap: nowrap; align-items: center; \}/);
+  assert.match(css, /\.tc-setchip \{ flex: 0 1 auto; padding: 0 8px; white-space: nowrap; \}/);
 });

@@ -57,6 +57,53 @@ export function setLabel(gens) {
   return [...count].map(([l, c]) => (c > 1 ? `${/^\d/.test(l) && WORDS[c] ? WORDS[c] : c} ${l}s` : l)).join(' + ');
 }
 
+/** Compact SVG diagram for one generator (`what` from describeIso) inside the generator-set selector. */
+export function genDiagramSvg(what) {
+  const head = '<svg class="tc-gdiag" viewBox="0 0 20 20" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">';
+  if (what.type === 'mirror') {
+    return head + '<path d="M10 2.5v15" stroke-width="2"/><path d="M4.6 7 7.2 10 4.6 13M15.4 7 12.8 10 15.4 13" stroke-width="1.5"/></svg>';
+  }
+  if (what.type === 'turn' || what.type === 'limit') {
+    const label = what.type === 'limit' ? '∞' : (what.order ? String(what.order) : '');
+    const fs = label.length >= 2 ? 7.6 : what.type === 'limit' ? 8.8 : 9;
+    return head
+      + '<path d="M16.5 13.5A7.4 7.4 0 1 1 15.7 5.2" stroke-width="1.55"/>'
+      + '<path d="M13.1 5.3l2.7.1-.1-2.7" stroke-width="1.55"/>'
+      + (label ? `<text x="9.9" y="10.4" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-size="${fs}" font-weight="700">${esc(label)}</text>` : '')
+      + '</svg>';
+  }
+  if (what.type === 'slide') {
+    return head + '<path d="M3 10h13.8M12.2 5.8 16.8 10l-4.6 4.2" stroke-width="1.75"/></svg>';
+  }
+  if (what.type === 'glide') {
+    return head
+      + '<path d="M3 10h12.6" stroke-width="1.6" stroke-dasharray="2.4 2"/>'
+      + '<path d="M12.6 6.3 16.6 10l-4 3.7" stroke-width="1.6"/>'
+      + '<circle cx="5.8" cy="5.8" r="1.4" fill="currentColor" stroke="none"/>'
+      + '<circle cx="10.8" cy="14.2" r="1.4" fill="currentColor" stroke="none"/>'
+      + '</svg>';
+  }
+  if (what.type === 'roto') {
+    if (what.antipodal) {
+      return head + '<circle cx="10" cy="10" r="2.2" fill="currentColor" stroke="none"/><path d="M4 4l3.3 3.3M16 16l-3.3-3.3M16 4l-3.3 3.3M4 16l3.3-3.3" stroke-width="1.55"/></svg>';
+    }
+    const label = what.order ? String(what.order) : '';
+    const fs = label.length >= 2 ? 7.2 : 8.6;
+    return head
+      + '<path d="M16.5 13.5A7.4 7.4 0 1 1 15.7 5.2" stroke-width="1.55"/>'
+      + '<path d="M13.1 5.3l2.7.1-.1-2.7" stroke-width="1.55"/>'
+      + '<path d="M7.2 5h5.6" stroke-width="1.35"/>'
+      + (label ? `<text x="9.9" y="11.3" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-size="${fs}" font-weight="700">${esc(label)}</text>` : '')
+      + '</svg>';
+  }
+  return head + `<text x="10" y="10.4" text-anchor="middle" dominant-baseline="central" fill="currentColor" stroke="none" font-size="8.5" font-weight="700">${esc(what.type.slice(0, 2))}</text></svg>`;
+}
+
+/** Compact symbolic diagram for a set of generators: one diagram glyph per generator in the set. */
+export function setDiagramHtml(gens) {
+  return `<span class="tc-setdiag" aria-hidden="true">${gens.map((g) => genDiagramSvg(g.what)).join('')}</span>`;
+}
+
 /**
  * What a surface's group leaves open in the card's counts, from the relations of one set of its generators (`rows`, `k`
  * of them; `one`: some set is a single generator). It is the same for each set, and under the sliders.
@@ -306,7 +353,10 @@ export function createTcDialog(deps) {
     }
     if (v.sets.length > 1 && !bare) {
       h += `<div class="tc-row tc-sets"><span class="tc-lab" id="tc-sets-lab">Generators</span><span class="tc-chips" role="radiogroup" aria-labelledby="tc-sets-lab">`
-        + v.sets.map((s, i) => `<button type="button" class="tc-chip tc-setchip" role="radio" aria-checked="${i === v.set}" tabindex="${i === v.set ? 0 : -1}" data-act="set" data-val="${i}"${dis ? ' disabled' : ''} title="${i ? 'A smaller set that gives the same group' : 'The standard set'}">${esc(setLabel(s))}</button>`).join('')
+        + v.sets.map((s, i) => {
+          const text = setLabel(s);
+          return `<button type="button" class="tc-chip tc-setchip" role="radio" aria-checked="${i === v.set}" tabindex="${i === v.set ? 0 : -1}" data-act="set" data-val="${i}"${dis ? ' disabled' : ''} aria-label="${esc(text)}" title="${esc(text + (i ? ' (minimal set)' : ' (standard set)'))}">${setDiagramHtml(s)}</button>`;
+        }).join('')
         + `</span></div>`;
     }
     if (!bare) h += `<div class="tc-gens" role="group" aria-label="The generators">`;

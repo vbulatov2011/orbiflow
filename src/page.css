@@ -1164,12 +1164,13 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-tab { min-height: 32px; border: 0; border-radius: 7px; background: transparent; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; -webkit-tap-highlight-color: transparent; }
 .tc-tab[aria-selected="true"] { background: var(--ground); color: var(--ink); box-shadow: 0 0 0 1px var(--hairline), 0 1px 3px rgba(0,0,0,0.14); }
 .tc-row { display: flex; align-items: center; gap: 8px; min-height: 34px; margin: 0 0 4px; }
-.tc-sets { align-items: flex-start; }
-.tc-sets .tc-lab { padding-top: 7px; }
+.tc-sets .tc-chips { flex-wrap: nowrap; align-items: center; }
 .tc-lab { flex: none; width: 66px; color: var(--muted); font-size: 12.5px; }
 .tc-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .tc-chip { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; min-height: 30px; padding: 0 7px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; font-variant-numeric: tabular-nums; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-.tc-setchip { justify-content: flex-start; padding: 5px 9px; text-align: left; line-height: 1.2; font-size: 13px; }
+.tc-setchip { flex: 0 1 auto; padding: 0 8px; white-space: nowrap; }
+.tc-setdiag { display: inline-flex; align-items: center; gap: 2px; line-height: 1; }
+.tc-gdiag { flex: none; width: 18px; height: 18px; display: block; }
 .tc-chip[aria-checked="true"] { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); font-weight: 650; }
 /* (a gray count, one with nothing to set on this surface, is `aria-disabled`: it still hears a press, and the card's
    line says why) */
@@ -1200,7 +1201,7 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
 .tc-key { flex: none; min-height: 32px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--card); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hairline); font: inherit; font-size: 13.5px; cursor: pointer; }
 .tc-key:disabled { opacity: 0.45; cursor: default; }
 .tc-pop :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-foot { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-pchip { padding: 0 9px; } .tc-pdot { width: 11px; height: 11px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }
+@media (pointer: coarse) { .tc-chip { min-width: 34px; min-height: 40px; font-size: 15px; } .tc-row > .tc-chips .tc-chip:not(.tc-setchip) { min-width: 31px; padding: 0 4px; } .tc-setchip { padding: 0 10px; } .tc-gdiag { width: 19px; height: 19px; } .tc-lab { width: 62px; } .tc-tab { min-height: 40px; } .tc-foot { min-height: 40px; } .tc-key { min-height: 40px; } .tc-shut { width: 40px; height: 40px; } .tc-gen { min-height: 46px; } .tc-pchip { padding: 0 9px; } .tc-pdot { width: 11px; height: 11px; } .tc-any { min-height: 44px; } .tc-any input { width: 20px; height: 20px; } }
 
 /* A wide window: the picture is all of it, and the title, the field and the keys stand over its top right corner on a
    card. His notes of Fri 11 Dec 2026, from the iPad, 16:38: "redesign the layout on, horizontal surfaces like iPad to
