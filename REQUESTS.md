@@ -19974,6 +19974,15 @@ For an aligned cusp, remove complete horizontal periods before converting pixels
 
 Class. Every hyperbolic book entry and preset chip with a half-plane chart, from the book, a bare address, Centre and a reload. Preserve explicit cameras and the chart boundary.
 
+Use the line Play would follow and place the opening eye on it. A vertical wheel or pinch now moves by a dilation while the chart fills the screen. Re-express the camera at each circuit after verifying that both frames describe the same tile. Keep the existing depth fences and a deliberate sideways turn. Centre returns to the route.
+
+- Principle 0. All 86 hyperbolic entries in the book and preset chips, opened directly and from their serialized geometry. Check both senses through 22,128 steps and recover the line on reload. Other geometries have no upper half-plane chart.
+- Principle 2. Guarded Chromium wheel and Ctrl-wheel gestures travel over two periods in each direction. No physical touch run.
+- Principle 4. The chart stays at 1× with the horizon at its foot. Authored off-axis links and explicit optical zoom keep their framing.
+- Principle 5. Reloading an on-axis pose retains the path. The deep ∗∞∞∞ link retains its cusp. Old Play approach tests now specify their original starting cameras explicitly.
+- Principle 8. Generate the opening lines at build time. Verify the frame after a full circuit, including mirrored surfaces, and account for link rounding.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the new half-plane opening](https://yaroslavvb.github.io/orbiflow/#k=*iii&chart=uhp&print=jets).
+
 ## Tue 15 Dec 2026 · n-1215-173846-1 · Hub #253 · A sharper top in the conformal ring
 
 <!-- orbiflow-report visual 2026-12-15T17:38:46-08:00 -->

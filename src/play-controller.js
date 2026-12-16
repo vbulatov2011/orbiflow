@@ -551,6 +551,8 @@ export function createPlayController(deps) {
   function lookupCachedLine(m, chartKey, uhpAngle, vSig) {
     if (!m || m.kind === 'B') return null;
     if (m.kind === 'S' && chartKey === 'peirce') return { t: [-1, 0], len: PEIRCE_PERIOD, pan: true };
+    const axis = m.kind === 'H' && isHalfPlane(chartKey) && deps.getCatalogLine?.();
+    if (axis) return cloneCachedPlayLine(axis);
     const ck = playCacheKey(m, chartKey, uhpAngle);
     if (ck && prewarmCache.has(ck)) return cloneCachedPlayLine(prewarmCache.get(ck));
     const staticEntry = PLAY_CACHE[encode(m)];

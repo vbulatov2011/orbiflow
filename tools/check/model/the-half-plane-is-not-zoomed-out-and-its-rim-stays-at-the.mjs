@@ -1,5 +1,6 @@
 import { section, errors, ok, waitFrames, open, rest } from '../harness.mjs';
 import { CHART } from '../helpers/chart.mjs';
+import { contextOf, pick } from '../../lib/devices.mjs';
 
 section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, and its rim stays at the foot of the picture ("the bottom one third of the visualization window is just black, which is weird")', async () => {
   const err0 = errors.length;
@@ -44,15 +45,18 @@ section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, an
     '23f in the half-plane, at the address he had (zoomed out to 0.35; a window of 1728 by 929), opens at zoom 1 and its address says no zoom: the rim stands at the foot of the picture, and under it is the strip its line stands in and no more (at 0.35 the rim stood a quarter of the picture above the foot, with nothing under it)',
     `(${g.sig} in ${g.chart}, zoom ${g.zoom}; the picture ${r0(g.W)} by ${r0(g.H)} px; nothing drawn in its lowest ${f1(b)} px; at 0.35 the rim stood ${r0(was.under)} px above the foot: ${pc(was.under / g.H)} in a hundred of the picture; ${g.address})`);
 
-  // -- a pinch out at the least, and the page asked for less
+  // This is the catalog metric of 23f. Wheel zoom travels along its
+  // starting line, while the optical zoom still cannot expose the floor.
   const box = await P.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
   const wheel = async (dy, n) => { await P.mouse.move(cx + 100, cy + 40); await P.keyboard.down('Control'); for (let k = 0; k < n; k++) { await P.mouse.wheel(0, dy); await P.waitForTimeout(40); } await P.keyboard.up('Control'); await rest(P); await P.waitForTimeout(200); await rest(P); };
+  let out;
   {
     await wheel(120, 6);
-    const out = await look(P), asked = await P.evaluate(() => window.orbiflow.setZoom(0.5)); await rest(P);
+    out = await look(P);
+    const asked = await P.evaluate(() => window.orbiflow.setZoom(0.5)); await rest(P);
     const after = await look(P), ab = await bare(P);
-    ok(out.zoom === 1 && same(out.view, g.view, 1e-12) && asked === 1 && after.zoom === 1 && atFoot(after) && noZoom(after) && ab <= STRIP,
-      'a pinch out there changes nothing: the zoom stays 1 and the picture stands as it stood; and a zoom of 0.5 asked of the page gives 1',
+    ok(out.zoom === 1 && !same(out.view, g.view, 1e-6) && asked === 1 && after.zoom === 1 && atFoot(after) && noZoom(after) && ab <= STRIP,
+      '23f travels out along the opening line while the rim stays at the foot and asking for optical zoom 0.5 still gives 1',
       `(after the pinch: zoom ${out.zoom}, the view ${same(out.view, g.view, 1e-12) ? 'as it was' : 'moved'}; 0.5 asked gave ${asked}; nothing drawn in the lowest ${f1(ab)} px)`);
   }
 
@@ -62,9 +66,10 @@ section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, an
     const inn = await look(P), ri = rimOf(inn);
     await wheel(120, 16);
     const back = await look(P), rb = rimOf(back), bb = await bare(P);
-    ok(inn.zoom > 1.5 && ri.y0 > ri.foot + 50 && Math.abs(back.zoom - 1) < 1e-9 && Math.abs(rb.y0 - rb.foot) < 1e-6 && same(back.view, g.view, 1e-6) && bb <= STRIP,
-      'a pinch in about a place off the middle zooms in, the rim going under the foot of the picture; the pinch out again stops at zoom 1, with the rim at the foot and the picture as it stood before the two',
-      `(in: zoom ${inn.zoom.toFixed(3)}, the rim ${r0(ri.y0 - ri.foot)} px under the foot; out again: zoom ${back.zoom}, the rim ${(rb.y0 - rb.foot).toExponential(1)} px from the foot, the view ${same(back.view, g.view, 1e-6) ? 'as it was' : 'moved'}; nothing drawn in the lowest ${f1(bb)} px)`);
+    ok(inn.zoom === 1 && atFoot(inn) && !same(inn.view, out.view, 1e-6) &&
+      back.zoom === 1 && atFoot(back) && !same(back.view, inn.view, 1e-6) && bb <= STRIP,
+      '23f travels in and out again with the pointer off center and the rim at the foot in both directions',
+      `(rim offsets ${ri.y0 - ri.foot} and ${rb.y0 - rb.foot} px, blank strip ${f1(bb)} px)`);
   }
   await ctx.close();
 
@@ -133,3 +138,77 @@ section('his note of Mon 7 Dec 2026, 21:48: the half-plane is not zoomed out, an
   }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 10);
+
+section('the half-plane catalog opening travels both ways through repeated zooms on the ideal triangle', async () => {
+  const err0 = errors.length;
+  const laptop = contextOf(pick('laptop')[0]);
+  const hash = 'k=*iii&p=k0-k1-k2&c=&chart=uhp&print=chain&marks=0';
+  const read = page => page.evaluate(() => {
+    const f = window.orbiflow, state = f.state(), st = f.model().st;
+    return { chart: state.chart, zoom: state.zoom, angle: state.uhpAngle, trip: f.trip(), root: st.root, view: st.view.slice() };
+  });
+  const samePose = (a, b) => a.root === b.root && a.view.every((v, i) => Math.abs(v - b.view[i]) < 1e-6);
+  const { ctx, page } = await open(laptop, hash, true, true);
+  try {
+    await rest(page);
+    const start = await read(page);
+    await page.reload({ waitUntil: 'load' });
+    await page.waitForFunction(() => window.orbiflow?.state);
+    await rest(page);
+    const home = await read(page);
+    const line = await page.evaluate(() => window.orbiflow.goLine());
+    const F = line?.F;
+    // A geodesic's normal (second column) is perpendicular both to the
+    // camera origin and to the direction that appears upright in the chart.
+    const upright = F && Math.abs(F[7]) < 1e-6 &&
+      Math.abs(F[1] * Math.sin(home.angle) + F[4] * Math.cos(home.angle)) < 1e-6;
+    ok(home.chart === 'uhp' && home.zoom === 1 && samePose(start, home) && upright && line.len > 0,
+      'Reload keeps the ideal triangle on a closed vertical line through the middle',
+      JSON.stringify({ angle: home.angle, line }));
+
+    // Line-mode events are unambiguously mouse notches. Each batch asks
+    // for 5.88 units, enough to cross multiple periods in three batches.
+    const burst = async (ctrlKey, sign) => {
+      await page.evaluate(async ({ ctrlKey, sign }) => {
+        const el = document.querySelector('#c2'), r = el.getBoundingClientRect();
+        for (let i = 0; i < 7; i++) {
+          for (let n = 0; n < (ctrlKey ? 3 : 2); n++) {
+            el.dispatchEvent(new WheelEvent('wheel', {
+              bubbles: true, cancelable: true, ctrlKey,
+              clientX: r.left + r.width / 2, clientY: r.top + r.height / 2,
+              deltaMode: 1, deltaY: sign * 9,
+            }));
+          }
+          await new Promise(requestAnimationFrame);
+        }
+      }, { ctrlKey, sign });
+      await rest(page);
+      return read(page);
+    };
+    let last = home;
+    for (const [label, ctrl, sign] of [['Ctrl-wheel out', true, 1], ['Ctrl-wheel in', true, -1], ['Mouse wheel', false, 1]]) {
+      const from = last.trip;
+      let moving = true;
+      for (let i = 0; i < 3; i++) {
+        const next = await burst(ctrl, sign);
+        moving &&= next.chart === 'uhp' && next.zoom === 1 && next.view.every(Number.isFinite) &&
+          next.trip > last.trip && !samePose(next, last);
+        last = next;
+      }
+      ok(moving && last.trip - from > 2 * line?.len,
+        `${label} moves the camera through two full periods without hitting a zoom limit`,
+        `(travel ${last.trip - from}, period ${line?.len}, optical zoom ${last.zoom})`);
+    }
+  } finally { await ctx.close(); }
+
+  const deep = hash + '&v=0_-1.6072524974_3.2640773756_0.0013939535';
+  const { decode } = await import('../../../src/model.js');
+  const saved = decode(deep).st;
+  const link = await open(laptop, deep, true, true);
+  try {
+    await rest(link.page);
+    const pose = await read(link.page);
+    ok(pose.chart === 'uhp' && samePose(pose, saved), 'An explicit cusp view keeps its saved position and direction');
+  } finally { await link.ctx.close(); }
+  ok(errors.length === err0, 'No browser errors during the ideal triangle zoom checks', errors.slice(err0, err0 + 4).join(' | '));
+}, 7);

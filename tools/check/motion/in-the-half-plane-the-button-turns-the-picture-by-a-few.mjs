@@ -37,9 +37,11 @@ section('his note of Sun 6 Dec 2026, 18:40: in the half-plane the button turns t
   const to = async (pg, sig) => { await pg.evaluate((h) => { location.hash = h; }, 'k=' + encodeURIComponent(sig) + '&print=chain&chart=uhp'); await pg.waitForTimeout(150); await rest(pg); };
   const told = (r) => (r.L ? `${deg(Math.abs(r.L.turn)).toFixed(1)}°, ${Math.abs(r.L.h).toFixed(2)} aside, ${r.l.len.toFixed(2)} long` : 'no line');
 
-  // ---- 238 on a desk: his case
+  // His original 238 camera starts a little off the line. Give it
+  // explicitly now that the catalogue already opens on the line.
+  const old238 = 'k=238&print=chain&chart=uhp&v=0_-1.2941086921_0.2661714445_1.2941086921';
   {
-    const { ctx, page: U } = await open(desk, 'k=238&print=chain&chart=uhp', true, true);
+    const { ctx, page: U } = await open(desk, old238, true, true);
     await rest(U);
     const q = await asked(U), L = q.L, G = CHART.chartGeom('uhp', 1000, 800, q.A);
     ok(q.chart === 'uhp' && !!L && deg(Math.abs(L.turn)) < 5 && Math.abs(L.h) < 0.2 && L.ms > 0 && L.ms < 420,
@@ -143,7 +145,7 @@ section('his note of Sun 6 Dec 2026, 18:40: in the half-plane the button turns t
   // line 7.8 degrees past upright on its way and brings it back (the two end alike, so nothing else here tells them
   // apart: a wrong version that told it the old way went through this section until this was added).
   {
-    const { ctx, page: O } = await open(desk, 'k=ooooooo&print=chain&chart=uhp', true, true);
+    const { ctx, page: O } = await open(desk, 'k=ooooooo&print=chain&chart=uhp&v=11_-1.5707963268_1.0896514383_1.5707963268', true, true);
     await rest(O);
     const q = await asked(O), L = q.L, G = CHART.chartGeom('uhp', 1000, 800, q.A);
     const watch = O.evaluate(() => new Promise((res) => {
@@ -179,7 +181,7 @@ section('his note of Sun 6 Dec 2026, 18:40: in the half-plane the button turns t
 
   // ---- a phone: two fingers turn the picture under the slide
   {
-    const { ctx, page: P } = await open(phone, 'k=238&print=chain&chart=uhp', true, true);
+    const { ctx, page: P } = await open(phone, old238, true, true);
     await rest(P);
     const mid = await P.evaluate(() => { const r = document.getElementById('c2').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; });
     const read = () => P.evaluate(() => { const p = window.orbiflow.play(), b = document.getElementById('go2'); return { kind: p ? p.kind : '', done: p ? p.done : 0, lead: p ? p.lead : false, resync: p ? p.resync : false, led: p ? p.led : null, pressed: b ? b.getAttribute('aria-pressed') : '', gone: window.orbiflow.gone() }; });

@@ -1,8 +1,21 @@
 // play-line.js — Selects the least-cost upright closed geodesic in the upper half-plane (avoiding deep cusps and excess length).
 
-import { ORIGIN, mcross, footOn, frameAt } from './hyp.js';
+import { refresh, shift, settle, restand } from './model.js';
+import { ORIGIN, inv, mul, tx, mcross, footOn, frameAt } from './hyp.js';
 import { linesOf, cuspReach } from './weave.js';
 import { leadUpright } from './play.js';
+
+// Verify the frame, including orientation, with the same local tile
+// changes as manual travel. Never disturb the live model or its camera.
+export function returnsAfterPeriod(m, line, alignment = null) {
+  const probe = refresh({ kind: 'H', st: { ...m.st } });
+  if (alignment) { shift(probe, alignment); settle(probe); }
+  const { view, root } = probe.st;
+  const n = Math.ceil(line.len / .5);
+  const step = mul(line.F, mul(tx(line.len / n), inv(line.F)));
+  for (let i = 0; i < n; i++) { shift(probe, step); settle(probe); }
+  return restand(probe, view, root);
+}
 
 export const UPRIGHT = {
   TURN: 3,           // a radian of turn costs as much as this many units of slide

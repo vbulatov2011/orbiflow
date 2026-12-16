@@ -54,6 +54,7 @@ import { createDrawView } from './draw-view.js';
 import { createDrawUi } from './draw-ui.js';
 import { marked } from './marks.js';
 import { toyOf, withoutToy } from './toy.js';
+import { catalogAxis } from './uhp-axis.js';
 import { PLAY, createPlayController } from './play-controller.js';
 import { createViewsUI, createFunnelAim, AIM, aimedStep, funnelDragStep, nextChart, nextSphereChart } from './page-views.js';
 import { createSceneHelper, WEAVE } from './page-scene.js';
@@ -644,6 +645,10 @@ if (motionPacer && typeof motionPacer.setConfig === 'function') {
 paintAfterProbe();
 
 const initHref = typeof location !== 'undefined' ? location.href : '';
+let zoomAxis = null;
+function openAxis(saved = false) {
+  zoomAxis = chartKind === 'uhp' && m?.kind === 'H' ? catalogAxis(m, uhpAngle, saved) : null;
+}
 let chartKind = chartOf(initHref), uhpAngle = 0, sphereChart = sphereChartOf(initHref);
 const activeSphereChart = () => {
   const sub = m && m.kind === 'S' ? sphereSubtype(m) : null;
@@ -742,6 +747,7 @@ function setChart(kind, quiet = false) {
       forgetCam(m);
     }
     uhpAngle = m && m.kind === 'H' ? (sure && kind === 'uhp' && upWas === 0 ? 0 : uhpAngleFor(m, chartKind)) : 0;
+    if (changed) openAxis();
     disc.setChart(chartKind, uhpAngle);
   }
   syncChartUI();
@@ -1313,7 +1319,10 @@ function moveStep(step, halved = 0, batch = false, aiming = false, sample = null
   const gS = step.psu || so21StepToPSU(S);
   pageLoop.camAcc.addH(gS, inTick);
   if (sharpAnchor) { sharpAnchor.accH = psuMul(gS, sharpAnchor.accH); sharpAnchor.moves = moves; }
-  if (!aiming && aims()) { if (aim.top || aim.bot) aimKept(S); aim.travel += Math.acosh(Math.max(1, S[8])); if (aim.travel > (aim.top || aim.bot ? AIM.EVERY : AIM.SEEK)) aimNow(); }
+  if (zoomAxis && !zoomAxis.advance(S, (before, after) => {
+    if (paneBridge.on && paneBridge.B) paneBridge.B = mul(paneBridge.B, mul(inv(before), after));
+  })) zoomAxis = null;
+  if (!zoomAxis && !aiming && aims()) { if (aim.top || aim.bot) aimKept(S); aim.travel += Math.acosh(Math.max(1, S[8])); if (aim.travel > (aim.top || aim.bot ? AIM.EVERY : AIM.SEEK)) aimNow(); }
   if (!batch && !inTick) panePush(true);
   markPatternDirty();
   return true;
@@ -1332,6 +1341,14 @@ function standing() {
 
 function zoomPattern(factor, x = NaN, y = NaN) {
   if (!Number.isFinite(factor) || !(factor > 0)) return false;
+  // On the closed vertical route, zoom is a dilation about the foot
+  // of the axis. The chart stays full-height at 1x in either direction.
+  if (zoomAxis && patZoom === 1 && !playCtrl.getPlay()) {
+    if (Math.abs(factor - 1) < 1e-9) return false;
+    const moved = movePattern([0, 1], [0, factor], false, true);
+    if (moved && !inTick) touch();
+    return moved;
+  }
   const prevZoomForLog = patZoom;
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(patZoom * factor));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
@@ -1420,7 +1437,7 @@ function centre() {
   home = ORIGIN.slice(); gone = [1, 0, 0, 0, 1, 0, 0, 0, 1]; trip = 0; clocksCamAnew();
   recentre(m);
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
-  if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); disc.setChart(chartKind, uhpAngle); }
+  if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); openAxis(); disc.setChart(chartKind, uhpAngle); }
   if (m.kind === 'E') {
     const sub = euclidSubtype(m) || 'wallpaper';
     riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0;
@@ -1538,6 +1555,7 @@ function playable(p, unit) {
 }
 
 const playCtrl = createPlayController({
+  getCatalogLine: () => zoomAxis?.line,
   deferPlay: (fn) => later('play.steps', fn, 0.35),
   getModel: () => m, getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), activeEuclidChart, getUhpAngle: () => uhpAngle,
   getWeave: () => wv, getWeaveOpts: () => WEAVE, isFluidy: fluidy, isRosette, isFrieze, isShown2: shown2, isCovered: bookOver,
@@ -1832,7 +1850,7 @@ function slide(change, id = null) {
       pageLoop.camAcc.addSlide(Math.abs(cutAfter.len - prevLen) + Math.abs(cutAfter.tw - prevTw) * Math.max(1, cutAfter.len));
     }
   }
-  aim.loose = true;
+  zoomAxis = null; aim.loose = true;
   const now = performance.now();
   lastInputAt = now; wv.moved = now; slideUntil = now + 140;
   pageLoop.setSlideSettleFrames(6);
@@ -1882,7 +1900,7 @@ function finishTopologyEdit(afterFn) {
 function cutNow() {
   flushSlide(false); ensureGeoFresh(); ensureLayoutFresh();
   if (sel.length !== 2) return;
-  finishMoves(); slid = null; aim.loose = true;
+  finishMoves(); slid = null; zoomAxis = null; aim.loose = true;
   const [x, y] = sel, before = { kind: m.kind, st: m.st, geo: m.geo }, oldPicToDom = fluid.captureOldPicToDom();
   const selectedEnds = sel.map(endTokens(m).of).join('');
   const oldBase = usesScrollLayout(print.kind) || print.scrollFrame ? scrollBase() : null;
@@ -1899,7 +1917,7 @@ function cutNow() {
 }
 function joinNow(id) {
   flushSlide(false); ensureGeoFresh(); ensureLayoutFresh();
-  finishMoves(); slid = null; aim.loose = true;
+  finishMoves(); slid = null; zoomAxis = null; aim.loose = true;
   const oldPicToDom = fluid.captureOldPicToDom();
   doJoin(m, id);
   if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
@@ -1951,7 +1969,7 @@ function address() {
 }
 function touch() { if (!addrTimer) addrTimer = setTimeout(address, 350); }
 function lookOf(hash, model) { return parseLookOf(hash, model, { prints: PRINTS, eye0: EYE0, flatChartOf, clampPatZoom, defaultTabOf }); }
-function openLook(model, hash) { const look = lookOf(hash, model); load(model, { look }); if (look.go && !playCtrl.takeUp({})) address(); }
+function openLook(model, hash) { const look = lookOf(hash, model); load(model, { look, saved: /(?:^|[#&])v=./.test(hash) }); if (look.go && !playCtrl.takeUp({})) address(); }
 
 const commaSizeCache = new Map();
 let commasBuiltFor = null, commasBuiltStyle = '';
@@ -1989,7 +2007,7 @@ function figureTheta() {
   return print.theta.map((t, i) => (t || 0) + (print.shift[i] || 0));
 }
 
-function load(model, { keepField = false, look = null, card = null } = {}) {
+function load(model, { keepField = false, look = null, card = null, saved = false } = {}) {
   fidelity.suppress(450);
   pageFidelity.resetFidelityZoom(look && Number.isFinite(look.zoom) && look.zoom > 0 ? look.zoom : 1);
   const jetsWere = marksHis !== null && !marksDefault();
@@ -2018,6 +2036,7 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
     if (disc.setLpPanY) disc.setLpPanY(lpPanY);
   }
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
+  openAxis(saved);
   disc.kind = m.kind; syncLockY();
   const opensWhole = isRosette(m) && rosetteWhole(m.st.rosette);
   disc.setWhole(opensWhole ? ROSETTE_WHOLE : 0);

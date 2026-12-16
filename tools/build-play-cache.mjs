@@ -7,14 +7,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FAMOUS } from '../src/famous-data.js';
+import { precoded } from './jets-list.mjs';
 import { parseSignature } from '../src/signature.js';
-import { makeModel, encode } from '../src/model.js';
-import { standsMid, lineUnder } from '../src/tree.js';
+import { makeModel, encode, decode } from '../src/model.js';
+import { standsMid, lineUnder, closedLines, alongFunnel } from '../src/tree.js';
 import { defaultUhpAngle } from '../src/chart.js';
 import { scene } from '../src/pattern.js';
 import { weave, bandOf, linesOf } from '../src/weave.js';
-import { uprightLine } from '../src/play-line.js';
+import { leadUpright } from '../src/play.js';
+import { uprightLine, frameOn, leastLead, returnsAfterPeriod } from '../src/play-line.js';
 import { rosetteOfKey } from '../src/euclidean.js';
 import { PEIRCE_PERIOD } from '../src/sphere-chart.js';
 import { marked } from '../src/marks.js';
@@ -88,6 +89,23 @@ function getBaseWeave(m) {
   return W;
 }
 
+// A candidate gathered from the lines of a weave can return with a
+// different frame on a mirrored surface. Certify a full turn before
+// offering it as a two-way zoom route. No search on the opening frame.
+function closedRoute(m, pick, ang) {
+  const up = [Math.sin(ang), Math.cos(ang), 0];
+  function returns(c) {
+    if (!c) return false;
+    const lead = leadUpright(c.F, up);
+    return returnsAfterPeriod(m, { F: lead.F1, len: c.len }, lead.at(1));
+  }
+  if (returns(pick)) return pick;
+  const lines = closedLines(m.geo, 7).filter(l => !alongFunnel(m.geo, l));
+  const best = leastLead(lines.map(l => ({ F: frameOn(l.n), len: l.len })), up);
+  if (!returns(best)) throw Error('No periodic half-plane route for ' + encode(m));
+  return best;
+}
+
 export function computeGoLineFor(m, chartKind, uhpAngle = 0) {
   if (!m || m.kind === 'B') return null;
   if (m.kind === 'S') {
@@ -152,7 +170,7 @@ export function computeGoLineFor(m, chartKind, uhpAngle = 0) {
       }
       return w;
     };
-    const pick = uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], wider);
+    const pick = closedRoute(m, uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], wider), uhpAngle);
     return pick ? { F: roundVec(pick.F), len: roundNum(pick.len), ang: roundNum(uhpAngle) } : null;
   }
   const lines = linesOf(m, W, tiles, 3.2);
@@ -175,8 +193,7 @@ export function computeGoLineFor(m, chartKind, uhpAngle = 0) {
 
 export function buildPlayCache() {
   const out = {};
-  for (const entry of FAMOUS.entries) {
-    const sig = entry.ascii || entry.id || entry.sig;
+  for (const sig of precoded()) {
     if (!sig) continue;
     const parsed = parseSignature(sig);
     if (!parsed || !parsed.orders) continue;
@@ -190,6 +207,15 @@ export function buildPlayCache() {
       const discLine = computeGoLineFor(makeModel(parsed), 'disc', ang);
       const uhpLine = computeGoLineFor(makeModel(parsed), 'uhp', ang);
       out[key] = { v: vSig, disc: discLine, uhp: uhpLine };
+      // A shared link rounds cuff lengths. The small difference between
+      // that metric and the book's grows exponentially as the eye travels.
+      const link = decode(key);
+      if (link && Object.keys(m.st.cuts).some(id => {
+        const a = m.st.cuts[id], b = link.st.cuts[id];
+        return b && (a.len !== b.len || a.tw !== b.tw);
+      })) {
+        out[key].link = { v: viewSignature(link), uhp: computeGoLineFor(link, 'uhp', ang) };
+      }
     } else if (m.kind === 'E') {
       const planeLine = computeGoLineFor(makeModel(parsed), 'plane', 0);
       out[key] = { v: vSig, plane: planeLine };
