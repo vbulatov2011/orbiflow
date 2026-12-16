@@ -6,7 +6,8 @@
 // by it. Here is the proof, and what it does not prove is said at the foot of this comment.
 //
 //   legacy()        is the body of draw2 as it stood on main before the move (791c7f8; the same text at df5c945 and at
-//                   7c72383), plus the generator options from d8944238 and without the retired rosette strip's pan.
+//                   7c72383), plus the generator options from d8944238, without the retired rosette strip's pan,
+//                   and with the wallpaper Weave atlas on Riemann's sphere (n-1213-094926).
 //                   The lines ending in `// ~` tell the test what the old conditions came to, and change nothing.
 //   planned()       is the body of draw2 as src/page-loop.js has it, pasted the same way: what it gathers, the stages
 //                   it asks in their order, the answers it has for the plan's questions, what it then builds and draws.
@@ -707,7 +708,7 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
     !inLodStill &&
     !fluidOn &&
     !paneBridge.on &&
-    !woven() &&
+    (!woven() || (isWallpaper && activeEuclidChart() === 'riemann' && (print.kind === 'weave' || (print.kind === 'kagome' && !m.euclid)))) &&
     !probe &&
     !sliding &&
     !pendingSlide &&
@@ -871,7 +872,7 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
   // it let go.)
   const marksOverUhp = marksOn() && m.kind === 'H' && chartNow === 'uhp';
   const needSceneForMore = !!(decomposing || cones.size > 0 || cuts.size > 0 || active !== null || (sel.length === 2 && pv) || disc.fading() || ringsAtRest || ticksAtRest);
-  const needOverlayScene = marksOverUhp || needSceneForMore;
+  const needOverlayScene = marksOverUhp || needSceneForMore || (useDomainGLNow && woven() && !m.euclid);
   const marksAlone = useDomainGLNow && marksOverUhp && !needSceneForMore && !preRaw && !rest;
   const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (encKey === markUnitsFor && !!markUnitsCached));
   // Clocks walks its own tiles. An unmarked view needs no second walk
@@ -1919,8 +1920,8 @@ test('the copies are their sources: planned() is draw2 as src/page-loop.js has i
   // Fingerprints of the old draw2 with the documented changes above, and of the original stage.
   const sha1 = (lines) => crypto.createHash('sha1').update(lines.join('\n')).digest('hex');
   const beforeGeneratorOptions = copy('legacy').filter(l => !/^ +(onGeneratorDraw|exposeGenerators):/.test(l));
-  assert.equal(sha1(beforeGeneratorOptions), 'e82b03a8ce52e230f2f7b920c1477594b995b14e', 'legacy() without generator options matches 791c7f8 minus the retired strip pan');
-  assert.equal(copy('legacy').length, 590); assert.equal(sha1(copy('legacy')), '32092a0691f9e3ce9dec46982cdb4a2ff5b1676d', 'legacy() includes the generator options of d8944238 and omits the retired strip pan');
+  assert.equal(sha1(beforeGeneratorOptions), 'ceb285fb6067931208eb4ab6d502d457a2878ff0', 'legacy() without generator options includes the Riemann Weave and omits the retired strip pan');
+  assert.equal(copy('legacy').length, 590); assert.equal(sha1(copy('legacy')), '87af3a850ddad5788f878e8925065c5e62085dbc', 'legacy() includes the generator options of d8944238 and the Riemann Weave, without the retired strip pan');
   assert.equal(copy('legacyStage').length, 26); assert.equal(sha1(copy('legacyStage')), 'cb4f62f2dafe971ea8424c766b618a9998a1433d', 'legacyStage() is the stage as it stood at 791c7f8, untouched');
 });
 

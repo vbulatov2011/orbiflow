@@ -206,7 +206,7 @@ export function* planPainter(v, phase) {
     !v.inLodStill &&
     !v.fluidOn &&
     !v.pane &&
-    !v.woven &&
+    (!v.woven || (isWallpaper && v.euclidChart === 'riemann' && (v.print === 'weave' || (v.print === 'kagome' && !v.euclid)))) &&
     !v.probe &&
     !v.sliding &&
     !v.pendingSlide &&
@@ -376,7 +376,9 @@ export function* planScene(v, phase, painter, lines, c) {
   // it let go.)
   const marksOverUhp = v.marks && v.kind === 'H' && isHalfPlane(v.chart);
   const needSceneForMore = !!(v.decomposing || c.cones > 0 || c.cuts > 0 || v.active !== null || (v.selected === 2 && v.preview) || (yield 'fading') || ringsAtRest || ticksAtRest);
-  const needOverlayScene = marksOverUhp || needSceneForMore;
+  // The pillow's Weave identifies each band's colour by which cones it
+  // separates. Keep the cones for its live selection and the 2D fallback.
+  const needOverlayScene = marksOverUhp || needSceneForMore || (useDomainGLNow && v.woven && !v.euclid);
   const marksAlone = useDomainGLNow && marksOverUhp && !needSceneForMore && !v.preRaw && !rest;
   const skippedSceneForDomain = useDomainGLNow && !needOverlayScene && (!rest || !needMarkUnitsNow || (v.encKey === c.markUnitsFor && !!c.markUnits));
   // Clocks walks its own tiles. An unmarked view needs no second walk

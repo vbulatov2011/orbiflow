@@ -1,0 +1,41 @@
+// The flat Weave in the pane and in the periodic texture on Riemann's sphere.
+import { COLORS } from './model.js';
+import { weave, linesOf, bandOf, rateOf } from './weave.js';
+import { groupsOf, kagomeOf } from './weaving.js';
+
+export const WEAVE = { W0: 0.055 };
+
+// euclidean.js gives the lines in the classes' drawing order, top first.
+export function euclidGroupsOf(W, lines, lit) {
+  const byK = new Map();
+  for (const l of lines) {
+    let g = byK.get(l.k);
+    if (!g) {
+      const cls = W.classes[l.k] || {};
+      g = { color: l.color || cls.color || COLORS[l.k % COLORS.length], lines: [], on: lit(cls), over: [] };
+      byK.set(l.k, g);
+    }
+    g.lines.push({ p: l.p, t: l.t, half: l.half, a: l.a, b: l.b });
+  }
+  return [...byK.values()].reverse();
+}
+
+// At the plane's infinity a finite list of lines around the observer
+// always runs out. Draw the lines through the atlas and its margin in
+// lattice coordinates. The shader can then visit arbitrarily far cells.
+export function atlasWeave(model, scene, radius, colors, woven, selected) {
+  const W = weave(model, null, WEAVE);
+  const lines = linesOf(model, W, null, radius);
+  // The only cut belonging to a flat Weave band is the first waist,
+  // on the torus and the pillow. Selection includes an active slider.
+  const lit = c => selected && c.cut === 1;
+  if (model.euclid) return euclidGroupsOf(W, lines, lit);
+
+  // On 2222, all four features are cones. Kagome uses the same
+  // partition for the colours but paints midway between cone rows.
+  const opts = { colors, lit };
+  const n = model.st.orders.length;
+  if (!woven) return groupsOf(W, lines, bandOf, scene.cones, n, new Map(), opts);
+  const draw = linesOf(model, { ...W, opt: { ...W.opt, between: true } }, null, radius);
+  return kagomeOf(W, lines, scene.cones, n, new Map(), { ...opts, draw, rate: rateOf(model, W) });
+}

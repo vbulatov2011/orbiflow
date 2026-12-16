@@ -170,6 +170,7 @@ const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
   float pxFadeF = 1.5 / max(1.0, localScale);
   if (uEuclidChart == 2) {
     vec3 qPrev = uRiemannTPrev * pScreen;
+    float dyeScale = uUseMip > 0.5 ? riemannDyeScale(pScreen.z) : 0.0;
     float dQ = clamp(dot(qRiem, qPrev), -1.0, 1.0);
     bool useSlerp = dQ < 0.9999;
     float om = useSlerp ? acos(dQ) : 0.0;
@@ -181,17 +182,11 @@ const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
       vec3 qJ = useSlerp
         ? ((sin((1.0 - tFrac) * om) * qRiem + sin(tFrac * om) * qPrev) * invS)
         : normalize(mix(qRiem, qPrev, tFrac));
-      float denomJ = max(1e-4, 1.0 + qJ.z);
-      vec2 wpJ = uEuclidParam.x * qJ.xy / denomJ;
-      float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
-      float lodJ = 0.0;
-      if (uUseMip > 0.5) {
-        float locScaleJ = (uRpx / max(1e-3, uEuclidParam.x)) * denomJ * (0.82 + 0.18 * pScreen.z);
-        float tppJ = float(uDyeRes) * min(length(uInv.xy), length(uInv.zw)) / max(1e-4, locScaleJ * max(1.0, uDpr));
-        if (tppJ > 1.28) lodJ = clamp(log2(tppJ), 0.0, 4.0) * smoothstep(1.28, 2.38, tppJ);
-      }
+      float denomJ = riemannDenom(qJ);
+      vec2 wpJ = uEuclidParam.x * riemannPlane(qJ, denomJ);
+      float lodJ = riemannLod(dyeScale / denomJ);
       vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
-      if (uFrieze != 0) fadeJ *= smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf);
+      float fadeJ = uFrieze != 0 ? smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf) : 1.0;
       vec4 dJ = evalTapEShut(xmJ, uFrieze, lodJ) * fadeJ;
       dye += wJ * dJ;
       if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
@@ -219,8 +214,8 @@ const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
 // once, as the screen shows it and a margin past the screen's sides (a texel to a pixel), and the frame's moments are
 // read from it along the turn: by E_RIEM_READ_FS in one pass, or, a long exposure with a soft end, in two:
 // E_RIEM_SPAN_FS lays short exposures of the sheet into a second sheet, and E_RIEM_SUM_FS adds those a stride apart.
-// What the one pass above does at every moment of every pixel (the fold into the piece, the mip, the fades at the far
-// point and at a strip's edges) is done once a texel. A moment the sheet does not hold (it stood behind the rim, or
+// What the one pass above does at every moment of every pixel (the fold into the piece, the mip and the fades
+// at a strip's edges) is done once a texel. A moment the sheet does not hold (it stood behind the rim, or
 // near it, or past the sheet's side) is painted where it is asked for, as the one pass would. The sheet holds light and
 // not ink: the picture's colour over the plain ground, with the ink's share beside it, as the sphere's own sheet does
 // (TENT_PASS1_FS); the globe's shade of the ground and the shine come last, once a pixel.
@@ -239,17 +234,13 @@ uniform vec2 uSheetOff;
 // zPix is the height of the pixel that asks: the one pass takes a moment's mip by its own pixel's.
 vec4 sheetLight(vec3 s, float zPix) {
   vec3 q = uRiemannT * s;
-  float denom = max(1e-4, 1.0 + q.z);
-  vec2 wp = uEuclidParam.x * q.xy / denom;
-  float locScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * zPix);
-  float fade = (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) ? smoothstep(0.002, 0.025, denom) : 1.0;
-  float lod = 0.0;
-  if (uUseMip > 0.5) {
-    float tpp = float(uDyeRes) * min(length(uInv.xy), length(uInv.zw)) / max(1e-4, locScale * max(1.0, uDpr));
-    if (tpp > 1.28) lod = clamp(log2(tpp), 0.0, 4.0) * smoothstep(1.28, 2.38, tpp);
-  }
+  float denom = riemannDenom(q);
+  vec2 wp = uEuclidParam.x * riemannPlane(q, denom);
+  float lod = uUseMip > 0.5 ? riemannLod(riemannDyeScale(zPix) / denom) : 0.0;
   vec2 xm = xmOf(uVi0, uVi1, wp);
+  float fade = 1.0;
   if (uFrieze != 0) {
+    float locScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * zPix);
     float pxFade = 1.5 / max(1.0, locScale);
     fade *= smoothstep(pxFade, -0.5 * pxFade, abs(xm.y) - uStripHalf);
   }
@@ -295,8 +286,8 @@ bool sheetPixel(out vec3 pScreen, out float rimCov, out float rimSoft, out float
   if (rimCov <= 0.002) return false;
   if (uFrieze != 0) {
     vec3 qRiem = uRiemannT * pScreen;
-    float denom = max(1e-4, 1.0 + qRiem.z);
-    vec2 xm = xmOf(uVi0, uVi1, uEuclidParam.x * qRiem.xy / denom);
+    float denom = riemannDenom(qRiem);
+    vec2 xm = xmOf(uVi0, uVi1, uEuclidParam.x * riemannPlane(qRiem, denom));
     float localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
     applyFriezeRimE(abs(xm.y), localScale, false, true, rimCov, rimSoft);
   }
@@ -1314,7 +1305,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
   }
 
   const shownDyeObjE = ctx.shownDye();
-  const canMipE = !!(euclidChartId === 2 && !zoomChildOn && shownDyeObjE && shownDyeObjE.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR && frame.tierR < 2);
+  // The zoom patch only covers a finite part of the plane. At infinity
+  // even the lean pass needs the parent tile's coarsest mip levels.
+  const poleMip = euclidChartId === 2 && subtypeE === 'wallpaper' &&
+    (Ge.riemannView[8] <= 0 || (shut && before?.riemannView?.[8] <= 0));
+  const canMipE = euclidChartId === 2 && (poleMip || (!zoomChildOn && frame.tierR < 2)) &&
+    shownDyeObjE?.tex && typeof gl.generateMipmap === 'function' && gl.LINEAR_MIPMAP_LINEAR;
   const didMipE = canMipE && setMipFilter(gl, shownDyeObjE, true);
 
   const bindDisplayE = (tapsVal, openVal, turnArg, dstLin = false) => {

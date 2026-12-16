@@ -168,3 +168,44 @@ section('Unfold seam submissions and screen contrast on the guest canvas', async
   }
   ok(errors.length === err0, 'Unfold meter produced no page errors');
 });
+
+// The pole is visible in both saved rotations. Jets exposes the former
+// flat cap. The still Weave can average to one color at this scale, so
+// check how it was drawn even when there were zero animation frames.
+section('Riemann pole coverage on Jets and Weave', async () => {
+  if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Local build required');
+  const err0 = errors.length;
+  for (const [device, sig, print, pose] of [
+    ['laptop', '**', 'jets', 'e=2&tc=p3.021.102.012_t6.0.0.1&v=-2.3802383_-5.0716791_0&ball=0.3017614_0.9530986_0.0045817_0.0228509&z=2.018'],
+    ['pixel-10', '333', 'weave', 'marks=0&v=-0.5643979_-0.2895844_0&ball=0.8813838_-0.4704707_-0.0415886_0.0095037&z=0.662&eye=-2.331_-0.115_1_0.376&rate=16'],
+  ]) {
+    const hash = `k=${sig}&chart=riemann&print=${print}&${pose}`;
+    const { ctx, page } = await openBare(contextOf(pick(device)[0]), hash, true, { shipped: true });
+    try {
+      // Let the visit collect successive 500 ms probes before sealing it.
+      await page.waitForFunction(() => window.orbiflow.skipLog.list().some(e =>
+        e.chart === 'riemann' && e.diagnostics?.riemannPole), null, { polling: 100, timeout: 8000 });
+      const result = await page.evaluate(({ sig, print }) => {
+        const { skipLog: log, disc } = window.orbiflow;
+        if (log.getEndpoint()) throw new Error('Expected local telemetry only');
+        log.flush('marker');
+        const readings = log.list().filter(e => e.chart === 'riemann' && e.sig.replace(/∗/g, '*') === sig &&
+          e.print === print && ['pattern', 'both'].includes(e.diagnostics?.visiblePanes))
+          .map(e => e.diagnostics.riemannPole).filter(Boolean);
+        return { path: disc.renderPath(), readings };
+      }, { sig, print });
+      const { path, readings } = result;
+      if (print === 'jets') {
+        // A visit and the marker can split one continuous run. An early
+        // sample can catch empty dye before the first jet reaches the rim.
+        ok(readings.reduce((sum, m) => sum + m.probes, 0) >= 2 &&
+          readings.some(m => m.outer >= 32 && m.inner > 5) && readings.every(m => m.holes < 2),
+          device + ' Jets retains contrast through infinity', JSON.stringify(result));
+      } else {
+        ok(path === 'domain-gl' && readings.some(m => m.probes > 0) && readings.every(m => !m.finite),
+          device + ' Weave samples the periodic texture at infinity', JSON.stringify(result));
+      }
+    } finally { await ctx.close(); }
+  }
+  ok(errors.length === err0, 'Riemann pole checks produced no browser errors');
+});

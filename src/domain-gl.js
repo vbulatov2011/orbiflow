@@ -2,7 +2,7 @@
 // renderer for Hyperbolic (Poincaré disc, UHP, Klein) and Euclidean (wallpapers + 2222) orbifolds, with
 // exact analytic 2x2 Jacobian textureGrad sampling and 2-pass Lie-group motion blur via chainGL.
 
-import { WALL_UBO_GLSL } from './fluid-shaders-common.js';
+import { WALL_UBO_GLSL, RIEMANN_GLSL } from './fluid-shaders-common.js';
 import { defineFlag, flag } from './flags.js';
 import { I3 } from './hyp.js';
 import { geometry } from './tree.js';
@@ -11,6 +11,7 @@ import { chartGeomAt } from './chart.js';
 import { euclidChartGeom, euclidSubtype, defaultRiemannView } from './euclid-chart.js';
 import { scene } from './pattern.js';
 import { framesOf } from './commas.js';
+import { atlasWeave } from './flat-weave.js';
 import { MAX_FLUID_WALLS, buildFluidDomain, domainShapeKey, picToDomMatrix } from './fluid-domain.js';
 import { psuMaxTravel, eMaxTravelPx } from './vendor/motion/motion-60hz.js';
 import { isDiscChart, chartTravelPx } from './e-chart-motion.js';
@@ -385,7 +386,7 @@ uniform float uRpx;
 uniform float uDpr;
 uniform mat3 uRiemannT;
 out vec4 o;
-` + SRGB_GLSL + `
+` + SRGB_GLSL + RIEMANN_GLSL + `
 void main() {
   vec2 pos = vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y);
   float rimCov = 1.0;
@@ -427,7 +428,7 @@ void main() {
       vec3 pScreen = vec3(u, pz);
       globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
       vec3 q = uRiemannT * pScreen;
-      float denom = max(1e-4, 1.0 + q.z);
+      float denom = riemannDenom(q);
       float invD = 1.0 / denom;
       wp = uEuclidParam.x * q.xy * invD;
       vec3 dqDux = uRiemannT * vec3(1.0, 0.0, -u.x / pz);
@@ -436,7 +437,6 @@ void main() {
       float jScale = uEuclidParam.x * invD * invR;
       dwpDx = jScale * (dqDux.xy - qxyD * dqDux.z);
       dwpDy = jScale * (dqDuy.xy - qxyD * dqDuy.z);
-      if (denom < 0.025) edgeFade = smoothstep(0.002, 0.025, denom);
     }
   }
   vec2 w = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
@@ -668,11 +668,18 @@ export function packDomainWalls(domain, outBuf = null) {
   return { buf, wallCount: count, inradiusCosh };
 }
 
+function riemannWeave(opts) {
+  if (opts.kind !== 'E' || opts.chart !== 'riemann' || !opts.model || euclidSubtype(opts.model) !== 'wallpaper') return false;
+  const print = opts.printKind || opts.print;
+  return opts.woven ? print === 'kagome' && !opts.model.euclid : print === 'weave';
+}
+
 function patternFingerprint(opts) {
   if (!opts) return '';
   const parts = [];
   if (opts.printKind) parts.push('p:' + opts.printKind);
   if (opts.woven) parts.push('w:1');
+  if (riemannWeave(opts)) parts.push(opts.weave?.some(g => g.on) ? 'weave:lit' : 'weave');
   if (opts.gap !== undefined) parts.push('g:' + Number(opts.gap).toFixed(4));
   if (opts.levelGap) parts.push('lg:' + Number(opts.levelGap).toFixed(4));
   if (opts.ribbon) parts.push('r:' + Number(opts.ribbon).toFixed(4));
@@ -766,7 +773,7 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
     return !!(opts.sphereCanonScene && chainGL && typeof chainGL.renderSphere === 'function');
   }
 
-  if (opts.weave && opts.weave.length && !opts.canonicalOpts) {
+  if (opts.weave && opts.weave.length && !opts.canonicalOpts && !riemannWeave(opts)) {
     return false;
   }
 
@@ -815,6 +822,8 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       : null;
     // (W, scaleE and dpr: the picture at zoom 1 in CSS pixels, and how many of the atlas's stand for one)
     const cssScale = resolveEuclidTargetScale(opts) || bakeScaleE, bakeDpr = bakeScaleE / cssScale, canonW = bakeSize / bakeDpr;
+    const colors = opts.colors || feats.map((x) => x.color);
+    const weave = riemannWeave(opts) ? atlasWeave(canonModel, raw, canonR, colors, opts.woven, opts.weave?.some(g => g.on)) : null;
     return {
       W: canonW,
       H: canonW,
@@ -832,7 +841,7 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       dark: !!opts.dark,
       ribbon: opts.ribbon || 0.075,
       collar: opts.collar || [],
-      colors: opts.colors || feats.map((x) => x.color),
+      colors,
       n: opts.n !== undefined ? opts.n : feats.length,
       orders: opts.orders || feats.map((x) => ((x.kind === 'cone' || x.kind === 'corner') && Number.isFinite(x.order) ? x.order : 0)),
       frames,
@@ -851,8 +860,8 @@ function buildCanonicalBakeOptsFromModel(opts, domain, bakeSize, isSrgb, bakeZoo
       drawLines: opts.marks !== false,
       marksOff: opts.marks === false,
       commas,
-      weave: null,
-      woven: false,
+      weave,
+      woven: !!(weave && opts.woven),
       selC: new Set(),
       selK: new Set(),
       litBands: litBandsOf(opts),

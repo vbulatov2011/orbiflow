@@ -83,7 +83,8 @@ export function planPane(v) {
 export function* planFlat(v) {
   let folding = false;
   // the folding pass (src/disc.js:798-800 at BASE)
-  if (!v.isFluid && !v.over && !v.hasAnyWeaveE && (!v.hasAnyCollarE || (yield 'collarGL')) && v.useDomainGL !== false) {
+  const foldWeave = v.euclidChart === 'riemann' && v.useDomainGL === true;
+  if (!v.isFluid && !v.over && (!v.hasAnyWeaveE || foldWeave) && (!v.hasAnyCollarE || (yield 'collarGL')) && v.useDomainGL !== false) {
     yield 'folding.pass';
     folding = !!(yield 'folding.asks');
   }

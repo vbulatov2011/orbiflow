@@ -6,6 +6,26 @@ precision highp float;
 precision highp int;
 `;
 
+// On the southern hemisphere 1 + z loses all its significant bits near
+// infinity. Rationalize it on the unit sphere. The guard is for the one
+// point without a finite preimage, well inside a single pixel's footprint.
+export const RIEMANN_GLSL = `
+float riemannDenom(vec3 q) {
+  return q.z < 0.0 ? max(1e-12, dot(q.xy, q.xy) / (1.0 - q.z)) : 1.0 + q.z;
+}
+vec2 riemannPlane(vec3 q, float denom) {
+  // Keep the singular point outside any finite drawing or zoom patch.
+  return denom <= 1e-12 ? vec2(1e6) : q.xy / denom;
+}
+// Linear size of a framebuffer pixel on the plane, before division by
+// the stereographic denominator. Orthographic projection compresses
+// area by z. At the silhouette use the depth spanned by one pixel.
+float riemannPixel(float radius, vec2 px, float z, float stereo) {
+  float stepR = sqrt(px.x * px.y) / radius;
+  return stereo * stepR * inversesqrt(max(z, sqrt(stepR)));
+}
+`;
+
 export const WALL_UBO_GLSL = `
 layout(std140) uniform WallBlock {
   vec4 uWallW[${MAX_FLUID_WALLS}];

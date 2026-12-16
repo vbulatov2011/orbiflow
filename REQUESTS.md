@@ -20404,3 +20404,17 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 [∗∗ Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&chart=riemann&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-2.3802383_-5.0716791_0&ball=0.3017614_0.9530986_0.0045817_0.0228509&z=2.018) · M5 Chrome · 429dd6f · no skips or pops in 363 frames · `node tools/repro-episode.mjs 22719`. The preceding wheel episode 22718 ended here after 4 skips and one pop in 308 frames. Matching uses the named print and chart, including the print compared against Clocks.
 
 **Meter first.** The old detector missed a blank cap surrounded by a detailed picture. Sample the visible wallpaper pole and its surroundings from the displayed layer, including static visits. Record contrast and the finite Weave fallback. No pixels leave the browser. Before changing rendering, Chromium saw 3/4 blank samples on 2222 and 3∗3, 4/5 on ∗∗, and a finite patch on 333 Weave. The control Clocks had no blank sample. At a scale below a pixel, a uniform period average is expected. The tracker distinguishes a missing sample from a clean return.
+
+**Renderer and verification**
+
+- Principle 0. All 17 wallpapers share the stable projection at infinity. Checked finite rosette and projective controls. Friezes keep their finite boundaries.
+- Principle 1. Jets and Fluid choose a mip level from the projected footprint, Ripples estimates the period average, and Weave uses periodic tiles. Tested the separate Clocks path as a control.
+- Principle 3. The turn shader projects each shutter sample. Lean, still and turning shader bindings checked.
+- Principle 4. The old fade emptied a cap around infinity. The new projection uses physical framebuffer pixels. At the pole a period average replaces unresolved detail.
+- Principle 5. Restored the recorded camera and time offsets on the three Jets examples. For 333 also checked the earlier visible pole at 0.662×, since the final 8× pose hides it.
+- Principle 7. Kept finite domains finite and the existing WebGL fallback. Without WebGL the fallback can still draw a finite Weave patch.
+- Principle 8. The new meter reads at most one 32 × 32 crop per half second of drawing, with no extra render loop.
+- Principle 10. Chromium over the three restored Jets views returned 0 holes in 18 probes in the first comparison. A cold run saw one flat startup sample, followed by detail. Separate visits no longer have to put two samples in the same episode.
+- Principle 11. Chromium at the laptop, iPad and Pixel 10 sizes on the mini. No physical device or Safari verification. The tracker and dashboard can now distinguish missing evidence from a clean return. The new daily device code needs his approval before it can run.
+
+**Waiting for his look** · M5, M4 iPad and Pixel 10 at the four views above.

@@ -25,7 +25,7 @@ import { JET_INKS } from './jets.js';
 import { inv3, mul3, toColMajor3 } from './gl-math.js';
 import { GLSL_HEAD, QUAD_VS, compileProgramWithUniforms, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms, createGlBuffer, createTex2D } from './gl-utils.js';
 import { createGpuFenceTracker } from './gpu-monitor.js';
-import { overWallXYGLSL } from './fluid-shaders-common.js';
+import { overWallXYGLSL, RIEMANN_GLSL } from './fluid-shaders-common.js';
 
 const MAX_WALLS = 48;
 const INKS = JET_INKS.length;
@@ -253,7 +253,7 @@ uniform float uRosette;
 uniform int uEuclidChart;
 uniform vec4 uEuclidParam;
 uniform mat3 uRiemannT;
-` + ringsOf(
+` + RIEMANN_GLSL + ringsOf(
     'dot(x.xy - A.xy, x.xy - A.xy)',
     'sqrt(h)',
     'dot(x.xy - A.xy, C.xy)',
@@ -266,6 +266,7 @@ void main() {
   float soft = 1.0;
   float globe = 1.0;
   float far = 1.0;
+  float wallpaperUpp = 0.0;
   float scale = max(1.0, uScaleE);          // (pixels of the page to one of the plane's own measure, here)
   vec2 wp = vec2(0.0);
   if (uEuclidChart == 0) {
@@ -299,10 +300,11 @@ void main() {
     vec3 pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
     globe = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
     vec3 qRiem = uRiemannT * pScreen;
-    float denom = max(1e-4, 1.0 + qRiem.z);
-    wp = uEuclidParam.x * qRiem.xy / denom;
+    float denom = riemannDenom(qRiem);
+    wp = uEuclidParam.x * riemannPlane(qRiem, denom);
     scale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
-    if (uFrieze == 0 && uRosette <= 0.0 && denom < 0.025) far = smoothstep(0.002, 0.025, denom);
+    if (uFrieze == 0 && uRosette <= 0.0)
+      wallpaperUpp = riemannPixel(uRpx, uInvPxScale, pScreen.z, uEuclidParam.x) / denom;
   } else if (uEuclidChart == 3) {
     vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
     float r = length(d);
@@ -326,8 +328,23 @@ void main() {
     if (uFrieze == 0) uv.y = fract(uv.y);
   }
   vec3 x = vec3(uv.x * uE1 + uv.y * uE2, 1.0);
-  float upp = 1.0 / max(1e-4, scale * uDpr);
-  o = water(rings(x, upp) * far, cov, soft, globe);
+  float upp = wallpaperUpp > 0.0 ? wallpaperUpp : 1.0 / max(1e-4, scale * uDpr);
+  vec4 ink = rings(x, upp);
+  // The procedural print has no mip chain. Only when one pixel spans a
+  // substantial part of the lattice, estimate its mean over a period.
+  // Fixed strata avoid scintillation as the pole crosses a pixel.
+  if (wallpaperUpp > 0.0) {
+    float cells = upp * sqrt(abs(uInv.x * uInv.w - uInv.y * uInv.z));
+    if (cells > 0.25) {
+      vec4 mean = vec4(0.0);
+      for (int i = 0; i < 8; i++) {
+        vec2 site = (vec2(float(i), float((i * 3) & 7)) + 0.5) / 8.0;
+        mean += rings(vec3(site.x * uE1 + site.y * uE2, 1.0), upp);
+      }
+      ink = mix(ink, mean / 8.0, smoothstep(0.25, 1.0, cells));
+    }
+  }
+  o = water(ink * far, cov, soft, globe);
 }`;
 
 const FS_S = HEAD + `
@@ -507,7 +524,8 @@ uniform vec4 uEuclidParam;
 uniform vec4 uPrevVi0;
 uniform vec4 uPrevVi1;
 uniform mat3 uRiemannT;
-uniform mat3 uPrevRiemannT;`,
+uniform mat3 uPrevRiemannT;
+${RIEMANN_GLSL}`,
   setup: `  vec2 wp = vec2(0.0);
   vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uEuclidChart == 0) {
@@ -523,7 +541,7 @@ uniform mat3 uPrevRiemannT;`,
     if (r2 >= 1.0) { u *= inversesqrt(r2) * 0.9999; r2 = dot(u, u); }
     pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
     vec3 qRiem = uRiemannT * pScreen;
-    wp = uEuclidParam.x * qRiem.xy / max(1e-4, 1.0 + qRiem.z);
+    wp = uEuclidParam.x * riemannPlane(qRiem, riemannDenom(qRiem));
   } else if (uEuclidChart == 3) {
     vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
     float r = max(2.0, length(d));

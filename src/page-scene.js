@@ -5,13 +5,13 @@ import { encode, cutsOf, COLORS } from './model.js';
 import { collars, rims, scene, ribOf } from './pattern.js';
 import { printOf, voronoiOutlineOf } from './prints.js';
 import { weave, linesOf, bandOf, crossingsOf, rateOf } from './weave.js';
+import { WEAVE, euclidGroupsOf } from './flat-weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME } from './weaving.js';
 import { framesOf, fixedEuclidFigures } from './commas.js';
 import { chartGeom } from './chart.js';
 import { keyOf } from './tree.js';
 
-/** Weave bands along short simple closed geodesics; rigid 3-feature surfaces show shortest closed geodesics instead. */
-export const WEAVE = { W0: 0.055 };
+export { WEAVE };
 const GROW_MS = 320, SEARCH_CHEAP = 8, WEAVE_NARROW = 0.032, LOOSE_SEEN = 0.25;
 const WEAVE_LOOSE = { simple: false, CUT: 1.4, FADE0: 1.15 };
 const LOOSE_WIDE = { simple: false, CUT: 2.2, FADE0: 2.1 }, LOOSE_NEXT = { CUT: 1.12, FADE0: 1.02 };
@@ -216,19 +216,10 @@ export function createSceneHelper(deps) {
       wv.W = W; wv.at = key;
     }
     if (m.kind === 'E' && m.euclid) {
-      const lines = linesOf(m, W, null, disc.radius()), byK = new Map();
-      for (const l of lines) {
-        let g = byK.get(l.k);
-        if (!g) {
-          const cls = W.classes[l.k] || {};
-          g = { color: l.color || cls.color || COLORS[l.k % COLORS.length], lines: [], on: cls.cut !== undefined && lit.has(String(cls.cut)), over: [] };
-          byK.set(l.k, g);
-        }
-        g.lines.push({ p: l.p, t: l.t, half: l.half, a: l.a, b: l.b });
-      }
+      const lines = linesOf(m, W, null, disc.radius());
       emptyKagome(print, key, kagomeStaticStatus(m, W));
       times.bands = lines.length;
-      return [...byK.values()].reverse();
+      return euclidGroupsOf(W, lines, c => c.cut !== undefined && lit.has(String(c.cut)));
     }
     if (m.kind === 'H' && m.st.elementary) {
       const lines = linesOf(m, W, [], disc.radius()), half = bandOf(W, 0).half || WEAVE.W0;

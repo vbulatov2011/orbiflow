@@ -2,7 +2,7 @@
 
 import { SRGB_LINEAR_GLSL } from './vendor/motion/motion-60hz.js';
 import {
-  GLSL_HDR, TAP_PHASE_GLSL, buildCatmull5TapGLSL, E_SYM_UNIFORMS_GLSL, worstWallGLSL, overWallXYGLSL,
+  GLSL_HDR, TAP_PHASE_GLSL, RIEMANN_GLSL, buildCatmull5TapGLSL, E_SYM_UNIFORMS_GLSL, worstWallGLSL, overWallXYGLSL,
 } from './fluid-shaders-common.js';
 import {
   MAX_FLUID_WALLS,
@@ -1131,7 +1131,19 @@ uniform vec4 uVi1p;
 ` + E_SYM_UNIFORMS_GLSL.replace('uniform vec4 uSymA[12];\n', '') + `uniform int uFrieze;
 uniform float uStripHalf;
 `;
-export const E_CHART_SCREEN_GLSL = `vec2 screenPosE() { return vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y); }
+export const E_CHART_SCREEN_GLSL = RIEMANN_GLSL + `
+// One planar unit spans sqrt(|det(inv)|) periods in area-equivalent
+// length. Use the actual draw buffer pixel, even in a reduced motion pass.
+// The factor is common to every moment of an exposure at this pixel.
+float riemannDyeScale(float z) {
+  float density = sqrt(abs(uInv.x * uInv.w - uInv.y * uInv.z));
+  return float(uDyeRes) * density * riemannPixel(uRpx, uInvPxScale, z, uEuclidParam.x);
+}
+float riemannLod(float tpp) {
+  // Let the sampler reach its last level (the mean of one dye period).
+  return tpp > 1.28 ? log2(tpp) * smoothstep(1.28, 2.38, tpp) : 0.0;
+}
+vec2 screenPosE() { return vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y); }
 vec2 xmOf(vec4 r0, vec4 r1, vec2 wp) { return vec2(r0.x * wp.x + r0.y * wp.y + r0.z, r1.x * wp.x + r1.y * wp.y + r1.z); }
 bool applyFriezeRimE(float absY, float scale, bool allowDiscard, bool minSoft, inout float rimCov, inout float rimSoft) {
   float stripDist = absY - uStripHalf;
@@ -1168,10 +1180,9 @@ export const E_CHART_UNPROJECT_GLSL = `  vec2 wp = vec2(0.0);
       pScreen = vec3(u, sqrt(max(0.0, 1.0 - r2)));
       globeShade = mix(0.80, 1.04, clamp(0.32 + 0.62 * pScreen.z + 0.14 * (-pScreen.x + pScreen.y), 0.0, 1.0));
       qRiem = uRiemannT * pScreen;
-      float denom = max(1e-4, 1.0 + qRiem.z);
-      wp = uEuclidParam.x * qRiem.xy / denom;
+      float denom = riemannDenom(qRiem);
+      wp = uEuclidParam.x * riemannPlane(qRiem, denom);
       localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
-      if (uFrieze == 0 && uRosette.x <= 0.0 && denom < 0.025) infFade = smoothstep(0.002, 0.025, denom);
     }
   } else if (uEuclidChart == 3) {
     vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
@@ -1239,7 +1250,7 @@ uniform mat3 uRiemannTPrev;
 uniform float uUseMip;
 uniform float uDstLinear;
 out vec4 o;
-` + SHADE_FLUID_GLSL + TAP_PHASE_GLSL + `
+` + SHADE_FLUID_GLSL + TAP_PHASE_GLSL + E_CHART_SCREEN_GLSL + `
 vec4 sampleDyeChild(sampler2D tex, vec2 uv, float res, int filt, float mag) {
   float eps = 0.5 / max(1.0, res);
   vec2 lo = vec2(eps), hi = vec2(1.0 - eps);
@@ -1288,18 +1299,19 @@ vec2 foldSymEWithSeam(vec2 uvLat, int frieze, out float seamFade) {
 }
 vec4 sampleDyeE(sampler2D tex, vec2 uv, float res, int frieze, int filt, float mag, float ppt, float simTime, vec2 symUv, float seamFade) {
   float eps = 0.5 / res;
-  if (filt == 1) {
+  bool useMip = uUseMip > 0.5 && uEuclidChart == 2 && ppt > 0.0 && ppt < 0.78;
+  if (filt == 1 || (useMip && ppt <= 0.42)) {
     vec2 tc = frieze != 0 ? vec2(uv.x, clamp(uv.y, eps, 1.0 - eps)) : uv;
-    return clamp(textureLod(tex, tc, 0.0), vec4(0.0), vec4(1.0));
+    return clamp(textureLod(tex, tc, useMip ? riemannLod(1.0 / ppt) : 0.0), vec4(0.0), vec4(1.0));
   }
 ` + buildCatmull5TapGLSL({
   uvExpr: 'uv',
   resExpr: 'res',
   prepCoords: `  if (frieze != 0) { float hi = 1.0 - eps; tc0.y = clamp(tc0.y, eps, hi); tc12.y = clamp(tc12.y, eps, hi); tc3.y = clamp(tc3.y, eps, hi); }`,
 }) + `
-  if (uUseMip > 0.5 && uEuclidChart == 2 && ppt > 0.0 && ppt < 0.78) {
-    float lodE = clamp(log2(1.0 / max(0.02, ppt)), 0.0, 4.0);
-    resCol = mix(resCol, clamp(textureLod(tex, uv, lodE), vec4(0.0), vec4(1.0)), smoothstep(0.78, 0.42, ppt));
+  if (useMip) {
+    vec4 area = clamp(textureLod(tex, uv, -log2(ppt)), vec4(0.0), vec4(1.0));
+    resCol = mix(area, resCol, smoothstep(0.42, 0.78, ppt));
   }
   return clamp(resCol, vec4(0.0), vec4(1.0));
 }
@@ -1330,7 +1342,7 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
   vec4 tc = sampleDyeE(uDye, su, float(uDyeRes), frieze, filt, 0.0, 0.0, 0.0, su, 0.0);
   return uChildRect.w > 0.001 ? applyChildDyeE(tc, xmJ, 0.0) : tc;
 }
-` + E_CHART_SCREEN_GLSL + `void main() {
+void main() {
   float rimCov = 1.0, rimSoft = 1.0;
   int taps = uOpen > 0.0 ? min(uTaps, 8) : 0;
   float ph = taps > 1 ? tapPhase() : 0.0;
@@ -1340,9 +1352,11 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
     float globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0;
 ` + E_CHART_UNPROJECT_GLSL.replace(/^(?=.)/gm, '  ') + `
     float invScalePx = 1.0 / max(1e-4, localScale * max(1.0, uDpr));
-    float tppC = float(uDyeRes) * invScalePx * min(length(uInv.xy), length(uInv.zw));
+    float dyeScale = uEuclidChart == 2 ? riemannDyeScale(pScreen.z) : 0.0;
+    float tppC = uEuclidChart == 2 ? dyeScale / riemannDenom(qRiem)
+      : float(uDyeRes) * invScalePx * min(length(uInv.xy), length(uInv.zw));
     float magC = (taps <= 1 && uFilter == 0) ? 1.0 - smoothstep(0.22, 0.95, tppC) : 0.0;
-    float pptC = (taps <= 1 && uFilter == 0) ? (1.0 / max(0.02, tppC)) : 0.0;
+    float pptC = (taps <= 1 && (uFilter == 0 || uUseMip > 0.5)) ? (1.0 / max(0.02, tppC)) : 0.0;
     if (taps > 1) {
       if (uEuclidChart == 2) {
         vec3 qPrev = uRiemannTPrev * pScreen;
@@ -1350,11 +1364,11 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
           if (j >= taps) break;
           float tFrac = uOpen * (float(j) + ph) / float(taps);
           vec3 qJ = normalize(mix(qRiem, qPrev, tFrac));
-          float denomJ = max(1e-4, 1.0 + qJ.z);
-          vec2 wpJ = uEuclidParam.x * qJ.xy / denomJ;
-          float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
+          float denomJ = riemannDenom(qJ);
+          vec2 wpJ = uEuclidParam.x * riemannPlane(qJ, denomJ);
+          float pptJ = uUseMip > 0.5 ? denomJ / dyeScale : 0.0;
           vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
-          dye += evalTapE(xmJ, uFrieze, uFilter) * fadeJ;
+          dye += evalDyeAtXm(xmJ, uFrieze, uFilter, 0.0, pptJ, 0.0, true);
         }
       } else {
         vec2 xp = xmOf(uVi0p, uVi1p, wp);

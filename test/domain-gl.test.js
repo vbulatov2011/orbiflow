@@ -7,6 +7,9 @@ import { chartGeom } from '../src/chart.js';
 import { apply, det, inv, rot, mul, tx } from '../src/hyp.js';
 import { buildFluidDomain, picToDomMatrix, foldPoint } from '../src/fluid-domain.js';
 import { EUCLID_WALLPAPERS } from '../src/euclidean.js';
+import { euclidChartsFor, euclidSubtype } from '../src/euclid-chart.js';
+import { planPainter, settle } from '../src/plan-pattern.js';
+import { planFlat } from '../src/plan-pane.js';
 import { CARDS } from '../src/cards-data.js';
 import { rims } from '../src/pattern.js';
 import { printOf, voronoiOutlineOf } from '../src/prints.js';
@@ -395,6 +398,51 @@ test('GLSL shaders include required WebGL2 constructs, textureGrad, and WallBloc
   assert.ok(DOMAIN_E_FS.includes('textureGrad(uBakeTex, uv, ddx, ddy)'), 'analytic textureGrad in E');
   assert.ok(!DOMAIN_H_FS.includes('dFdx(') && !DOMAIN_H_FS.includes('dFdy('), 'no finite-diff dFdx/dFdy in H');
   assert.ok(!DOMAIN_E_FS.includes('dFdx(') && !DOMAIN_E_FS.includes('dFdy('), 'no finite-diff dFdx/dFdy in E');
+});
+
+// The plane's infinity on a Riemann sphere can occupy the middle of
+// the viewport. All wallpaper groups have periodic Weave lines, and
+// 2222 can also interlace them as Kagome. Other charts keep their paths.
+test('Riemann Weave repeats a canonical cell, including the pillow and its separate Kagome lines', () => {
+  resetFlags();
+  const [{ viewport, dpr }] = pick('laptop');
+  for (const sig of ['2222', ...EUCLID_WALLPAPERS]) {
+    const model = makeModel(parseSignature(sig)), subtype = euclidSubtype(model);
+    const baked = [], chain = { isReady: () => true, setVisible() {}, noteSharpFrame() {},
+      renderToFbo(_target, _w, _h, opts) { baked.push(opts); return true; } };
+    const pass = createDomainGLPass(createMockGL(), { id: 5 }, chain);
+    for (const print of ['weave', 'kagome']) {
+      const woven = print === 'kagome';
+      for (const chart of euclidChartsFor(subtype)) {
+        const name = [sig, print, chart].join(' '), want = chart === 'riemann' && (!woven || sig === '2222');
+        const view = { kind: 'E', chart, euclidChart: chart, euclid: model.euclid, print, woven: true, hasFolding: true, domainGL: true, zoom: 1 };
+        const opts = { kind: 'E', model, print, chart, woven, W: viewport.width, H: viewport.height, dpr,
+          zoom: 1, scaleE: 140, marks: false, weave: [{ lines: [] }] };
+        assert.equal(pass.canRender(opts), want, name);
+        for (const rest of [true, false]) {
+          const plan = settle(planPainter(view, { rest }), { folding: true, crisp: true });
+          assert.equal(plan.useDomainGLNow, want, name);
+          const pane = { euclidChart: chart, hasAnyWeaveE: true, useDomainGL: plan.useDomainGLNow };
+          assert.equal(settle(planFlat(pane), { 'folding.pass': true, 'folding.asks': true }).folding, want, name);
+          assert.equal(settle(planFlat(pane), { 'folding.pass': true, 'folding.asks': false }).last, 'flat-2d', name);
+        }
+        if (!want) continue;
+        assert.ok(pass.render(opts).rendered, name);
+        const cell = baked.at(-1);
+        assert.equal(cell.woven, woven, name);
+        assert.ok(cell.weave.length && cell.weave.every(g => g.lines.length && g.color), name);
+        const lines = cell.weave.flatMap(g => g.lines);
+        assert.ok(lines.every(l => l.half > 0 && l.p.every(Number.isFinite) && l.t.every(Number.isFinite)), name);
+        assert.equal(lines.some(l => Math.hypot(l.p[0], l.p[1]) < 1e-8), !woven, name + ' through origin only for plain Weave');
+        assert.ok(pass.render({ ...opts, scaleE: 560, zoom: 4 }).cacheHit, name + ' same cell after zoom');
+        if (sig === 'o') {
+          assert.ok(pass.render({ ...opts, weave: [{ on: true }] }).rendered);
+          assert.ok(baked.at(-1).weave.some(g => g.on), 'highlighting the waist invalidates the torus cell');
+        }
+      }
+    }
+    pass.destroy();
+  }
 });
 
 test('canRenderDomainGL gates supported modes and fallbacks cleanly', () => {

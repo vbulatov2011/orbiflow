@@ -367,7 +367,12 @@ export function unprojectEuclid(G, sx, sy) {
     const qx = R[0] * ux + R[3] * uy + R[6] * pz;
     const qy = R[1] * ux + R[4] * uy + R[7] * pz;
     const qz = R[2] * ux + R[5] * uy + R[8] * pz;
-    const denom = Math.max(1e-4, 1 + qz);
+    // Same rationalized south hemisphere as RIEMANN_GLSL. Bound the
+    // hit-test radius itself to 10,000 stereo radii. A fixed floor on
+    // 1 + z would reverse direction on approach to the pole. Retain the
+    // finite (0,0) sentinel for a hit at the pole itself.
+    const rxy2 = qx * qx + qy * qy;
+    const denom = qz < 0 ? Math.max(1e-12, rxy2 / (1 - qz), 1e-4 * Math.sqrt(rxy2)) : 1 + qz;
     const wx = (G.stereoR * qx) / denom;
     const wy = (G.stereoR * qy) / denom;
     return { z: [wx, wy], p: [wx, wy, 1], s2: [ux, uy, pz] };
