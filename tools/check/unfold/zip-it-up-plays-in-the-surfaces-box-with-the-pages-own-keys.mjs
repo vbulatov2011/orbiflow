@@ -98,14 +98,26 @@ section('his note of Sun 6 Dec 2026, 15:39: Zip it up plays in the Surface\'s bo
   await P.focus('#zip-kind'); await P.keyboard.press('End'); await landed(); z = await zs();
   ok(z.pos === 6 && z.done && z.plays === plays2, 'and End zips all of it');
   // -- the switch to the other view, and the key that opened this one
-  const swAt = Math.round((await gvLay(P, 'zip')).swap.left);
-  const sides = () => P.evaluate(() => { const el = (id) => document.getElementById(id), k = el('unf-open'), u = window.orbiflow.unfold.state(), v = window.orbiflow.zip.state(), on = u.open ? 'unf-kind' : 'zip-kind'; return { unf: u.open, zip: v.open, pos: v.pos, kind: k.dataset.kind, pressed: k.getAttribute('aria-pressed'), chosen: window.orbiflow.state().guest.kind, address: window.orbiflow.state().address, focus: document.activeElement ? document.activeElement.id : '', at: Math.round(el(on).getBoundingClientRect().left), name: el(on).getAttribute('aria-label') || '', rail: Math.round(el(u.open ? 'unf-scrub' : 'zip-scrub').getBoundingClientRect().width) }; });
+  const sides = async () => {
+    const { unf, zip, chosen, address } = await P.evaluate(() => {
+      const api = window.orbiflow, s = api.state();
+      return { unf: api.unfold.state().open, zip: api.zip.state().open, chosen: s.guest.kind, address: s.address };
+    });
+    const g = await gvLay(P, unf ? 'unf' : 'zip');
+    return { ...g, unf, zip, chosen, address, zipAt: unf ? g.swap?.left : g.key?.left, unfAt: unf ? g.key?.left : g.swap?.left };
+  };
+  const before = await sides();
+  const fixed = (g) => g.zipAt < g.unfAt && Math.abs(g.zipAt - before.zipAt) <= 1 && Math.abs(g.unfAt - before.unfAt) <= 1;
   await P.tap('#zip-kind'); await P.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && u.drawn; }); await waitFrames(P, 2);
   let h = await sides();
-  ok(h.unf && !h.zip && h.kind === 'unf' && h.pressed === 'true' && h.chosen === 'unf' && !/[&]gk=/.test(h.address) && !/zip=/.test(h.address) && h.focus === 'unf-kind' && Math.abs(h.at - swAt) <= 1 && /^Zip it up instead/.test(h.name) && h.rail >= 60, 'the strip\'s last key is the switch: a tap on the sheet there puts the unfolding in the zipper\'s place, in the same box with the same play bar (his note of Mon 14 Dec 2026, 15:12: "a selector in the unfold, which can select between the zip proof and the unfolding, and it will reuse the play bar"); the key at the corner shows the sheet, the address names the zipper no more, and the switch, in the same place under the finger, is the zipper now', `(the switch ${h.at} px from the left, as before at ${swAt}; "${h.name}"; ${h.address})`);
+  ok(h.unf && !h.zip && h.keyKind === 'unf' && h.pressed === 'true' && h.chosen === 'unf' && !/[&]gk=/.test(h.address) && !/zip=/.test(h.address) && h.focus === 'unf-open' && fixed(h) && /^Zip it up instead/.test(h.swapName) && h.rail.w >= 60,
+    'a tap on Unfold selects the sheet under the finger. The zipper stays on its left and the address drops the Zip choice.',
+    `(Zip ${h.zipAt}, Unfold ${h.unfAt}, "${h.swapName}", ${h.address})`);
   await P.tap('#unf-kind'); await P.waitForFunction(() => { const v = window.orbiflow.zip.state(); return v.open && v.drawn && !v.busy; }); await waitFrames(P, 2);
   h = await sides();
-  ok(!h.unf && h.zip && h.pos === 0 && h.kind === 'zip' && h.pressed === 'true' && h.chosen === 'zip' && /[&]gk=zip(&|$)/.test(h.address) && /[&]zip=0(&|$)/.test(h.address) && !/unf=/.test(h.address) && h.focus === 'zip-kind' && Math.abs(h.at - swAt) <= 1 && /^Unfold instead/.test(h.name), 'and a tap on the zipper there brings Zip it up back, at its pieces; the choice rides in the address (gk=zip), so a link or a reload opens the same view', `(${h.address})`);
+  ok(!h.unf && h.zip && h.view.pos === 0 && h.keyKind === 'zip' && h.pressed === 'true' && h.chosen === 'zip' && /[&]gk=zip(&|$)/.test(h.address) && /[&]zip=0(&|$)/.test(h.address) && !/unf=/.test(h.address) && h.focus === 'unf-open' && fixed(h) && /^Unfold instead/.test(h.swapName),
+    'a tap on Zip selects the zipper at its pieces without moving either icon. A link or reload keeps the choice.',
+    `(Zip ${h.zipAt}, Unfold ${h.unfAt}, ${h.address})`);
   const shut = await P.evaluate(() => { const el = (id) => document.getElementById(id); el('unf-open').click(); const v = window.orbiflow.zip.state(), root = el('zipview'); return { open: v.open, closing: v.closing, hidden: root.hidden, strip: getComputedStyle(el('zip-nav')).display, pressed: el('unf-open').getAttribute('aria-pressed'), guest: el('stage3').dataset.guest || '' }; });
   await P.waitForFunction(() => document.getElementById('zipview').hidden, null, { timeout: 5000 }); await waitFrames(P, 2);
   const after = await P.evaluate(() => { const el = (id) => document.getElementById(id); return { ops: [el('c3').style.opacity, el('labels3').style.opacity, el('zip-stage').style.opacity].join('|'), closing: window.orbiflow.zip.state().closing, address: window.orbiflow.state().address, main: window.orbiflow.state().main }; });

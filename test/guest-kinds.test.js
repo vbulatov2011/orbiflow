@@ -93,14 +93,21 @@ test('a press brings the guest, a second press shuts it: the one key toggles', (
 
 test('the switch changes the guest, and that is his choice from there on: through a shut key, and on the next surface', () => {
   const { key, swaps, st, kinds } = page();
+  assert.ok(swaps.unf.hidden && swaps.zip.hidden, 'only the opener is present when closed');
+  assert.equal(kinds.swap('unf').ok, false, 'an invisible switch cannot open a view');
   kinds.press();
   assert.equal(swaps.unf.hidden, false, 'Unfold is up: its strip has the key to Zip it up');
+  assert.equal(swaps.zip.hidden, true);
   assert.deepEqual(kinds.swap('unf'), { ok: true, why: '' });
   assert.equal(st.up, 'zip'); assert.equal(kinds.kind(), 'zip'); assert.equal(key.dataset.kind, 'zip');
   assert.deepEqual(st.events, [['guest-kind', { to: 'zip' }]], 'the telemetry has it');
   assert.equal(st.changed, 1, 'and the address is asked to follow');
-  assert.equal(swaps.zip.focused, 1, 'the keyboard is on the key that goes back');
+  assert.equal(key.focused, 1, 'the keyboard follows the selected picture');
+  assert.ok(swaps.unf.hidden && !swaps.zip.hidden);
+  assert.equal(key.getAttribute('title'), 'Close Zip it up');
+  assert.equal(kinds.swap('unf').ok, false, 'the old switch cannot trigger a duplicate open or record');
   kinds.press();
+  assert.ok(swaps.unf.hidden && swaps.zip.hidden);
   assert.equal(st.up, ''); assert.equal(key.dataset.kind, 'zip', 'shut, the key shows what he chose');
   kinds.press();
   assert.equal(st.up, 'zip', 'and brings it');
@@ -114,6 +121,9 @@ test('the switch changes the guest, and that is his choice from there on: throug
   kinds.press();
   assert.deepEqual(kinds.swap('zip'), { ok: true, why: '' });
   assert.equal(st.up, 'unf'); assert.equal(kinds.kind(), 'unf');
+  assert.equal(key.focused, 2);
+  assert.equal(key.getAttribute('title'), 'Close Unfold');
+  assert.deepEqual(st.events, [['guest-kind', { to: 'zip' }], ['guest-kind', { to: 'unf' }]]);
   assert.deepEqual(st.opened, ['unf', 'zip', 'zip', 'zip', 'unf']);
 });
 
@@ -173,21 +183,23 @@ test('the address says his choice where it is not Unfold, and an address that na
   kinds.load(null); assert.equal(kinds.kind(), 'unf', 'an address that names none: the page\'s own');
 });
 
-test('the page: one key on the Surface with both pictures, a switch at the end of each strip, and Zip\'s strip with one key', () => {
+test('the page has one opener and a selector in fixed keyboard order, Zip then Unfold', () => {
   const html = read('src/page.template.html');
   assert.equal((html.match(/id="unf-open"/g) || []).length, 1);
   for (const gone of ['zip-open', 'zip-back', 'zip-back-dot', 'zip-help', 'zip-pop', 'zip-more', 'btn-zip']) assert.ok(!html.includes(gone), `${gone} is gone`);
   const key = /<button class="btn-unf"[^>]*id="unf-open"[^>]*>(.*?)<\/button>/s.exec(html);
   assert.ok(key && key[1].includes('class="ic-unf"') && key[1].includes('class="ic-zip"'), 'the key carries both pictures');
   assert.match(key[0], /data-kind="unf"/, 'and opens showing Unfold\'s');
-  // each strip ends with the key to the other guest, which carries the other guest's picture: each picture once in sight
+  // Exactly one switch is shown. It is on the same side as the picture it selects.
   const ids = (s) => [...s.matchAll(/<button[^>]* id="([^"]+)"/g)].map((x) => x[1]);
   const unf = html.slice(html.indexOf('<div class="jbar" id="unf-nav">'), html.indexOf('<div class="jpop" id="unf-pop"'));
-  const zip = html.slice(html.indexOf('<div class="jbar" id="zip-nav">'), html.indexOf('<button class="btn-unf"'));
-  assert.deepEqual(ids(unf), ['unf-next', 'unf-help', 'unf-kind'], 'Unfold: the key, the rail, the question mark, the switch');
-  assert.deepEqual(ids(zip), ['zip-next', 'zip-kind'], 'Zip it up: the key, the rail, the switch');
-  assert.ok(/id="unf-kind"[^>]*>\s*<svg class="ic-zip"/.test(unf), 'on Unfold\'s strip, Zip\'s picture');
-  assert.ok(/id="zip-kind"[^>]*>\s*<svg class="ic-unf"/.test(zip), 'on Zip\'s strip, Unfold\'s');
+  const zip = html.slice(html.indexOf('<div class="jbar" id="zip-nav">'), html.indexOf('<div class="guest-keys"'));
+  assert.deepEqual(ids(unf), ['unf-next', 'unf-help']);
+  assert.deepEqual(ids(zip), ['zip-next']);
+  const pair = /<div class="guest-keys"[^>]*>(.*?)<\/div>/s.exec(html)[1];
+  assert.deepEqual(ids(pair), ['unf-kind', 'unf-open', 'zip-kind']);
+  assert.match(pair, /id="unf-kind"[^>]*aria-pressed="false"[^>]*>\s*<svg class="ic-zip"/);
+  assert.match(pair, /id="zip-kind"[^>]*aria-pressed="false"[^>]*>\s*<svg class="ic-unf"/);
   // the style sheet shows one picture on the key, and starts the strip at the box's left edge
   const css = read('src/page.css');
   assert.ok(css.includes('.btn-unf[data-kind="zip"] > .ic-unf, .btn-unf:not([data-kind="zip"]) > .ic-zip { display: none; }'));

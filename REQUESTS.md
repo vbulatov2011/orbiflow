@@ -19473,3 +19473,97 @@ A repeated report stays with the original request.
 - Principle 10. The frame comparison covers the refactor alone. The selector and final Pattern change are separate.
 
 Five simulated Chromium classes, no physical device, Safari or overnight run.
+
+## Tue 15 Dec 2026, 09:32, spoken · n-1214-100004 · Hub #241 · Keep the selector order
+
+> Feedback to OrbiFlow: I want to keep the unfolding and the zip proof. Yeah, that thing is not the location
+> buttons; it's still not fixed.
+
+**Telemetry**, 09:28 to 09:36 (29 episodes):
+
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5b2ae5b` (Orbiflow), on GitHub Pages: `×` ·
+  pebbles · globe, zoom 1, picture 843x843; 10 episodes, 8 skips, 0 pops, 56 fps (min1s 46)@120Hz(d2),
+  i95=16.8/iWorst=365.2ms, workMax=365.2ms, hoMax=17.63ms, slowFrames=260, onsetSkips=23, maxStall=365.2ms,
+  anomalies=5(tab-return,cold-start-hitch,draw-gap); zip-scrub, surface-drag, guest-kind, zip, unfold
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5b2ae5b` (Orbiflow), on GitHub Pages: `22×` ·
+  pebbles · plane, zoom 1, picture 843x843; 6 episodes, 9 skips, 21 pops, 56.7 fps (min1s 55)@120Hz(d2),
+  i95=17.2/iWorst=50ms, workMax=27.6ms, hoMax=11ms, slowFrames=29, onsetSkips=10, anomalies=1(draw-gap); tab, drag
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5b2ae5b` (Orbiflow), on GitHub Pages: `4*2` ·
+  pebbles · plane, zoom 1, picture 843x843; 2 episodes, 1 skip, 1 pop, 58.2 fps (min1s 58.2)@120Hz(d2),
+  i95=25.1/iWorst=25.1ms, workMax=9.2ms, hoMax=8.9ms, gpuQ=13.9ms, slowFrames=2, onsetSkips=1; catalog
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5b2ae5b` (Orbiflow), on GitHub Pages: `4*2` ·
+  jets · plane, zoom 1, picture 775x775; 5 episodes, 34 skips, 1 pop, ghost 0.4, 59.8 fps (min1s 59.3)@120Hz(d2),
+  i95=16.8/iWorst=25.1ms, workMax=22.8ms, hoMax=16.3ms, gpuQ=23.1ms, slowFrames=35, onsetSkips=3,
+  anomalies=2(tab-return,moderate-ghosting); print-menu, ambient, drag
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5b2ae5b` (Orbiflow), on GitHub Pages: `3333` ·
+  jets · disc, zoom 1, picture 775x775 and 843x843; 6 episodes, 79 skips, 5 pops, ghost 0.53, blurry, 36.9 fps
+  (min1s 14.7)@120Hz(d2), i95=108.4/iWorst=275.6ms, workMax=275.6ms, hoMax=146.2ms, gpuQ=422.2ms, slowFrames=114,
+  onsetSkips=4, maxStall=275.6ms, anomalies=7(draw-gap,moderate-ghosting,cold-start-hitch); catalog, tab, ambient,
+  drag
+- Episode 19415 · System CPU pressure unknown (unsupported) · 8 logical cores · 8 GiB reported · 0/4 timers late
+  (max 1 ms) · 0 ms in long tasks
+- nearest to the note: episode 19415 on Pixel 10 Pro XL, ended 09:32:51, `×` · pebbles · globe, 0 skips and 0 pops
+  in 20 frames, 61.5 fps (min1s 61.5)@120Hz(d1), i95=16.8/iWorst=16.8ms, workMax=20.5ms, hoMax=13.7ms, slowFrames=5,
+  onsetSkips=2. His view: https://yaroslavvb.github.io/orbiflow/#k=x&print=pebbles&marks=0&tab=surface&gk=zip&zip=0
+  . Replay: `node tools/repro-episode.mjs 19415`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797355971000&padSec=240&compact=1&limit=200`
+
+## Tue 15 Dec 2026, 11:31, spoken · n-1214-100004 · Hub #241 · Keep the selector order
+
+> Feedback to OrbiFlow: when I switch between the unfolding
+> and the zip views, I don't want the buttons to change order. Um, just change which one is highlighted, but the
+> order doesn't change.
+
+**Telemetry**, 11:27 to 11:35 (94 episodes):
+
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `7eada3d` (Orbiflow), on GitHub Pages: `×` ·
+  clocks · globe, zoom 1, picture 843x843; 19 episodes, 43 skips, 0 pops, ghost 1.03, soft, 56.5 fps (min1s
+  0.2)@120Hz(d2), i95=25/iWorst=6320ms, workMax=203.9ms, hoMax=36ms, gpuQ=17.7ms, slowFrames=362, onsetSkips=40,
+  maxStall=6320ms, anomalies=19(moderate-ghosting,severe-ghosting,draw-gap); surface-turn, surface-drag, info, view,
+  guest-kind
+- iPad (M4) · Chrome 159 · GPU, build `7eada3d` (Orbiflow), on GitHub Pages: `22∞` · jets · plane, zoom 1, picture
+  2237x1453; 11 episodes, 5 skips, 0 pops, ghost 0.49, soft, 59.7 fps (min1s 58.8)@120Hz(d2),
+  i95=17.34/iWorst=32.04ms, workMax=16.52ms, hoMax=12.96ms, gpuQ=2.82ms, slowFrames=11, webkitLate=6,
+  anomalies=2(moderate-ghosting); ambient, tc, drag
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `7eada3d` (Orbiflow), on GitHub Pages: `∞` ·
+  clocks · disc, zoom 1, picture 843x843; 4 episodes, 0 skips, 0 pops, 60Hz, workMax=477.37ms, onsetSkips=1,
+  maxStall=477.4ms, anomalies=2(tab-return-reload,cold-start-hitch); view, zip, tab-return-reload
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `f1dc4f2` (Orbiflow), on GitHub Pages: `∞` ·
+  clocks · disc, zoom 1, picture 843x843; 2 episodes, 0 skips, 0 pops, 120Hz(d2), workMax=30.8ms, hoMax=14.6ms,
+  onsetSkips=1; tab, view
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `f1dc4f2` (Orbiflow), on GitHub Pages: `*222` ·
+  clocks · projdisc, zoom 1, picture 843x843; 5 episodes, 24 skips, 0 pops, ghost 0.51, 58.7 fps (min1s
+  57)@120Hz(d2), i95=16.9/iWorst=41.8ms, workMax=56.9ms, hoMax=28.6ms, gpuQ=18.9ms, slowFrames=55, onsetSkips=5,
+  anomalies=8(draw-gap,moderate-ghosting,cold-start-hitch); view, catalog, drag
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `f1dc4f2` (Orbiflow), on GitHub Pages: `22∞` ·
+  clocks · plane, zoom 1, picture 843x843; 2 episodes, 14 skips, 0 pops, ghost 0.43, 56.2 fps (min1s
+  51.1)@120Hz(d2), i95=24.9/iWorst=75.1ms, workMax=82.9ms, hoMax=80.2ms, gpuQ=35.2ms, slowFrames=32, onsetSkips=9,
+  anomalies=3(cold-start-hitch,moderate-ghosting,draw-gap); catalog, drag
+- and 4 more views
+- Episode 19996 · System CPU pressure unknown (unsupported) · 8 logical cores · 8 GiB reported · 0/2 timers late
+  (max 0 ms) · 0 ms in long tasks
+- nearest to the note: episode 19996 on Pixel 10 Pro XL, ended 11:31:35, `×` · clocks · globe, 0 skips and 0 pops in
+  49 frames, 59.7 fps (min1s 59.7)@60Hz, i95=16.9/iWorst=18.9ms, workMax=52.4ms, hoMax=5.8ms, slowFrames=8,
+  onsetSkips=6. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=x&print=clocks&marks=0&v=-0.0625929_-0.1894349_-0.5229588_0.8286801&eye=2.758_-0.216_1_-1.268&tab=surface&unf=0
+  . Replay: `node tools/repro-episode.mjs 19996`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797363095000&padSec=240&compact=1&limit=200`
+
+**The class.** The surface offers one opener when closed. With both views available, the two
+icons used to exchange identities on each switch. They now share a selector with Zip on the left
+and Unfold on the right, the order seen when opening the default view. The selected icon closes
+the view. Only its highlight and keyboard focus move. The available space for the rail respects
+the optional help button and a missing or unavailable view.
+
+- Principle 0. Checked both switch directions, unavailable and single-view cases, multiple surfaces and both themes.
+- Principle 2. Tapped on a simulated Pixel 10. The icons stayed at x=344 and x=388 at the recorded width.
+- Principle 4. Reviewed 100 Chromium stills at five screen sizes, with no overflow. Checked the two open strips separately.
+- Principle 5. Checked the address, choice across surface changes and fallback where the preferred guest is unavailable.
+- Principle 6. Checked the disabled reason, Escape, selected-key close, keyboard order and focus.
+- Principle 7. Both icons stayed at the same coordinates. The browser check reads selected fill separately from hover.
+- Principle 9. The icons stay compact. Screen reader labels were checked in the DOM, with no hardware screen reader run.
+- Principle 11. Reopened the reported view in Chromium on the mini. The physical Pixel and both iPads were not tried.
+
+**Waiting for his look** on the Pixel 10 in [Unfold and Zip](https://yaroslavvb.github.io/orbiflow/#k=x&print=clocks&marks=0&v=-0.0625929_-0.1894349_-0.5229588_0.8286801&eye=2.758_-0.216_1_-1.268&tab=surface&unf=0).

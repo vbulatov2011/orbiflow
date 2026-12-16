@@ -16,7 +16,7 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     ok(g.unf && g.unf.hit && g.unf.r < 12 && g.unf.b < 12 && g.unf.w >= 36 && g.unf.h >= 36 && g.kind === 'unf' && !g.old, `on ${what} the Unfold key stands at the Surface\'s lower right ("so that I can [reach] it on the phone"), and no key at the lower left: the one key carries Zip it up too (his note of Mon 14 Dec 2026, 10:00: "it should be merged into a single icon")`, `(${g.unf ? Math.round(g.unf.r) + ' px from the right, ' + Math.round(g.unf.b) + ' from the foot, ' + Math.round(g.unf.w) + ' px' : 'not there'})`);
     await P.evaluate(() => window.orbiflow.unfold.open(0.5)); await P.waitForFunction(() => window.orbiflow.unfold.state().open); await waitFrames(P, 3);
     g = await geo(P);
-    const swAt = g.sw ? g.sw.l : -99;
+    const zipAt = g.sw ? g.sw.l : -99, unfAt = g.unf ? g.unf.l : -99;
     ok(!g.fold && g.next && g.help && g.rail && g.next.hit && g.help.hit && g.next.l + g.next.w <= g.rail.l + 1 && g.rail.l + g.rail.w <= g.help.l + 1 && g.next.l < 0.25 * g.vw + 60 && g.sw && g.sw.hit && g.help.l + g.help.w <= g.sw.l + 1 && g.sw.l + g.sw.w <= g.unf.l + 1 && g.next.l >= 0 && g.next.l < 14, `open: the key on is at the strip\'s left, the rail after it and the question mark at its right (his note of Sat 12 Dec 2026, 17:23), and there is no key back ("only have controls on the left ... I don\'t need a reverse play button"); no key of the zipper\'s stands beside the scroll, whose keys start at the box\'s edge (his note of Tue 8 Dec 2026, 14:29): the zipper is the strip\'s last key, the switch to the other view (his note of Mon 14 Dec 2026, 15:12)`, `(keys at ${g.next ? Math.round(g.next.l) : '-'} and ${g.help ? Math.round(g.help.l) : '-'} px, the rail from ${g.rail ? Math.round(g.rail.l) : '-'})`);
     ok(g.unf && g.unf.hit && g.rail.l + g.rail.w <= g.unf.l + 1 && g.rail.w >= 100, 'the rail ends short of the Unfold key, which a press still reaches (it closes the view), and keeps a length worth dragging', `(the rail ${g.rail ? Math.round(g.rail.w) : 0} px)`);
     ok(!/key back|◀/.test(g.note) && /The rail goes back/.test(g.note), 'the note under the question mark speaks of no key back: the rail goes back');
@@ -29,7 +29,9 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     await P.click('#unf-open'); await P.waitForFunction(() => !window.orbiflow.unfold.state().open); await waitFrames(P, 3);
     await gvPressZip(P); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);
     g = await geo(P);
-    ok(g.znav && g.unf && g.unf.hit && g.kind === 'zip' && g.znav.l + g.znav.w <= g.unf.l + 1 && g.zsw && g.zsw.hit && Math.abs(g.zsw.l - swAt) <= 1, 'Zip it up\'s strip ends short of the key too, and its last key, the switch back to Unfold, stands where the zipper stood on Unfold\'s strip: neither key moves when the view is switched', `(the strip to ${g.znav ? Math.round(g.znav.l + g.znav.w) : '-'}, the key from ${g.unf ? Math.round(g.unf.l) : '-'}; the switch at ${g.zsw ? Math.round(g.zsw.l) : '-'} px, on Unfold's strip at ${Math.round(swAt)})`);
+    ok(g.znav && g.unf && g.unf.hit && g.kind === 'zip' && g.znav.l + g.znav.w <= g.unf.l + 1 && g.zsw && g.zsw.hit && Math.abs(g.unf.l - zipAt) <= 1 && Math.abs(g.zsw.l - unfAt) <= 1,
+      'Zip it up and Unfold each keep their own place to the right of the rail when the view changes',
+      `(Zip ${zipAt} → ${g.unf?.l}, Unfold ${unfAt} → ${g.zsw?.l})`);
     await xc.close();
   }
   { // (a surface with no unfolding. Until Fri 11 Dec 2026 it had no key, and the zipper's strip had the whole foot.

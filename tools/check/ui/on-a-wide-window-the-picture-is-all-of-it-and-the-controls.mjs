@@ -48,7 +48,18 @@ for (const host of ['pages', 'frame']) {
         if (go) await go(P, press);
         const g = await pane(name);
         // (the strip of each guest: its keys from the left, and no scissors beside it)
-        if (name === 'Unfold' || name === 'Zip it up') strips.push(await P.evaluate(() => ({ dec: document.getElementById('dec').getClientRects().length > 0, order: [...document.querySelectorAll('.guest:not([hidden]) .jbar > *')].filter((e) => e.getClientRects().length).sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left).map((e) => (e.classList.contains('jrail') ? 'rail' : e.classList.contains('jask') ? 'ask' : e.id.replace(/^\w+-/, ''))).join(' ') })));
+        if (name === 'Unfold' || name === 'Zip it up') strips.push(await P.evaluate(() => {
+          const controls = [...document.querySelectorAll('.guest:not([hidden]) .jbar > *, .guest-keys > button')];
+          const order = controls.filter((e) => e.getClientRects().length)
+            .sort((a, b) => a.getBoundingClientRect().left - b.getBoundingClientRect().left)
+            .map((e) => {
+              if (e.classList.contains('jrail')) return 'rail';
+              if (e.classList.contains('jask')) return 'ask';
+              if (e.classList.contains('jkey')) return 'next';
+              return [...e.querySelectorAll('svg')].find((svg) => svg.getClientRects().length)?.getAttribute('class');
+            }).join(' ');
+          return { dec: document.getElementById('dec').getClientRects().length > 0, order };
+        }));
         await opens(name, name === 'the Surface' || name === 'the scissors, no cut' ? ['the ⓘ'] : null);
         if (name === 'the pattern') {
           // the whole screen, and back; the line of figures put away (D), and back: each pane as it was
@@ -92,7 +103,10 @@ for (const host of ['pages', 'frame']) {
     ok(stays.length === 0, 'a tap outside puts each of them away', list(stays));
     ok(presses.length === 0, 'a press beside the card, under it or in the middle of the picture reaches the picture; one on the card\'s own ground does not', list(presses));
     ok(twins.length === 0, 'with the scissors on, and both pictures up, the round arrow of each stands on its own picture: no two of them together in the column', list(twins));
-    ok(strips.length === 2 * wide(host).length && strips.every((s) => !s.dec) && strips.filter((s, i) => i % 2 === 0).every((s) => s.order === 'next rail ask kind') && strips.filter((s, i) => i % 2 === 1).every((s) => s.order === 'next rail kind'), 'the strips of Unfold and of Zip it up have one order: the key on, the rail, and at the right end the switch to the other view, Unfold\'s question mark before it (the zipper\'s strip has no key back and no question mark since his note of Mon 14 Dec 2026, 15:12), and the scissors are away under both', `(${[...new Set(strips.map((s) => s.order + (s.dec ? ' with the scissors' : '')))].join('; ')})`);
+    ok(strips.length === 2 * wide(host).length && strips.every((s) => !s.dec)
+      && strips.every((s, i) => s.order === (i % 2 ? 'next rail ic-zip ic-unf' : 'next rail ask ic-zip ic-unf')),
+      'Unfold and Zip keep the play key and rail on the left, then the optional help key and the same Zip and Unfold order. The scissors stay hidden.',
+      `(${[...new Set(strips.map((s) => s.order + (s.dec ? ' with the scissors' : '')))].join(', ')})`);
     ok(crooked.length === 0, 'all that stands in the column begins at one edge, and with the scissors on ends at one; over the picture the line of figures has the card for its ground and no strip of another shade', list(crooked));
     ok(errors.length === err0, 'no error was logged', errors.slice(err0, err0 + 3).join(' | '));
   }, 70);

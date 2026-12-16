@@ -1,4 +1,5 @@
 import { section, errors, ok, waitFrames, open, rest, pick } from '../harness.mjs';
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 
 // His notes of Mon 14 Dec 2026, 10:00:04 and 15:12:58, read on the page as shipped (the other sections open the page
 // with Zip it up's key kept to one step a press, `opt=zip.through:0`; this one passes `shipped`).
@@ -15,7 +16,12 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
     const gray = (id) => { const e = el(id); return e ? { none: e.dataset.none || '0', off: e.getAttribute('aria-disabled') || 'false', why: e.dataset.why || '', title: e.title, label: e.getAttribute('aria-label') || '' } : null; };
     const k = el('unf-open'), seen = (sel) => { const e = k.querySelector(sel); return !!e && getComputedStyle(e).display !== 'none'; };
     const s = window.orbiflow.state(), u = window.orbiflow.unfold.state(), z = window.orbiflow.zip.state(), st = el('stage3').getBoundingClientRect(), kr = k.getBoundingClientRect();
-    return { key: box('unf-open'), kind: k.dataset.kind, pressed: k.getAttribute('aria-pressed'), pics: [seen('.ic-unf') ? 'unf' : '', seen('.ic-zip') ? 'zip' : ''].filter(Boolean).join('+'), keyG: gray('unf-open'),
+    // Read the visible pictures in tab order. Tracking the opener alone missed the two icons trading places.
+    const slots = [...document.querySelectorAll('.guest-keys button')].filter((b) => box(b.id)).map((b) => ({
+      ...box(b.id), icon: [...b.querySelectorAll('svg')].find((svg) => svg.getBoundingClientRect().width)?.getAttribute('class'),
+      pressed: b.getAttribute('aria-pressed'), highlight: getComputedStyle(b).backgroundImage,
+    }));
+    return { slots, key: box('unf-open'), kind: k.dataset.kind, pressed: k.getAttribute('aria-pressed'), pics: [seen('.ic-unf') ? 'unf' : '', seen('.ic-zip') ? 'zip' : ''].filter(Boolean).join('+'), keyG: gray('unf-open'),
       corner: [Math.round(st.right - kr.right), Math.round(st.bottom - kr.bottom)], usw: box('unf-kind'), zsw: box('zip-kind'), uswG: gray('unf-kind'), zswG: gray('zip-kind'),
       focus: document.activeElement ? document.activeElement.id : '', old: ['zip-open', 'zip-back', 'zip-help', 'zip-pop', 'zip-more'].filter((id) => el(id)),
       guest: s.guest, addr: s.address, sig: s.sig,
@@ -30,6 +36,14 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
   const unfUp = (pg) => pg.waitForFunction(() => { const u = window.orbiflow.unfold.state(); return u.open && u.drawn; }, null, { timeout: 25000 }).then(() => true, () => false);
   const zipUp = (pg) => pg.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn; }, null, { timeout: 25000 }).then(() => true, () => false);
   const at = (b) => (b ? `${b.x},${b.y}` : 'not there');
+  const fixedIcons = (before, after) => {
+    const ordered = (s) => s.slots.length === 2 && s.slots[0].x + s.slots[0].w <= s.slots[1].x
+      && s.slots[0].highlight !== s.slots[1].highlight
+      && s.slots.every((b, i) => b.icon === (i ? 'ic-unf' : 'ic-zip') && b.pressed === String(b.icon === 'ic-' + s.guest.open));
+    return ordered(before) && ordered(after) && before.guest.open !== after.guest.open
+      && before.slots.every((b, i) => ['x', 'y', 'w', 'h'].every((p) => Math.abs(b[p] - after.slots[i][p]) <= 1)
+        && b.highlight === after.slots[1 - i].highlight);
+  };
 
   // ---- one key, and the switch on each strip
   let { ctx: xc, page: P } = await open(desk, 'k=o33&tab=surface', true, true, false, { shipped: true });
@@ -52,11 +66,11 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
   ok(up2 && a2.z.pos === 0 && !a2.z.auto && !a2.z.busy && !a2.u.open && a2.pressed === 'true' && a2.kind === 'zip' && a2.pics === 'zip' && a2.guest.kind === 'zip' && a2.guest.open === 'zip' && gkIn(a2.addr),
     'a press on the switch puts Zip it up in Unfold\'s place, standing at its pieces: the key shows the zipper now, lit, and the address says so (gk=zip)',
     `(Zip it up up ${up2}, at step ${a2.z.pos} of ${a2.z.steps}; Unfold up ${a2.u.open}; the key shows ${a2.pics}; ${a2.addr})`);
-  ok(!!a2.zsw && !a2.usw && !!a1.usw && Math.abs(a2.zsw.x - a1.usw.x) <= 1 && Math.abs(a2.zsw.y - a1.usw.y) <= 1 && a2.zsw.w === a1.usw.w && a2.focus === 'zip-kind' && /^Unfold instead/.test(a2.zswG.label),
-    'the switch back, Unfold\'s picture, is the last key of Zip it up\'s strip at the place the other switch had, and the keyboard is on it: a second press there goes back',
-    `(Unfold's switch was at ${at(a1.usw)}, Zip it up's is at ${at(a2.zsw)}; the keyboard on "${a2.focus}")`);
+  ok(!!a2.zsw && !a2.usw && !!a1.usw && fixedIcons(a1, a2) && a2.focus === 'unf-open' && /^Unfold instead/.test(a2.zswG.label),
+    'Zip stays on the left and Unfold on the right in both views. The highlight and keyboard focus follow Zip.',
+    `(Zip ${at(a1.usw)} → ${at(a2.key)}, Unfold ${at(a1.key)} → ${at(a2.zsw)}, focus "${a2.focus}")`);
   const strip = await P.evaluate(() => [...document.querySelectorAll('#zip-nav > *')].filter((e) => !e.hidden && e.getBoundingClientRect().width > 2).map((e) => e.id || e.className));
-  ok(strip.join(' ') === 'zip-next jrail zip-kind' && a2.old.length === 0,
+  ok(strip.join(' ') === 'zip-next jrail' && !!a2.zsw && a2.old.length === 0,
     'Zip it up\'s strip is the key that plays forward, the rail and the switch: the key back, the question mark and its note are not on the page',
     `(${strip.join(', ')}; left over: ${a2.old.join(', ') || 'nothing'})`);
 
@@ -113,26 +127,27 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
   await P.click('#zip-kind');
   const up5 = await unfUp(P); await waitFrames(P, 3);
   const c5 = await keys(P);
-  ok(up5 && c5.u.open && !c5.z.open && c5.kind === 'unf' && c5.guest.kind === 'unf' && !gkIn(c5.addr) && c5.focus === 'unf-kind',
+  ok(up5 && c5.u.open && !c5.z.open && c5.kind === 'unf' && c5.guest.kind === 'unf' && !gkIn(c5.addr) && c5.focus === 'unf-open' && fixedIcons(c4, c5),
     'the switch on Zip it up\'s strip goes back to Unfold, and the address says nothing of the choice again: Unfold is the page\'s own', `(Unfold up ${c5.u.open}; his choice ${c5.guest.kind}; the keyboard on "${c5.focus}"; ${c5.addr})`);
   await xc.close();
 
   // ---- an address with his choice, on a phone, under a finger
-  ({ ctx: xc, page: P } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, colorScheme: 'light' }, 'k=o33&tab=surface&gk=zip&theme=light', true, true, false, { shipped: true }));
+  ({ ctx: xc, page: P } = await open(contextOf(pickDevices('pixel-10')[0], { colorScheme: 'light' }), 'k=o33&tab=surface&gk=zip&theme=light', true, true, false, { shipped: true }));
   await rest(P);
   await P.waitForFunction(() => { const b = document.getElementById('unf-open'); return !!b && !b.hidden; });
   const f0 = await keys(P);
   await P.tap('#unf-open');
   const up6 = await zipUp(P); await waitFrames(P, 3);
   const f1 = await keys(P);
-  ok(f0.kind === 'zip' && f0.pics === 'zip' && f0.guest.kind === 'zip' && up6 && f1.z.open && f1.z.pos === 0 && !!f1.zsw && f1.zsw.w >= 36 && f1.zsw.h >= 36 && f1.key.w >= 36 && f1.key.h >= 36 && f1.zsw.x + f1.zsw.w <= f1.key.x,
-    'an address that says gk=zip opens with the zipper on the key, on a phone too: one tap brings Zip it up, and its switch is a key of a finger\'s size to the left of the key',
+  ok(f0.kind === 'zip' && f0.pics === 'zip' && f0.guest.kind === 'zip' && up6 && f1.z.open && f1.z.pos === 0 && !!f1.zsw && f1.zsw.w >= 36 && f1.zsw.h >= 36 && f1.key.w >= 36 && f1.key.h >= 36 && f1.key.x + f1.key.w <= f1.zsw.x,
+    'an address with gk=zip opens with the zipper on the key. One tap brings Zip it up, with a finger-sized Unfold key on the right.',
     `(the key shows ${f0.pics}; the switch ${f1.zsw ? f1.zsw.w + ' by ' + f1.zsw.h + ' px at ' + at(f1.zsw) : 'not there'}; the key at ${at(f1.key)})`);
   await P.tap('#zip-kind');
   const up7 = await unfUp(P); await waitFrames(P, 3);
   const f2 = await keys(P);
-  ok(up7 && f2.u.open && !f2.z.open && !!f2.usw && !!f1.zsw && Math.abs(f2.usw.x - f1.zsw.x) <= 1 && Math.abs(f2.usw.y - f1.zsw.y) <= 1 && !gkIn(f2.addr),
-    'a tap on the switch brings Unfold, and the switch back is under the same finger', `(Zip it up's switch at ${at(f1.zsw)}, Unfold's at ${at(f2.usw)}; ${f2.addr})`);
+  ok(up7 && f2.u.open && !f2.z.open && !!f2.usw && !!f1.zsw && fixedIcons(f1, f2) && !gkIn(f2.addr),
+    'on the Pixel 10 layout a tap leaves Unfold highlighted under the finger and Zip in its original slot',
+    `(Zip ${at(f1.key)} → ${at(f2.usw)}, Unfold ${at(f1.zsw)} → ${at(f2.key)}, ${f2.addr})`);
   await xc.close();
 
   // ---- a surface whose unfolding is not made yet: the key brings Zip it up, and the switch is gray with its reason

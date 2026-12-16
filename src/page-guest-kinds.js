@@ -1,5 +1,4 @@
-// page-guest-kinds.js — The Surface's one key for its two guests, Unfold and Zip it up, and the key on each guest's
-// strip that goes to the other.
+// page-guest-kinds.js — The Surface's one key when closed, and a fixed pair of choices when open.
 //
 // His notes of Mon 14 Dec 2026. 10:00: "currently I have two indicators, the zip view and the unfolding view. I think
 // it should be merged into a single icon so I can toggle. I can, like, click and I will have a selector of, one will
@@ -9,8 +8,8 @@
 // What is on the page:
 //   the key      one, at the Surface's lower right. It shows the guest that is up, and a press shuts it; with none up
 //                it shows the guest a press brings.
-//   the switch   the last key of a guest's strip: the other guest's picture. A press changes to it.
-// So each picture is on the page once: the one that is up on the key, the other beside it on the strip.
+//   the switch   the other guest, if available. The Zip switch precedes the key and the Unfold switch follows
+//                it in the DOM. Showing just one keeps the icons and tab order fixed while the highlight moves.
 //
 // One piece of state, `kind`: the guest he chose last, 'unf' or 'zip' (DESIGN_PRINCIPLES.md, 5). Only a press on a
 // switch changes it. No surface, print or chart resets it, and the address says it where it is not Unfold (gk=zip).
@@ -35,7 +34,7 @@ export const kindOf = (s) => (GUEST_KINDS.includes(s) ? s : null);
  * -> { key: { hidden, kind, why }, swap: { unf: { hidden, why }, zip: { hidden, why } } }
  *   key.kind   the guest the key shows: the one that is up, else the one a press brings, else the one it is gray for
  *   key.why    the key is gray, and a press says this
- *   swap.unf   the switch on Unfold's strip (it goes to Zip it up); swap.zip, the one on Zip's (it goes to Unfold).
+ *   swap.unf   the switch from Unfold to Zip it up. swap.zip goes from Zip it up to Unfold.
  *              hidden where the other guest can never be; gray with `why` where it is only not made yet
  */
 export function guestKeys({ kind = GUEST_DEFAULT, open = '', can = {}, why = {} } = {}) {
@@ -66,12 +65,16 @@ const lower = (s) => (s ? s[0].toLowerCase() + s.slice(1) : '');
  * createGuestKinds(deps) -> { kind, load, press, swap, sync, state }
  *   deps  { key, swaps: { unf, zip }, can(kind), why(kind), isOpen() -> 'unf' | 'zip' | '', open(kind) -> opened?,
  *           close(), record(op, detail), changed() }
- *         key: the Surface's key; swaps.unf: the switch on Unfold's strip, swaps.zip: the one on Zip's;
+ *         key: the Surface's key; swaps.unf: the switch from Unfold, swaps.zip: the one from Zip;
  *         open(kind): the guest comes up as its key has always brought it (Unfold plays by itself, Zip it up stands
  *         at its pieces); record: the telemetry's line of events; changed: his choice changed (the address follows)
  */
 export function createGuestKinds({ key = null, swaps = {}, can = () => false, why = () => '', isOpen = () => '', open = () => false, close = () => {}, record = () => {}, changed = () => {} } = {}) {
   let kind = GUEST_DEFAULT;
+  // The active view handles its own keys (including Home and End) on its root. Keep the
+  // selector inside that root while open and restore its place on the Surface on close.
+  const selector = key?.closest?.('.guest-keys');
+  const home = selector?.parentElement, next = selector?.nextSibling;
   const view = () => ({ kind, open: isOpen(), can: { unf: !!can('unf'), zip: !!can('zip') }, why: { unf: why('unf') || '', zip: why('zip') || '' } });
   const attr = (el, name, v) => { if (el.getAttribute(name) !== v) el.setAttribute(name, v); };
   /** A key that is gray with a reason: it still takes a press, which says the reason (page-ui-input.js, keyNote). */
@@ -84,20 +87,25 @@ export function createGuestKinds({ key = null, swaps = {}, can = () => false, wh
   /** The keys as the surface and what is up have them. Cheap, and safe to call at every change. */
   function sync() {
     const v = view(), k = guestKeys(v);
+    if (home) {
+      const host = v.open ? selector.ownerDocument.getElementById(v.open + 'view') : home;
+      if (host && host !== selector.parentElement) host.insertBefore(selector, host === home ? next : null);
+    }
     if (key) {
       if (key.hidden !== k.key.hidden) key.hidden = k.key.hidden;
       if (key.dataset.kind !== k.key.kind) key.dataset.kind = k.key.kind;
       gray(key, k.key.why);
       attr(key, 'aria-pressed', String(!!v.open));
       const says = SAYS[k.key.kind];
-      attr(key, 'title', k.key.why || says.title);
+      attr(key, 'title', v.open ? 'Close ' + says.name : k.key.why || says.title);
       attr(key, 'aria-label', k.key.why ? says.name + ': ' + lower(k.key.why) : says.label);
     }
     for (const from of GUEST_KINDS) {
       const el = swaps[from];
       if (!el) continue;
       const s = k.swap[from], says = SAYS[otherKind(from)];
-      if (el.hidden !== s.hidden) el.hidden = s.hidden;
+      const hidden = v.open !== from || s.hidden;
+      if (el.hidden !== hidden) el.hidden = hidden;
       gray(el, s.why);
       attr(el, 'title', s.why || says.name);
       attr(el, 'aria-label', s.why ? says.name + ': ' + lower(s.why) : says.swapLabel);
@@ -127,7 +135,7 @@ export function createGuestKinds({ key = null, swaps = {}, can = () => false, wh
      * here on. -> { ok, why }, as press.
      */
     swap(from) {
-      if (!kindOf(from)) return { ok: false, why: '' };
+      if (!kindOf(from) || from !== isOpen()) return { ok: false, why: '' };
       const to = otherKind(from), s = guestKeys(view()).swap[from];
       if (s.hidden) return { ok: false, why: '' };
       if (s.why) return { ok: false, why: s.why };
@@ -138,9 +146,8 @@ export function createGuestKinds({ key = null, swaps = {}, can = () => false, wh
       sync();
       if (ok) {
         record('guest-kind', { to });
-        // (the keyboard stays on the switch: the same key, at the same place, goes back)
-        const el = swaps[to];
-        if (el && !el.hidden && typeof el.focus === 'function') { try { el.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
+        // The pressed key now occupies the selected icon's slot. Keep focus on that icon.
+        if (key && !key.hidden && typeof key.focus === 'function') { try { key.focus({ preventScroll: true }); } catch { /* an older browser: no matter */ } }
         changed();
       }
       return { ok, why: '' };
