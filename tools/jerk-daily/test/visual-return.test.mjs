@@ -312,3 +312,35 @@ test('regional dye samples survive two reads but cannot decide a blur report', (
   assert.match(grade({}).detail, /sharp.*backing px\/texel.*top 0.662, bottom 0.416, center 1.*independent peaks center 2.38/);
   assert.equal(grade({ fidGrade: '', fid: '' }).episodeId, null);
 });
+
+test('a named area needs one complete Pattern sample, independent of the overall blur grade', () => {
+  for (const chart of ['ring', 'uhp', 'disc']) for (const print of ['jets', 'fluid']) {
+    const base = { ...original, chart, print, visiblePanes: 'pattern' };
+    const read = (text, ...visits) => returnMeasurement({ text, category: 'visual', symptoms: ['blurry'] },
+      base, visits.map((v, i) => row({ ...base, ...v }, i)));
+    const words = 'The top half is sharper than the bottom half.';
+    const last = { regionPpt: { top: 0.5, bottom: 2 } };
+    const grade = { fidGrade: 'sharp', peakRegionPpt: last.regionPpt };
+    const missing = read(words, grade, { regionPpt: { top: .5 } }, { regionPpt: { bottom: 2 } });
+    assert.equal(missing.episodeId, 1);
+    assert.equal(missing.also[0].episodeId, null);
+    for (const patch of [{ visiblePanes: 'surface' }, { visiblePanes: 'mixed' }, { surfaceMixed: true },
+      { chart: 'plane' }, { zoom: 2 }, { jetsZoomChanged: true }, { print: 'clocks' }, { frames: 0 },
+      { attended: false, focused: false }, { regionPpt: { top: .5, bottom: 0 } }])
+      assert.equal(read(words, { ...last, ...patch }).also[0].episodeId, null);
+    const measured = read(words, grade, last);
+    assert.equal(measured.episodeId, 1);
+    assert.equal(measured.also[0].episodeId, 2);
+    assert.match(measured.also[0].detail, /top 0.5, bottom 2 backing px\/texel/);
+    assert.equal(read(words, last).episodeId, null);
+    for (const area of ['middle', 'centre', 'center', 'left', 'right']) {
+      const name = ['left', 'right'].includes(area) ? area : 'center';
+      const areaOnly = read('Blurry in the ' + area + '.', { regionPpt: { [name]: 3 } });
+      assert.equal(areaOnly.also[0].episodeId, 1);
+      assert.match(areaOnly.also[0].detail, new RegExp(name + ' 3 backing'));
+    }
+    for (const text of ['The top bar shows blurry right now.', 'Blurry in the middle of a drag.',
+      'It became blurry right after I left the menu.',
+      'I clicked the bottom button. The pattern is blurry.']) assert.equal(read(text, grade).also, undefined);
+  }
+});

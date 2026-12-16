@@ -65,6 +65,11 @@ test('only a verified pin shows its own readings and CPU pressure before scoring
   const html = row => recentSection([row], { date }, config);
   const row = await read(e, { ...e, id: 8, barGrade: 'sharp', dyeFootprintCssPx: 100 });
   assert.equal(row.reading.episodeId, e.id);
+  assert.equal(row.pendingChecks, undefined);
+  assert.match(html(row), /Missing dye spacing at center/);
+  const full = await read({ ...e, regionPpt: { center: 2.375 } });
+  assert.match(html(full), /center 2.38 backing px\/texel/);
+  assert.doesNotMatch(html(full), /Missing dye spacing/);
   assert.match(html(row), /CPU pressure serious.*Awaiting the daily check.*blur detector.*blurry.*3\.5 CSS px/);
   assert.doesNotMatch(JSON.stringify(row), /private-token|bar read sharp|100 CSS px/);
   const empty = await read({ ...e, barGrade: undefined, dyeFootprintCssPx: undefined });
@@ -88,4 +93,21 @@ test('only elapsed observations since the day boundary appear and failed sources
   assert.ok(rows.every(n => !n.episodeId && !n.inspection && !n.recheck));
   assert.equal(warnings.length, 2);
   assert.doesNotMatch(JSON.stringify(warnings), /private data/);
+});
+
+test('pending reports list their own checks without assigning a reading, load or alert', async () => {
+  const words = ['The top half is sharper than the bottom half.', 'Sharp at the bottom and fuzzy at the top.',
+    'The center is blurry.', 'The blur reaches the left and right sides.', 'It no longer repeats.'];
+  const md = words.map((w, i) => mark('n-1215-17442' + i + '-1', '2026-12-15T17:44:2' + i)
+    .replace('has a blurry center.', w)).join('\n\n');
+  const { rows } = await reportsAfterCutoff({ date, config, markdown: md, now, history });
+  assert.equal(rows.length, words.length);
+  for (const [i, region] of ['top and bottom', 'bottom and top', 'center', 'left and right'].entries()) {
+    assert.deepEqual(rows[i].pendingChecks, ['blur detector', 'dye spacing at ' + region]);
+    assert.equal(rows[i].reading, undefined);
+  }
+  const html = recentSection(rows, { date }, config);
+  assert.match(html, /Still needed · blur detector and dye spacing at center/);
+  assert.match(html, /No specific check for this report/);
+  assert.doesNotMatch(html, /CPU pressure|backing px|episode=/);
 });

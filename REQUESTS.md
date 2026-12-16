@@ -20207,3 +20207,18 @@ The daily tracker omitted the original check breakdown for reports that already 
 - Principle 11. 367 focused checks passed on the mini. No physical Pixel, iPad, M5 or Safari run. Device runs of changed daily code require renewed approval. Comparable recordings and his verdicts remain open.
 
 **Waiting for his look** · [Daily report coverage](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#verdicts)
+
+## Tue 15 Dec 2026 · Hub #179 · Which part of the picture did the meter sample?
+
+> Let's make sure that in the future, the samples per unit are uniform towards pixel space in observer coordinates.
+
+The earlier entries for n-1215-173846-1, n-1215-174242-1 and n-1215-174420-1 record the ring, half-plane and disc observations. A whole-picture grade could hide a missing measurement at the top, bottom or center. Track the named areas separately. Show pending checks on recent typed reports, including a report with no applicable check.
+
+- Principle 0. Checked the five measured regions across Jets and Fluid on disc, ring and half-plane. Excluded interface labels, unrelated gestures and unsupported panes. Area names are inferred from the report wording.
+- Principle 1. Checked all eight reports after cutoff with six pending entries and two existing measured reports. Preserved every link. The zoom repeat question has no matching instrument.
+- Principle 4. Use projected backing pixels per dye texel from a single Pattern sample at stable scale. A later sample describes its own view. Inspected Chromium on the mini at the Pixel 10 frame width and checked overflow there and at laptop width.
+- Principle 7. Left the completed day, its history and the two recent measurements unchanged. No new collector reads.
+- Principle 10. A grade cannot supply missing regional values. Spacing cannot confirm visible blur. Disallow partial grids, independent peaks and values spread across visits.
+- Principle 11. Passed 157 focused tests on the mini. No physical Pixel, iPad, M5, Safari or nightly run. Changed daily device code requires renewed approval.
+
+**Waiting for his look** · [Reports since the cutoff](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)

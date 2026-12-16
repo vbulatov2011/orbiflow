@@ -906,9 +906,12 @@ export function recentSection(rows, summary, config) {
       ? 'CPU pressure ' + esc(r.cpuPeak || 'unknown') + ' · Awaiting the daily check'
       : 'Episode linked · awaiting the daily check';
     const change = typedChangeLink(n, n.recheck, config);
+    const pending = n.pendingChecks && (!link || n.inspection)
+      ? '<p class="note-why">' + (n.pendingChecks.length
+        ? 'Still needed · ' + esc(listWords(n.pendingChecks)) : 'No specific check for this report') + '</p>' : '';
     items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
-<div class="meta">${link ? link + ' · ' : ''}${status}</div>${measured ? measurementText(r.checks) : ''}${change}</li>`);
+<div class="meta">${link ? link + ' · ' : ''}${status}</div>${measured ? measurementText(r.checks) : pending}${change}</li>`);
   }
   return items.length ? '<h3>Reports since the daily cutoff</h3><ul class="notes">' + items.join('') +
     '</ul><h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';

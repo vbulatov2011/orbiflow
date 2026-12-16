@@ -39,10 +39,14 @@ export async function reportsAfterCutoff({
   const joined = joinNotes(notes, episodes, config, { block: false });
   // Reuse the daily evidence rules without touching the scores. Reports
   // can straddle multiple days and only an exact pin can carry readings.
-  const verified = joined.filter(n => n.episodeId != null && !n.inspection &&
-    n.pin?.id === n.episodeId && n.pin.build === n.build);
-  const coverage = reportCoverage(start, verified, episodes, { rows: [] }, config);
+  const verified = n => n.episodeId != null && !n.inspection &&
+    n.pin?.id === n.episodeId && n.pin.build === n.build;
+  const coverage = reportCoverage(start, joined.filter(verified), episodes, { rows: [] }, config);
   const byNote = new Map(coverage.rows.map(r => [r.id, r]));
+  // An unverified report can still name the next measurement to take.
+  // Derive only labels, with no recordings available to the probes.
+  const missing = reportCoverage(start, joined.filter(n => !verified(n)), [], { rows: [] }, config);
+  const pending = new Map(missing.rows.map(r => [r.id, r.checks.map(m => m.label)]));
   const rows = joined.map(n => {
     const change = typedChange(n, links);
     // Do not carry a detector verdict, neighbor evidence or inferred
@@ -50,6 +54,7 @@ export async function reportsAfterCutoff({
     const { id, ts, text, source, pin, inspection, episodeId, episodeTs, build } = n;
     const reading = byNote.get(id);
     return { id, ts, text, source, pin, inspection, episodeId, episodeTs, build,
+      ...(pending.has(id) && { pendingChecks: pending.get(id) }),
       ...(reading && reading.episodeId === episodeId && reading.episodeTs === episodeTs && reading.checks.length &&
         { reading: { episodeId, episodeTs, build, checks: reading.checks, cpuPeak: reading.cpuPeak } }),
       ...(change && { recheck: change }) };

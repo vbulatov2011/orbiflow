@@ -158,6 +158,10 @@ annotated.
   regions have values. The first map describes the last draw. Peaks can come from
   different instants and scales. These are context for a Pattern sharpness warning
   or a matched return. Grid spacing alone cannot establish a visual defect.
+  For a report about specific areas, keep the overall grade and a separate
+  check of the named regions. Each region must have a positive reading in
+  the same last Pattern sample at stable zoom. Never combine peaks or visits
+  to fill a gap. Each return describes its own screen and camera.
 - `verySlowF` keeps the measured very slow frame count, including zero. Missing readings stay
   null. The shared `hasLongDrawGap(ep)` in `lib/interaction.mjs` needs a drawing episode and
   a positive count. Only when the count is missing can a positive slow-frame count and a worst
@@ -1317,6 +1321,11 @@ highlights unknown results even when another meter answered the same note.
 It counts reports with all, some or no listed readings only when the full
 set of distinct reports is available. Older summaries may omit the last group.
 No count here confirms whether the user saw the fault.
+
+On the live page, typed reports since the daily cutoff can name pending
+checks even without a verified recording. Generate the labels with no
+recordings available. Keep unfocused visits for inspection only. These
+labels cannot add readings, CPU pressure or verdicts to a completed day.
 
 Checks use the same probes as
 later visits, applied only to the selected episode. A rejected visit supplies

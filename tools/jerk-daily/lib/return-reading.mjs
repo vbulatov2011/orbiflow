@@ -25,6 +25,8 @@ import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
 import { describeProbe, slimPresentation, sustainedLatency, timingEvidence } from './presentation.mjs';
 import { tcParse } from '../../../src/tc-store.js';
+import { regionReadings } from '../../../src/region-ppt.js';
+import { replaceRequestedView } from './typed-reports.mjs';
 
 export const HANDLE_CHECK = 'handle outline measurement';
 
@@ -109,6 +111,40 @@ function blurSample(e, original, hits) {
   if (regions) parts.push(regions);
   return { detail: parts.join(' · ') + missingEvidence([e], VISUAL_FAMILIES.blur, 'blur'),
     signal: !!hits || grade === 'soft' || grade === 'blurry' };
+}
+
+// An overall grade can survive even when the specific part of the
+// picture the report names had no samples. Ask separately about it.
+function regionalProbe(n, original) {
+  const print = original?.print || n.viewParts?.print;
+  if (!n.text || (print && !['jets', 'fluid'].includes(print)) ||
+      (original?.chart ?? n.viewParts?.chart) === '3D' || (original && !patternPane(original))) return;
+  const text = replaceRequestedView(n.text, () => ' ').toLowerCase()
+    .replace(/\b(?:top|bottom|left|right|center|middle)[ -](?:bar|menu|button|panel|counter|meter|tab|click|mouse)\b/g, '')
+    .replace(/\bright (?:now|away|after|before|when)\b|\bleft (?:it|the)\b/g, '')
+    .replace(/\bmiddle of (?:a |the )?(?:drag|gesture|turn|zoom|swipe|scroll|rotation|animation)\b/g, '');
+  const named = new Set();
+  for (const part of text.split(/[.!?\n]/)) {
+    if (!/\b(?:blur|fuzz|sharp|soft|crisp|pixelat)\w*/.test(part)) continue;
+    for (const [area] of part.matchAll(/\b(?:top|bottom|cent(?:er|re)|middle|left|right)\b/g))
+      named.add(area === 'middle' || area === 'centre' ? 'center' : area);
+  }
+  if (!named.size) return;
+  const regions = [...named];
+  return {
+    label: 'dye spacing at ' + regions.join(' and ') + (print ? '' : ' (Jets or Fluid)'),
+    read(e) {
+      if (!sameBlurScale(original, e) || !patternPane(e) || !['jets', 'fluid'].includes(e.print) ||
+          original.print !== e.print || original.chart !== e.chart) return;
+      // Peaks may be from different frames. Even adjacent visits with
+      // partial grids cannot supply the missing part of the same draw.
+      const last = regionReadings(e)?.regionPpt;
+      if (!last || !regions.every(k => last[k] > 0)) return;
+      const values = regions.map(k => k + ' ' + Number(last[k].toPrecision(3)));
+      return { detail: 'Last sample in this recording · ' + values.join(', ') +
+        ' backing px/texel. Spacing alone cannot establish blur.' };
+    },
+  };
 }
 
 function visualProbe(key, original, gesture) {
@@ -358,6 +394,10 @@ function* probesFor(n, original, gesture, receiver) {
     if (key === 'pops' && playJump) continue;
     if (['blur', 'ghost', 'blank', 'pops', 'switch', 'flicker', 'stop', 'seam', 'labelJump', 'rimGap'].includes(key))
       yield visualProbe(key, original, gesture);
+    if (key === 'blur') {
+      const regional = regionalProbe(n, original);
+      if (regional) yield regional;
+    }
   }
   const play = gesture?.action === 'play' && (jerk || playJump);
   // A report of missed jerks may never use the word "skip". Slowness
