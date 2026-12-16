@@ -14,6 +14,8 @@ import { chartGeom, unproject, projectInto, toUhp, uhpBorelMotion } from '../src
 import { apply } from '../src/hyp.js';
 import { so21StepToPSU } from '../src/vendor/motion/motion-60hz.js';
 import { createChainGpuTimer } from '../src/gpu-monitor.js';
+import { bandBytes } from '../src/jet-bands.js';
+import { PICTURE_BYTES, PICTURE_COUNT } from '../src/jet-motion.js';
 import { createFidelityGL } from '../src/fidelity-gl.js';
 import { computeMeshSanity } from '../src/gl3.js';
 
@@ -884,6 +886,35 @@ test('Jets reads at most two asynchronous looks and drops stale and detached res
   assert.equal(pipe.hasPendingReadback(), false);
   assert.equal(gl.stats.buffersCreated, gl.stats.buffersDeleted);
   assert.equal(gl.stats.syncsCreated, gl.stats.syncsDeleted);
+});
+
+test('a wide contour sample shares one asynchronous read and cannot leak into later pictures', () => {
+  const gl = createMockWebGL2(), lengths = [];
+  let epoch = 1;
+  const pipe = createFidelityGL({ useSpatialStats: true, getEpoch: () => epoch });
+  assert.ok(pipe.attachGL(gl, {}));
+  gl.setSyncStatus(gl.CONDITION_SATISFIED);
+  for (const length of [1024, 0, 337, 0]) {
+    const sequence = {}, before = lengths.length, count = gl.stats.readPixelsCalls.length;
+    for (let index = 0; index < PICTURE_COUNT; index++) {
+      assert.equal(gl.stats.readPixelsCalls.length, count);
+      assert.equal(pipe.sampleDye({}, length || 512, 1400, {
+        index, sequence, bandLength: index === PICTURE_COUNT - 1 ? length : 0,
+        receive: bytes => lengths.push(bytes.length),
+      }), index === PICTURE_COUNT - 1);
+    }
+    assert.equal(gl.stats.readPixelsCalls.length, count + 1);
+    const { x, y, w, h } = gl.stats.readPixelsCalls.at(-1);
+    assert.equal(x, 0);
+    assert.equal(y + h <= 2048, true);
+    const expected = PICTURE_BYTES * PICTURE_COUNT + bandBytes(length);
+    assert.equal(w * h * 4, expected);
+    if (length === 337) epoch++;
+    pipe.pollReadback(240);
+    assert.equal(lengths.length, before + (length === 337 ? 0 : 1));
+    if (length !== 337) assert.equal(lengths.at(-1), expected);
+  }
+  pipe.detachGL();
 });
 
 test('the oldest fence controls delivery, with each spatial reading next to its own comparison', () => {

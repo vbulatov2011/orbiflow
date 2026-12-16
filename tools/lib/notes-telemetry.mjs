@@ -12,6 +12,7 @@ import { episodeLoad, loadGroup, slimLoad } from '../jerk-daily/lib/load-context
 import { tailSkipsOf } from '../jerk-daily/lib/hidden-tail.mjs';
 import { readTcTabs, describeTcTabs } from '../jerk-daily/lib/tc-tabs.mjs';
 import { describeFringe } from '../jerk-daily/lib/fringe.mjs';
+import { describeBands } from '../jerk-daily/lib/bands.mjs';
 import { dragEvidence, dragSubmission } from '../jerk-daily/lib/drag.mjs';
 import { wheelEvidence, wheelLabel, describeWheel } from '../jerk-daily/lib/wheel.mjs';
 import { describeClock, frameClockOf, lateStarts } from '../jerk-daily/lib/frame-clock.mjs';
@@ -599,6 +600,8 @@ export function formatNote(note, summary, { tz = DEFAULT_TZ, padSec = DEFAULT_PA
     const marks = generatorReading(n);
     if (marks) lines.push(fold('- ' + marks, width));
     const fringe = describeFringe(evidence.jetMotion?.fringe);
+    const bands = describeBands(evidence.jetMotion?.bands);
+    if (bands) lines.push(fold(`- Episode ${n.id} · ${bands}. Repeated contours can belong to the flow.`, width));
     if (fringe) lines.push(fold(`- Episode ${n.id} · ${fringe}. Sampled detail alone cannot identify its cause.`, width));
     const ink = evidence.jetMotion?.tcInk;
     if (ink) lines.push(fold(`- Episode ${n.id} · ${describeTc(ink)}`, width));

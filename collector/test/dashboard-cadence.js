@@ -67,14 +67,17 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...jets, id: 213, sig: '442', chart: 'plane', producer: 'human', diagnostics: { jetMotion: { ...motion, solver: 'flat',
       minShortPx: 400, maxShortPx: 800, travelPct: 1, dyeReads: 10, dyeRequests: 12,
       fringe: { patches: 18, ridges: 4, peak: 25 },
+      bands: { profiles: 32, matched: 4, longestSpanPx: 24 },
       tcInk: { samples: 4, pairs: 20, error: 6.4, peak: 10.5, moving: 12, moveError: 8, stillError: 4,
         delayed: 12, delayError: 7, maxLag: 1.5 },
       picturePairs: 60, pictureHeld: 12, pictureMaxRun: 4, pictureUnclear: 7, pictureMs: 1000,
       pictureFixedPairs: 15, pictureFixedHeld: 10, pictureFixedMs: 250 } } },
     { ...jets, id: 214, jetMotion: { ...motion, clockMs: 0, simMs: 0, childClockMs: 0,
+      bands: { profiles: 16, matched: 2, longestSpanPx: 24 },
       childSimMs: 0, observedMs: 0, travelPx: 0, pairs: 0, patches: 0 } },
     { ...jets, id: 215, sig: '442', chart: 'plane', jetMotion: { ...motion, solver: 'flat', simMs: 0, travelPx: 0,
       fringe: { patches: 9, ridges: 0, peak: 4 },
+      bands: { profiles: 16, matched: 0, longestSpanPx: 0 },
       tcInk: { samples: 1, pairs: 8, error: 0, peak: 0, moving: 0, stillError: 0, delayed: 0 },
       picturePairs: 3, pictureHeld: 3, pictureMaxRun: 3, pictureUnclear: 0, pictureMs: 50,
       pictureFixedPairs: 0, pictureFixedHeld: 0, pictureFixedMs: 0 } },
@@ -211,6 +214,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     assert.equal(await row(233).locator('.sample-badge').count(), 0);
     assert.match(await row(233).textContent(), /1 Brighter Jets ground/);
     const ink = jetPanel.locator('#inspector-tc-ink');
+    const bands = jetPanel.locator('#inspector-jet-bands');
     await open(18824);
     assert.match(await jetPanel.textContent(), /Unmeasured in this episode/);
     await close();
@@ -220,11 +224,13 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await open(214);
     assert.equal(await jetPanel.locator('#inspector-jet-ground').count(), 0);
     assert.equal(await jetPanel.locator('#inspector-fringe').count(), 0);
+    assert.equal(await bands.count(), 0);
     assert.equal(await ink.count(), 0);
     assert.equal((await jetPanel.textContent()).match(/Unmeasured/g)?.length, 3);
     assert.match(await jetPanel.textContent(), /Rendered scene unmeasured/);
     await close();
     await open(215);
+    assert.match(await bands.textContent(), /0\/16 profiles[\s\S]*0 scene px/);
     assert.match(await jetPanel.textContent(), /0\/9 patches · peak contrast 4\/255/);
     assert.match(await ink.textContent(), /mean error 0 · peak sample mean 0[\s\S]*Still view · 0 \(8 pairs\)/);
     assert.doesNotMatch(await ink.textContent(), /Moving view|Delayed subset|max lag/);
@@ -236,6 +242,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     assert.match(await row(216).textContent(), /Uneven scene updates/);
     await open(216);
+    assert.equal(await bands.count(), 0);
     const fringe = page.locator('#inspector-body .trace-item', { hasText: 'sampled-scene-fringe' });
     assert.match(await fringe.textContent(), /Visibility and cause are unknown.*peak contrast 25\/255 · threshold 8\/255/s);
     await checkFits(jetPanel);
@@ -316,6 +323,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       assert.match(await page.textContent('#inspector-subtitle'), /Producer · human/);
       await checkFits(jetPanel);
       const summary = await jetPanel.textContent();
+      assert.match(await bands.textContent(), /4\/32 profiles[\s\S]*24 scene px/);
       assert.match(summary, /Bright two-pixel ridges before bloom · 4\/18 patches · peak contrast 25\/255/);
       const tc = await ink.textContent();
       assert.match(tc, /mean error 6\.4 · peak sample mean 10\.5/);

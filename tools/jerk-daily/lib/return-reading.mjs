@@ -3,7 +3,7 @@
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
   artifactAlert, classifyReport, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
-  barGrade, fringeReading, fringeScale, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
+  bandReading, barGrade, fringeReading, fringeScale, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
@@ -182,14 +182,19 @@ function* probesFor(n, original, gesture) {
     return;
   }
   if (has('jets-fringe')) {
-    yield {
-      label: 'Jets bright ridges before bloom',
+    // A zero in the narrow patches tells us nothing about wider contours.
+    // Keep independent coverage and cite each reading's own recording.
+    for (const [label, sample] of [
+      ['Jets bright ridges before bloom', fringeReading],
+      ['measurements of wide contours in Jets before bloom', bandReading],
+    ]) yield {
+      label,
       read(e) {
         if (!original || n.episodeId !== original.id || original.print !== 'jets' || !jetReadingVisible(e)) return;
         // The zoom can itself be the gesture. Match its end scale and
         // retain the warning that samples may span more than one scale.
         if (e !== original && !sameFringeSettings(original, e)) return;
-        return fringeReading(e);
+        return sample(e);
       },
     };
     return;
@@ -517,9 +522,9 @@ export function returnMeasurement(n, original, returns, gesture, { carriedOnly =
 }
 
 function selectReadings(probe, returns, gesture, carriedOnly) {
-  // A quieter visit is useful context. It cannot replace an observed
-  // warning, even if the warning came with high or unknown CPU pressure.
-  let signal, sample, responseOnly, peak, delayed;
+  // Keep an observed warning or a measurement selected for review,
+  // even when a quieter visit offers a useful second comparison.
+  let priority, sample, responseOnly, peak, delayed;
   for (const e of returns) {
     if (e.id == null || !visibleReading(e) || !Number.isSafeInteger(e.frames) || e.frames < 0 || e.surfaceMixed) continue;
     // A measured pointer response can arrive before the first frame
@@ -548,14 +553,14 @@ function selectReadings(probe, returns, gesture, carriedOnly) {
     // Keep it independent of held or co-presented pairs and their peaks.
     const slow = reading.latencyMs >= 50;
     if (slow && (!delayed || reading.latencyMs > delayed.latencyMs)) delayed = candidate;
-    if (reading.signal) {
-      if (!signal || (signal.row.load !== 'lower' && load === 'lower')) signal = candidate;
+    if (reading.signal || reading.review) {
+      if (!priority || (priority.row.load !== 'lower' && load === 'lower')) priority = candidate;
       if (!probe.wait && load === 'lower') break;
     } else if (!slow && (!sample || (sample.row.load !== 'lower' && load === 'lower'))) sample = candidate;
   }
   // A jitter report can have a measured response without a new drag.
   // Keep that receipt separate even when the drag check is optional.
-  const selected = signal ?? delayed ?? sample;
+  const selected = priority ?? delayed ?? sample;
   if (probe.optional && !selected && !responseOnly) return [];
   const comparison = selected?.row.load !== 'lower' && sample?.row.load === 'lower' ? sample : null;
   const longer = peak && peak.ms > Math.max(selected.ms, comparison?.ms ?? 0);

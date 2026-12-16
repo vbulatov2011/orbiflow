@@ -1,6 +1,7 @@
 // Keep this allowlist within the daily tool's device approval boundary.
 // Tests compare it with collector/src/jet-motion.js, which is outside that boundary.
 import { readFringe, describeFringe } from './fringe.mjs';
+import { readBands, describeBands } from './bands.mjs';
 import { readGround, describeGround } from './jet-ground.mjs';
 
 const counts = ['frames', 'clockFrames', 'steps', 'childFrames', 'childSteps',
@@ -112,9 +113,11 @@ export function slimJetMotion(m) {
   if (m.clockFrames > m.frames || m.childFrames > m.frames || m.fixedFrames > m.frames ||
       m.clockMs > m.wallMs || m.childClockMs > m.wallMs || m.pairs + m.unmatchedPairs > m.fixedFrames) return null;
   const fringe = readFringe(m.fringe);
+  const bands = readBands(m.bands);
   const ground = readGround(m.ground);
   return { ...Object.fromEntries(['v', 'solver', ...counts, ...totals].map(k => [k, m[k]])),
-    ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m), ...(fringe && { fringe }), ...(ground && { ground }) };
+    ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m),
+    ...(fringe && { fringe }), ...(bands && { bands }), ...(ground && { ground }) };
 }
 
 function describeDeltas({ pictureDeltaRuns: runs, pictureDeltaMedian: median, pictureDeltaPeak: peak }) {
@@ -202,6 +205,8 @@ export function jetMotionEvidence(m) {
   if (m.tcInk) parts.push(describeTc(m.tcInk));
   const fringe = describeFringe(m.fringe);
   if (fringe) parts.push(fringe);
+  const bands = describeBands(m.bands);
+  if (bands) parts.push(bands);
   const ground = describeGround(m.ground);
   if (ground) parts.push(ground);
   if (m.childFrames) parts.push('zoom solver ' + solver(zoom, m.childFrames, m.childClockMs, m.childSteps));
@@ -213,7 +218,7 @@ export function jetMotionEvidence(m) {
     return observed == null ? 'unmeasured' : `${observed} changes/s (${held}/${pairs} held over ${coverage})`;
   };
   const picture = pictureSamples(m);
-  if (!picture) parts.push(fringe || ground ? 'adjacent scene comparisons unmeasured' : 'rendered scene unmeasured');
+  if (!picture) parts.push(fringe || bands || ground ? 'adjacent scene comparisons unmeasured' : 'rendered scene unmeasured');
   else {
     const { picturePairs, pictureHeld, pictureMs, pictureMaxRun, pictureUnclear,
       pictureFixedPairs, pictureFixedHeld, pictureFixedMs } = picture;

@@ -3,6 +3,7 @@
 import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS, TC_INK_FS } from './fidelity-math.js';
 import { linkProgram, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
 import { LOOK_BYTES, PICTURE_COUNT, PICTURE_BYTES } from './jet-motion.js';
+import { BAND_MAX, bandBytes } from './jet-bands.js';
 
 const DS_SIZE = 64;
 const BLK_SIZE = 4;
@@ -10,8 +11,11 @@ const PBO_BYTES = BLK_SIZE * (BLK_SIZE + 1) * 4; // UHP uses one extra row for c
 const NORMAL_SLOTS = 2;
 const DYE_ROWS = LOOK_BYTES / (4 * BLK_SIZE);
 const TC_ROWS = 32;
-const PICTURE_ROWS = PICTURE_BYTES / (4 * BLK_SIZE);
-const SAMPLE_BYTES = Math.max(LOOK_BYTES, PICTURE_COUNT * PICTURE_BYTES);
+// Wider picture strips fit all nine grids and 16 native profiles below
+// the WebGL2 minimum height. Other meters still use the left four columns.
+const PICTURE_WIDTH = 16, PICTURE_ROWS = PICTURE_BYTES / (4 * PICTURE_WIDTH);
+const bandRows = length => bandBytes(length) / (4 * PICTURE_WIDTH);
+const SAMPLE_BYTES = Math.max(LOOK_BYTES, PICTURE_COUNT * PICTURE_BYTES + bandBytes(BAND_MAX));
 
 const safeGetParam = (gl, pname) => { try { return gl.getParameter(pname); } catch { return undefined; } };
 
@@ -177,7 +181,7 @@ export function createFidelityGL({
 
     dsSlots[0] = makeTexFbo(gl, DS_SIZE); dsSlots[1] = makeTexFbo(gl, DS_SIZE);
     redTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + 1);
-    if (statsProg) statsTarget = makeTexFbo(gl, BLK_SIZE, BLK_SIZE + DYE_ROWS + PICTURE_COUNT * PICTURE_ROWS);
+    if (statsProg) statsTarget = makeTexFbo(gl, PICTURE_WIDTH, BLK_SIZE + DYE_ROWS + PICTURE_COUNT * PICTURE_ROWS + bandRows(BAND_MAX));
     for (const slot of slots) {
       slot.red = allocPbo(gl);
       if (statsProg) slot.stats = allocPbo(gl);
@@ -429,10 +433,14 @@ export function createFidelityGL({
     }
     const start = sequence ? BLK_SIZE + DYE_ROWS : BLK_SIZE;
     const y = sequence ? start + index * PICTURE_ROWS : start;
-    const rows = sequence ? PICTURE_ROWS : sparse ? TC_ROWS : DYE_ROWS;
+    // Only the last draw can append strips. Keep one asynchronous read
+    // and never return rows left over from a previous zoomed burst.
+    const width = sequence ? PICTURE_WIDTH : BLK_SIZE;
+    const tail = sequence && read && request.bandLength ? bandRows(request.bandLength) : 0;
+    const rows = sequence ? PICTURE_ROWS + tail : sparse ? TC_ROWS : DYE_ROWS;
     g.disable(g.SCISSOR_TEST); g.disable(g.BLEND); g.disable(g.DEPTH_TEST); g.disable(g.CULL_FACE);
     g.bindFramebuffer(g.FRAMEBUFFER, statsTarget.fbo);
-    g.viewport(0, y, BLK_SIZE, rows);
+    g.viewport(0, y, width, rows);
     g.useProgram(sparse ? tcInk.program : statsProg);
     g.activeTexture(g.TEXTURE0); g.bindTexture(g.TEXTURE_2D, tex);
     g.uniform1i(sparse ? tcInk.curr : statsLocCurr, 0);
@@ -449,10 +457,10 @@ export function createFidelityGL({
     g.drawArrays(g.TRIANGLES, 0, 3);
     if (read) {
       g.bindBuffer(g.PIXEL_PACK_BUFFER, s.pbo);
-      const height = sequence ? PICTURE_COUNT * rows : rows;
-      g.readPixels(0, start, BLK_SIZE, height, g.RGBA, g.UNSIGNED_BYTE, 0);
+      const height = sequence ? PICTURE_COUNT * PICTURE_ROWS + tail : rows;
+      g.readPixels(0, start, width, height, g.RGBA, g.UNSIGNED_BYTE, 0);
       s.sync = g.fenceSync(g.SYNC_GPU_COMMANDS_COMPLETE, 0);
-      s.size = height * BLK_SIZE * 4;
+      s.size = height * width * 4;
       s.sparse = sparse;
       g.bindBuffer(g.PIXEL_PACK_BUFFER, null);
     }

@@ -1876,7 +1876,7 @@ function promptFor(it, rank, summary, config) {
   if (linked || notes.some(n => linkedChange(n, summary))) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
-  if (fringeNotes.length) steps.push('Restore the recorded Jets view, zoom and color settings. Compare the same detail before bloom and on screen. A repeated bright ridge can be intentional. Isolate the cause before changing the solver. ' + matchingReplay(fringeNotes) + '.');
+  if (fringeNotes.length) steps.push('Restore the recorded Jets view, zoom and color settings. Compare the same detail before bloom and on screen. Bright ridges and wider bands can both occur in ordinary flow. Isolate the cause before changing the solver. ' + matchingReplay(fringeNotes) + '.');
   if (tabNotes.length) steps.push('Open Time + Color at the recorded viewport. Switch both ways with and without the Any permutation row. Compare tab positions in CSS pixels before and after each switch. A missing position check leaves that switch unverified. ' + matchingReplay(tabNotes) + '.');
   if (figures.length) steps.push('Track individual figures across the gesture. Compare aligned copies and local figure checks with the same region in successive frames. Colour and sharpness changes alone cannot show a disappearing figure. ' + matchingReplay(figures) + '.');
   if (cut.length) steps.push('Inspect the highlighted band after the cut settles. Compare samples of its joins and handle ends with the selected cut at the reported zoom. ' + matchingReplay(cut) + '.');
@@ -1906,7 +1906,7 @@ function promptFor(it, rank, summary, config) {
     steps.push('Report frame skips and input timing separately. Neither establishes the speed of the fluid. Verify the measurement against the images before changing the simulation. ' + gate);
     steps.push(telemetryEnds);
   } else if (fringeOnly) {
-    steps.push('Record the checked patches, repeated bright ridges and contrast at that scale. Keep missing samples unmeasured. ' + gate);
+    steps.push('Record the checked patches, repeated bright ridges and contrast at that scale. Report the wider bands separately, including the profiles checked, matches and longest span in scene texels. Keep missing samples unmeasured. ' + gate);
   } else if (tabsOnly) {
     steps.push('Compare the observed shifts with the recorded checks, warnings and largest displacement. A frame skip or picture pop cannot establish movement of these controls. ' + gate);
   } else if (discrepancy) {

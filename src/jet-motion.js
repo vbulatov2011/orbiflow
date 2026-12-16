@@ -3,6 +3,7 @@
 // Two looks at the same sixteen patches, separated by about 100 ms, use
 // one coordinate system (CSS pixels). No pixel data leaves the page.
 import { FRINGE_CONTRAST, FRINGE_PATCH_LIMIT } from '../tools/jerk-daily/lib/fringe.mjs';
+import { BAND_MAX, bandBytes, measureBandSample } from './jet-bands.js';
 import { GROUND_LIMIT, GROUND_LUMA } from '../tools/jerk-daily/lib/jet-ground.mjs';
 export const PATCH_COUNT = 16, SIDE = 16, LOOK_BYTES = PATCH_COUNT * SIDE * SIDE;
 // A burst spans two whole cycles when the picture advances only on
@@ -279,8 +280,18 @@ export function createJetMotion({ emit, tc } = {}) {
     b.frames.push({ t, fixed: !!fixed, inspect, ground });
     if (index + 1 === PICTURE_COUNT) burst = null;
     tile = tile % 4096 + 1;
-    return { index, tile: inspect ? tile : 0, sequence: b, receive(pixels) {
-      if (window !== m || index + 1 !== PICTURE_COUNT || pixels.length < PICTURE_COUNT * PICTURE_BYTES) return;
+    const bandLength = inspect && index + 1 === PICTURE_COUNT ? Math.min(w, h, BAND_MAX) : 0;
+    return { index, tile: inspect ? tile : 0, bandLength, sequence: b, receive(pixels) {
+      const size = PICTURE_COUNT * PICTURE_BYTES;
+      if (window !== m || index + 1 !== PICTURE_COUNT || pixels.length < size) return;
+      if (bandLength && pixels.length === size + bandBytes(bandLength)) {
+        const reading = measureBandSample(pixels.subarray(size));
+        const total = m.bands ??= { profiles: 0, matched: 0, longestSpanPx: 0 };
+        total.profiles += reading.profiles;
+        total.matched += reading.matched;
+        total.longestSpanPx = Math.max(total.longestSpanPx, reading.longestSpanPx);
+      }
+      pixels = pixels.subarray(0, size);
       if (sampleGround(m, b.frames, pixels)) {
         emit?.('sampled-scene-raised-ground', { t, score: m.ground.raised, thresh: GROUND_LIMIT, severity: 'low', source: 'scene' });
       }
@@ -309,6 +320,7 @@ export function createJetMotion({ emit, tc } = {}) {
     if (!window) return null;
     const m = { ...window };
     if (m.fringe) m.fringe = { ...m.fringe };
+    if (m.bands) m.bands = { ...m.bands };
     if (m.ground) m.ground = { ...m.ground };
     if (m.pairs) m.travelPct = Math.round(m.travelPct * 1e6) / 1e6;
     const ink = tc?.snapshot();

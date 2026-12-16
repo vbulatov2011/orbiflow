@@ -1402,3 +1402,18 @@ and their peak contrast. See the collector README for the measurement.
 A `sampled-scene-fringe` alert or two qualifying tiles warrant inspection.
 A change of zoom makes the scale of an individual sample uncertain.
 Neither a zero nor a missing reading establishes a clean frame.
+
+Optional `jetMotion.bands` measures a different scale of detail. At
+magnification from 1.25 and a scene at least 320 texels on each side,
+the last picture of a complete burst can supply eight horizontal and
+eight vertical RGB profiles. Each runs along native scene texels for the
+shorter scene dimension, up to 1024. The detector used on screenshots
+looks for three broad ridges beside a stronger edge in one channel.
+`profiles` counts the lines checked, `matched` counts each matching line
+once and `longestSpanPx` records the longest aligned run within four
+lines spaced eight texels apart. No pixel arrays or positions leave the
+page. A span of 16 or 24 puts the reading on the inspection list.
+The flow can produce similar contours, so this adds no score, automatic
+alert or positive verdict. A zero on either scale says nothing about
+the other. Old builds without this reading keep a gap. A later visit
+can supply a new measurement only in its own right.

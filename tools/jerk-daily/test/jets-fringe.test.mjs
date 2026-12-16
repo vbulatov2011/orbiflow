@@ -19,6 +19,8 @@ const url = 'k=*632&print=jets&tc=g1_p6.103254.345012&v=-34.2981895_-31.8187734_
 const text = 'Feedback for Orbiflow. When I zoomed into #' + url + ", I'm seeing fringing. Maybe the solver needs to be updated to avoid this kind of artifact.";
 const motion = { ...JSON.parse(readFileSync(new URL('../fixtures/jet-motion.json', import.meta.url), 'utf8')), solver: 'flat' };
 const fringe = { patches: 18, ridges: 2, peak: 14 };
+const wide = { profiles: 16, matched: 3, longestSpanPx: 16 };
+const zero = { profiles: 16, matched: 0, longestSpanPx: 0 };
 const e = { id: 1, ts, dur: 1000, app: 'orbiflow', pageKey: 'orbiflow', host: 'github-pages', build: 'abcd123',
   devKey: 'pixel10', dev: 'Pixel 10 · Chrome', browser: 'Chrome', sig: '*632', print: 'jets', chart: 'plane',
   act: 'zoom-pinch', zoom: 3.706, jetsLook: 'glow', url, frames: 60, skips: 0, pops: 0, anom: [], focused: true,
@@ -65,11 +67,13 @@ test('zoomed evidence is a partial lead from the selected gesture, even if anoth
   assert.deepEqual([n.episodeId, n.caught, n.evidenceEpisodes], [1, 'partly', [1]]);
   assert.match(n.why, /2\/18 patches.*14\/255.*3\.706.*scale varied/);
   const coverage = report(n, rows);
-  assert.equal(coverage.rows[0].checks.length, 1);
+  assert.equal(coverage.rows[0].checks.length, 2);
   assert.match(coverage.rows[0].checks[0].detail, /2\/18 patches/);
+  assert.equal(coverage.rows[0].checks[1].detail, null);
   const [task] = fixQueue({ date, devices: {}, notes: { items: [n] }, reportCoverage: coverage }, config);
   assert.match(task.title, /verify Jets fringing/);
   assert.match(task.prompt, /before bloom and on screen/);
+  assert.match(task.prompt, /profiles checked, matches and longest span/);
   for (const change of [{ zoom: 3.707 }, { print: 'clocks' }, { hidden: true }, { attended: false }, { frames: 0 }])
     assert.equal(join([{ ...e, ...change }]).episodeId, undefined, JSON.stringify(change));
   for (const change of [{ act: 'play' }, { ts: ts - 60000 }, { jetMotion: motion }]) {
@@ -112,4 +116,86 @@ test('a later comparison needs the original zoom, look, color settings and gestu
   for (const patch of [{ zoom: 1 }, { jetsLook: 'fill' }, { url: 'tc=other' }, { act: 'play' },
     { jetMotion: motion }, { hidden: true }, { frames: 0 }]) assert.equal(compare(patch).episodeId, null);
   assert.equal(n.caught, 'no');
+});
+
+test('wide contours survive full, compact and saved telemetry without filling absent or invalid samples', () => {
+  for (const solver of ['sphere', 'flat', 'hyperbolic', 'mixed']) {
+    const base = { ...motion, solver, fringe };
+    for (const bands of [wide, zero]) {
+      const m = { ...base, bands: { ...bands, pixels: [2] } };
+      for (const raw of [{ diagnostics: { jetMotion: m } }, { jetMotion: m }]) {
+        const row = slim(raw, config);
+        assert.deepEqual(row.jetMotion, sanitizeJetMotion(m));
+        assert.deepEqual(row.jetMotion, { ...base, bands });
+        assert.deepEqual(slim(row, config).jetMotion, row.jetMotion);
+        assert.ok(jetMotionEvidence(row.jetMotion).includes(bands.matched + '/16 profiles'));
+      }
+    }
+    for (const bands of [undefined, null, { ...wide, profiles: 17 }, { ...wide, matched: 2 },
+      { ...wide, longestSpanPx: 32 }]) {
+      const m = { ...base, bands };
+      assert.deepEqual(slim({ jetMotion: m }, config).jetMotion, base);
+      assert.deepEqual(sanitizeJetMotion(m), base);
+    }
+  }
+  assert.match(jetMotionEvidence({ ...motion, bands: wide }), /3\/16 profiles.*adjacent scene comparisons unmeasured/);
+});
+
+test('n-1215-171951-1 keeps the old narrow zero and looks for wider contours on later matching zooms', () => {
+  const when = Date.parse('2026-12-15T17:19:51-08:00');
+  const hash = 'k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-1.680952_0.1167876_0&z=2.124';
+  const note = { id: 'n-1215-171951-1', ts: when, source: 'typed', reportKind: 'visual',
+    text: 'When I zoom in on this one [six-phase Jets](https://yaroslavvb.github.io/orbiflow/#' + hash +
+      '), There are initially fringing artifacts. Figure out the root cause and solve it.',
+    pin: { id: 22903, build: '79b71dc' } };
+  const original = { ...e, ...note.pin, ts: when, sig: '**', url: hash, zoom: 2.12, jetsZoomChanged: true,
+    hand: true, jetMotion: { ...motion, fringe: { patches: 4608, ridges: 0, peak: 0 } } };
+  const [n] = joinNotes([note], [original], config);
+  assert.equal(n.episodeId, 22903, n.why);
+  assert.equal(n.caught, 'no');
+  assert.match(n.why, /0\/4608 patches.*Wider bands unmeasured/);
+  const [narrow, broad] = report(n, [original]).rows[0].checks;
+  assert.match(narrow.detail, /0\/4608 patches.*2\.124/);
+  assert.equal(broad.detail, null);
+  const later = { ...original, ts: when + 60000, id: 23000, build: 'abcdef2', jetMotion: { ...motion, bands: wide } };
+  const compare = rows => returnMeasurement(n, original, rows, gestureOf(n, original));
+  const independent = compare([{ ...later, id: 22998, jetMotion: { ...motion, bands: zero } },
+    { ...later, id: 22999, jetMotion: { ...motion, fringe } }, later]);
+  assert.equal(independent.episodeId, 22999);
+  assert.equal(independent.also[0].episodeId, 23000);
+  assert.match(independent.also[0].detail, /3\/16 profiles.*16 scene px.*2\.124.*scale varied/);
+  for (const patch of [{ act: 'play' }, { jetsLook: 'fill' }, { visiblePanes: 'surface' },
+    { url: hash.replace('2.124', '2.123') }, { url: hash.replace('t6', 't2') }])
+    assert.equal(compare([{ ...later, ...patch }]).also[0].episodeId, null);
+});
+
+test('aligned bands stay measurements, independent of bright ridge warnings and other counters', () => {
+  const visit = bands => ({ ...e, jetMotion: { ...motion, bands } });
+  for (const bands of [zero, { ...wide, matched: 2, longestSpanPx: 8 }, wide, { ...wide, matched: 4, longestSpanPx: 24 }]) {
+    const row = visit(bands), n = join([row]);
+    assert.equal(n.caught, 'no');
+    assert.ok(n.why.includes(bands.matched + '/16 profiles'));
+    const [narrow, broad] = report(n, [row]).rows[0].checks;
+    assert.equal(narrow.detail, null);
+    assert.ok(broad.detail.includes(bands.matched + '/16 profiles'));
+    const tally = visualAlerts(date, [row], config);
+    assert.equal(tally.flagged, 0);
+    assert.equal(tally.measuredOnly, Number(bands.longestSpanPx >= 16));
+  }
+  const row = visit(wide);
+  const both = { ...row, jetMotion: { ...row.jetMotion, fringe } };
+  const hits = visualAlerts(date, [both], config);
+  assert.deepEqual([hits.flagged, hits.measuredOnly, hits.groups.length], [1, 0, 2]);
+  assert.match(hits.groups.find(g => !g.alert).rows[0].detail, /3\/16 profiles/);
+  assert.equal(join([both]).caught, 'partly');
+  assert.equal(visualAlerts(date, [{ ...row, skips: 1 }], config).withCounters.measuredOnly, 1);
+  assert.equal(visualAlerts(date, [{ ...row, reason: 'pagehide', hidden: true, hand: true }], config).atExit.measuredOnly, 1);
+  for (const patch of [{ visiblePanes: 'surface' }, { hidden: true }, { frames: 0 }, { print: 'clocks' }, { surfaceMixed: true }])
+    assert.equal(visualAlerts(date, [{ ...row, ...patch }], config).groups.length, 0);
+  for (const visiblePanes of ['unknown', 'mixed']) {
+    const [group] = visualAlerts(date, [{ ...row, visiblePanes }], config).groups;
+    assert.equal(group.alert, false);
+    assert.match(group.label, /Pane visibility unconfirmed/);
+    assert.match(group.rows[0].detail, /Repeated bands/);
+  }
 });

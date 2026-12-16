@@ -3620,6 +3620,17 @@
       return m.fringe;
     }
 
+    // Match readBands in bands.mjs, including the four-profile span limit.
+    function bandReading(m) {
+      if (m?.v !== 1 || !m.bands) return null;
+      const { profiles, matched, longestSpanPx } = m.bands;
+      if (![profiles, matched, longestSpanPx].every(Number.isSafeInteger) ||
+          profiles < 16 || profiles > 1e6 || profiles % 16 || matched < 0 || matched > profiles ||
+          longestSpanPx < 0 || longestSpanPx > 24 || longestSpanPx % 8 ||
+          (longestSpanPx && matched < 1 + longestSpanPx / 8)) return null;
+      return m.bands;
+    }
+
     // Match readGround in jet-ground.mjs before displaying either camera subset.
     function groundReading(m) {
       if (m?.v !== 1 || !m.ground) return null;
@@ -3647,8 +3658,10 @@
         <div><strong>${label}</strong> · ${rate((pairs - held) * 1000, ms, pairs, 'changes/s')}
           ${pairs > 0 ? `<div class="muted">${esc(held)}/${esc(pairs)} held over ${esc(ms)} ms</div>` : ''}</div>`;
       const fringe = fringeReading(m);
+      const bands = bandReading(m);
       const g = groundReading(m);
-      const pictures = m.picturePairs == null ? '<div>Rendered scene unmeasured.</div>' : `
+      const missing = bands || fringe || g ? 'Adjacent scene comparisons unmeasured.' : 'Rendered scene unmeasured.';
+      const pictures = m.picturePairs == null ? `<div>${missing}</div>` : `
         ${scene('Sampled scene before bloom', m.picturePairs, m.pictureHeld, m.pictureMs)}
         <div>${m.picturePairs ? `Longest hold · ${esc(m.pictureMaxRun)} interval${m.pictureMaxRun === 1 ? '' : 's'} · ` : ''}
           ${esc(m.pictureUnclear)} unclear</div>
@@ -3679,6 +3692,9 @@
           <div class="muted">In a flagged burst, at least eight of nine frames have bright ink and a 15th-percentile luma of 22/255 or more. Dense dye can also cause this.</div></div>` : ''}
         ${fringe ? `<div id="inspector-fringe"><strong>Bright two-pixel ridges before bloom</strong> · ${fringe.ridges}/${fringe.patches} patches · peak contrast ${fringe.peak}/255
           <div class="muted">Each patch covers 16×16 scene pixels. Visibility and cause are unknown.</div></div>` : ''}
+        ${bands ? `<div id="inspector-jet-bands"><strong>Wide contours before bloom</strong> · ${bands.matched}/${bands.profiles} profiles
+          <div>Longest aligned span · ${bands.longestSpanPx} scene px</div>
+          <div class="muted">Profiles are sampled 8 scene pixels apart in groups of four. The flow itself can form these contours.</div></div>` : ''}
       </section>`;
     }
 

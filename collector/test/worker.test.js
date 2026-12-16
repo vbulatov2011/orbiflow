@@ -5223,6 +5223,46 @@ test('Jets motion preserves bright ridge samples, including measured zeros and m
   }
 });
 
+test('Jets motion preserves wide contours independently of bright ridges and issue ranking', async () => {
+  const { worker, env, now, sqlite } = makeTestEnv();
+  const motion = { v: 1, solver: 'flat', frames: 120, wallMs: 2000, clockFrames: 60, clockMs: 1000, simMs: 250,
+    steps: 128, childFrames: 0, childClockMs: 0, childSimMs: 0, childSteps: 0,
+    fixedFrames: 22, pairs: 3, unmatchedPairs: 2, observedMs: 250, travelPx: 5, patches: 36 };
+  const zero = { profiles: 16, matched: 0, longestSpanPx: 0 };
+  const wide = { profiles: 32, matched: 4, longestSpanPx: 24 };
+  const fringe = { patches: 18, ridges: 2, peak: 25 };
+  const episodes = [zero, { ...wide, pixels: [1, 2] }, wide, { ...wide, matched: 2 }, undefined, undefined]
+    .map((bands, i) => ({ app: 'orbiflow', deviceId: 'jets-test', ts: now - 1000 * (i + 1), print: 'jets',
+      sig: '**', chart: 'plane', frames: 120, skips: 0, pops: 0,
+      diagnostics: { jetMotion: { ...motion, bands, ...(i === 2 && { fringe }) } } }));
+  const { ids } = await (await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes }) })).json();
+  const read = async path => (await callApi(worker, env, path)).json();
+  const text = async path => (await callApi(worker, env, path)).text();
+  const stored = sqlite.prepare('SELECT diagnostics_json FROM episodes WHERE id=?').get(ids[1]);
+  assert.deepEqual(JSON.parse(stored.diagnostics_json).jetMotion.bands, wide);
+  // Even a malformed historical row must leave the rest of the motion readable.
+  sqlite.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?').run(
+    JSON.stringify({ jetMotion: { ...motion, bands: { ...wide, profiles: 17 } } }), ids[5]);
+  for (const compact of [0, 1]) {
+    const { episodes: rows } = await read('/api/episodes?compact=' + compact);
+    assert.deepEqual(rows.map(e => (compact ? e : e.diagnostics).jetMotion.bands),
+      [zero, wide, wide, undefined, undefined, undefined]);
+    assert.deepEqual(rows[2].jetMotion.fringe, fringe);
+    assert.ok(rows.every(e => e.jetMotion.steps === 128 && !e.skips && !e.pops && !e.anomalyCount));
+    assert.deepEqual((await read('/api/episodes?onlyIssues=1&compact=' + compact)).episodes.map(e => e.id), [ids[2]]);
+  }
+  const agent = await read('/agent.json');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.id), [ids[2]]);
+  const csv = await text('/api/export?format=csv');
+  assert.match(csv, /jetMotion\.bands\.profiles,jetMotion\.bands\.matched,jetMotion\.bands\.longestSpanPx/);
+  assert.match(csv, /,16,0,0,/);
+  assert.match(csv, /,18,2,25,32,4,24,/);
+  const expected = 'Wide contours before bloom · 4/32 profiles · longest aligned span 24 scene px';
+  for (const route of ['/agent.md', '/api/export?format=md', '/api/episodes/' + ids[1] + '?format=md']) {
+    assert.ok((await text(route)).includes(expected), route);
+  }
+});
+
 // Dark Glow disc interiors, in motion and at rest, with and without
 // retained alerts. Missing or contradictory samples cannot signal a fault.
 test('Jets motion preserves ground coverage separately from the retained warning', async () => {

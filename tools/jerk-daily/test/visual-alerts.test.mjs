@@ -293,7 +293,7 @@ test('separate presentation evidence counts each episode once without promoting 
   const summary = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
   summary.visualAlerts = { ...tally, date: summary.date };
   const html = renderPage({ summary, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
-  assert.match(html, /1 had a visual alert.*1 more had a warning.*4 additional episodes/);
+  assert.match(html, /1 had a visual alert.*1 more had measurements to inspect.*4 additional episodes/);
   assert.match(html, /Browser timing to review/);
   assert.equal((html.match(/episode=6\b/g) ?? []).length, 2);
   const invalid = report([

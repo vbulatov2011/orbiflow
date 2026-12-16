@@ -34,6 +34,7 @@ import { describeRim, rimHit, rimPrint, rimView } from './disc-rim.mjs';
 import { dyeExtras, jetRates } from './jet-motion.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
+import { BAND_SPAN_LIMIT, readBands, describeBands } from './bands.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
 import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { replaceRequestedView } from './typed-reports.mjs';
@@ -1582,21 +1583,37 @@ export function fringeScale(e) {
   return exact === e.zoom || +exact.toFixed(2) === e.zoom ? exact : null;
 }
 
-// This sample sees scene detail before bloom. A bright ridge can be
-// intentional. Preserve positive coverage and a retained alert separately.
-export function fringeReading(e) {
-  // The caller selects visible samples. The separate page-exit list can
-  // retain a warning from a gesture that ended as the page hid.
-  if (e.print !== 'jets' || !(e.frames > 0) || e.surfaceMixed || !allowsPane(e, 'pattern') || surfaceOnly(e)) return;
-  const fringe = readFringe(e.jetMotion?.fringe);
-  const alert = anomKinds(e).includes('sampled-scene-fringe');
-  if (!fringe && !alert) return;
+// The caller selects visible samples. The separate page-exit list can
+// retain a warning from a gesture that ended as the page hid.
+function fringeView(e) {
+  return e.print === 'jets' && e.frames > 0 && !e.surfaceMixed && allowsPane(e, 'pattern') && !surfaceOnly(e);
+}
+
+function fringeContext(e) {
   const zoom = fringeScale(e);
   const scale = zoom ? ' · final zoom ×' + zoom : '';
   const changing = e.jetsZoomChanged ? ' · scale varied during this recording' : '';
+  return scale + changing + '. Visibility and cause are unverified';
+}
+
+// This sample sees scene detail before bloom. A bright ridge can be
+// intentional. Preserve positive coverage and a retained alert separately.
+export function fringeReading(e) {
+  if (!fringeView(e)) return;
+  const fringe = readFringe(e.jetMotion?.fringe);
+  const alert = anomKinds(e).includes('sampled-scene-fringe');
+  if (!fringe && !alert) return;
   const detail = fringe ? describeFringe(fringe) : 'Bright ridge warning before bloom · patch counts unavailable';
-  return { detail: detail + scale + changing + '. Visibility and cause are unverified',
+  return { detail: detail + fringeContext(e),
     signal: alert || fringe?.ridges >= FRINGE_PATCH_LIMIT };
+}
+
+// Three adjacent profiles span 16 scene texels. This threshold selects
+// examples for inspection only. Ordinary vortices can produce such bands.
+export function bandReading(e) {
+  if (!fringeView(e)) return;
+  const bands = readBands(e.jetMotion?.bands);
+  if (bands) return { detail: describeBands(bands) + fringeContext(e), review: bands.longestSpanPx >= BAND_SPAN_LIMIT };
 }
 
 // An earlier sharpness reading or a later visit can only describe the
@@ -2259,9 +2276,11 @@ function judge(c, ctx) {
 
   if (sym.has('jets-fringe')) {
     const e = ctx.best;
-    const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
-      (!c.actHint || matchesAction(e, c)) && (!c.fringeZoom || fringeScale(e) === c.fringeZoom) && fringeReading(e);
-    const detail = reading ? 'Episode ' + e.id + ' · ' + reading.detail + '.'
+    const matches = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && (!c.fringeZoom || fringeScale(e) === c.fringeZoom);
+    const reading = matches && fringeReading(e), bands = matches && bandReading(e);
+    const detail = reading || bands ? 'Episode ' + e.id + ' · ' +
+      (reading?.detail ?? 'Two-pixel ridges unmeasured') + '. ' + (bands?.detail ?? 'Wider bands unmeasured') + '.'
       : 'No matching pre-bloom ridge measurement for this Jets view. Fringing is unmeasured.';
     return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
       why: (c.meterMissedClaim ? 'He says the meter missed the fringing. ' : '') + detail };

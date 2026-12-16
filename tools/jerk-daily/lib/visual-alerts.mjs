@@ -4,7 +4,7 @@ import { clipDetails } from './viewport-clips.mjs';
 import { dayBounds } from './day.mjs';
 import { pageOfEpisode, primaryPage, splitOf } from './pages.mjs';
 import { countedSkips } from './telemetry.mjs';
-import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, VISUAL_FAMILIES } from './notes.mjs';
+import { bandReading, fringeReading, handleAlert, matchingPops, tabReading, visibleReading, VISUAL_FAMILIES } from './notes.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
@@ -13,6 +13,7 @@ import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
+import { BAND_SPAN_LIMIT, readBands } from './bands.mjs';
 import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
 import { pulseReading, repeatReading } from './jet-motion.mjs';
 import { describeRim, rimHit } from './disc-rim.mjs';
@@ -132,6 +133,11 @@ function signals(e) {
     kinds.add('sampled-scene-fringe');
     detailOf('sampled-scene-fringe', fringe.detail);
   } else kinds.delete('sampled-scene-fringe');
+  // Wider contours are independent measurements even when a narrow
+  // ridge warning fired in the same episode.
+  const wide = bandReading(e);
+  const wideLabel = 'Repeated bands in Jets before bloom';
+  if (wide?.review) add(wideLabel, wide.detail);
   const ground = groundReading(e);
   if (ground?.signal) {
     kinds.add('sampled-scene-raised-ground');
@@ -161,6 +167,7 @@ function signals(e) {
     scene('sampled-scene-repeat', 'Repeated samples in a changing scene', repeat, !!repeat);
   }
   if (ambiguity && e.print === 'jets' && e.frames > 0) {
+    if (readBands(e.jetMotion?.bands)?.longestSpanPx >= BAND_SPAN_LIMIT) uncertain.add(wideLabel);
     if (readFringe(e.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT)
       uncertain.add(alerts.get('sampled-scene-fringe'));
     if (e.chart === 'disc' && e.jetsLook === 'glow' && e.jetsBackground?.theme !== 'light' &&

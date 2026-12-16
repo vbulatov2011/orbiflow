@@ -8,7 +8,7 @@ import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
-import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, GROUND_FIELDS, jetMotionSummary } from './jet-motion.js';
+import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, BAND_FIELDS, GROUND_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter } from './stats-ingest.js';
@@ -1170,6 +1170,7 @@ export function episodesToCsv(episodes) {
     ...JET_MOTION_FIELDS.map(k => 'jetMotion.' + k),
     ...TC_INK_FIELDS.map(k => 'jetMotion.tcInk.' + k),
     ...FRINGE_FIELDS.map(k => 'jetMotion.fringe.' + k),
+    ...BAND_FIELDS.map(k => 'jetMotion.bands.' + k),
     ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
@@ -1249,6 +1250,7 @@ export function episodesToCsv(episodes) {
       ...JET_MOTION_FIELDS.map(k => ep.jetMotion?.[k] ?? ''),
       ...TC_INK_FIELDS.map(k => ep.jetMotion?.tcInk?.[k] ?? ''),
       ...FRINGE_FIELDS.map(k => ep.jetMotion?.fringe?.[k] ?? ''),
+      ...BAND_FIELDS.map(k => ep.jetMotion?.bands?.[k] ?? ''),
       ...GROUND_FIELDS.map(k => ep.jetMotion?.ground?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
@@ -1654,6 +1656,7 @@ export function buildAgentReport({
         'jetMotion.picturePairs': 'Adjacent rendered scenes sampled before bloom. Changes/s = 1000 × (picturePairs − pictureHeld) / pictureMs. Held means exact RGB matches. pictureMaxRun counts consecutive held intervals. pictureUnclear counts comparisons excluded for insufficient detail. Use pictureFixedPairs, pictureFixedHeld and pictureFixedMs for the fixed-camera subset. Missing or zero pairs leave the rate unmeasured. Display FPS and freezes require separate evidence.',
         'jetMotion.pictureDeltaRuns': 'Fixed-camera runs with eight changing pairs and longest interval ≤1.25× shortest. pictureDeltaMedian and pictureDeltaPeak summarize mean absolute 8-bit RGB change per draw in the run with the largest peak minus median.',
         'jetMotion.fringe': 'The 16×16 tiles inspected before bloom (patches), tiles with repeated bright detail (ridges), and maximum luminance contrast (peak, out of 255). Missing coverage is unknown.',
+        'jetMotion.bands': 'Wide contours before bloom. Of the profiles sampled, matched counts those showing repeated contours. longestSpanPx measures alignment across adjacent profiles in scene pixels (0–24). The flow itself can form these contours. Missing coverage is unknown.',
         'sampled-scene-fringe': 'At least two tiles showed repeated bright detail with contrast of at least 8/255. Visibility and cause are unknown.',
         'jetMotion.ground': 'Dark Glow Jets disc before bloom. Raised bursts have bright ink and a 15th percentile luma of at least 22/255 in at least eight of nine frames. Moving counts bursts with camera or wheel motion. Peak is the highest 15th percentile.',
         'sampled-scene-raised-ground': 'At least two bursts show a lighter background. This can indicate low contrast or intentional dye.',

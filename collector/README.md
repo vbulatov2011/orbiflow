@@ -700,6 +700,19 @@ A bright detail can be intentional. The sample covers part of the scene
 before bloom, so a zero cannot clear the entire picture. A missing burst
 has no reading. Neither measurement adds frame skips or pops.
 
+Zoomed Jets can also report `jetMotion.bands` for wide contours before
+bloom. Each sampled picture contributes 16 profiles. Their length is
+the shorter scene dimension, capped at 1024 texels. Within each group
+of four parallel profiles, neighbours are eight scene texels apart.
+`profiles` counts all sampled profiles and `matched`
+counts those showing repeated contours. `longestSpanPx` measures how far
+those contours align across adjacent profiles, from 0 to 24 scene pixels
+in steps of eight. An isolated match has zero span. Only these three
+numbers reach the collector. A measured zero describes the samples alone.
+An absent reading leaves coverage unknown. The flow itself can produce
+wide contours, so this evidence has no alert or score and leaves the
+two-pixel ridge detector unchanged.
+
 Dark Glow Jets on the hyperbolic disc can report `jetMotion.ground`. Each
 burst samples 120 interior points in each of nine pre-bloom pictures.
 `raised` counts bursts where at least eight pictures had bright ink and a

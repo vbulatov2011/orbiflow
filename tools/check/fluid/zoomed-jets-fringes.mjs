@@ -136,10 +136,10 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
   const stats = use(statsVs, statsFs), target = gl.createRenderbuffer();
   gl.bindFramebuffer(gl.FRAMEBUFFER, gl.createFramebuffer());
   gl.bindRenderbuffer(gl.RENDERBUFFER, target);
-  gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 4, 324);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.RGBA8, 16, 1428);
   gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, target);
   if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('Incomplete stats target');
-  gl.viewport(0, 260, 4, 64);
+  gl.viewport(0, 260, 16, 16);
   gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -148,7 +148,7 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
     gl.uniform4f(stats('uDyeScale'), phase, 260, 0.9, 0.9);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     const bytes = new Uint8Array(4 * 64 * 4);
-    gl.readPixels(0, 260, 4, 64, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+    gl.readPixels(0, 260, 16, 16, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
     return bytes;
   }
   const scene = new Uint8Array(320 * 320 * 4);
@@ -165,14 +165,42 @@ function compare([vs, fs, statsVs, statsFs, anchorFs, ringFs]) {
     return { rgbOK, low: Math.min(...alpha), high: Math.max(...alpha) };
   }
   const ridges = ['x', 'y'].map(axis => ({ axis, aligned: pairs(axis, 0), shifted: pairs(axis, 1) }));
-  return { themes, ridges, edge, amplitude, band, fixed };
+  // Last of nine pictures followed by four sets of four profiles. Encode
+  // the coordinates in RG so a wrap, transpose or gap fails the check.
+  function profiles(w, h, phase) {
+    const len = Math.min(1024, w, h), y0 = 260 + 8 * 16;
+    const tex = new Uint8Array(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = 4 * (y * w + x);
+      tex[i] = x; tex[i + 1] = y; tex[i + 2] = 77;
+    }
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, tex);
+    gl.viewport(0, y0, 16, 16 + len);
+    gl.uniform4f(stats('uDyeScale'), -phase, y0, 0.9, 0.9);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    const data = new Uint8Array(4 * 16 * len);
+    gl.readPixels(0, y0 + 16, 16, len, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    for (let i = 0; i < 16; ++i) {
+      const base = 4 * len * (i - i % 4);
+      for (let j = 0; j < len; ++j) {
+        const p = 4 * (len * i + j), step = 8 * (i % 4);
+        if (data[p] !== ((data[base] + (i < 8 ? j : step)) & 255) ||
+            data[p + 1] !== ((data[base + 1] + (i < 8 ? step : j)) & 255) ||
+            data[p + 2] !== 77 || data[p + 3] !== 255) return false;
+      }
+    }
+    return gl.getError() === gl.NO_ERROR;
+  }
+  const wide = profiles(320, 581, 10) && profiles(651, 337, 19) && profiles(1027, 1100, 4097);
+  return { themes, ridges, edge, amplitude, band, fixed, wide };
 }
 
 section('Zoomed Jets fringes stay absent when a smooth edge moves one pixel', async () => {
   const context = await browser.newContext(contextOf(pick('pixel-10')[0]));
   try {
     const page = await context.newPage();
-    const { themes, ridges, edge, amplitude, band, fixed } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS, anchor, ring]);
+    const { themes, ridges, edge, amplitude, band, fixed, wide } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS, anchor, ring]);
+    ok(wide, 'native horizontal and vertical profiles stay inside narrow, wide and capped scene textures');
     ok(band.top === 255 && band.bottom === 0, 'the ring probe detects a fine window covering only the top', JSON.stringify(band));
     ok(fixed.low === 255, 'the same fine ink covers all 64 angles along all three *22i radii', JSON.stringify(fixed));
     const [zero, two, six] = fixed.green;

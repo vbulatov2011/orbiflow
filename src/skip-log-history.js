@@ -4,6 +4,7 @@ import { sanitizeLoadContext } from '../collector/src/load-context.js';
 import { readCutBands } from '../tools/jerk-daily/lib/cut-bands.mjs';
 import { readTcTabs } from '../tools/jerk-daily/lib/tc-tabs.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from '../tools/jerk-daily/lib/fringe.mjs';
+import { BAND_SPAN_LIMIT, readBands } from '../tools/jerk-daily/lib/bands.mjs';
 import { GROUND_LIMIT, readGround } from '../tools/jerk-daily/lib/jet-ground.mjs';
 import { surfaceAliasCounts } from '../tools/jerk-daily/lib/surface-alias.mjs';
 import { figureCounts } from '../tools/jerk-daily/lib/figure-checks.mjs';
@@ -55,6 +56,7 @@ export function hasVisualWarning(r) {
       (blankWindow(r) && r.blankFrames)) return true;
   if (!(r.frames > 0)) return false;
   if (readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return true;
+  if (readBands(d.jetMotion?.bands)?.longestSpanPx >= BAND_SPAN_LIMIT) return true;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return true;
   return (validGhostScore(r.ghostMax) && r.ghostMax >= 0.4)
     || [r.fidGrade, r.fidWorstGrade].some(g => g === 'soft' || g === 'blurry')

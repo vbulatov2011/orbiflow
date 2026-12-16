@@ -20091,3 +20091,18 @@ Class. A measurement can arrive after a gesture, overlap another symptom or prec
 - Principle 7. All eight ranked items, eight recent notes, their 17 links and the embedded completed day stay intact. Only two recent notes had verified measurements. One is for inspection only. Five lack verified recordings.
 - Principle 10. Compared 4,667 current recordings through 18:44 Pacific with the archived day. In an offline probe, a 59.4 ms Play response appeared as timing only. A longer response on an unidentified device stayed out. The probe did not create a report. A delayed presentation and a hold can both be found without counting the episode twice. Zero detected ridges in the 17:19 sample cannot disprove visible fringing.
 - Principle 11. No qualifying return yet for the eleven reports in the eight ranked items. Guarded Chromium on the mini, no physical iPad, Pixel, M5, Safari or nightly device run and no new device approval. **Waiting for his look** at the [private Fix queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).
+
+## Tue 15 Dec 2026 · Hub #179 · Wide contours in zoomed Jets
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Class. The two-pixel probe cannot cover broad bands. See the typed report n-1215-171951-1 above, episode 22903 at 17:19, and n-1215-113958-1 for the narrower effect. Keep the two scales independent. The solver fix already linked to the report stays in place.
+
+- Principle 0. The scene reader covers zoomed flat, hyperbolic and spherical Jets. Checked both orientations, both contrast signs and all RGB channels. Excluded short, partial and stale reads.
+- Principle 4. Count native scene texels before bloom. Guarded Chromium on the mini checked portrait, landscape and capped strips, plus the dashboard at the Pixel 9 and laptop widths.
+- Principle 7. Keep the original 0/4,608 narrow reading and mark the wide reading missing. A later visit has its own measurement. No change to the picture, issue scores or past verdicts.
+- Principle 8. The last of nine pictures can append 16 profiles of up to 1,024 texels to the existing asynchronous read, at most once per second. No extra draw or fence. One isolated browser run averaged 0.194 ms of CPU analysis per sample on the mini. No end-to-end device timing.
+- Principle 10. The full screenshot scan matched 84 of 494 profiles, with a longest span of 120 px. On that same static screenshot the production WebGL sampler found a match at 155 of 256 offsets, with at least three aligned lines at 125 offsets. The first three spans were 24, 24 and 16 px. This tests coverage on the saved image. The pre-bloom scene at the time of the report was not recorded. Ordinary flow can make the same shapes. Only counts and the longest span leave the browser.
+- Principle 11. No physical Pixel 10, Pixel 9, iPad, Safari, M5 evaluation or nightly lab run. The Intel had no Pixel 10 connection or iPad tooling. Changes under tools/jerk-daily require renewed approval for nightly device runs.
+
+**Waiting for his look** · [six-phase Jets at the reported zoom](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-1.680952_0.1167876_0&z=2.124) in macOS Chrome. Compare both readings on a new matching visit.

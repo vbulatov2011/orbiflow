@@ -640,14 +640,14 @@ function visualAlertsSection(summary, config) {
     (totals === a.atExit ? '<p class="meta">These episodes include input and drawn frames. A tab switch or navigation can affect the final samples. Skip totals include any skips excluded from the score at exit.</p>' : '') +
     visualBreakdown(totals, summary, config, which) + '</details>';
   return section('visual-alerts', 'Visual warnings',
-    '<p class="lede">A picture fault can also trigger a pop. Each episode counts once, using the original counters. Filters apply to listed warnings only. CPU pressure can coincide with a fault without explaining it.</p>' +
+    '<p class="lede">A picture fault can also trigger a pop. Each episode counts once, using the original counters. Filters apply to listed episodes only. CPU pressure can coincide with a fault without explaining it.</p>' +
     (devices.size ? filters : '') +
     category('Zero skips and pops', a, 'with both counters at zero') +
     category('With skips or pops', a.withCounters, 'with skips or pops') +
     category('Page hidden or closed', a.atExit, 'ending on hide or navigation') +
     (a.inspection ? '<details class="visual-scope"><summary><strong>For inspection only</strong>' +
       `<span aria-live="polite">${plural(a.inspection.listed, 'episode')}</span></summary>` +
-      '<p class="meta">The window received input without focus, or the page closed or hid before a frame was drawn. These warnings stay outside the totals and verdicts above.</p>' +
+      '<p class="meta">The window received input without focus, or the page closed or hid before a frame was drawn. These episodes stay outside the totals and verdicts above.</p>' +
       visualBreakdown(a.inspection, summary, config) + '</details>' : ''));
 }
 
@@ -669,10 +669,10 @@ function visualBreakdown(a, summary, config, which) {
         `<ul>${rows.join('')}</ul></details>`;
     }).join('') + '</div>';
   };
-  if (a === summary.visualAlerts.inspection) return groups(() => true, 'Warnings to inspect');
+  if (a === summary.visualAlerts.inspection) return groups(() => true, 'Episodes to inspect');
   if (!a.checked) return '<p class="empty">No attended episodes with both counters at zero.</p>';
   const lead = `<p class="lede">Of ${plural(a.checked, 'attended episode')} ${which}, ` +
-    `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had a warning in the measurements. ` +
+    `<strong>${fmtInt(a.flagged)} had a visual alert</strong> and ${fmtInt(a.measuredOnly)} more had measurements to inspect. ` +
     (a.timingOnly ? `Browser timing alone identified ${plural(a.timingOnly, 'additional episode')} for review. ` : '') +
     'An episode can appear under several checks.</p>';
   const gaps = a.omitted ? `<p class="meta">Alert history was shortened in ${plural(a.omitted, 'episode')}.</p>` : '';
