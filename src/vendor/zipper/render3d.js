@@ -1375,7 +1375,7 @@ function stubRenderer(canvas, labelLayer) {
   const view = viewFromAzEl();
   const nop = () => {};
   return {
-    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 },
+    ok: false, canvas, gl: null, stats: { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0, drawCalls: 0, fboPasses: 0 },
     setSurface: nop, updatePositions: nop, setLines: nop, setMarkers: nop, setFrame: nop, setStyle: nop, render: nop,
     onChange: () => nop, onDraw: () => nop, project: () => [0, 0, false], hidden: (points) => new Array(points ? points.length : 0).fill(false), getView: () => ({ q: view.q.slice(), zoom: view.zoom }),
     setView: nop, resetView: nop, resize: nop, dispose: nop, reducedMotion: false, lost: false,
@@ -1427,7 +1427,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   let camVersion = 1, emittedVersion = 0, matVersion = 0;
   const listeners = new Set();
   const drawn = new Set();                 // told after every frame drawn (onDraw)
-  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0 };
+  const stats = { triangles: 0, vertices: 0, segments: 0, normalsMs: 0, sortMs: 0, probeMs: 0, labelsMs: 0, cpuMs: 0, frames: 0, threeSheets: false, printUploads: 0, moments: 0, drawCalls: 0, fboPasses: 0 };
   let lost = false, disposed = false, inDraw = false;
   let rafId = 0, lastUserRender = -1e9, lastTick = -1e9, needsDraw = false, lastAdvance = 0;
   let threeHold = 0;                       // > 0 while the passes for three overlapping sheets are switched on
@@ -1786,6 +1786,8 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       // The picture: a still, drawn onto the canvas as ever; or, of a step of the camera, what a shutter that stood
       // open from the last frame's view to this one would have taken (see "The shutter" at the top of the file).
       const W = canvas.width, H = canvas.height;
+      // Count what actually reaches WebGL, including warm-up and multi-group sums.
+      stats.drawCalls = stats.fboPasses = 0;
       let moments = plan.n;
       if (moments && !ensureExposure(W, H)) { moments = plan.n = 0; plan.gap = 0; plan.capped = false; plan.why = 'none'; }
       if (moments > EXPOSE_LAYERS && !expo.sum) {        // (no sum on this context after all: as many as the layers hold)
@@ -1954,6 +1956,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   /** One moment: the scene as the camera Mc sees it, over the ground, into a layer. */
   function drawMoment(Mc, radius, layer) {
+    stats.fboPasses++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, expo.fbo);
     gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, expo.arr, 0, layer);
     drawScene(Mc, radius, expo.back);
@@ -1961,6 +1964,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
   }
   /** The first `count` layers, each times `scale`, added to the sum (`first`: the sum begins with them). */
   function addMoments(count, scale, first, W, H) {
+    stats.fboPasses++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, expo.sumFbo);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.colorMask(true, true, true, true);
@@ -1970,7 +1974,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.useProgram(G.addP.prog);
     gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uCount, count); gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
     gl.bindVertexArray(G.triVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /** The first `count` layers, each times `scale`, and the sum (of `summed` groups) with them, onto the canvas. */
   function outMoments(count, summed, scale, W, H) {
@@ -1982,7 +1986,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.uniform1i(u.uSrc, 1); gl.uniform1i(u.uSum, 2); gl.uniform1i(u.uCount, count); gl.uniform1i(u.uSummed, summed);
     gl.uniform1f(u.uScale, scale); gl.uniform3fv(u.uBack, expo.back);
     gl.bindVertexArray(G.triVao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   function afterExposure() {                // the GL state as a still leaves it
     unbindExposure();
@@ -2060,7 +2064,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     gl.enable(gl.DEPTH_TEST);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);     // premultiplied alpha everywhere
     if (m) {
-      const drawSurface = () => gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0);
+      const drawSurface = () => { stats.drawCalls++; gl.drawElements(gl.TRIANGLES, 3 * m, gl.UNSIGNED_INT, 0); };
       const three = !solid && G.stencil && threeHold > 0;       // three overlapping sheets somewhere: put them in exact order
       gl.bindVertexArray(G.surfVao);
       // ---- passes without colour (a minimal shader: same positions, nothing to shade) ----
@@ -2091,7 +2095,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
         gl.depthMask(false); gl.disable(gl.DEPTH_TEST);
         gl.stencilMask(0xFF); gl.stencilFunc(gl.NOTEQUAL, 3, 0x7F); gl.stencilOp(gl.KEEP, gl.ZERO, gl.ZERO);
         gl.useProgram(G.fullP.prog); gl.bindVertexArray(G.fullVao);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        stats.drawCalls++; gl.drawArrays(gl.TRIANGLES, 0, 3);
         gl.enable(gl.DEPTH_TEST); gl.bindVertexArray(G.surfVao);
         gl.stencilMask(0); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       }
@@ -2151,9 +2155,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, biasConst);
       gl.bindVertexArray(G.lineVao);
       gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
       gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
+      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
     }
     if (markState.count) {
       const u = G.markP.u;
@@ -2164,9 +2168,9 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, 2 * biasConst);
       gl.bindVertexArray(G.markVao);
       gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
       gl.depthFunc(gl.LEQUAL); gl.uniform1f(u.uHidden, 0);
-      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
+      stats.drawCalls++; gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, markState.count);
     }
     gl.bindVertexArray(null);
     gl.depthMask(true); gl.depthFunc(gl.LESS);
@@ -2775,6 +2779,12 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
     hidden(points, slack, most) { return hidden(points, slack, most); },
     getView, setView, resetView, resize, dispose,
     // ---- the shutter (see the top of the file) ----
+    // Never infer the last submission from blurInfo(), which can describe a pending view.
+    getGpuMetrics() {
+      if (!stats.frames || lost || disposed) return null;
+      return { drawCalls: stats.drawCalls, fboPasses: stats.fboPasses, shutTaps: stats.moments,
+        renderW: canvas.width, renderH: canvas.height, gpuFrameSeq: stats.frames };
+    },
     setShutter(v) { expo.on = v; expo.guard.reset(); armWarm(); },
     setTurn(fn) { turn = typeof fn === 'function' ? fn : null; },
     cut() { expo.cut = true; },

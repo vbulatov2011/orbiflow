@@ -912,6 +912,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     resetView() { if (!open || !stage) return; stopSpin(true); stage.R.setView({ az: 0, el: 55, zoom: 1 }, 'cut'); const v0 = stage.R.getView(); if (v0 && v0.q) turner.set(v0.q); stage.R.render(); watchView(); },
     /** The page turned to night or to day. */
     theme() { syncTheme(); if (open && !busy) show(false); },
+    getGpuMetrics() { return stage?.R?.getGpuMetrics?.(); },
     /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
     blurInfo() { return stage && stage.R && typeof stage.R.blurInfo === 'function' ? stage.R.blurInfo() : null; },
     /**

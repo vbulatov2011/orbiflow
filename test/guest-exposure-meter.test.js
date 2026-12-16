@@ -35,7 +35,7 @@ const SHARP = { ok: true, on: true, blurActive: false, moments: 0, gap: 0, trave
 const OFF = { ok: true, on: false, blurActive: false, moments: 0, gap: 0, travel: 45.5, capped: false, why: 'off' };
 
 /** A page with one pane open, whose view turns by `stepPx` css px a frame and says `info` of each frame. */
-function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = false } = {}) {
+function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = false, gpu = null } = {}) {
   let q = [0, 0, 0, 1];
   const unfOpen = pane === 'unf', zipOpen = pane === 'zip';
   const canvas = { width: PANE.bw, height: PANE.bh, clientWidth: PANE.cw, clientHeight: PANE.ch };
@@ -43,6 +43,8 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     isOpen: () => open,
     canvas: () => canvas,
     state,
+    onTorus: () => pane === 'unf' && gpu?.printed,
+    getGpuMetrics: () => gpu?.guest,
     ...(info === undefined ? {} : { blurInfo: () => (typeof info === 'function' ? info() : info) }),
   });
   const guestHost = {
@@ -68,10 +70,12 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
       lodState: () => ({ scale: 1, ppt: 2, simPpt: 2, renderPath: 'sphere-gl', reduced: true, source: 'sphere-tex' }),
       renderPath: () => 'sphere-gl', marksShown: () => ({ off: true }),
     }),
-    getFluid: () => ({ hasDomain: () => false, isActive: () => false }),
+    getFluid: () => ({ hasDomain: () => !!gpu, isActive: () => !!gpu,
+      getGpuMetrics: () => ({ source: 'fluid-gl', fboPasses: 28 }) }),
     getChainGl: () => null,
     getMotionPacer: () => ({ snapshot: () => ({ hz: 60, div: 1 }), hz: () => 60, div: () => 1 }),
     getStage: () => ({
+      getGpuMetrics: () => ({ source: 'gl3', fboPasses: 3 }),
       loopState: () => ({ animating: true }),
       veiled: () => ({ on: false, frames: 0 }),
       camera: () => ({ q, zoom: 1, margin: 1.02 }),          // (the eye that leads the Unfold view when it is led)
@@ -87,14 +91,15 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0,
     getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {},
     getFrameDrawCount: () => 20, getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9,
-    isInTick: () => false, isShown2: () => false, isShown3: () => true, isGuestOpaque3: () => false,
+    isInTick: () => false, isShown2: () => !!gpu?.split, isShown3: () => true, isGuestOpaque3: () => false,
     getUnfView: () => viewOf(unfOpen, () => ({ open: unfOpen, view: { q: led ? [0, 0, 0, 1] : q, zoom: 1 } })),
     getZipView: () => viewOf(zipOpen, () => ({ open: zipOpen, q, zoom: 1 })),
-    fluidy: () => false, activeChart: () => 'peirce', isRosette: () => false,
+    fluidy: () => !!gpu, activeChart: () => 'peirce', isRosette: () => false,
     getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
     fitMain: () => {}, request: () => {},
   });
+  if (gpu) return pf.activeGpuMetrics();
   let t = performance.now() + 5000;                                       // (ahead of the meter's own clock, however long the process has run)
   const half = 0.5 * stepPx / RADIUS;       // half the turn of one frame, rad
   for (let i = 0; i <= frames; i++) {
@@ -282,4 +287,20 @@ test('Unfold led by the Surface\'s eye: the picture in the pane is still the Unf
   assert.equal(full.shutterCoveredPct, 100);
   const even = spin({ led: true, info: blurOf(46, 0.99) });
   assert.ok(even.ghostFrames >= 8 && even.maxScore < 0.5 * before.maxScore, `led, an even step: its ends counted, under half the sharp score (${even.maxScore})`);
+});
+
+
+test('a live but hidden Jets simulation cannot supply the GPU counters for a surface turn', () => {
+  // M5 *532 with Unfold at .9, both guest renderers, their stage fallback and a visible split.
+  const guest = { renderW: PANE.bw, renderH: PANE.bh, fboPasses: 17, drawCalls: 66, shutTaps: 16, gpuFrameSeq: 42 };
+  for (const pane of ['unf', 'zip']) {
+    const m = spin({ pane, gpu: { guest } });
+    assert.equal(m.source, `gl3-${pane}`);
+    for (const [k, v] of Object.entries(guest)) assert.equal(m[k], v);
+    assert.equal(spin({ pane, gpu: {} }).fboPasses, 0);
+    assert.equal(spin({ pane, gpu: { guest, split: true } }).source, 'fluid-gl');
+  }
+  for (const pane of ['unf', 'gl3']) {
+    assert.equal(spin({ pane, gpu: { guest, printed: true } }).source, 'gl3');
+  }
 });

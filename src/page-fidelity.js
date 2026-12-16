@@ -492,7 +492,10 @@ export function createPageFidelity(deps) {
 
   function activeGpuMetrics() {
     const fluid = getFluid(), disc = getDisc();
-    if (fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
+    // A hidden pattern may still own a live simulation. Its last GPU counts
+    // tell us nothing about a turn in the surface-only tab.
+    const pattern = isShown2();
+    if (pattern && fluidy() && fluid?.hasDomain?.() && fluid?.isActive?.()) {
       if (fluid.isWaves?.()) {
         const { wGl, wStats } = readWavesGl(fluid);
         const wGm = wGl && typeof wGl.getGpuMetrics === 'function' ? wGl.getGpuMetrics() : null;
@@ -519,7 +522,7 @@ export function createPageFidelity(deps) {
       const fGm = fluid.getGpuMetrics?.() || null;
       if (fGm) return fGm;
     }
-    if (isShown2()) {
+    if (pattern) {
       const clocksGm = typeof getClocksView === 'function' ? (getClocksView()?.getGpuMetrics?.() || null) : null;
       if (clocksGm) return clocksGm;
       const dGm = disc?.getGpuMetrics?.() || null;
@@ -528,18 +531,21 @@ export function createPageFidelity(deps) {
     if (isShown3()) {
       const surf = activeSurfaceCanvasNow();
       const surfEl = surf.canvas || c3El;
-      const stageGm = !surf.guest ? (getStage()?.getGpuMetrics?.() || null) : null;
+      const guest = surf.guest === 'unf' ? deps.getUnfView?.() : surf.guest === 'zip' ? deps.getZipView?.() : null;
+      // Printed Unfold lives on the ordinary stage, even with the guest controls up.
+      const stageGm = !surf.guest || guest?.onTorus?.() ? getStage()?.getGpuMetrics?.() : null;
       if (stageGm) return stageGm;
-      if (!isShown2()) {
+      if (!pattern) {
         return {
           source: surf.guest ? `gl3-${surf.guest}` : 'gl3', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
           totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
           timerSupported: false,
           renderW: surfEl?.width || 0, renderH: surfEl?.height || 0,
+          ...guest?.getGpuMetrics?.(),
         };
       }
     }
-    if (isShown2() && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
+    if (pattern && (c2El?.width > 0 || getFrameDrawCount() > 0)) {
       return {
         source: disc?.renderPath?.() || '2d', gpuMs: null, fboPasses: 0, drawCalls: getFrameDrawCount() > 0 ? 1 : 0,
         totalCompiles: 0, totalFboAllocs: 0, compiles: 0, fboAllocs: 0,
