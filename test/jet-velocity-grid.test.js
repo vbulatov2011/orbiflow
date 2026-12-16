@@ -1,0 +1,106 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { decode } from '../src/model.js';
+import { buildFluidDomain, tcSigOf } from '../src/fluid-domain.js';
+import { tcSet, tcClear, tcParse } from '../src/tc-store.js';
+import { buildJets } from '../src/jets.js';
+import { jetVelocityGrid, jetVelocityRes, needsFineProjection } from '../src/jet-velocity-grid.js';
+import { createFluidHypZoomGL, HYP_ZOOM_SHADERS } from '../src/fluid-hyp-zoom-gl.js';
+import { createMockGl } from './_gl-mock.js';
+
+const desktop = { gpuClass: 'desktop_high', isPhone: false, isTouch: false };
+const full = { tier: 0, displayFilter: 'catmull', stepRate: 1 };
+
+test('the narrow cone in the three-phase 733 disc raises velocity resolution on a high-end desktop', () => {
+  const model = decode('k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547');
+  tcSet({ ...tcParse('c3.0.1_t3.0.1'), sig: tcSigOf(model) });
+  try {
+    const domain = buildFluidDomain(model);
+    const jets = buildJets(model, domain);
+    const grid = jetVelocityGrid(domain, jets);
+    assert.equal(domain.walls.length, 6);
+    assert.ok(grid && grid.radius > 0 && grid.radius < 0.02);
+    assert.ok(jetVelocityRes(desktop, full, grid, 160) > 160);
+    assert.ok(needsFineProjection(grid.radius, 0.92, 192));
+    assert.ok(!needsFineProjection(grid.radius, 0.25, 192));
+  } finally {
+    tcClear();
+  }
+});
+
+test('resolution follows local sampling demand, preserving ordinary grids, caps and lower-cost modes', () => {
+  const domain = { kind: 'H', domHalf: [0.4, 0.5], walls: Array(6) };
+  for (const kind of ['cone', 'corner']) {
+    const jet = { kind, q: [0, 0, 1], base: 0.05, radius: 0.02 };
+    const set = { jets: [jet] };
+    const grid = jetVelocityGrid(domain, set);
+    assert.equal(grid.res, 224);
+    assert.equal(jetVelocityGrid(domain, { jets: [{ ...jet, q: [0, 0, 2] }] }).res, 256);
+    assert.equal(jetVelocityGrid(domain, { jets: [{ ...jet, radius: 0.05 }] }), null);
+    assert.equal(jetVelocityGrid({ ...domain, domHalf: [0.15, 0.2] }, set), null);
+    for (const change of [{ kind: 'E' }, { kind: 'S' }, { walls: Array(12) }, { cusps: [{}] }, { hasFunnel: true }]) {
+      assert.equal(jetVelocityGrid({ ...domain, ...change }, set), null);
+    }
+    assert.equal(jetVelocityGrid(domain, null), null);
+    for (const change of [{ isPhone: true }, { isTouch: true }, { gpuClass: 'desktop_mid' }, { gpuClass: 'tablet_high' }]) {
+      assert.equal(jetVelocityRes({ ...desktop, ...change }, full, grid, 160), 160);
+    }
+    for (const change of [{ tier: 1 }, { stepRate: 2 }, { displayFilter: 'bilinear' }]) {
+      assert.equal(jetVelocityRes(desktop, { ...full, ...change }, grid, 160), 160);
+    }
+    assert.equal(jetVelocityRes(desktop, full, grid, 320), 320);
+  }
+});
+
+// Track the actual texture bound at each draw. The signed projection, ink
+// anchor and source must stay distinct even though two are 512 squares.
+test('one-scale projection feeds both dye passes and refreshes local flow when switching back', () => {
+  const domain = buildFluidDomain(decode('k=3333&p=01a.a23&c=2.63392_0_0'));
+  for (const float of [true, false]) {
+    const { gl, events } = createMockGl({ shaders: [HYP_ZOOM_SHADERS], uniforms: 'program', ext: null });
+    const draws = [], target = new Map(), textures = [];
+    let unit = 0, fbo, size, tag;
+    const use = gl.useProgram, draw = gl.drawArrays;
+    gl.useProgram = p => { tag = p?.tag; use(p); };
+    gl.bindFramebuffer = (_, t) => { fbo = t; };
+    gl.framebufferTexture2D = (_, a, b, texture) => { target.set(fbo, texture); };
+    gl.viewport = (x, y, w) => { size = w; };
+    gl.activeTexture = t => { unit = t - gl.TEXTURE0; };
+    gl.bindTexture = (_, t) => { textures[unit] = t; };
+    gl.drawArrays = (...args) => {
+      draw(...args);
+      draws.push({ tag, size, out: target.get(fbo), src: textures[0], u: events.uniformsByTag.get(tag) });
+    };
+    const fmt = { internal: float ? gl.RGBA16F : gl.RGBA8, format: gl.RGBA, type: float ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE, filter: gl.LINEAR };
+    const child = createFluidHypZoomGL(gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, dyeRes: 1536, simRes: 192 });
+    const args = { jetRadius: 0.016, parentVelTex: { tex: gl.createTexture(), w: 256 },
+      parentDyeTex: { tex: gl.createTexture(), w: 1024 }, parentDyeRes: 1024 };
+    child.setTuning({ multiscale: false });
+    child.syncWindow(domain, { ...args, parentPpt: 3, zoom: 1.154, wantHalfR: 0.92, dt: 0.1 });
+    draws.length = 0;
+    assert.ok(child.step(args));
+    const flow = draws.find(d => d.tag === 'HYP_ZOOM_SHIFT_INIT_FS' && d.u.uIsVel);
+    const anchor = draws.find(d => d.tag === 'HYP_ZOOM_SHIFT_INIT_FS' && !d.u.uIsVel);
+    assert.equal(flow.size, float ? 512 : 192);
+    assert.equal(child.simRes, flow.size);
+    assert.notEqual(flow.src, flow.out);
+    assert.notEqual(flow.out, anchor.out);
+    if (float) assert.equal(flow.u.uVelBox, 0);
+    assert.ok(!draws.some(d => d.tag === 'HYP_ZOOM_CURL_FS'));
+    for (const pass of ['HYP_ZOOM_ADVECT_DYE_FS', 'HYP_ZOOM_MACCORMACK_DYE_FS']) {
+      assert.equal(draws.find(d => d.tag === pass).src, flow.out);
+    }
+    draws.length = 0;
+    child.setTuning({ multiscale: true });
+    assert.ok(child.step(args));
+    assert.equal(child.simRes, 192);
+    const curl = draws.find(d => d.tag === 'HYP_ZOOM_CURL_FS');
+    assert.ok(curl);
+    if (float) {
+      assert.equal(draws[0].tag, 'HYP_ZOOM_SHIFT_INIT_FS');
+      assert.equal(draws[0].size, 192);
+      assert.equal(curl.src, draws[0].out);
+    }
+    child.dispose();
+  }
+});

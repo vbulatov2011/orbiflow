@@ -774,6 +774,7 @@ function recordZoomStep(clock, dt) {
 
 function stepTwoDChild(ctx, child, dt, dyeAdvect, pressureIters, dyeOnly, trackLastWritten, clock) {
   const advanced = child.step({
+    jetRadius: ctx.jetRadius,
     dt, simTime: ctx.simTime, velFade: ctx.velFade, dyeFade: ctx.dyeFade,
     curlStrength: ctx.curlStrength, viscosity: ctx.viscosity,
     parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: ctx.DYE_RES,

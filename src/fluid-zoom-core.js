@@ -1023,7 +1023,7 @@ ${CLAMP_VEL_GLSL}
 /** Shared Navier-Stokes PDE step runner for E^2, H^2, and S^2 zoom solvers. */
 export function runZoomPdeStep({
   gl, rt, progs, simRes, dyeRes, iters, dt, velDissip, dyeDissip, curlScale, vt,
-  velLock, dyeLock, anchorRate, simTime, dyeAdvect, multiscale, useOneScaleVel, onOneScaleVel,
+  velLock, dyeLock, anchorRate, simTime, dyeAdvect, multiscale, useOneScaleVel, onOneScaleVel, projectedVel = null,
   bindExtent, bindAdvectVelExtent, bindVorticityExtra, bindPressureSize, onBeforeDyeAnchor,
   bindDyeAdvectExtra, bindDyeMacCormackExtra, dyeOnly = false, seepRate = 0, seepCap = 0,
 }) {
@@ -1096,13 +1096,14 @@ export function runZoomPdeStep({
 
   if (onBeforeDyeAnchor) onBeforeDyeAnchor();
 
+  const dyeVelocity = projectedVel || vel.read;
   const effDyeAdvect = dyeOnly ? 'semilag' : dyeAdvect;
   const dyeDt = dyeOnly ? 0.0 : dt;
   const soak = seepRate > 0 && seepCap > 0 ? 1 - Math.pow(1 - seepRate, dt * 60) : 0;
   const bindSoak = (u) => { setUniform1fIf(gl, u.uSeepRate, soak); setUniform1fIf(gl, u.uSeepCap, soak > 0 ? seepCap : 0); };
   const runAdvectDye = (dyeDtArg, dissipArg, anchorInt, lockArg, rateArg, extraFn, targetFbo, swapDye) => {
     gl.useProgram(advectDyeP.prog);
-    gl.uniform1i(advectDyeP.u.uVelocity, vel.read.attach(0));
+    gl.uniform1i(advectDyeP.u.uVelocity, dyeVelocity.attach(0));
     gl.uniform1i(advectDyeP.u.uDye, dye.read.attach(1));
     gl.uniform2f(advectDyeP.u.uTexelSize, invDye, invDye);
     gl.uniform1f(advectDyeP.u.uDt, dyeDtArg);
@@ -1123,7 +1124,7 @@ export function runZoomPdeStep({
     runAdvectDye(dt, 1.0, 0, 0, null, bindDyeAdvectExtra, dyeTmpFbo.fbo, false);
 
     gl.useProgram(macCormackDyeP.prog);
-    gl.uniform1i(macCormackDyeP.u.uVelocity, vel.read.attach(0));
+    gl.uniform1i(macCormackDyeP.u.uVelocity, dyeVelocity.attach(0));
     gl.uniform1i(macCormackDyeP.u.uDye, dye.read.attach(1));
     gl.uniform1i(macCormackDyeP.u.uDyeHat, dyeTmpFbo.attach(2));
     gl.uniform2f(macCormackDyeP.u.uTexelSize, invDye, invDye);

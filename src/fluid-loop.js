@@ -12,6 +12,7 @@ import { createFluidGL, SPARK_EMITTERS, SPECK_N } from './fluid-gl.js';
 import { createStrokeRound, strokePeriod, BRUSH_SLOTS } from './stroke-round.js';
 import { MULTISCALE_DEFAULT } from './fluid-quality.js';
 import { buildJets, carryJets, easeJets, jetPackets, jetRadius, setJetLook, tcRecolour, TUNE as JET_TUNE, JET_ENGINE } from './jets.js';
+import { jetVelocityGrid } from './jet-velocity-grid.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { untwistRgb } from './color-sym.js';
 import { buildWaves, carryWaves, stepWaves, dropsAt, waveAt, groundPoint, WAVE_TUNE } from './waves.js';
@@ -498,11 +499,13 @@ export function createFluidLoop(deps) {
     fluidDomainTopo = nextTopo;
     lastDomainRebuildFrame = stepFrame;
     const printKind = deps.getPrintKind();
+    jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
     if (!isWaves()) {
       tuningIn.printKind = printKind; tuningIn.jetsTuning = jetEngineFor(next); tuningIn.fluidTuning = fluidTuning();
       fluidGL.setTuning(engineTuning(devLoop, tuningIn));
       burstIn.printKind = printKind;
       fluidGL.setDomain(next, {
+        jetGrid: jetVelocityGrid(next, jetSet),
         preserve,
         remapM,
         burst: pieceBurst(devLoop, burstIn),
@@ -510,7 +513,6 @@ export function createFluidLoop(deps) {
       });
       if (!preserve) needsSeed = true;
     }
-    jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
     fluidNeedsRender = true;
   }
 

@@ -11,6 +11,7 @@ import { deviceView, withClass } from './device-profile.js';
 // (the engine's decisions by device and level: each a lever of the plan, handed a view of the device and what the old
 // lines read)
 import * as fluidPlan from './plan-fluid.js';
+import { jetVelocityRes } from './jet-velocity-grid.js';
 import {
   createSphereFluidGL,
   SPHERE_SIM_RES_DESKTOP,
@@ -153,6 +154,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     stepNowPx: 0,
     stepNowAt: -Infinity,
     lastStepDt: 1 / 60,
+    jetGrid: null, jetRadius: 0,
     dyeOnly: false,
     inradiusCosh: 1.0,
     stepCount: 0,
@@ -832,7 +834,10 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     simS.domain = domain; simS.chart = chart; simS.domHx = domHx; simS.domHy = domHy;
     simS.displayFilter = displayFilter; simS.stepRate = stepRate; simS.tier = lastRenderTier;
     simS.lastCanvasW = lastCanvasW; simS.lastCanvasH = lastCanvasH;
-    return fluidPlan.simRes(devView, simS);
+    const base = fluidPlan.simRes(devView, simS);
+    const res = jetVelocityRes(devView, simS, ctx.jetGrid, base);
+    ctx.jetRadius = res > base ? ctx.jetGrid.radius : 0;
+    return res;
   };
 
   // (the ink grid the engine wants: src/plan-fluid.js, `dyeRes`, handed the knob's step rate and the filter as read
@@ -1281,7 +1286,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
       if (currentDomain) {
         const d = currentDomain;
         currentDomain = null;
-        api.setDomain(d, { preserve: false });
+        api.setDomain(d, { preserve: false, jetGrid: ctx.jetGrid });
       }
       if (lastRenderArgs) api.render(lastRenderArgs);
     }
@@ -1580,11 +1585,13 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     },
 
     // (burst: false opens on a clean ground, with no starter ink: the Jets print brings its own)
-    setDomain(domain, { preserve = false, remapM = null, burst = true, chart: domainChart } = {}) {
+    setDomain(domain, { preserve = false, remapM = null, burst = true, chart: domainChart, jetGrid = null } = {}) {
       if (!domain) return;
+      ctx.jetGrid = jetGrid;
+      ctx.jetRadius = 0;
       if (domainChart) lastRenderChart = domainChart;
       if (!ready || lost) {
-        pendingDomain = { domain, opts: { preserve, remapM, burst, chart: domainChart } };
+        pendingDomain = { domain, opts: { preserve, remapM, burst, chart: domainChart, jetGrid } };
         currentDomain = domain;
         syncDomainCache(domain);
         return;

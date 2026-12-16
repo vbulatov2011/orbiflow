@@ -1787,9 +1787,22 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   sPpt.chart = chart; sPpt.args = frame.args; sPpt.cuspCount = cuspCount; sPpt.zoom = zoom; sPpt.wallCountH = wallCountH; sPpt.DYE_RES = DYE_RES; sPpt.tierR = tierR;
   const { isUhpH, highCuspTabletUhp, enterPptH, stayPptH, centerDetail } = plan.hypChildEnterPpt(frame.devNow, sPpt, hypChildEnterPptOut);
   if (centerDetail) wantHalfR = Math.min(wantHalfR, discDetailRadius(G, curDpr, 1280));
+  // At modest zoom on a dense screen the 1536² dye window can spend
+  // more than a pixel per sample. Leave the compressed rim to the parent.
+  // Keep the existing hysteresis and the ordinary deep-zoom framing.
+  const fineJets = ctx.jetRadius > 0 && chart === 'disc' && tierR === 0 && !frame.args?.dyeOnly;
+  if (fineJets && zoom < 1.6) {
+    // Match the 1.45–1.60 changeover in hypZoomDyeRes without a jump.
+    const reach = Math.min(wantHalfR, discDetailRadius(G, curDpr, 1536));
+    wantHalfR = reach + (wantHalfR - reach) * Math.max(0, (zoom - 1.45) / 0.15);
+  }
   const sWant = hypChildEnterS;
   sWant.hypWasActive = hypWasActive; sWant.shut = shut; sWant.activePlayOrPaintH = activePlayOrPaintH; sWant.zoom = zoom; sWant.highCuspTabletUhp = highCuspTabletUhp;
   sWant.isUhpH = isUhpH; sWant.enterPptH = enterPptH; sWant.stayPptH = stayPptH; sWant.lowTierH = lowTierH; sWant.hypFlagOn = hypFlagOn; sWant.parentGridH = parentGridH;
+  if (fineJets) {
+    sWant.enterPptH = Math.min(enterPptH, 1.65);
+    sWant.stayPptH = Math.min(stayPptH, 1.35);
+  }
   const { syncEnterPptH, syncExitPptH, wantHypEnter, wantHypStay } = plan.hypChildEnter(ctx.dev, sWant, hypChildEnterOut);
   let hypChildOn = false;
   const hStep = stepChildLifecycle(

@@ -7,6 +7,7 @@ import { deleteFbo, cleanupStagedPrograms } from './gl-utils.js';
 import { apply, det as hypDet, inv as hypInv, mul as hypMul } from './hyp.js';
 import { toColMajor3, maxAbsDiff3 } from './gl-math.js';
 import { ONE_SCALE } from './fluid-quality.js';
+import { needsFineProjection } from './jet-velocity-grid.js';
 import { packHypWallBuf } from './fluid-gl-programs.js';
 import { isPureCuspWell } from './fluid-gl-cusps.js';
 import { deviceView } from './device-profile.js';
@@ -524,6 +525,7 @@ export function createFluidHypZoomGL(
   let splatBlitP = null;
   let parentDyeAnchorFbo = null;
   let splatTmpFbo = null;
+  let projectedSize = 0;
   let wallTex = null;
 
   const rt = createZoomRuntime(gl, {
@@ -660,16 +662,18 @@ export function createFluidHypZoomGL(
     gl.uniform1f(p.u.uMNowDet, nextMDet);
     const pw = (parentTex && (parentTex.w || parentTex.width || parentTex.size)) || 0;
     bindZoomShiftExtras(gl, p.u, st, {
-      isVel, multiscale: st.multiscale, velBoxPx: ONE_SCALE.velBox, parentWidth: pw, parentCrisp: parentCrispNow(),
+      isVel, multiscale: st.multiscale, velBoxPx: target === splatTmpFbo ? 0 : ONE_SCALE.velBox,
+      parentWidth: pw, parentCrisp: parentCrispNow(),
       simRes: SIM_RES, plain, curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), cascadeCurlScale: 1, simTime,
     });
     rt.blit(target.write ? target.write.fbo : target.fbo, size);
     if (target.swap) target.swap();
   }
 
-  const baseMethods = methods(rt, () => { curHalfR = 0; curM = I3.slice(); curMDet = 1; curCinv = I3.slice(); });
+  const baseMethods = methods(rt, () => { projectedSize = 0; curHalfR = 0; curM = I3.slice(); curMDet = 1; curCinv = I3.slice(); });
   return {
     ...baseMethods,
+    get simRes() { return projectedSize || SIM_RES; },
     get dyeRes() { return DYE_RES; },
     pressureIters: PRESSURE_ITERS,
     isSplatReady: splats.ready,
@@ -874,7 +878,7 @@ export function createFluidHypZoomGL(
     step({
       dt = 1 / 60, simTime = 0, velFade = 0.985, dyeFade = 0.9975, curlStrength = 28.0,
       viscosity = undefined, parentVelTex, parentDyeTex, parentDyeRes = 512,
-      dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false,
+      dyeAdvect = 'maccormack', pressureIters = undefined, dyeOnly = false, jetRadius = 0,
     } = {}) {
       if (!rt.isReady() || !st.active || !st.valid || !(curHalfR > 0)) return false;
       const ps = prepareZoomStep(st, {
@@ -893,6 +897,20 @@ export function createFluidHypZoomGL(
       const { vel, dye } = rt.getFbos();
       const bindAnchorDye = (unit) => (parentDyeAnchorFbo ? parentDyeAnchorFbo.attach(unit) : rt.bindTex(parentDyeTex, unit));
 
+      // One scale projects parent flow, with no local velocity solve. The
+      // multiscale splat target is idle here. Only a float target can store
+      // signed velocity. Read the old velocity from a different attachment.
+      const projectedVel = !st.multiscale && !dyeOnly && splatTmpFbo?.size > SIM_RES
+        && dyeFmt.type === gl.HALF_FLOAT && needsFineProjection(jetRadius, curHalfR, SIM_RES)
+        ? splatTmpFbo : null;
+      const project = (target, size) => runShiftInit(target, parentVelTex, size, true, true, parentDyeRes,
+        I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true, vel.read);
+      // On returning to a local solve the old double buffer no longer tracks
+      // the parent. Refresh it before curl, even if splats reused the target.
+      if (!dyeOnly) {
+        if (projectedSize && st.multiscale) project(vel, SIM_RES);
+        projectedSize = projectedVel?.size || 0;
+      }
       runZoomPdeStep({
         gl, rt, progs, simRes: SIM_RES, dyeRes: DYE_RES, iters, dt, velDissip, dyeDissip,
         curlScale: smoothCurlScale(st.blendAlpha, st.detailTimer, DETAIL_TAU), vt,
@@ -903,7 +921,8 @@ export function createFluidHypZoomGL(
         dyeAdvect,
         multiscale: st.multiscale,
         useOneScaleVel: true,
-        onOneScaleVel: () => runShiftInit(vel, parentVelTex, SIM_RES, true, true, parentDyeRes, I3, 1, curHalfR, curHalfR, curM, curMDet, simTime, true),
+        projectedVel,
+        onOneScaleVel: () => project(projectedVel || vel, projectedSize || SIM_RES),
         bindExtent: (u) => { gl.uniform1f(u.uHalfR, curHalfR); },
         bindAdvectVelExtent: (u) => { gl.uniform1f(u.uHalfR, curHalfR); },
         bindVorticityExtra: (u) => {
