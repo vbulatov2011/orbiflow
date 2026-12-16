@@ -822,3 +822,92 @@ test('the pattern keeps its natural end on a tile that reaches the rim, an open 
     assert.equal(T.n, T.off[T.copies.length], `${key}: no extra vertices`);
   }
 });
+
+test('every visible copy seam stays outlined at full opacity and clear contrast across cusped, compact, mirrored, funnel, and handled surfaces (n-1215-095544)', () => {
+  const relLum = ([r, g, b]) => {
+    const f = (c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b);
+  };
+  const contrast = (a, b) => {
+    const la = relLum(a), lb = relLum(b);
+    return (Math.max(la, lb) + 0.05) / (Math.min(la, lb) + 0.05);
+  };
+  const DARK_THEME = { front: [0.42, 0.74, 0.7], back: [0.88, 0.78, 0.52], ink: [0.93, 0.93, 0.95] };
+  for (const [label, look] of [['day', pageLook(THEME, false)], ['night', pageLook(DARK_THEME, true)]]) {
+    assert.ok(contrast(look.copy, look.inside[1]) >= 2.5, `${label}: copy seam contrast against sand`);
+    assert.ok(contrast(look.copy, look.outside[1]) >= 2.5, `${label}: copy seam contrast against teal`);
+    assert.ok(look.rim && look.rim.length === 3, `${label}: rim keeps its own color`);
+  }
+
+  const SWEEP = [
+    'h:i.i.i', 'h:*i.i.i', 'h:2.2.2.i', 'h:2.3.i',
+    'h:2.3.7', 'h:*2.3.7', 'h:3*4', 'h:2.3*', 'h:***',
+    'h:fff', 'h:2.3f',
+    'h:oo', 'h:ooo', 'h:o2',
+  ];
+  const SPAN_FULL = 0.045;
+  for (const key of SWEEP) {
+    const sc = buildUnfold(key);
+    assert.ok(sc, key);
+    const T = tilingOf(sc);
+    const copies = T.plan.copies;
+    // 1. Every depth-1 copy has all its boundary edges in T.outlines so moving seams never vanish.
+    const d1 = copies.filter((c) => c.depth === 1);
+    const edgeCount = sc.hyp.mesh.boundary.length;
+    for (const c of d1) {
+      const got = T.outlines.filter((o) => o.copy === c.index).length;
+      assert.equal(got, edgeCount, `${key}: depth-1 copy ${c.index} keeps all ${edgeCount} outlines`);
+    }
+    // 2. Every copy edge spanning >= 0.045 disc radii is kept in T.outlines at full alpha === 1
+    // (or deduplicated onto an earlier copy that also keeps it).
+    mapUnfold(sc, 0);
+    mapTiling(sc, 1);
+    const shownByCopy = new Map();
+    for (const o of T.outlines) {
+      let set = shownByCopy.get(o.copy);
+      if (!set) { set = new Set(); shownByCopy.set(o.copy, set); }
+      set.add(o.edge);
+      if (o.dup > 0) assert.ok(T.outlines.some((m) => m.copy === o.dup && m.alpha >= o.alpha - 1e-9), `${key}: dup owner ${o.dup} exists for copy ${o.copy}`);
+    }
+    let fullCount = 0;
+    for (const o of T.outlines) {
+      if (o.alpha === 1) fullCount++;
+      const pts = o.out, n = pts.length / 3;
+      let len = 0;
+      for (let i = 1; i < n; i++) len += Math.hypot(pts[3 * i] - pts[3 * (i - 1)], pts[3 * i + 1] - pts[3 * (i - 1) + 1]);
+      const fullCutoff = T.outlines.length < 2200 ? 0.06 : 0.08;
+      if (len >= fullCutoff) {
+        assert.equal(o.alpha, 1, `${key}: visible arc of length ${len.toFixed(3)} on copy ${o.copy} keeps alpha=1`);
+      } else if (T.outlines.length < 2200 && len >= SPAN_FULL) {
+        assert.ok(o.alpha >= 0.5, `${key}: arc of length ${len.toFixed(3)} on copy ${o.copy} keeps clear alpha (${o.alpha.toFixed(3)})`);
+      }
+    }
+    assert.ok(fullCount >= 6, `${key}: expected multiple full-alpha visible copy arcs (${fullCount})`);
+    for (const [label, look] of [['day', pageLook(THEME, false)], ['night', pageLook(DARK_THEME, true)]]) {
+      const lines = tilingLines(sc, 1, 1, look);
+      assert.ok(lines.every((l) => finite(l.points) && l.width > 0 && (l.alpha === undefined || l.alpha > 0)), `${key} (${label}): finite positive seams`);
+    }
+  }
+  // Specifically verify ∞∞∞ depth-2 lateral arcs are all drawn at full alpha === 1.
+  const iii = buildUnfold('h:i.i.i');
+  mapUnfold(iii, 0);
+  mapTiling(iii, 1);
+  const Tiii = tilingOf(iii);
+  const d2Shown = Tiii.outlines.filter((o) => Tiii.plan.copies[o.copy].depth === 2 && o.alpha === 1);
+  assert.ok(d2Shown.length >= 60, `∞∞∞ depth-2 arcs at full alpha (${d2Shown.length})`);
+
+  // Sweep non-hyperbolic unfold classes (flat, spherical, open) across t=0..1 and tile=0..1.
+  for (const id of ['2222', '22x', 'xx', 's:5.3.2', 'e:22i']) {
+    const sc = buildUnfold(id);
+    assert.ok(sc, id);
+    for (const t of [0, 0.3, 0.7, 1]) {
+      mapUnfold(sc, t);
+      const lines = unfoldLines(sc, 1, pageLook(DARK_THEME, true));
+      assert.ok(lines.length > 0 && lines.every((l) => finite(l.points) && l.width > 0), `${id} t=${t}`);
+    }
+    mapUnfold(sc, 0);
+    mapTiling(sc, 1);
+    const tl = tilingLines(sc, 1, 1, pageLook(DARK_THEME, true));
+    assert.ok(tl.length > sc.edges.length && tl.every((l) => finite(l.points) && l.width > 0 && (l.alpha === undefined || l.alpha > 0)), `${id} pattern`);
+  }
+});

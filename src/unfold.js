@@ -45,7 +45,7 @@ const ZWSP = '​';
 const PATTERN_TAG = 24;
 export const tagOf = (s) => { let n = 0; while (n < s.length && s.charCodeAt(s.length - 1 - n) === 0x200b) n++; return n; };
 
-const CREASE_RGB = hexToRgb(CREASE_COLOR), CUT_RGB = hexToRgb(RECUT_COLOR), COPY_RGB = hexToRgb('#8a8a93');
+const CREASE_RGB = hexToRgb(CREASE_COLOR), CUT_RGB = hexToRgb(RECUT_COLOR), COPY_RGB = hexToRgb('#575766'), RIM_RGB = hexToRgb('#8a8a93');
 const PRINT_FRONT_RGB = PRINT_FRONT.map(hexToRgb), PRINT_BACK_RGB = PRINT_BACK.map(hexToRgb);
 export const DAY_LOOK = Object.freeze({ ink: Object.freeze(hexToRgb('#1a1a1f')) });
 
@@ -81,7 +81,7 @@ export function pageLook(theme, dark = false) {
   const two = (c) => [[c[0], c[1], c[2]], [c[0] * PRINT_TONE, c[1] * PRINT_TONE, c[2] * PRINT_TONE]];
   const seams = dark ? PAGE_SEAMS.map((c) => mix3(c, [1, 1, 1], 0.22)) : PAGE_SEAMS;
   return {
-    ink: theme.ink, cut: dark ? [0.66, 0.66, 0.7] : CUT_RGB, copy: dark ? [0.5, 0.5, 0.56] : COPY_RGB,
+    ink: theme.ink, cut: dark ? [0.66, 0.66, 0.7] : CUT_RGB, copy: dark ? [0.32, 0.32, 0.38] : COPY_RGB, rim: dark ? [0.5, 0.5, 0.56] : RIM_RGB,
     mirror: PAGE_MIRROR, seams, outside: two(theme.front), inside: two(theme.back),
     // (what a rim that runs on pales into: the page's own figures' gray, gl3-mesh.js)
     fade: fadeCol(theme),

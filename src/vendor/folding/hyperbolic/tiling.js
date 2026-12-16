@@ -54,8 +54,8 @@ export const OVER = 0.014;
 const OVER_STEP = 0.22;
 /** A copy is in the picture once its motion has come this far (it lies on its parent before). */
 export const START_S = 1e-4;
-/** The outlines of the copies: drawn for a copy whose scale (1 − r²) is over OUTLINE[0], full from OUTLINE[1]; at most OUTLINE_MAX copies. */
-export const OUTLINE = Object.freeze([0.14, 0.42]), OUTLINE_MAX = 560;
+/** The outlines of the copies: drawn for every edge whose disc span exceeds OUTLINE[0], full from OUTLINE[1]; at most OUTLINE_MAX edges (always including first-layer copies). */
+export const OUTLINE = Object.freeze([0.015, 0.045]), OUTLINE_MAX = 2200;
 
 const ease = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 
@@ -495,30 +495,70 @@ export function buildTiling(O, D, plan, opts = {}) {
     // named in the order they have in the picture where the copy lies (clockwise for a copy that is turned over).
     if (rims) turned += windAsDrawn(L, rims[k], copies[k].g, tri, o - t.length);
   }
-  // outlines for the copies large enough to carry one, the nearest first. They fade with the copy's scale, and are
-  // gone where they stop (at the first copy left out, when there are more than OUTLINE_MAX). An edge two copies
-  // share is drawn once while both lie in the paper: by the nearer of the two (`dup`: the copy that draws it instead;
-  // the tile draws its own edges).
-  const order = copies.filter((c) => c.index > 0 && 1 - c.r * c.r > OUTLINE[0]).sort((a, b) => a.r - b.r);
-  const want = order.slice(0, OUTLINE_MAX), drawn = new Set(want.map((c) => c.index));
-  const s0 = order.length > OUTLINE_MAX ? Math.max(OUTLINE[0], 1 - order[OUTLINE_MAX].r ** 2) : OUTLINE[0], s1 = Math.max(OUTLINE[1], s0 + 0.06);
+  // Outlines for every edge large enough in the disc to stay readable (measured by the edge's own disc span,
+  // not the copy's centre, which lies near the rim on cusped, funnel, and handled tiles). Always keep first-layer
+  // copies so moving seams stay visible. An edge two copies share is drawn once while both lie in the paper: by the
+  // nearer of the two (`dup`: the copy that draws it instead; the tile draws its own edges).
   const keyOf = (q) => Math.round(q[0] * 2e4) + ',' + Math.round(q[1] * 2e4);
   const at = new Map(copies.map((c) => [keyOf(c.centre), c.index]));
-  const outlines = [], rim = fine.mesh.boundary;
-  for (const c of want) {
-    const scale = 1 - c.r * c.r, alpha = Math.max(0, Math.min(1, (scale - s0) / (s1 - s0)));
-    const every = scale > 0.6 ? 1 : scale > 0.35 ? 2 : 4;
-    for (const b of rim) {
-      const k = b.piece.length, idx = [];
-      for (let i = 0; i < k; i += every) idx.push(i);
-      if (idx[idx.length - 1] !== k - 1) idx.push(k - 1);
-      const X = new Float64Array(3 * idx.length);
-      idx.forEach((i, j) => { X[3 * j] = b.X[3 * i]; X[3 * j + 1] = b.X[3 * i + 1]; X[3 * j + 2] = b.X[3 * i + 2]; });
-      const nb = D.edges[b.edge].g ? at.get(keyOf(onSheet(apply(mul(c.g, D.edges[b.edge].g), D.centre)))) : undefined;
-      const o = nb === undefined ? null : copies[nb];
-      const dup = o && (o.index === 0 || (drawn.has(o.index) && (o.r < c.r - 1e-12 || (Math.abs(o.r - c.r) <= 1e-12 && o.index < c.index)))) ? o.index : -1;
-      outlines.push({ copy: c.index, edge: b.edge, kind: b.kind, cls: b.cls, X, out: new Float32Array(3 * idx.length), shown: false, moving: false, under: false, alpha, dup, first: c.depth === 1, state: -1 });
+  const rim = fine.mesh.boundary;
+  const edgeSpan = (g, b) => {
+    const m = b.X.length / 3, step = Math.max(1, Math.floor(m / 12));
+    let len = 0, px = 0, py = 0;
+    for (let i = 0; i < m; i += step) {
+      const x = b.X[3 * i], y = b.X[3 * i + 1], w = b.X[3 * i + 2];
+      const d = 1 / (1 + g[6] * x + g[7] * y + g[8] * w);
+      const dx = (g[0] * x + g[1] * y + g[2] * w) * d, dy = (g[3] * x + g[4] * y + g[5] * w) * d;
+      if (i > 0) len += Math.hypot(dx - px, dy - py);
+      px = dx; py = dy;
     }
+    const li = m - 1, lx = b.X[3 * li], ly = b.X[3 * li + 1], lw = b.X[3 * li + 2];
+    const ld = 1 / (1 + g[6] * lx + g[7] * ly + g[8] * lw);
+    len += Math.hypot((g[0] * lx + g[1] * ly + g[2] * lw) * ld - px, (g[3] * lx + g[4] * ly + g[5] * lw) * ld - py);
+    // Symmetric midpoint between floor((m-1)/2) and ceil((m-1)/2) so reversed mate edges match exactly.
+    const ia = (m - 1) >> 1, ib = m >> 1;
+    const xm = 0.5 * (b.X[3 * ia] + b.X[3 * ib]), ym = 0.5 * (b.X[3 * ia + 1] + b.X[3 * ib + 1]), wm = 0.5 * (b.X[3 * ia + 2] + b.X[3 * ib + 2]);
+    const dm = 1 / (1 + g[6] * xm + g[7] * ym + g[8] * wm);
+    return { len, mx: (g[0] * xm + g[1] * ym + g[2] * wm) * dm, my: (g[3] * xm + g[4] * ym + g[5] * wm) * dm };
+  };
+  const cands = [];
+  for (let k = 1; k < copies.length; k++) {
+    const c = copies[k], g = c.g;
+    if (c.depth > 1 && !D.cusped && !(D.O && D.O.opened) && c.disc[2] < 0.005) continue;
+    for (const b of rim) {
+      const { len, mx, my } = edgeSpan(g, b);
+      if (c.depth === 1 || len > OUTLINE[0]) cands.push({ c, b, len, mx, my });
+    }
+  }
+  cands.sort((a, b) => (b.c.depth === 1 ? 1 : 0) - (a.c.depth === 1 ? 1 : 0) || b.len - a.len || a.c.r - b.c.r || a.c.index - b.c.index);
+  const want = cands.slice(0, OUTLINE_MAX);
+  const s0 = cands.length > OUTLINE_MAX ? Math.max(OUTLINE[0], cands[OUTLINE_MAX].len) : OUTLINE[0], s1 = Math.max(OUTLINE[1], s0 + 0.01);
+  const byCopy = new Map();
+  for (const item of want) {
+    let list = byCopy.get(item.c.index);
+    if (!list) { list = []; byCopy.set(item.c.index, list); }
+    list.push(item);
+  }
+  const outlines = [];
+  for (const { c, b, len, mx, my } of want) {
+    const alpha = Math.max(0, Math.min(1, (len - s0) / (s1 - s0)));
+    const every = len > 0.25 ? 1 : len > 0.1 ? 2 : 4;
+    const k = b.piece.length, idx = [];
+    for (let i = 0; i < k; i += every) idx.push(i);
+    if (idx[idx.length - 1] !== k - 1) idx.push(k - 1);
+    const X = new Float64Array(3 * idx.length);
+    idx.forEach((i, j) => { X[3 * j] = b.X[3 * i]; X[3 * j + 1] = b.X[3 * i + 1]; X[3 * j + 2] = b.X[3 * i + 2]; });
+    const nb = D.edges[b.edge].g ? at.get(keyOf(onSheet(apply(mul(c.g, D.edges[b.edge].g), D.centre)))) : undefined;
+    const o = nb === undefined ? null : copies[nb];
+    let dup = -1;
+    if (o) {
+      if (o.index === 0) dup = 0;
+      else if (o.r < c.r - 1e-12 || (Math.abs(o.r - c.r) <= 1e-12 && o.index < c.index)) {
+        const oList = byCopy.get(o.index);
+        if (oList && oList.some((m) => Math.hypot(m.mx - mx, m.my - my) < 2e-3)) dup = o.index;
+      }
+    }
+    outlines.push({ copy: c.index, edge: b.edge, kind: b.kind, cls: b.cls, X, out: new Float32Array(3 * idx.length), shown: false, moving: false, under: false, alpha, dup, first: c.depth === 1, state: -1 });
   }
   const state = new Int8Array(K).fill(-1);                    // what pos holds of each copy: −1 nothing, 0 hidden, 2 landed (1: moving, always redone)
   // the discs the frame is made of: each copy's own, but the tile's may be given (opts.tileDisc: [x, y, radius], the

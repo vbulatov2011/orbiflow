@@ -2130,7 +2130,7 @@ export function createRenderer(canvas, { labelLayer = null, fast = false, reduce
       const u = G.lineP.u;
       gl.useProgram(G.lineP.prog);
       gl.uniformMatrix4fv(u.uPV, false, Mc.pv); gl.uniform2f(u.uViewport, W, H); gl.uniform1f(u.uDpr, dpr);
-      gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 2.2 * pxW, biasConst);
+      gl.uniform1f(u.uNear, Mc.near * 0.5); gl.uniform3f(u.uBias, Mc.proj[10], 3.0 * pxW, biasConst);
       gl.bindVertexArray(G.lineVao);
       gl.depthFunc(gl.GREATER); gl.uniform1f(u.uHidden, 1);
       gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, lineState.count);
