@@ -17,23 +17,32 @@ export function torusCell(model, print) {
   const det = ax*by - ay*bx;
   if (!(Math.abs(det) > 1e-9 && Number.isFinite(span))) return null;
   // Inverse basis, for un-shearing the flat parallelogram into a UV tile.
-  return { inverse: [by/det, -ay/det, -bx/det, ax/det], span };
+  return { basis: [ax, ay, bx, by], inverse: [by/det, -ay/det, -bx/det, ax/det], span };
 }
 
 // The same painters and living simulation that supply Pattern draw on the
 // off-screen stage. Sample immediately, before WebGL discards its buffers.
 // No readPixels, style/label overlays, extra solver step or page screenshot.
 export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDark }) {
-  let tile, ctx, cell = null;
-  function reset(on) {
-    cell = on ? torusCell(getModel(), getPrint().kind) : null;
-    if (!cell) { stage.setTorusTile?.(null); tile = ctx = null; return; }
+  let tile, ctx, cell = null, journey = null, zoom = 1;
+  function updateRoll() {
+    stage.setTorusUnfold?.(journey && cell ? { ...journey, cell, zoom, cellScale: disc.cellScale } : null);
+  }
+  function unfold(frame) {
+    journey = frame;
+    updateRoll();
+  }
+  function reset(mode, patZoom) {
+    zoom = patZoom;
+    cell = mode ? torusCell(getModel(), getPrint().kind) : null;
+    updateRoll();
+    if (!cell || mode !== 'paint') { stage.setTorusTile?.(null); tile = ctx = null; return; }
     disc.setChart('plane');
     // The off-screen stage is square. Leave a gutter on every side.
     disc.setZoom(4.7 / (cell.span * disc.cellScale));
   }
   function paint() {
-    if (!cell) return;
+    if (!cell || getPrint().torusMode !== 'paint') return;
     const box = stage2.getBoundingClientRect();
     if (!box.width || !box.height || !disc.scaleE) return;
     const size = Math.min(1024, Math.round(box.width * Math.min(2, window.devicePixelRatio || 1)));
@@ -58,5 +67,5 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
     }
     stage.setTorusTile?.(tile);
   }
-  return { reset, paint };
+  return { reset, paint, unfold, get tiled() { return journey?.tile === 1; } };
 }

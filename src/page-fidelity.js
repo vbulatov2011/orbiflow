@@ -28,6 +28,9 @@ const shownIn = (host, sel) => { const el = host.querySelector(sel); return !!(e
  */
 function openSurfaceGuest({ rootEl = null, c3El = null, uiFlags = null, unfView = null, zipView = null } = {}) {
   const host = c3El?.parentElement || null;
+  // On the printed donut Unfold owns only the transport. The Surface
+  // still draws the mesh and measures the exposure with its own shutter.
+  if (unfView?.onTorus?.()) return null;
   const guestAttr = host?.dataset?.guest || '';
   if (uiFlags?.unfoldOpen
     || (unfView && typeof unfView.isOpen === 'function' && unfView.isOpen())

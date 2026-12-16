@@ -19834,3 +19834,41 @@ the drawing made in Pattern. Dragging the donut turns it.
 **Waiting for his look** at [Jets on o](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface),
 [Weave](https://yaroslavvb.github.io/orbiflow/#k=o&print=weave&tab=surface) and
 [an unpainted donut](https://yaroslavvb.github.io/orbiflow/#k=o&print=weave&tab=surface&coat=plane).
+
+## Tue 15 Dec 2026 · Unfold the printed donut on o · Hub #246
+
+> For the unfolding view of o, Follow the example of
+> [The Twist of O](https://spacesheep.dev/@yaroslavvb/the-twist-of-o#t=0),
+> where the shape, while you're unfolding, also unfolds into flat plane with the corresponding pattern.
+> In other words, I want to be able to run Jets, then click Unfold, and have it unfold and give me
+> the picture of the Jets. After tiling, the Jets will look like they do in the pattern view.
+
+**The class.** Any coating of the donut on `o`, including Plane, through Unfold, the pause on the
+tile, Tile, a saved link, a scrub in either direction and the return to Pattern. Figure keeps its
+own handle animation. Cut, Zip and the other surfaces keep their drawings.
+
+**Built.** The two joins of the existing donut open in succession. Its centreline straightens,
+then the cylinder rolls out. The print stays attached at every vertex and the live simulation
+can run during the rest. The tile takes the two translation vectors of the print, including
+rotation, shear and the full colour and time period. Its copies spread out to cover the screen at
+the saved Pattern scale. At the end, the same Pattern canvas fills the slot under the Unfold
+controls. A different chart such as Riemann returns at that endpoint. The intermediate sheet
+is planar. Plane keeps the sheet unpainted. The controls and address still belong to Unfold.
+
+- Principle 0. Inspected all seven layers and Plane at different stages. Swept the projection at three zooms and three turns with and without colour periods.
+- Principle 1. Kept the shared Layers menu. Checked the painted, static and plain paths in both directions.
+- Principle 2. Pressed Unfold and let it run. Scrubbed both ways and checked the rail stays reachable above the picture.
+- Principle 3. The Surface keeps its shutter. Verified its canvas selection and the existing guest exposure tests. No device exposure measurement.
+- Principle 4. Inspected 80 Chromium stills at five screen sizes in both themes. Checked the corners of rotated and sheared tilings.
+- Principle 5. Reopened journey positions from links. Checked the return to the original print, zoom and chart.
+- Principle 6. One press runs through the rest on the tile. The Pattern tab gives the full picture back to the hand.
+- Principle 7. Checked the starting mesh against the donut and the final picture against Pattern. A separate check still opens the handle with `sv=figure`.
+- Principle 8. Reused the Surface mesh and one live texture. No second solver, extra animation loop or new renderer for the donut.
+- Principle 9. Kept the three named stops. The tube gets a tick between surface and tile.
+- Principle 10. The visible canvas owns the meter. The hidden overlay reports no frames. Verified the canvas predicate and the two hosts' reporting paths.
+- Principle 11. Chromium on the mini stood in for the screens. No physical Pixel, iPad, Safari, M5 evaluation or full gate for this feature.
+
+**Waiting for his look** from [the donut with Jets](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface),
+[the tube](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=0.25),
+[the tile](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=0.5) or
+[the filled plane](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=1).

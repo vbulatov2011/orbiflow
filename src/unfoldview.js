@@ -1,6 +1,7 @@
 // unfoldview.js — "Unfold" overlay view inside the Surface's stage: opens a surface into its tile and planar/hyperbolic pattern.
 
 import { createRenderer, __test as R3 } from './vendor/zipper/render3d.js';
+import { journeyLayout, journeyStops } from './vendor/folding/journey.js';
 import { createTimeline } from './vendor/folding/timeline.js';
 import { wheelSlide, railTrack } from './wheel-slide.js';
 import { requestFrame, cancelFrame } from './ahead.js';
@@ -100,7 +101,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     if (jumpNext) { jumpNext = false; return 'cut'; }
     return hands.size > 0 || performance.now() - wheelAt < HAND_WHEEL_MS || (typeof host.moving === 'function' && host.moving()) ? 'move' : undefined;
   };
-  const still = () => !!(R && R.reducedMotion);
+  const still = () => scene?.donut ? !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches : !!R?.reducedMotion;
+  const canDraw = () => scene?.donut || !!(R && R.ok !== false);
+  const exposure = () => scene?.donut ? host.exposure?.() : R?.blurInfo?.() ?? null;
   const lookNow = () => pageLook((host.theme && host.theme()) || { front: [0.5, 0.79, 0.75], back: [0.93, 0.85, 0.63], ink: [0.13, 0.13, 0.16] }, !!isDark());
   const boxOf = () => ({ w: els.canvas.clientWidth || 1, h: els.canvas.clientHeight || 1 });
 
@@ -191,7 +194,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
    * has not moved (the picture has).
    */
   function syncEye(force) {
-    if (!(open || closing) || !R || !scene) return;
+    if (!(open || closing) || !R || !scene || scene.donut) return;
     const cam = place && host.camera ? host.camera() : null;
     if (cam) {
       const { w, h } = boxOf(), key = cam.q.join() + '|' + cam.target.join() + '|' + cam.radius + '|' + cam.zoom + '|' + w + 'x' + h;
@@ -205,8 +208,15 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   }
   /** The state as it stands, handed to the renderer, and the frame it asks for handed to the page. */
   function draw() {
-    if (!scene || !R) return;
+    if (!scene || (!scene.donut && !R)) return;
     draws++;
+    if (scene.donut) {
+      // The stage owns both the mesh and the changing print. Leave it visible
+      // for the whole journey, including a pause with the fluid still running.
+      setAlpha(0, 1, 0);
+      host.unroll({ t: state.t, tile: state.tile });
+      return;
+    }
     const { w, h } = boxOf(), k = lineScale(w, h), look = lookNow(), ll = leadLook(place, state.w);
     const zip = place && place.carry ? smooth((state.w - 0.24) / 0.26) : 1;
     try {
@@ -272,9 +282,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   function say() {
     if (!els.cap || !scene) return;
     const at = stopOf(lay, timeline.get());
-    let text = state.w < 1 ? '' : wordsAt(scene, state);
+    let text = scene.donut ? (state.t === 0.5 ? 'The tube.' : '') : state.w < 1 ? '' : wordsAt(scene, state);
     if (!text) text = at === 'surface' ? 'The surface.' : at === 'tile' ? (scene.duration > 0 ? 'The ' + tileWords() + '.' : 'The tile, which is the surface.') : at === 'pattern' ? 'The pattern.' : state.w < 1 ? '' : state.t === 1 ? 'The surface, as a ' + scene.group.shape + '.' : '';
-    if (R && R.ok === false) text = 'This device does not draw it. ' + text;
+    if (!canDraw()) text = 'This device does not draw it. ' + text;
     if (els.cap.textContent !== text) els.cap.textContent = text;
   }
 
@@ -320,6 +330,8 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     const playing = timeline.isPlaying();
     const tStart = inFrame ? frameT : (typeof performance !== 'undefined' ? performance.now() : Date.now());
     applyJourney(j);
+    // The live stage already reports its actual draws, including stills.
+    if (scene.donut) return;
     if (playing) {
       clearScrubIdle();
       wasPlaying = true;
@@ -419,7 +431,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   }
 
   // ---- the parts, made when the view is first opened ---------------------------------------------------------------
-  function ensure() {
+  function ensureRenderer() {
     if (R) return;
     // (no layer of labels for the renderer: the points carry the page's marks, set down by placeMarks)
     const coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
@@ -427,6 +439,10 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     if (typeof R.setTurn === 'function') R.setTurn(pictureDue);
     // (a frame the renderer draws of its own accord, the still that follows a motion: the marks go sharp with it)
     if (typeof R.onDraw === 'function') R.onDraw(() => { if (!rendering && (open || closing)) placeMarks(); });
+  }
+  function ensure(donut) {
+    if (!donut) ensureRenderer();
+    if (timeline) return;
     const surfaceEl = (els.under || [])[0];
     if (surfaceEl && typeof surfaceEl.addEventListener === 'function') {
       const lift = (ev) => hands.delete(ev.pointerId);
@@ -487,13 +503,13 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     });
     els.next.addEventListener('click', () => {
       const wasResting = cancelHold();
-      if (R && R.ok === false) { emitUnfNoop('unf-next', 'renderer-unavailable'); return; }
+      if (!canDraw()) { emitUnfNoop('unf-next', 'renderer-unavailable'); return; }
       if (going === 'pattern' && (timeline.isPlaying() || wasResting)) pausePlay(wasResting);
       else playToward('pattern');
     });
     help = createHelp(els.help, els.pop);
     // (the box changed its size: the renderer's canvas with it, and the room the strip asks for)
-    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!open) return; padFull = 0; R.resize(); draw(); }).observe(els.canvas);
+    if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (!open) return; padFull = 0; if (!scene.donut) R.resize(); draw(); }).observe(els.canvas);
     // (the keyboard, while it is on the strip: on the picture it is the Surface's own, and so is every pointer)
     els.root.addEventListener('keydown', (ev) => {
       if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
@@ -530,17 +546,20 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
      */
     open(key, { at = null, from = null } = {}) {
       const asked = performance.now();
-      const next = scene && id === key ? scene : buildUnfold(key);
+      const donut = key === 'o' && !!host.torus?.();
+      const next = donut ? { donut, group: { shape: 'torus', fold: 'torus' }, duration: 6, cones: [], edges: [] }
+        : scene && !scene.donut && id === key ? scene : buildUnfold(key);
       if (!next) return false;
-      ensure();
+      ensure(donut);
       cancelHold();
       if (timeline.isPlaying()) pausePlay();
       if (endFade) { endFade(); endFade = null; }
       closing = false; delete els.root.dataset.closing;
+      if (scene?.donut && !donut) host.unroll(null);
       scene = next; id = key; back = from;
       // where The Folding's coordinates lie on the figure in the stage (none: a device whose stage draws nothing)
       if (gather) { gather = null; host.figureAt(null); }
-      const fig = host.figure ? host.figure() : null, fades = (p) => p.kind === 'fade' && !p.sets && !p.exact;
+      const fig = !donut && host.figure ? host.figure() : null, fades = (p) => p.kind === 'fade' && !p.sets && !p.exact;
       feats = (fig && fig.feats) || [];
       place = fig && fig.pose && host.camera && host.camera() ? placeOnFigure(scene, fig) : null;
       // (a figure that no motion takes to the sheet, in pieces or with its points where a cut left them, comes together first)
@@ -548,7 +567,13 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         const g = host.gather(), whole = g ? placeOnFigure(scene, { pose: g.pose, feats }) : null;
         if (whole && !fades(whole)) { place = whole; gather = g; }
       }
-      L = layoutOf(scene, leadSecondsOf(place) + (gather ? gather.seconds : 0));
+      if (donut) {
+        const trip = journeyLayout(scene.duration, 3);
+        trip.exactPattern = true;
+        L = { lay: trip, stops: journeyStops(trip, [{t: 0.5, label: 'tube'}]), lam: 0 };
+        points = []; crossNow = null; shownFrame = null;
+        if (host.frame) host.frame(null, true);
+      } else L = layoutOf(scene, leadSecondsOf(place) + (gather ? gather.seconds : 0));
       lay = L.lay;
       timeline.setStops(L.stops);
       els.scrub.style.setProperty('--a', String(lay.a));
@@ -556,16 +581,16 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       els.root.dataset.geo = scene.hyp ? scene.hyp.geo || 'h' : 'e';         // (the note's words: a flat surface, a hyperbolic one, or one of the sphere)
       els.root.dataset.far = scene.cones.some((c) => c.ideal) ? '1' : '0';   // (and a paragraph more where the surface has a point at infinity)
       els.root.dataset.open = scene.hyp && (scene.hyp.open || scene.hyp.funnels) ? '1' : '0';   // (or runs on without end: a rosette, a frieze, a funnel)
-      els.root.dataset.lead = place ? place.kind : 'none';
+      els.root.dataset.lead = scene.donut ? 'torus' : place ? place.kind : 'none';
       els.range.setAttribute('aria-label', 'From the surface, through its ' + tileWords() + ', to the pattern');
       els.root.hidden = false; open = true;
       if (els.host) els.host.dataset.guest = 'unf';
       if (els.bar) els.bar.dataset.guest = 'unf';                             // (the bar under the picture: its scissors stand aside, page.css)
       if (els.key) els.key.setAttribute('aria-pressed', 'true');
       padFull = 0;
-      R.resize();
+      if (!donut) R.resize();
       loaded = null; paperKey = ''; printKey = ''; eyeKey = '';
-      R.setMarkers([]);
+      if (!donut) R.setMarkers([]);
       route = []; going = null; leg = null; lead = 'pattern';
       const j0 = at === null || at === undefined || !Number.isFinite(Number(at)) ? 0 : Math.max(0, Math.min(1, Number(at)));
       timeline.set(j0);
@@ -573,7 +598,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       say();
       onChange();
       focusQuiet(els.next);
-      if ((at === null || at === undefined) && !still() && R.ok !== false) holdTimer = setTimeout(() => { holdTimer = 0; if (open && !timeline.isPlaying() && timeline.get() <= AT_STOP) playToward('pattern'); }, holdLeft(performance.now() - asked));
+      if ((at === null || at === undefined) && !still() && canDraw()) holdTimer = setTimeout(() => { holdTimer = 0; if (open && !timeline.isPlaying() && timeline.get() <= AT_STOP) playToward('pattern'); }, holdLeft(performance.now() - asked));
       return true;
     },
     close({ focus = true, now = false } = {}) {
@@ -589,6 +614,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (els.host && els.host.dataset.guest === 'unf') delete els.host.dataset.guest;
       if (els.bar && els.bar.dataset.guest === 'unf') delete els.bar.dataset.guest;
       if (els.key) els.key.setAttribute('aria-pressed', 'false');
+      if (scene.donut) host.unroll(null);
       giveBack(now);
       shownFrame = null;
       if (gather) { gather = null; host.figureAt(null); }
@@ -597,6 +623,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (focus) focusQuiet(back);
     },
     isOpen: () => open,
+    onTorus: () => open && !!scene?.donut,
     /** Where the scrubber stands, 0 .. 1 (0 the page's figure, 1 the pattern). */
     pos: () => (timeline ? timeline.get() : 0),
     /** Is a play under way (the address waits for it to rest)? */
@@ -607,7 +634,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     /** The Surface's camera moved (a hand turned it, its zoom, its round arrow): the picture follows. */
     eye() { syncEye(false); },
     /** The renderer's word on the frame it shows, or is about to draw: was it exposed, with how many moments, how far apart (render3d.js, R.blurInfo). */
-    blurInfo() { return R && typeof R.blurInfo === 'function' ? R.blurInfo() : null; },
+    blurInfo: exposure,
     /** The page turned to night or to day: the sheet, the lines and the marks follow. */
     theme() { if (open && scene) { paperKey = ''; draw(); } },
     /** For the checks: where it stands and what it shows. */
@@ -617,11 +644,11 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       const marks = markEls.filter((el) => el._c.vis).map((el) => { const r = el.getBoundingClientRect(), c = els.canvas.getBoundingClientRect(); return { order: Number(el.dataset.order), mirror: el.dataset.mirror === '1', cls: Number(el.dataset.cls), alpha: el.style.opacity === '' ? 1 : Number(el.style.opacity), x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, fill: el.firstChild ? el.firstChild.style.fill : '' }; });
       const word = (s) => (s ? s[0].toUpperCase() + s.slice(1) : '');
       return {
-        open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, resting, through: !!flag('unfold.through'), going, plays, draws,
+        open, id, j, t: state.t, tile: state.tile, w: state.w, a: lay.a, lam: L.lam, lead: scene.donut ? 'torus' : place ? place.kind : 'none', fit: place ? place.err : 0, stop: stopOf(lay, j), playing: timeline.isPlaying(), holding: !!holdTimer, resting, through: !!flag('unfold.through'), going, plays, draws,
         fold: els.fold ? word(els.fold.dataset.state) : '', next: word(els.next.dataset.state),
         foldOff: els.fold ? !!els.fold.disabled : true, foldQuiet: els.fold ? els.fold.hasAttribute('data-quiet') : true, nextQuiet: els.next.hasAttribute('data-quiet'),
         shape: scene.group.shape, foldType: scene.group.fold, seconds: lay.seconds, foldSeconds: lay.fold, tileSeconds: lay.tile, leadSeconds: leadSecondsOf(place), leadExact: !!(place && place.exact), gather: gather ? state.g : 1, gatherSeconds: gather ? gather.seconds : 0,
-        print: scene.print ? scene.print.kind : '', nonFinite: scene.nonFinite, vertices: scene.n,
+        print: scene.donut ? host.torus() : scene.print ? scene.print.kind : '', nonFinite: scene.donut ? 0 : scene.nonFinite, vertices: scene.n,
         edges: scene.edges.length, mirrors: scene.edges.filter((e) => e.mirror).length, cones: scene.cones.length,
         copies: T ? T.copies.length : 0, shown: T && state.t === 0 && state.tile > 0 ? T.shown : 0, layers: T ? T.layers : 0,
         frameRadius: R && loaded && loaded.frame ? loaded.frame.radius : 0, tileRadius: T ? T.radius : 0,
@@ -629,14 +656,14 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         guest: alpha.guest, page: alpha.page, box: [box.w, box.h],
         marks, labels: marks.map((m) => ({ text: (m.mirror ? '∗' : '') + m.order, alpha: m.alpha })),
         ticks: els.scrub ? [...els.scrub.querySelectorAll('[data-ticks] > i')].map((i) => ({ at: parseFloat(i.style.left) / 100, label: i.dataset.label || '', main: i.dataset.main || '' })) : [],
-        words: els.cap ? els.cap.textContent : '', drawn: !!(R && R.ok !== false), still: still(), dark: !!isDark(), help: !!(help && help.isOpen()), closing,
+        words: els.cap ? els.cap.textContent : '', drawn: canDraw(), still: still(), dark: !!isDark(), help: !!(help && help.isOpen()), closing,
         // (solid: the sheet lets nothing show through it; stats.solid: the renderer drew it so, the nearest sheet alone, and sorted nothing; marksOf: the marks the surface has, seen or behind the sheet)
         solid: sheetIsSolid(scene), marksOf: points.length,
         // (the red line where the sheet passes through itself, as the last draw handed it to the renderer: how many lines, how long together in The Folding's units, the palest of them, and a few of its points for probe())
         cross: crossNow || { lines: 0, length: 0, alpha: 0, at: [] },
-        view: R ? R.getView() : null, stats: R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0, moments: R.stats.moments || 0, cpuMs: R.stats.cpuMs || 0 } : null,
+        view: scene.donut ? host.camera() : R ? R.getView() : null, stats: !scene.donut && R && R.stats ? { triangles: R.stats.triangles, vertices: R.stats.vertices, frames: R.stats.frames, printUploads: R.stats.printUploads, solid: !!R.stats.solid, sortMs: R.stats.sortMs || 0, moments: R.stats.moments || 0, cpuMs: R.stats.cpuMs || 0 } : null,
         // (blur: the shutter's word on the frame shown: render3d.js, R.blurInfo; marksSmeared: the marks that frame drew over their ways)
-        blur: R && typeof R.blurInfo === 'function' ? R.blurInfo() : null, marksSmeared,
+        blur: exposure(), marksSmeared,
       };
     },
     /** For the checks: where the renderer sees a point of The Folding's world, and where the world's point it lies on is. */

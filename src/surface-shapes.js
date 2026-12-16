@@ -92,7 +92,7 @@ const BAND_R = 1, BAND_W = 0.3;
 function annulus() { return [{ name: 'band', f: (u, w) => [BAND_R * Math.cos(u), BAND_R * Math.sin(u), w], u: [0, TAU], v: [-BAND_W, BAND_W], n: [120, 8], wrapU: true }]; }
 
 // Torus.
-const TORUS_R = 0.82, TORUS_r = 0.38;
+export const TORUS_R = 0.82, TORUS_r = 0.38;
 function torus() {
   const f = (u, v) => { const d = TORUS_R + TORUS_r * Math.cos(v); return [d * Math.cos(u), d * Math.sin(u), TORUS_r * Math.sin(v)]; };
   return [{ name: 'torus', f, u: [0, TAU], v: [0, TAU], n: [120, 56], wrapU: true, wrapV: true }];

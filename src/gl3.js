@@ -30,6 +30,7 @@ import { HOME_EYE } from './round-plate.js';
 import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCrosscap, emitCrown, emitCornerBeads, emitPlate, emitTube, shadeOf, BELL_IN, CORNER_BEAD, BEAD_SEEN, BALL_FOOT_OVER, ballFootScale } from './gl3-mesh.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
+import { ROLL_VERTEX, setRollUniforms } from './torus-unfold.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
 import { stampOf, gestureReleaseVelocity, GEST_R, createTwinTracker, twinReleaseVelocities, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
@@ -109,9 +110,15 @@ void main() {
 const VS_PATCH = `${GLSL_HEAD}layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNrm; layout(location=2) in vec4 aCol; layout(location=3) in vec2 aT;
 uniform mat4 uVP;
 out vec3 vN; out vec3 vWorld; out vec4 vCol; out vec2 vT;
-void main() { vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT; gl_Position = uVP * vec4(aPos, 1.0); }`;
+${ROLL_VERTEX}
+void main() {
+  vN = aNrm; vWorld = aPos; vCol = aCol; vT = aT;
+  if (aT.y > 5.5 && uRoll.z > 0.0) unroll(vCol.rg, vWorld, vN);
+  gl_Position = uVP * vec4(vWorld, 1.0);
+}`;
 const FS_PATCH = `${GLSL_HEAD}in vec3 vN; in vec3 vWorld; in vec4 vCol; in vec2 vT; out vec4 o;
 uniform highp sampler2D uTorus;
+uniform vec4 uRoll;
 ${FS_COMMON}
 void main() {
   vec3 n = normalize(vN);
@@ -133,7 +140,7 @@ void main() {
     float edge = pow(1.0 - clamp(dot(n, normalize(uEye - vWorld)), 0.0, 1.0), 2.5);
     float dark = 1.0 - smoothstep(0.07, 0.45, max(base.r, max(base.g, base.b)));
     lit += vec3(0.65, 0.83, 1.0) * tile.a * dark * (0.055 * max(dot(n, uLight), 0.0) + 0.21 * edge);
-    o = vec4(lit, 1.0);
+    o = vec4(mix(lit, base, 1.0 - uRoll.y), 1.0);
     return;
   }
   else if (vT.y > 4.5) { o = vec4(shade(mix(base, vCol.rgb, smoothstep(0.17 + w, 0.17, vT.x) * (gl_FrontFacing ? 1.0 : 0.55)), n, vWorld) * vCol.a, vCol.a); return; }
@@ -828,7 +835,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
-  let tileDirty = false;
+  let tileDirty = false, torusUnfold = null;
+  S.setTorusUnfold = (journey) => {
+    if (!journey && !torusUnfold) return;
+    torusUnfold = journey;
+    tileDirty = true;
+    request();
+  };
   S.setTorusTile = createTorusTile(gl, () => { tileDirty = true; request(); });
   const cutBands = [];
   // The figure's sheets that are no balls, coarse (gl3-mesh.js, shadeOf). One hides a point when it is nearer to the eye by
@@ -1516,6 +1529,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (pi > 0) {
       gl.useProgram(patch.p); common(patch);
       if (first) gl.uniform1i(patch.u.uTorus, TORUS_UNIT);
+      setRollUniforms(gl, patch.u, torusUnfold, c, rectW, rectH);
       gl.bindVertexArray(pvao);
       gl.drawElements(gl.TRIANGLES, piSolid, gl.UNSIGNED_INT, 0);
     }

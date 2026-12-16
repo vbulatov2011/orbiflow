@@ -175,7 +175,7 @@ const patZoomMax = (kind = (m ? m.kind : 'H')) => (kind === 'H' ? PAT_ZOOM_MAX_H
 const clampPatZoom = (z, kind) => (Number.isFinite(z) && z > 0 ? Math.max(PAT_ZOOM_MIN, Math.min(patZoomMax(kind), z)) : 1);
 let patZoom = 1, zKeyHeld = false;
 const paintingTorus = () => print.torusMode === 'paint';
-const patternNeeded = () => shown2() || paintingTorus();
+const patternNeeded = () => shown2() || paintingTorus() || print.torusMode === 'tiled';
 const renderChart = () => paintingTorus() ? 'plane' : activeChart();
 const renderFlatChart = () => paintingTorus() ? 'plane' : activeEuclidChart();
 const renderMarks = () => !paintingTorus() && marksOn();
@@ -599,8 +599,9 @@ const pageFidelity = createPageFidelity({
   getLastFrameBlurred: () => pageLoop.getLastFrameBlurred(),
   getLastWheelAt: () => lastWheelAt,
   isInTick: () => inTick,
-  isShown2: () => shown2(),
-  isShown3: () => shown3(),
+  // Only the visible stage belongs in the fidelity and blank-frame probes.
+  isShown2: () => shown2() || print.torusMode === 'tiled',
+  isShown3: () => shown3() && print.torusMode !== 'tiled',
   isGuestOpaque3: () => guestOpaque3,
   getUnfView: () => unfView,
   getZipView: () => zipView,
@@ -989,7 +990,7 @@ const guestKinds = createGuestKinds({
 // The figure is what the scissors, Unfold and Zip it up work on: while any of them is up, it is in front)
 const surfaceViews = createSurfaceViews({
   key: $('sv-key'), board: $('sv-board'), stage, getModel: () => m, isDark,
-  figureOnly: () => decomposing || !!guestFrame || !!guestFigure || !!(zipView && zipView.isOpen()) || !!(unfView && unfView.isOpen()),
+  figureOnly: () => decomposing || !!guestFrame || !!guestFigure || !!(zipView && zipView.isOpen()) || !!(unfView && unfView.isOpen() && !unfView.onTorus()),
   redraw: () => { syncTorus(); markViewSwitch(); dirty3 = true; request(); },
   changed: () => { if (m && !addrQuiet) address(); },
   swapped: () => {
@@ -1066,6 +1067,12 @@ function unfoldUp(at = null, quiet = false) {
     unfView = createUnfoldView({ root, host: stage3El, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), nav: $('unf-nav'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), help: $('unf-help'), pop: $('unf-pop'), key: unfOpenBtn, bar: decBtn ? decBtn.parentElement : null, under: [$('c3'), $('labels3')] }, {
       isDark,
       host: {
+        torus: () => stage.setTorusUnfold && surfaceViews.now() === 'torus' && (print.unpainted ? 'plane' : print.kind),
+        exposure: () => stage.blurInfo?.(),
+        unroll: (journey) => {
+          pageLoop.torusPrint.unfold(journey);
+          syncTorus();
+        },
         figure: () => ({ pose: now3 ? pose(now3, viewOf()) : null, feats }),
         // (a figure that was cut comes together before its sheet opens: unfold-gather.js. The surface and its layout stay as they are)
         gather: () => (m && L ? gatherOf(m, L) : null),
@@ -2105,19 +2112,24 @@ function load(model, { keepField = false, look = null, card = null } = {}) {
 // Plane is a coating choice. It never replaces a print or its saved assignment.
 function syncTorus(force = false) {
   const available = mainTab === 'surface' && m?.kind === 'E' && m.st.key === 'o' && surfaceViews.front() === 'torus';
-  const mode = available ? (print.unpainted ? 'plane' : 'paint') : '';
+  const mode = !available ? '' : print.unpainted ? 'plane' : pageLoop.torusPrint.tiled ? 'tiled' : 'paint';
   if (mode === print.torusMode && (!mode || !force)) return;
   const previous = print.torusMode;
   print.torusMode = mode;
   if (mode) workEl.dataset.torus = mode;
   else delete workEl.dataset.torus;
+  // Above the fully tiled print, keep the Unfold scrubber and controls.
+  // This is the real Pattern stage at its own zoom, chart and resolution.
+  // Put it back before a tab switch, refold, print change or another guest.
+  if (previous === 'tiled' && mode !== 'tiled') { slotSmall.append(stage2); stage2.inert = false; }
+  if (mode === 'tiled' && previous !== 'tiled') { slotMain.insertBefore(stage2, stage3El); stage2.inert = true; }
   slotSmall.inert = paintingTorus();
   if (previous && !mode) closePrintMenu(false);
   if (previous === 'paint' && !paintingTorus()) {
     disc.setChart(activeChart(), uhpAngle);
     disc.setZoom(patZoom);
   }
-  pageLoop.torusPrint.reset(paintingTorus());
+  pageLoop.torusPrint.reset(mode, patZoom);
   invalidateLayouts();
   syncPrintUI();
   redrawAll();

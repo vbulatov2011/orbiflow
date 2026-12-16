@@ -169,6 +169,9 @@ html.no-topline .fps-row { display: none; }
 /* Only the bare o borrows the pattern stage as a texture source.
    It stays outside the viewport, inert, with its own painter visibility. */
 #work[data-torus] #print-pick { display: inline-grid; }
+.work[data-torus="tiled"] #stage3 > :is(#c3, #labels3) { opacity: 0; }
+.work[data-torus="tiled"] #stage2 { pointer-events: none; }
+.work[data-torus="tiled"] #stage2 > :not(canvas) { display: none; }
 .work[data-torus="paint"] .slot-small { width: min(100vw, 580px); height: min(100vw, 580px); visibility: visible; opacity: 0; }
 .work[data-main="surface"] #print-pick, .work[data-main="surface"] #print-tc { display: none; }
 @media (min-width: 900px) { .work[data-main="surface"][data-dec="1"] #print-pick, .work[data-main="surface"][data-dec="1"] #print-tc { display: inline-grid; } }

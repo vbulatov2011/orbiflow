@@ -3610,6 +3610,13 @@ test('Unfold/Zip guest canvas detection prevents false content-vanished anomalie
   assert.deepEqual(resolveActiveSurfaceCanvas({ rootEl, c3El }), { canvas: unfc, guest: 'unf' });
   delete stage3.dataset.guest;
 
+  // The same transport on the donut leaves the actual stage visible.
+  const donut = { rootEl, c3El, unfView: { isOpen: () => true, onTorus: () => true }, uiFlags: { unfoldOpen: true } };
+  stage3.dataset.guest = 'unf';
+  assert.equal(isSurfaceGuestActive(donut), false);
+  assert.deepEqual(resolveActiveSurfaceCanvas(donut), { canvas: c3El, guest: null });
+  delete stage3.dataset.guest;
+
   // Unfold via html.unf-open
   rootClasses.add('unf-open');
   assert.equal(isSurfaceGuestActive({ rootEl, c3El }), true);

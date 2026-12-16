@@ -256,6 +256,7 @@ export const FILES = [
   'fluid/zoomed-jets-fringes.mjs',
   'ui/surface-views-key-only-where-choices-exist.mjs',
   'ui/torus-print.mjs',
+  'unfold/live-donut.mjs',
   'ui/highlighted-generator-replaces-its-mark.mjs',
   'ui/visible-panes.mjs',
 ];

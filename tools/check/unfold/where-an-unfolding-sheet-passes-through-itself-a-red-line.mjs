@@ -65,7 +65,8 @@ section('his notes of Mon 14 Dec 2026, 10:14, on ×\'s unfolding ("don\'t mark i
   // ---- the other sheets that pass through themselves, and four that do not
   const rows = [];
   for (const sig of ['2x', '3x', '22x', 'xx', '*x', 'ix', 'o', '333']) {
-    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&marks=0&tab=surface'); await P.reload();
+    // These four samples include the handle's first leg, before the rolled sheet opens.
+    await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&marks=0&tab=surface' + (sig === 'o' ? '&sv=figure' : '')); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && window.orbiflow.unfold, null, { timeout: 60000 }).catch(() => null);
     await up();
     const a = await go('lead', 0), b = await go('lead', 0.5), c = await go('lead', 1), d = await go('fold', 0.4);
