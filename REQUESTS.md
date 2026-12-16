@@ -20265,3 +20265,19 @@ The live list after 03:00 showed eight typed reports and skipped the merged voic
 - Principle 11. Used synthetic rollover fixtures and the private reader on the Intel for the real count. No full gate, physical Pixel, iPad, M5, Safari or nightly run. Changes to daily device code require renewed approval before device runs.
 
 **Waiting for his look** · [Reports since the daily cutoff](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
+
+## Tue 15 Dec 2026 · Hub #179 · n-1215-133107 · A follow-up without another introduction
+
+> I'm looking at the Star 642 on the Safari, and I'm looking, yeah, I've—there's some skips which are properly detected.
+
+**Telemetry.** At 13:31 Pacific the daily join selected Safari on the laptop, ∗642 Jets in the disc, build `9e3e875`, episode 21004. Three skips and zero pops in 117 frames. Replay with `node tools/repro-episode.mjs 21004`. [Reported view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&v=0_-0.9183709544_0.4146268326_2.0191003258). The report says the skips were detected. Its absence between daily scores was the problem.
+
+The spoken report followed an explicit page note by 191 seconds with no intervening clip. Require the neighboring cue and a distinctive surface name. Also accept the reverse order for an explicit chart correction or confirmation of the same named shape. A bare number, device or time alone cannot establish the subject.
+
+- Principle 0. Checked consecutive, interrupted, late, retracted and other-project speech. Included the earlier chart correction and the OF shape confirmation from 14 Dec.
+- Principle 1. All 14 entries fit Pixel 10 and laptop layouts on Chromium. Verified time order and inspected the phone view.
+- Principle 7. Replayed 4,047 earlier visits. All 50 completed-day report records stayed identical. The incoming list gives no unverified link or verdict.
+- Principle 10. Compared both readers using 5,029 visits through 20:26 Pacific. They agreed on all 14 current reports, including six spoken. The earlier day's interim count went from 48 to 50, matching all daily IDs. None of the eleven notes in the eight ranked items had a comparable return.
+- Principle 11. The mini passed 280 focused tests. No physical device, Safari evaluation, full gate or nightly run. Changes to daily device code require renewed approval before a device run.
+
+**Waiting for his look** · [Spoken report in the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-133107)

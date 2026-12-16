@@ -92,9 +92,11 @@ a reading. Keep detector judgements out of this interim list.
 For a report that says one region is sharp and another fuzzy, check the
 blur meter. A relative comparison alone gives no absolute blur verdict.
 
-Spoken reports in this list need an explicit page cue and a visual or
-motion problem under the daily coverage rules. A possible follow-up that
-needs context waits for the daily review. While a spoken report is pending,
+Spoken reports in this list need a visual or motion problem under the daily
+coverage rules. A report can supply its own page cue or name a distinctive
+orbifold immediately after a page note. An explicit correction of the chart
+or confirmation of the same surface in the next clip also counts. Weaker
+clues wait for the daily review. While a spoken report is pending,
 show its time, masked words and checks to make. The daily join matches
 episodes once the day's telemetry is available. A nearby typed report
 cannot lend its episode to a voice note, even in the same second. If a
@@ -102,8 +104,9 @@ reader fails, retain the other reports and show an incomplete-data notice.
 
 For an interim update use `reportsAfterCutoff` with the last completed
 date, main's REQUESTS text, the current time in milliseconds and a reader
-for the pinned episodes. Supply `loadVoice: (date, throughMs) =>
-readNotes({ date, config, throughMs })` to include speech. The episode reader supplies slim user episodes annotated
+for the pinned episodes. To include speech, supply a `loadVoice` function
+that calls `readNotes({ date, config, throughMs })` with the date and time
+it receives. The episode reader supplies slim user episodes annotated
 for attendance and page. To refresh an already published inspection list,
 replace only the part produced by `recentSection` in the current private
 version. Retain the ranked fixes and all other sections, including later

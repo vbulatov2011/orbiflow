@@ -411,6 +411,11 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 - The page step passes a local `loadVoice(date, throughMs)` to the interim
   list. Keep the 03:00 Pacific boundary and stop at the refresh time. Only
   spoken reports with a page cue and daily coverage eligibility can appear.
+  Use the same `spokenReportCue` in both readers. An immediately preceding
+  page cue can introduce a distinctive signature for five minutes. An
+  explicit cue in the next clip can correct a chart or repeat the same
+  named shape within three minutes. Never chain these inferences through
+  a third clip. Exclude speech addressed to another project.
   A pending voice row carries only `id`, `ts`, `text`, `source: 'voice'`
   and `pendingChecks`. Mask and escape text for display. Keep the raw clip,
   alternate readings, private diagnostics and guesses about the visit out

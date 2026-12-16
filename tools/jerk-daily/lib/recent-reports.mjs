@@ -3,12 +3,12 @@
 // ID can name a change even when no recording was verified.
 import { addDays, dayBounds, dayOf } from './day.mjs';
 import { typedReports } from './typed-reports.mjs';
-import { forAnotherProject, joinNotes, opensForPage } from './notes.mjs';
+import { joinNotes, spokenReportCue } from './notes.mjs';
 import { linkFixes, readCommits, typedChange } from './recheck.mjs';
 import { reportCoverage } from './report-coverage.mjs';
 
 // Keep dictation out of the history and pinned-episode readers. Until
-// the daily join, only an explicit page cue can identify a spoken report.
+// the daily join, use only explicit cues and named follow-ups.
 // A nearby visit does not establish which picture the speaker meant.
 async function spokenReports(date, now, config, loadVoice, warnings) {
   const { fromMs, toMs } = dayBounds(date, config);
@@ -24,12 +24,14 @@ async function spokenReports(date, now, config, loadVoice, warnings) {
     warnings.push(warning);
     return [];
   }
+  clips.sort((a, b) => a.ts - b.ts);
   const joined = joinNotes(clips, [], config, { block: false });
   const checks = reportCoverage(date, joined, [], { rows: [] }, config).rows;
   const wanted = new Map(checks.map(n => [n.id, n.checks.map(m => m.label)]));
   const rows = [];
-  for (const { id, ts, text, raw } of clips) {
-    if (!wanted.has(id) || forAnotherProject(raw || text) || !(opensForPage(raw) || opensForPage(text))) continue;
+  for (const [i, n] of clips.entries()) {
+    const { id, ts, text } = n;
+    if (!wanted.has(id) || !spokenReportCue(n, clips[i - 1], clips[i + 1])) continue;
     rows.push({ id, ts, text, source: 'voice', pendingChecks: wanted.get(id) });
     wanted.delete(id);
   }

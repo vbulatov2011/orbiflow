@@ -362,14 +362,49 @@ export function isPageNote(note, episodes = [], config) {
   return episodes.some((e) => isHis(e, config) && overlaps(e, a, b, config));
 }
 
-// Selects every note about the page from a day's clips: direct isPageNote matches plus any immediately preceding clip
+// A report may name the surface instead of saying "feedback". Only an
+// explicit page cue in an adjacent clip can give that report context.
+function pageOpener(n) {
+  return n && !forAnotherProject(n.raw || n.text) && (opensForPage(n.raw) || opensForPage(n.text));
+}
+
+function namedSurface(text) {
+  const sig = sigHint(text);
+  if (!sig || sig.length < 2) return false;
+  // A rating, a bare number or a zoom factor is not enough.
+  const mirror = (sig.length >= 3 && sig.includes('∗')) || /^∗+$/.test(sig);
+  const crosscap = /^[2-9]{2,}×$/.test(sig) && /\bX\b|×/.test(text);
+  return mirror || crosscap || sig.includes('∞') || /\b(?:orbifold|symmetry)\b/i.test(text);
+}
+
+export function spokenReportCue(n, previous, next) {
+  if (pageOpener(n)) return true;
+  if (forAnotherProject(n.raw || n.text)) return false;
+  const since = n.ts - previous?.ts, until = next?.ts - n.ts;
+  const following = since > 0 && since <= (NOTES_TELEMETRY?.FOLLOW_SEC ?? 300) * 1000 &&
+    pageOpener(previous) && namedSurface(n.text);
+  const beforeCue = until > 0 && until <= BACK_LINK_MS && pageOpener(next);
+  if (!following && !beforeCue) return false;
+  const c = classify(n.text);
+  if (!['jerk', 'visual'].includes(c.category)) return false;
+  if (following) return true;
+  // The next clip explicitly corrects a chart or repeats the same
+  // signature as a named shape. Keep the original wording and time.
+  if (BACK_REF_RE.test(next.text) && c.viewParts.chart && NOTES_TELEMETRY?.mentionsPage?.(n.text)) return true;
+  const sig = c.viewParts.sig;
+  return !!sig && sig.length >= 2 && sig === sigHint(next.text) &&
+    /\b(?:shape|orbifold|surface|symmetry)\b/i.test(next.text);
+}
+
+// Selects every note about the page from a day's clips: direct isPageNote matches, named follow-ups and a preceding clip
 // within BACK_LINK_MS that a page note corrects or refers back to ("Oh, scratch that. That was projective disk. this is
 // feedback for Orbi Flow"), unless that earlier clip is addressed to another project.
 export function selectPageNotes(notes = [], episodes = [], config) {
   const list = (notes || []).filter((n) => n && Number.isFinite(n.ts));
   const indexed = list.map((n, idx) => ({ n, idx })).sort((a, b) => a.n.ts - b.n.ts || a.idx - b.idx);
   const direct = indexed.map(({ n }) => isPageNote(n, episodes, config));
-  const keep = [...direct];
+  // A follow-up cannot itself supply a cue for another clip.
+  const keep = indexed.map(({ n }, i) => direct[i] || spokenReportCue(n, indexed[i - 1]?.n, indexed[i + 1]?.n));
   for (let i = 1; i < indexed.length; i++) {
     if (!direct[i]) continue;
     const text = `${indexed[i].n.text || ''} ${indexed[i].n.raw || ''}`;

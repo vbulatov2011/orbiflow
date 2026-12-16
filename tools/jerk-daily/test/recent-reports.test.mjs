@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { loadConfig } from '../lib/day.mjs';
 import { reportsAfterCutoff } from '../lib/recent-reports.mjs';
-import { readNotes, spawnFromFixture } from '../lib/notes.mjs';
+import { joinNotes, readNotes, spawnFromFixture } from '../lib/notes.mjs';
 import { linkFixes, primaryChange } from '../lib/recheck.mjs';
 import { renderPage, recentSection } from '../lib/page.mjs';
 
@@ -21,6 +21,58 @@ const probe = { sha: 'a'.repeat(40), ts: ts + 30000, subject: 'Measure', body: '
 const fix = { sha: 'b'.repeat(40), ts: ts + 65000, subject: 'Draw the detail', body: 'Answers: ' + id };
 const credit = { sha: 'c'.repeat(40), ts: ts + 80000, body: 'Answers: ' + id + ' fixed in ' + fix.sha };
 const history = async () => [probe, fix, credit];
+
+test('an immediately following report can name a surface instead of repeating the feedback cue', async () => {
+  const opener = { id: 'n-1215-132756', ts: ts - 6 * 60000, text: 'Feedback for Orbiflow. Please add a button.' };
+  const follow = { id: 'n-1215-133107', ts: opener.ts + 191000, text: 'I see skips in Star 642 on Safari. They are properly detected.' };
+  const read = clips => reportsAfterCutoff({ date, now, config, loadVoice: () => clips });
+  for (const words of [follow.text, 'And two to X is quite blurry right now.', 'The infinity infinity picture is jerky.',
+    'On the 442 orbifold the Jets are blurry.', 'Four star two looks jerky.']) {
+    const pair = [{ ...follow, text: words }, opener];
+    const { rows } = await read(pair);
+    assert.deepEqual(rows.map(n => n.id), [follow.id], words);
+    assert.equal(rows[0].source, 'voice');
+    assert.equal(rows[0].episodeId, undefined);
+    assert.ok(joinNotes(pair, [], config, { block: false }).some(n => n.id === follow.id));
+  }
+  const middle = { id: 'n-1215-133000', ts: opener.ts + 120000, text: 'Private call.' };
+  for (const clips of [
+    [follow], [opener, middle, follow], [opener, { ...follow, ts: opener.ts + 300001 }],
+    [opener, { ...follow, text: 'Question for gyroscope. Star 642 is jerky.' }],
+    [opener, { ...follow, text: 'My iPad video is jerky.' }],
+    [opener, { ...follow, text: 'My five star photo is blurry.' }],
+    [opener, { ...follow, text: 'My movie looks jerky at 24X.' }],
+    [opener, { ...follow, text: 'The 642 is blurry.' }],
+    [opener, { ...follow, text: 'Star 642 is blurry. Never mind.' }],
+  ]) assert.deepEqual((await read(clips)).rows, [], JSON.stringify(clips));
+  const last = { ...follow, id: 'n-1215-133108', ts: follow.ts + 1000 };
+  assert.deepEqual((await read([opener, follow, last])).rows.map(n => n.id), [follow.id]);
+});
+
+test('the next explicit clip can correct a chart or confirm a named surface, without reaching across a gap', async () => {
+  const read = async (text, cue, dt = 16000, between = []) => {
+    const clips = [{ id: 'n-1215-171000', ts, text }, ...between,
+      { id: 'n-1215-171016', ts: ts + dt, text: cue }];
+    const { rows } = await reportsAfterCutoff({ date, now, config, loadVoice: () => clips });
+    return rows;
+  };
+  const sphere = 'The Riemann sphere visualization is quite slow.';
+  const fix = 'Oh, scratch that. That was projective disk. This is feedback for Orbi Flow.';
+  const handles = 'I am looking at the OF, scrolling in Chrome. It is laggy.';
+  const same = 'Feedback to Orbiflow. Please add unfolding for the OF shape.';
+  for (const [text, cue] of [[sphere, fix], [handles, same]]) {
+    const rows = await read(text, cue);
+    assert.deepEqual(rows.map(r => r.text), [text]);
+    assert.equal(rows[0].ts, ts);
+    assert.deepEqual(await read(text, cue, 180001), []);
+    assert.deepEqual(await read(text, cue, 30000, [{ id: 'n-1215-171001', ts: ts + 1000, text: 'Private.' }]), []);
+    assert.deepEqual(await read('Question for gyroscope. ' + text, cue), []);
+  }
+  assert.deepEqual(await read(handles, same.replace('OF shape', 'OO shape')), []);
+  assert.deepEqual(await read('The family video is slow.', fix), []);
+  assert.deepEqual(await read(sphere, 'Feedback for Orbiflow. Please add a menu.'), []);
+  assert.deepEqual(await read(sphere, 'Scratch that. That was the projective disk.'), []);
+});
 
 test('the interim voice list uses the daily reader and leaves unrelated speech, requests and raw fields behind', async () => {
   const seen = [];
