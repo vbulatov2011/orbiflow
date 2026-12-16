@@ -845,7 +845,13 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     tileDirty = true;
     request();
   };
-  S.setTorusTile = createTorusTile(gl, () => { tileDirty = true; request(); });
+  const uploadTorus = createTorusTile(gl, () => { tileDirty = true; request(); });
+  let tileWidth = 0, tileHeight = 0;
+  S.setTorusTile = (source, w = source?.width, h = source?.height) => {
+    tileWidth = source ? Math.min(source.width, w) : 0;
+    tileHeight = source ? Math.min(source.height, h) : 0;
+    uploadTorus(source);
+  };
   const cutBands = [];
   // The figure's sheets that are no balls, coarse (gl3-mesh.js, shadeOf). One hides a point when it is nearer to the eye by
   // more than a corner's bead stands out of its own sheet.
@@ -949,6 +955,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     return slot;
   }
   let cam = null;
+  // The pose and backing actually drawn. The flat and partially opened
+  // meshes have different derivatives from the closed torus.
+  S.torusSampling = () => cam && S.pose?.model === 'torus' && tileWidth && tileHeight &&
+    (!torusUnfold || torusUnfold.t === 1) ? { vp: cam.VP, width: tileWidth, height: tileHeight } : null;
   /** css px of a world point, and its depth along the view; null behind the eye */
   function project(p) {
     const m = cam.VP, x = m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], y = m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], w = m[3] * p[0] + m[7] * p[1] + m[11] * p[2] + m[15];

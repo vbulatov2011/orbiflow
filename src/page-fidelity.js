@@ -4,6 +4,7 @@ import { createGovernor, readGlRenderer } from './governor.js';
 import { getKnobs } from './knobs.js';
 import { createPageMeter, isLocalDevHost, QUALITY_TRANSITION_KINDS } from './page-meter.js';
 import { computeCameraFidelityMotion } from './fidelity.js';
+import { createTorusMeter } from './fidelity-torus.js';
 import { watchViewportFidelity } from './viewport-fidelity.js';
 import { createSkipLogger, DEFAULT_TELEMETRY_ENDPOINT } from './skip-log.js';
 import { createUnfocusedIdleController, parseIdleSleepMs } from './idle-sleep.js';
@@ -652,6 +653,22 @@ export function createPageFidelity(deps) {
     return { ppt, simPpt, drsScale: sc, transitionKind: lastNonFluidTransitionKind };
   }
 
+  const torusMeter = createTorusMeter();
+  function sampleSurfaceFidelity(stage, m, print, fluid) {
+    const canvasW = c3El?.width || 0, canvasH = c3El?.height || 0;
+    const jets = print?.kind === 'jets' && print.torusMode === 'paint' && m?.kind === 'E' && m.st?.key === 'o';
+    const tile = jets && !surfaceGuestActiveNow() && stage?.torusSampling?.();
+    const detail = tile && torusMeter(tile, canvasW, canvasH);
+    const fm = detail && fluid?.hasDomain?.() && fluid.isActive?.() && fluid.getFidelityMetrics?.();
+    // The hidden Pattern canvas supplies the solver's grid sizes. The
+    // visible Surface supplies the display size and texel magnification.
+    fidelity.sampleMetrics({
+      source: 'surface', canvasW, canvasH, drsScale: 1,
+      ...(detail || { ppt: 1, simPpt: 1 }),
+      ...(fm?.source === 'fluid-e' && { simRes: fm.simRes, dyeRes: fm.dyeRes, displayFilter: fm.displayFilter, bloomLevels: fm.bloomLevels }),
+    });
+  }
+
   function afterFrameFidelity(ctx, { blurNow, activeDraw, camAcc, cameraSnap }) {
     const t = ctx.t, m = getModel(), print = getPrint(), disc = getDisc(), fluid = getFluid();
     const stage = getStage(), paneBridge = getPaneBridge(), pane = getPane(), playCtrl = getPlayCtrl();
@@ -937,10 +954,7 @@ export function createPageFidelity(deps) {
       schedulePaintLatency(false);
     } else if (shown3Now && !shown2Now && (activeDraw || fstate.drewSurface3 || fidelity.ppt() === null)) {
       if (gpuMFrame) noteGpuMetrics(gpuMFrame, t);
-      fidelity.sampleMetrics({
-        ppt: 1, simPpt: 1, drsScale: 1, source: 'surface',
-        canvasW: c3El?.width || 0, canvasH: c3El?.height || 0,
-      });
+      sampleSurfaceFidelity(stage, m, print, fluid);
       schedulePaintLatency(false);
     }
     lodGov.justRestored = false;
@@ -1045,7 +1059,7 @@ export function createPageFidelity(deps) {
     getUiFlagsFn = typeof getUiFlags === 'function' ? getUiFlags : null;
     if (fidelity.ppt() === null) {
       if (isShown3() && !isShown2()) {
-        fidelity.sampleMetrics({ ppt: 1, simPpt: 1, drsScale: 1, source: 'surface', canvasW: c3El?.width || 0, canvasH: c3El?.height || 0 });
+        sampleSurfaceFidelity(getStage(), getModel(), getPrint(), getFluid());
       } else if (fluidy()) {
         const fl0 = getFluid();
         const fm0 = fl0 && !(fl0.isWaves && fl0.isWaves()) ? fl0.getFidelityMetrics?.() : null;

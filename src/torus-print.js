@@ -70,14 +70,18 @@ export function createTorusPrint({ stage, stage2, disc, getModel, getPrint, isDa
       ctx.setTransform(a*scale, b*scale, c*scale, d*scale, size/2, size/2);
     }
     ctx.translate(-box.width/2, -box.height/2);
+    let pitch = Infinity;
     for (const layer of stage2.querySelectorAll('canvas:not(#tc-over)')) {
       if (layer.hidden || !layer.width || !layer.height) continue;
       const style = getComputedStyle(layer);
       if (style.display === 'none' || style.visibility === 'hidden') continue;
       const r = layer.getBoundingClientRect();
-      if (r.width && r.height) ctx.drawImage(layer, r.left - box.left, r.top - box.top, r.width, r.height);
+      if (!r.width || !r.height) continue;
+      if (layer.classList.contains('fluid-gl')) pitch = Math.min(layer.width/r.width, layer.height/r.height) * disc.scaleE;
+      ctx.drawImage(layer, r.left - box.left, r.top - box.top, r.width, r.height);
     }
-    stage.setTorusTile?.(tile);
+    const [a,b,c,d] = cell.basis ?? [1,0,0,1];
+    stage.setTorusTile?.(tile, pitch*Math.hypot(a,b), pitch*Math.hypot(c,d));
   }
   return { reset, paint, unfold, get tiled() { return journey?.tile === 1; } };
 }

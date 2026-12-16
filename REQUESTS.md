@@ -19913,3 +19913,12 @@ His typed asks, “Now figure out how to make a similar unfolding thing visualiz
 - Principle 9. Two new picker names, “Double torus” and “Cylinder”. Existing transport and layer controls.
 - Principle 10. Distinguished each Unfold drawing from Figure, Cut and the tiled Pattern in the daily reader. Changed daily device code needs renewed approval.
 - Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [oo Jets](https://yaroslavvb.github.io/orbiflow/#k=oo&print=jets&tab=surface), [∗∗ Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&tab=surface) and [o](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tab=surface).
+
+## Tue 15 Dec 2026 · n-1215-171707-1 · Hub #249 · Jets loses detail around the donut
+
+<!-- orbiflow-report visual 2026-12-15T17:17:07-08:00 -->
+> The simulation of fluid flow on the donut is looking kind of blurry. Can you check the rendering quality? I think there's some blurriness being introduced, so the original 2D view is a lot less blurry.
+
+Report time approximate, no screenshot. Nearby iPad Chrome recordings on 79b71dc alternate between Pattern and the same donut at zoom 2.294. The visible Surface was hard-coded to one backing pixel per texel and reported no simulation size. The corresponding Pattern used a 1024 dye grid.
+
+First measure the actual UV stretch. Project the torus grid through the drawing camera. Weight by visible area, track both axes and keep peak magnification separate. Bound effective texture detail by the native source samples. Preserve the simulation and filter readings even though the source pane is hidden. On the reported eye the old 1024 texture measured 3.54 backing pixels per texel, 4.98 peak, in guarded Chromium at iPad Chrome dimensions. The meter now flags the problem. This first change leaves the picture alone.
