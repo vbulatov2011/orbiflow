@@ -3,12 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pick } from '../tools/lib/devices.mjs';
-import { decode, shift, settle } from '../src/model.js';
+import { decode, makeModel, shift, settle } from '../src/model.js';
 import { baseFluidDomain } from '../src/fluid-domain.js';
 import { scrollToPiece } from '../src/scroll-frame.js';
 import { rot, tx, mul } from '../src/hyp.js';
 import { chartGeom, project, unproject } from '../src/chart.js';
 import { createClocksView } from '../src/clocks-view.js';
+import { buildClocks } from '../src/clocks.js';
+import { tcGroup } from '../src/tc-kernel.js';
+import { apply3 } from '../src/tc-group.js';
 
 const poses = ['3_-0.8243916748_0.7416255448_-2.9318342775', '3_-1.3047539181_0.5898369554_-2.5424026897',
   '3_-0.6418010973_0.4873947547_-3.0970483717'].map(v =>
@@ -30,7 +33,7 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
     getDisc: () => disc, foldedToPiece: scrollToPiece, cameraTravel: () => travel,
     cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
     pop: event => events.push(event),
-    copyCheck: aligned => { assert.ok(aligned, hash); comparisons++; },
+    copyCheck: (aligned, eligible) => { assert.ok(aligned, hash); assert.equal(typeof eligible, 'boolean'); comparisons++; },
   });
   const step = mul(mul(rot(angle), tx(distance / zoom)), rot(-angle));
   view.setOn(true, true);
@@ -58,6 +61,51 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   if (walks > 1) assert.ok(comparisons > 0, hash);
   if (zoom === 1) assert.ok(view.state(0).copies > 0, hash);
 }
+
+test('a walk with no visible centres is unmeasured, but losing the last visible copy still counts', () => {
+  const { viewport } = pick('ipad-chrome')[0], { width, height } = viewport;
+  const m = makeModel('o'), base = baseFluidDomain(m);
+  const { q, r } = buildClocks(tcGroup(base), null, base);
+  const [x, y] = apply3(m.st.view, q), side = Math.max(width, height);
+  // Zoom until a single scroll fills the screen. Start between centres,
+  // with copies in the walk's margin but no centre in the viewport.
+  let cx = x + r / 3, stale = false;
+  const scale = () => disc.zoom * side / r;
+  const disc = {
+    zoom: 3, euclidChart: 'plane', rect: () => viewport, unitAt: () => 1 / scale(),
+    toScreen: p => [width / 2 + (p[0] - cx) * scale(), height / 2 - (p[1] - y) * scale()],
+    toPoint: () => ({ p: [stale ? x + 1000 : cx, y, 1] }),
+  };
+  const checks = [], events = [];
+  const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    getDisc: () => disc, copyCheck: (aligned, eligible) => checks.push([aligned, eligible]),
+    pop: event => events.push(event),
+  });
+  view.setOn(true, true);
+  view.sync();
+  const rewalk = () => { disc.zoom += 0.01; view.sync(); };
+  rewalk();
+  assert.ok(view.state(0).copies > 0);
+  assert.deepEqual(checks, [[true, false]]);
+  cx = x;
+  rewalk();
+  assert.deepEqual(checks[1], [true, true]);
+  // A stale inverse projection seeds the next walk far from the picture.
+  // Only the previous walk can report the disappearance, then neither can.
+  stale = true;
+  rewalk();
+  assert.equal(view.state(0).copies, 0);
+  assert.deepEqual(checks[2], [true, true]);
+  rewalk();
+  assert.deepEqual(checks[3], [true, false]);
+  stale = false;
+  rewalk();
+  assert.deepEqual(checks[4], [true, true]);
+  assert.equal(checks.length, 5);
+  assert.deepEqual(events.filter(e => e.kind === 'clocks-copies').map(e => [e.gained, e.lost]), [[0, 1], [1, 0]]);
+});
 
 test('a small movement at each reported four-handle pose keeps just one copy of every visible Scroll', () => {
   for (const hash of poses) {

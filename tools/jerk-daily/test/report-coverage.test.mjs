@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { reportCoverage } from '../lib/report-coverage.mjs';
+import { joinNotes } from '../lib/notes.mjs';
 import { fixQueue, fixQueueMarkdown, queueReadings } from '../lib/score.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
@@ -141,6 +142,39 @@ test('a mouse submission without movement is separate from any measured mouse dr
     for (const patch of [{ hidden: true }, { ts: ts + 1 }, { id: 2 }, { browser: 'Safari' },
       { dragResponseOnlyMs: { touch: 150 } }, { dragResponseOnlyMs: { mouse: -1 } }])
       assert.equal(receipt(row({ ...response, ...patch })), undefined);
+  }
+});
+
+test('an iPad note keeps the model of a verified settled measurement without inferring motion', () => {
+  const clip = { sig: '∞*∞', chart: 'uhp', mode: 'pattern', anom: ['viewport-clip'],
+    viewportClips: [{ pane: 'pattern', edge: 'bottom', bottomPx: 21, offsetPx: 21 }] };
+  const cut = { sig: 'o**', print: 'chain', mode: 'surface', decomposing: true,
+    url: 'k=o**&print=chain&s=aA&tab=surface',
+    cutBands: { checked: 2, jagged: 1, handleEnds: 2, jaggedEnds: 1, maxPx: 0.37, selection: 'aA' } };
+  for (const [patch, words, detail] of [
+    [clip, 'Scrolling is quite slow in infinity star infinity half plane and the bottom is cut off.', /clipping reported for this pane.*bottom 21 CSS px/],
+    [cut, 'When I highlight the handle, the yellow band marking the cut is jagged on the inside edge.', /sampled s=aA/],
+  ]) {
+    const note = { id: n.id, ts, text: 'Feedback for Orbiflow. On my iPad. ' + words };
+    const join = visit => joinNotes([note], [visit], config, { block: false })[0];
+    const settled = { ...e, ...patch, host: 'github-pages', frames: 0, skips: 0, pops: 0, act: 'ambient', focused: true };
+    for (const devModel of ['M1', 'M4']) {
+      const visit = { ...settled, devModel };
+      const joined = join(visit);
+      assert.equal(joined.devModel, devModel, joined.why);
+      const [r] = coverage([joined], [visit]).rows;
+      assert.equal(r.reason, 'Settled measurement only. Gesture unconfirmed');
+      assert.match(r.checks.find(x => x.detail)?.detail ?? '', detail);
+      assert.equal(r.cpuPeak, undefined);
+      assert.equal(r.episodeId, undefined);
+      if (patch === clip) {
+        const wrongEdge = { ...visit, viewportClips: [{ pane: 'pattern', edge: 'top', topPx: 21, offsetPx: 21 }] };
+        assert.ok(coverage([joined], [wrongEdge]).rows[0].checks.every(x => !x.detail));
+      }
+    }
+    const unknown = { ...settled, devModel: null };
+    assert.equal(coverage([join(unknown)], [unknown]).rows[0].reason, 'iPad model unconfirmed');
+    assert.equal(join({ ...settled, hidden: true }).devModel, undefined);
   }
 });
 

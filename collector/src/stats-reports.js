@@ -2004,6 +2004,7 @@ function appendObservations(lines, episodes, pops) {
     if (ep.view.visiblePanes) details.push(`panes=${ep.view.visiblePanes}`);
     const d = ep.diagnostics;
     if (d?.copyChecks != null) details.push(`${d.copyChecks} copy comparisons (${d.unalignedChecks} unaligned)`);
+    if (d?.copyChecks > 0) details.push(`aligned comparisons with a visible copy · ${d.visibleCopyChecks ?? 'unknown'}`);
     if (d?.layoutChecks != null) details.push(`${d.layoutChecks} layout pairs, ${d.figureChecks} figure checks`);
     if (d?.skipMeter) details.push(describeSkipMeter(d.skipMeter));
     const bands = readCutBands(d?.cutBands);

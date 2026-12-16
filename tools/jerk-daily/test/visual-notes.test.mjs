@@ -8,6 +8,7 @@ import { classify, joinNotes, visualBaselines } from '../lib/notes.mjs';
 import { deviceKey, slim } from '../lib/telemetry.mjs';
 import { fixQueue, isDetectorNote, requestFor, requestsIndex } from '../lib/score.mjs';
 import { noteEpisode } from '../lib/recheck.mjs';
+import { returnMeasurement } from '../lib/return-reading.mjs';
 import { dayVerdicts } from '../lib/verdicts.mjs';
 
 const cfg = JSON.parse(readFileSync(new URL('../config.json', import.meta.url)));
@@ -1051,8 +1052,12 @@ test('figure readings distinguish reused walks, failed alignment and missing evi
     assert.equal(counts([skipped]).n, 0);
     assert.match(join(words, [skipped]).why, /0\/4 copy comparisons aligned · 0 figure checks/);
     const aligned = ep(2, { ...view, copyChecks: 4, unalignedChecks: 2 });
-    assert.equal(counts([aligned]).n, 1);
-    assert.match(join(words, [aligned]).why, /2\/4 copy comparisons aligned/);
+    assert.equal(counts([aligned]).n, 0);
+    assert.match(join(words, [aligned]).why, /2\/4 copy comparisons aligned · visible copy coverage unknown/);
+    const visible = { ...aligned, visibleCopyChecks: 1 };
+    assert.equal(counts([visible]).n, 1);
+    assert.match(join(words, [visible]).why, /2\/4 copy comparisons aligned · 1 with a visible copy checked/);
+    assert.equal(counts([{ ...aligned, visibleCopyChecks: 0 }]).n, 0);
     for (const d of [{}, { copyChecks: 8 }, { copyChecks: 3, unalignedChecks: 8 }, { layoutChecks: 0, figureChecks: 1 },
       { layoutChecks: 7, figureChecks: '9' }]) {
       const old = ep(3, { ...view, diagnostics: d });
@@ -1136,7 +1141,7 @@ test('a pop comparison only links relevant events on the selected action and vie
 
 test('both walk audits report missing or gained copies to the figure and pop families', () => {
   const visualBaselines0 = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, {
-    ts: ts - i * 600_000, print: 'clocks', copyChecks: 2, unalignedChecks: 0 })), cfg);
+    ts: ts - i * 600_000, print: 'clocks', copyChecks: 2, unalignedChecks: 0, visibleCopyChecks: 2 })), cfg);
   for (const print of ['clocks', 'scrolls']) {
     const kind = print + '-copies';
     const e = ep(1, { print, popEvents: [{ kind, copies: 2, px: 23 }], pops: 1 });
@@ -1387,12 +1392,33 @@ test('the two Safari Play reports retain their own timing, counter and detector 
     assert.deepEqual(capped.playBoundary, measured);
     assert.deepEqual(slim(capped, cfg).playBoundary, measured);
   }
-  for (const bad of [{ before: null }, { before: -1 }, { before: 8 }, { total: 6 }, { atMs: 16000 }])
+  for (const bad of [{ before: undefined }, { before: -1 }, { before: 8 }, { total: 6 }, { atMs: 16000 }])
     assert.equal(ep(21, { ...first, diagnostics: { playBoundary: { ...measured, ...bad } } }).playBoundary, undefined);
   for (const patch of [{ skipEvents: events.slice(0, 2) }, { skipEvents: [{ n: 7, tRelMs: 18000 }] },
     { skipEvents: [{ n: 7, tRelMs: null }] }, { skipEvents: [{ tRelMs: 500, refreshes: 7 }] },
     { transportTrim: { v: 1, reason: 'capture', traceDropped: 1 } }, { trace: [{ op: 'play', t: 200, to: 'off' }] }])
     assert.equal(ep(17, { ...first, ...patch }).playBoundary, undefined);
+});
+
+test('an unplaced skip group leaves the first Play start known and the split unknown', () => {
+  const boundary = { atMs: 100, before: null, total: 2 };
+  const gesture = { action: 'play', matches: e => e.act === 'play' };
+  for (const saved of [{ playBoundary: boundary }, { diagnostics: { playBoundary: boundary } }]) {
+    const e = ep(71, { primaryAction: 'play', actions: ['play'], skips: 2, ...saved,
+      // Formatted rows may look complete after the producer clamped a timestamp.
+      trace: [{ op: 'play', to: 'on', t: 100 }], skipEvents: [{ tRelMs: 0, n: 2 }] });
+    assert.deepEqual(e.playBoundary, boundary);
+    assert.deepEqual(slim(e, cfg).playBoundary, boundary);
+    const n = join('The picture jumps during Play.', [e]);
+    assert.match(n.why, /start at \+100 ms.*Skip timing relative to that start is unknown/);
+    assert.doesNotMatch(n.why, /null|at or after/);
+    const timing = row => returnMeasurement(n, e, [row], gesture);
+    assert.equal(timing(e).label, 'Play timing');
+    assert.equal(timing(e).episodeId, null);
+    const hold = timing({ ...e, playHold: { durationMs: 123, heldFrames: 7 } });
+    assert.match(hold.detail, /123 ms/);
+    assert.doesNotMatch(hold.detail, /null|at or after/);
+  }
 });
 
 test('a generic Play jump follows camera evidence even when the companion pop was suppressed', () => {

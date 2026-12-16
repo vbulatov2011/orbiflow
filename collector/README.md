@@ -155,7 +155,11 @@ direction. `gained` and `lost` give the split and `px` is the largest radius in
 CSS pixels. Earlier reports may lack the split. In the episode diagnostics,
 `copyChecks` counts attempted comparisons and `unalignedChecks` counts the
 subset that could not establish a match. Those comparisons cannot rule out
-a jump and do not add to the pop count. The visible layout can change even when
+a jump and do not add to the pop count. `visibleCopyChecks` counts aligned
+comparisons with at least one eligible visible centre from either walk.
+This includes a last copy that disappeared. An aligned comparison of
+offscreen copies alone leaves this count unchanged. Older recordings that
+lack this count have unknown visibility. The visible layout can change even when
 the set of copies is reused. `layoutChecks` counts comparable layout pairs.
 `figureChecks` counts eligible centre checks in both directions after edge,
 size and speed exclusions. These can be zero. Missing fields mean unknown.

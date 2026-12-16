@@ -20067,3 +20067,15 @@ Class. Preserve measured visual evidence when a sample list fills, the last fram
 - Principle 7. After the cutoff, a commit can remain linked even without a visit. Dry run with the eight typed reports and no episodes gave eight citations and no returns.
 - Principle 10. Recover repeats only from unambiguous changing bursts. Keep positive completed alias crops for inspection on a zero-frame exit. The 14 Dec archive supplied eight switches taking at least 150 ms and 52 stall peaks of at least 250 ms. Three previously unlisted episodes surfaced, including one with a 282 ms switch and zero counted frames. These are timing measurements only. All 5,694 existing links remain. The private page and its embedded warning data now agree.
 - Principle 11. Guarded Chromium at the phone and laptop widths on the mini. No physical Pixel, iPad, M5 or Safari run. No new lab approval. **Waiting for his look** at the [visual warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).
+
+## Tue 15 Dec 2026 · Hub #179 · Which visible figures and actions did the tracker check?
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Class. A comparison needs evidence of the feature it claims to measure. See the original reports and telemetry above for the two Play starts (n-1214-103203, n-1214-102714), mouse and Pixel timing (n-1214-143224, n-1214-204726), disappearing figures (n-1214-091733, n-1214-091808), clipping (n-1214-100751) and the handle (n-1214-131537).
+
+- Principle 0. Tested Clocks and Scrolls on empty walks, offscreen copies, disappearing last copies and ordinary motion. A fast half-plane Scrolls run measured a visible figure on all 31 aligned comparisons over 90 frames. The existing performance check allows 24. No new failure or change to that limit.
+- Principle 4. Keep the clipped edge and CSS distance beside the viewport comparison. Checked both iPad models with settled Cut and viewport readings, including a wrong edge and an unverified model.
+- Principle 7. Keep earlier warnings, visits and saved scores. An older aligned walk without a visibility count has unknown coverage. No change to the drawing or the pop thresholds.
+- Principle 10. A known Play start can have an unknown split of skips. A late input response can arrive with no new gesture. Keep sustained browser delays alongside holds and the lower-pressure comparison. Preserve these distinctions through the daily reader, and count eligible visible comparisons in the page, collector and replay.
+- Principle 11. Mini Chromium and simulated recordings only. No hardware run on either iPad, either Pixel or the M5, no Safari or nightly device run, and no new device approval. **Waiting for his look** at the [private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes) and [Scrolls on the M4 iPad](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>).

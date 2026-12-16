@@ -426,7 +426,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.cutBands',
            '$.tcTabs',
            '$.visiblePanes',
-           '$.cameraResponse'
+           '$.cameraResponse',
+           '$.visibleCopyChecks'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -744,7 +745,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (Number.isSafeInteger(d[26]) && d[26] >= 0) base.patternViewportFits = d[26];
         if (Number.isSafeInteger(d[27]) && d[27] >= 0) base.surfaceViewportFits = d[27];
         Object.assign(base, surfaceAliasCounts({ surfaceAliasQueued: d[28], surfaceAliasChecks: d[29], surfaceAliasRisks: d[30] }));
-        Object.assign(base, figureCounts({ copyChecks: d[31], unalignedChecks: d[32], layoutChecks: d[33], figureChecks: d[34] }));
+        Object.assign(base, figureCounts({ copyChecks: d[31], unalignedChecks: d[32], layoutChecks: d[33],
+          figureChecks: d[34], visibleCopyChecks: d[42] }));
         const skipMeter = skipMeterReading(d[35]);
         if (skipMeter) base.skipMeter = skipMeter;
         // The final zoom alone cannot qualify a nearby fixed-camera reading.
@@ -1171,6 +1173,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics?.surfaceAliasQueued != null
       ? [`- **Upper outline** · ${describeAliasCrops(ep.diagnostics)}. A read covers one projected path during a turn.`] : []),
     ...(ep.diagnostics?.copyChecks != null ? [`- **Copy comparisons** · ${ep.diagnostics.copyChecks} attempted, ${ep.diagnostics.unalignedChecks} unaligned`] : []),
+    ...(ep.diagnostics?.copyChecks > 0 ? [`- **Aligned comparisons with a visible copy** · ${ep.diagnostics.visibleCopyChecks ?? 'unknown'}`] : []),
     ...(ep.diagnostics?.layoutChecks != null ? [`- **Layout pairs** · ${ep.diagnostics.layoutChecks} compared, ${ep.diagnostics.figureChecks} figure checks`] : []),
     ...(ep.diagnostics?.surface ? [`- **Surface 3D Mesh:** ${Object.entries(ep.diagnostics.surface).map(([k, v]) => `${k}=${v}`).join(', ')}`] : []),
     ...(ep.diagnostics?.jsErrorMsgs?.length ? [`- **JS Errors:** ${ep.diagnostics.jsErrorMsgs.map((m) => `\`${m}\``).join('; ')}`] : []),

@@ -158,7 +158,7 @@ test('only a visible Pattern can report Scrolls and Clocks changes or a moving r
     const shown = ['pattern', 'both'].includes(visiblePanes);
     const sample = ep(33, { print, mode: 'surface', decomposing: true, vp: '915x412', sig: 'oooo',
       urlHash: 'k=oooo&print=' + print + '&tab=surface&dec=1', pops: 1, popEvents: [{ kind: print + '-copies' }],
-      diagnostics: { visiblePanes, surfaceView: 'figure', copyChecks: 3, unalignedChecks: 1 },
+      diagnostics: { visiblePanes, surfaceView: 'figure', copyChecks: 3, unalignedChecks: 1, visibleCopyChecks: 2 },
       anomalies: [{ ...event, source: print }, { kind: 'local-figure-pop' }] });
     const n = join([sample], 'The ' + print + ' keep appearing and disappearing.');
     assert.equal(n.episodeId, shown ? sample.id : undefined, n.why);

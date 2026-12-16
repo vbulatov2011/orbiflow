@@ -1428,7 +1428,7 @@ export function createSkipLogger(deps = {}) {
       if (Number.isSafeInteger(fid?.[key])) diagnostics[key] = fid[key];
     }
     if (Number.isInteger(fid?.copyChecks) && usesClockCopies(view.print)) {
-      for (const key of ['copyChecks', 'unalignedChecks', 'layoutChecks', 'figureChecks']) diagnostics[key] = fid[key];
+      for (const key of ['copyChecks', 'unalignedChecks', 'visibleCopyChecks', 'layoutChecks', 'figureChecks']) diagnostics[key] = fid[key];
     }
     diagnostics.loadContext = {
       ...loadContext.snapshot(), longTaskSupported,

@@ -514,8 +514,9 @@ export function sessionKeyOf(sessionId) {
 function playBoundary(raw, dur, trim) {
   const saved = raw.diagnostics?.playBoundary ?? raw.playBoundary;
   if (raw.diagnostics?.playBoundary != null || saved?.total !== undefined) {
-    const boundary = readPlayBoundary(saved, dur, raw.skips);
-    return boundary?.before != null ? boundary : null;
+    // A known start with an unknown split is distinct from continuous
+    // Play, even if Play is the only action retained in this window.
+    return readPlayBoundary(saved, dur, raw.skips);
   }
   // Older reports had only the sampled event rows. Use them only when
   // all skip units and the first recorded start can be placed.

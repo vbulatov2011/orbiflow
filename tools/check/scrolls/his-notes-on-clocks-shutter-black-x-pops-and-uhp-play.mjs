@@ -95,7 +95,7 @@ section('his notes on Clocks shutter black level (*532, n-1212-194952), × Clock
       const f = window.orbiflow, S = window.__step;
       await S.frames(30);
       f.fidelity.reset?.();
-      const checks0 = f.fidelity.get().copyChecks || 0;
+      const start = f.fidelity.get();
       let meshFrames = 0, copiesSum = 0;
       for (let i = 0; i < 90; i++) {
         await S.frames(1);
@@ -104,13 +104,18 @@ section('his notes on Clocks shutter black level (*532, n-1212-194952), × Clock
         copiesSum += c.copies;
       }
       const cl = f.clocks(), fid = f.fidelity.get();
-      const rewalks = (fid.copyChecks || 0) - checks0;
+      const rewalks = fid.copyChecks - start.copyChecks;
+      const aligned = rewalks - (fid.unalignedChecks - start.unalignedChecks);
+      const visible = fid.visibleCopyChecks - start.visibleCopyChecks;
       return {
-        meshFrames, rewalks, avgCopies: Math.round(copiesSum / 90),
+        meshFrames, rewalks, aligned, visible, avgCopies: Math.round(copiesSum / 90),
         copyPops: cl.pops, lost: cl.lost, fidPops: fid.pops,
       };
     });
     await ctx.close();
+    ok(res.visible > 0 && res.visible <= res.aligned,
+      '3333 UHP Scrolls Play x16 compares visible figures on aligned rewalks',
+      `visible=${res.visible} aligned=${res.aligned}`);
     ok(res.meshFrames >= 85 && res.rewalks >= 5 && res.rewalks <= 24 && res.copyPops === 0 && res.lost === 0 && res.fidPops === 0,
       '3333 UHP Scrolls Play x16 stays on WebGL mesh with reduced rewalks, 0 copy pops, 0 lost audits and 0 false Play pops (n-1213-085638)',
       `mesh=${res.meshFrames}/90 rewalks=${res.rewalks}/90 copies=${res.avgCopies} copyPops=${res.copyPops} lost=${res.lost} fidPops=${res.fidPops}`);

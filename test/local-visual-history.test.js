@@ -79,7 +79,7 @@ const diagnostics = {
   cutBands: { checked: 3, handleEnds: 2, jagged: 1, jaggedEnds: 1, maxPx: 3.1 },
   tcTabs: { checked: 2, jumps: 1, maxPx: 15.5 },
   surfaceAliasQueued: 2, surfaceAliasChecks: 1, surfaceAliasRisks: 1,
-  copyChecks: 4, unalignedChecks: 2, layoutChecks: 2, figureChecks: 3,
+  copyChecks: 4, unalignedChecks: 2, visibleCopyChecks: 1, layoutChecks: 2, figureChecks: 3,
   patternViewportFits: 0, surfaceViewportFits: 1, longTasks: 2, maxLongTaskMs: 189,
   panDrift: { v: 1, samples: 1, wheelSamples: 1, flagged: 1, maxDxPx: -7, maxDyPx: 2, maxErrorPx: 7.28 },
   jetMotion: { v: 1, solver: 'flat', frames: 1, clockFrames: 1, steps: 2, childFrames: 0, childSteps: 0,

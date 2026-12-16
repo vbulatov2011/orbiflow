@@ -27,6 +27,28 @@ test('a mouse complaint distinguishes dispatch, changed-frame submission and no 
   assert.ok(!measured.also.some(m => m.label.includes('counter')));
 });
 
+test('a drag that jitters keeps its later response even without a matching movement', () => {
+  for (const input of ['mouse', 'touch', 'pen']) {
+    const n = { category: 'jerk', hints: { act: 'drag' }, text: 'Dragging jitters.', symptoms: ['jitter'] };
+    const origin = { act: 'drag', dragInputs: [input] };
+    const gesture = gestureOf(n, origin);
+    const read = (...visits) => {
+      const first = returnMeasurement(n, origin, visits.map(row), gesture);
+      return [first, ...(first.also ?? [])].find(m => m.label === input + ' drag timing');
+    };
+    const receipt = { act: 'drag', dragResponseOnlyMs: { [input]: 90 }, dragResponseOnlyDispatchMs: { [input]: 13 },
+      loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } };
+    assert.equal(gesture.matches(receipt), false);
+    const wait = read({ act: 'play' }, receipt, { ...receipt, dragResponseOnlyMs: { [input]: 24 } });
+    assert.equal(wait.episodeId, null);
+    assert.equal(wait.detail, undefined);
+    assert.deepEqual(wait.responseOnly, { episodeId: 2, build: 'abc1234', input, ms: 90, dispatchMs: 13, load: 'pressure' });
+    for (const patch of [{ hidden: true }, { frames: 0 }, { attended: false }, { visiblePanes: 'surface' },
+      { dragResponseOnlyMs: { [input === 'mouse' ? 'touch' : 'mouse']: 90 } }])
+      assert.equal(read({ ...receipt, ...patch }), undefined);
+  }
+});
+
 test('a reported missed jerk checks the skip counter even without the word skip', () => {
   const visit = { act: 'drag', skipMeter: { mode: 'on', writes: 1, maxWaitMs: 39, account: 8, canvas: 8 } };
   for (const symptom of ['jerk', 'stutter', 'jitter', 'choppy', 'hitch', 'pause']) {
@@ -184,6 +206,38 @@ test('pop readings respect the event source, print and requested detector', () =
   assert.equal(r({ motionModes: { 'cadence-jerk-pop': ['coast', 'play'] } }).detail, 'cadence-jerk-pop ×1');
   assert.equal(check(['quality-switch', 'pops'], [{ popKinds: { 'structure-pop': 1 } }]).episodeId, null);
   assert.match(check(['quality-switch'], [{ popKinds: { 'drs-snap': 2 }, droppedComparisons: 4 }]).detail, /drs-snap ×2.*4 GPU comparisons lost/);
+});
+
+test('paired timing retains sustained delay without counting skips or losing a separate hold', () => {
+  const timing = (medianMs, samples = 40, patch = {}) => ({
+    presentation: { pairs: 40, held: 0, lost: 0, latency: { medianMs, samples }, ...patch },
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'nominal' },
+  });
+  const early = timing(12), late = timing(99);
+  for (const visits of [[early, late], [late, early]]) {
+    const m = check(['jitter'], visits);
+    assert.equal(m.episodeId, visits.indexOf(late) + 1);
+    assert.match(m.detail, /0 held, 0 co-presented over 40 timed pairs.*median draw to display 99 ms/);
+    assert.equal(m.also, undefined);
+    assert.equal(m.longestWait, undefined);
+  }
+  const pressured = check(['jitter'], [early, { ...late, loadContext: { ...late.loadContext, cpuPeak: 'serious' } }]);
+  assert.equal(pressured.load, 'pressure');
+  assert.equal(pressured.comparison.episodeId, 1);
+  const held = timing(12, 40, { held: 1, maxHeldMs: 62 });
+  const both = check(['jitter'], [held, late]);
+  assert.equal(both.episodeId, 1);
+  assert.equal(both.also.length, 1);
+  assert.match(both.also[0].detail, /99 ms/);
+  const overlap = check(['jitter'], [held, timing(99, 40, { held: 1, maxHeldMs: 111 })]);
+  assert.match(overlap.longestWait.detail, /99 ms.*111 ms/);
+  assert.equal(overlap.also, undefined);
+  for (const visit of [timing(99, 2), timing(99, 41), timing(49), timing(500),
+    { ...late, hidden: true }, { ...late, frames: 0 }, { ...late, attended: false }]) {
+    const m = check(['jitter'], [early, visit]);
+    assert.equal(m.episodeId, 1);
+    assert.equal(m.also, undefined);
+  }
 });
 
 test('legacy timing bins and page draw intervals remain separate from browser frame pairs', () => {

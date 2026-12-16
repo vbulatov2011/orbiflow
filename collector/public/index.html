@@ -4845,6 +4845,7 @@
           : `upper outline · ${diag.surfaceAliasChecks}/${diag.surfaceAliasQueued} crops read` +
             (diag.surfaceAliasChecks ? ` · ${diag.surfaceAliasRisks} with aliasing risk` : ''),
         diag.copyChecks != null ? `copy comparisons=${diag.copyChecks} (${diag.unalignedChecks} unaligned)` : '',
+        diag.copyChecks > 0 ? `aligned comparisons with a visible copy=${diag.visibleCopyChecks ?? 'unknown'}` : '',
         diag.layoutChecks != null ? `layout pairs=${diag.layoutChecks}, figure checks=${diag.figureChecks}` : '',
         diag.patternViewportFits != null || diag.surfaceViewportFits != null
           ? `confirmed viewport fits · Pattern ${diag.patternViewportFits ?? '?'} · Surface ${diag.surfaceViewportFits ?? '?'}` : '',

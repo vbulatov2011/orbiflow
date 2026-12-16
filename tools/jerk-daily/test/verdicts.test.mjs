@@ -7,6 +7,7 @@ import { comparePredictions } from '../../verdicts.mjs';
 import { classify, joinNotes, readNotes } from '../lib/notes.mjs';
 import { cleanWithReading, dayVerdicts, judgements, observations, pressureCounts, updateVerdicts, verdictSummary } from '../lib/verdicts.mjs';
 import { verdictTable } from '../lib/verdict-table.mjs';
+import { slim } from '../lib/telemetry.mjs';
 import { loadConfig } from '../lib/day.mjs';
 
 const config = loadConfig(undefined, null);
@@ -132,6 +133,23 @@ test('unresolved Play skip timing cannot supply agreement or a clean control', (
   assert.deepEqual([explicit.outcome, explicit.basis, cleanWithReading(explicit)], ['false-alarm', 'explicit', false]);
 });
 
+test('a Play-only visit with an unknown split cannot credit skips to playback', () => {
+  const playBoundary = { atMs: 100, total: 2, before: null };
+  for (const saved of [{ playBoundary }, { diagnostics: { playBoundary } }]) {
+    const raw = { primaryAction: 'play', actions: ['play'], skips: 2, frames: 60, durationMs: 1000, ...saved };
+    const daily = slim(slim(raw, config), config);
+    const read = text => playRow({ acts: daily.acts, dur: daily.dur, skips: daily.skips, playBoundary: daily.playBoundary }, text);
+    for (const text of ['Skips when playing.', cleanPlay]) {
+      const row = read(text);
+      assert.deepEqual(row.playSkips, { total: 2, before: null, eligible: null });
+      assert.deepEqual([row.outcome, row.basis, cleanWithReading(row)], ['unknown', 'unmeasured', false]);
+    }
+    const explicit = read('Skips when playing. The counter is not updating.');
+    assert.deepEqual([explicit.outcome, explicit.basis], ['miss', 'explicit']);
+    assert.equal(read('I see skips.').outcome, 'hit');
+  }
+});
+
 test('a visible jump and a request to count it identify which meter missed it', () => {
   const text = 'I should fix the telemetry so that as I am scrolling, right now the scrolls are just jumping on the page from small movements, and the telemetry should count these under pops view.';
   for (const [sentence, meter] of [[text, 'pops'], ['The clocks jump as I drag. The counter should count them as pops.', 'pops'],
@@ -160,6 +178,15 @@ test('the overall pop total cannot stand in for a named figure detector', () => 
     const coverage = { layoutChecks: 2, figureChecks: 13 };
     assert.equal(read({}).outcome, 'unknown');
     assert.equal(read({ copyChecks: 3, unalignedChecks: 3 }).outcome, 'unknown');
+    const aligned = { copyChecks: 3, unalignedChecks: 1 };
+    assert.equal(read(aligned).outcome, 'unknown');
+    assert.equal(read({ ...aligned, visibleCopyChecks: 0 }).outcome, 'unknown');
+    assert.equal(read({ ...aligned, visibleCopyChecks: 1 }).outcome, 'miss');
+    const negative = patch => cleanWithReading({ ...read(patch), expected: false });
+    assert.equal(negative(aligned), false);
+    assert.equal(negative({ ...aligned, visibleCopyChecks: 0 }), false);
+    assert.equal(negative({ ...aligned, visibleCopyChecks: 1 }), true);
+    assert.equal(negative({ ...aligned, visibleCopyChecks: 1, popsOmitted: 1 }), false);
     assert.equal(read({ ...coverage, popsOmitted: 1 }).outcome, 'unknown');
     assert.equal(read({ ...coverage, anomaliesOmitted: 1 }).outcome, 'unknown');
     assert.equal(read({ ...coverage, hidden: true }).outcome, 'unknown');

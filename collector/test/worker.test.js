@@ -6552,9 +6552,13 @@ test('compact figure coverage keeps layout checks with reused walks and rejects 
   const episode = { deviceId: 'figure-test', app: 'orbiflow', sig: 'oooo', chart: 'disc', print: 'scrolls',
     frames: 155, skips: 0, pops: 0, primaryAction: 'drag' };
   const examples = [
-    { copyChecks: 0, unalignedChecks: 0, layoutChecks: 165, figureChecks: 1730 },
+    { copyChecks: 0, unalignedChecks: 0, layoutChecks: 165, figureChecks: 1730, visibleCopyChecks: 0 },
     { copyChecks: 9, unalignedChecks: 2 }, { layoutChecks: 7, figureChecks: 0 },
     { copyChecks: 1, unalignedChecks: 3, layoutChecks: 0, figureChecks: 2 }, {},
+    { copyChecks: 9, unalignedChecks: 2, visibleCopyChecks: 7 },
+    { copyChecks: 9, unalignedChecks: 2, visibleCopyChecks: 8 },
+    { copyChecks: 3, unalignedChecks: 1, visibleCopyChecks: -1 },
+    { copyChecks: 2, unalignedChecks: 1, visibleCopyChecks: 0.5 },
   ];
   const episodes = examples.map((diagnostics, i) => ({ ...episode, diagnostics, ts: now - 1000 * (i + 1) }));
   const { ids } = await (await callApi(worker, env, '/api/ingest', {
@@ -6565,7 +6569,10 @@ test('compact figure coverage keeps layout checks with reused walks and rejects 
     const rows = (await (await callApi(worker, env, '/api/episodes' + (compact ? '?compact=1' : ''))).json()).episodes;
     for (const [i, row] of rows.entries()) {
       const data = compact ? row : row.diagnostics;
-      for (const key of Object.keys(examples[0])) assert.equal(data[key], i === 3 ? undefined : examples[i][key], key);
+      for (const key of Object.keys(examples[0])) {
+        const invalid = i === 3 || (key === 'visibleCopyChecks' && i >= 6);
+        assert.equal(data[key], invalid ? undefined : examples[i][key], key);
+      }
     }
   }
 });
@@ -6579,7 +6586,7 @@ test('the last retained pop and coverage survive exact filtering in agent and ex
     deviceId: 'screen', app: 'orbiflow', sig: '3333', chart: 'disc', print: 'clocks',
     ts: now - 100, frames: 80, skips: 0, pops: 33, primaryAction: 'wheel',
     blankFrames: 1, blankFramesMode: 'window-delta', blankProbes: 7, droppedComparisons: 3,
-    diagnostics: { copyChecks: 5, unalignedChecks: 2 },
+    diagnostics: { copyChecks: 5, unalignedChecks: 2, visibleCopyChecks: 1 },
     popEvents: [
       ...Array.from({ length: 31 }, (_, i) => ({ kind: 'chroma-pop', tRelMs: i * 20 })),
       gain, { kind: 'past-cap' },
@@ -6598,9 +6605,11 @@ test('the last retained pop and coverage survive exact filtering in agent and ex
   assert.equal(recent.metrics.droppedComparisons, 3);
   assert.equal(recent.diagnostics.copyChecks, 5);
   assert.equal(recent.diagnostics.unalignedChecks, 2);
+  assert.equal(recent.diagnostics.visibleCopyChecks, 1);
   assert.equal(recent.popEvents.length, 32);
   const single = await (await callApi(worker, env, '/api/episodes/' + ids[0] + '?format=md')).text();
   const copy = single.split('\n').find(line => line.includes('clocks-copies') && line.includes('gained=1'));
+  assert.match(single, /Aligned comparisons with a visible copy\*\* · 1/);
   assert.ok(copy && copy.includes('lost=0') && copy.includes('px=24.5'));
   for (const [key, value] of Object.entries(gain)) assert.equal(recent.popEvents.at(-1)[key], value, key);
   for (const path of ['/agent.md' + query, '/api/export' + query + '&format=md']) {
@@ -6609,6 +6618,7 @@ test('the last retained pop and coverage survive exact filtering in agent and ex
     assert.ok(pops, path);
     assert.match(pops, /32 samples retained/);
     assert.ok(pops.includes('5 copy comparisons (2 unaligned)'));
+    assert.ok(pops.includes('aligned comparisons with a visible copy · 1'));
     assert.match(pops, /blankFrames=1, 7 blank probes, 3 comparisons dropped/);
     const line = pops.split('\n').find(s => s.includes('+900ms clocks-copies'));
     assert.ok(line, path);

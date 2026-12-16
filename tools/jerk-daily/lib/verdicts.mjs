@@ -192,6 +192,8 @@ export function dayVerdicts(date, notes, episodes, config) {
 const linkedReading = row => row.readings && count(row.episodeId) > 0 && /^[0-9a-f]{7,40}$/.test(row.build);
 export function cleanWithReading(row) {
   if (row.expected !== false || !linkedReading(row)) return false;
+  if (row.meter === 'pops' && row.figure)
+    return row.figure.alerts > 0 || (row.figure.compared === true && row.figure.incomplete === false);
   const value = row.meter === 'skips' && row.playSkips ? row.playSkips.eligible : row.readings[row.meter];
   return row.meter === 'blur' ? ['sharp', 'soft', 'blurry'].includes(value) : count(value) !== null;
 }

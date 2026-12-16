@@ -117,6 +117,7 @@ export function createFidelityTracker({
   let regionPpt = null, peakRegionPpt = {};
   let reportedDrops = 0;
   let copyChecks = 0, unalignedChecks = 0, reportedCopies = 0, reportedUnaligned = 0;
+  let visibleCopyChecks = 0, reportedVisibleCopies = 0;
   let layoutChecks = 0, figureChecks = 0, reportedLayouts = 0, reportedFigures = 0;
   let patternFits = 0, surfaceFits = 0, reportedPatternFits = 0, reportedSurfaceFits = 0;
   let aliasWindow = 0, aliasQueued = 0, aliasChecks = 0, aliasRisks = 0;
@@ -169,6 +170,7 @@ export function createFidelityTracker({
     reportedDrops = glPipe.getDroppedComparisons();
     reportedCopies = copyChecks;
     reportedUnaligned = unalignedChecks;
+    reportedVisibleCopies = visibleCopyChecks;
     reportedLayouts = layoutChecks;
     reportedFigures = figureChecks;
     reportedPatternFits = patternFits;
@@ -1383,6 +1385,7 @@ export function createFidelityTracker({
       ...(cutBands && { cutBands: { ...cutBands } }),
       copyChecks: copyChecks - (options?.episode ? reportedCopies : 0),
       unalignedChecks: unalignedChecks - (options?.episode ? reportedUnaligned : 0),
+      visibleCopyChecks: visibleCopyChecks - (options?.episode ? reportedVisibleCopies : 0),
       layoutChecks: layoutChecks - (options?.episode ? reportedLayouts : 0),
       figureChecks: figureChecks - (options?.episode ? reportedFigures : 0),
       patternViewportFits: patternFits - (options?.episode ? reportedPatternFits : 0),
@@ -1422,7 +1425,11 @@ export function createFidelityTracker({
         if (pane === 'pattern') patternFits++;
         if (pane === 'surface') surfaceFits++;
       },
-      noteCopyCheck(aligned) { copyChecks++; if (!aligned) unalignedChecks++; },
+      noteCopyCheck(aligned, eligible) {
+        copyChecks++;
+        if (!aligned) unalignedChecks++;
+        else if (eligible) visibleCopyChecks++;
+      },
       noteLayoutCheck(checked) { layoutChecks++; figureChecks += checked; },
       noteTransition, recordAnomaly, suppress, injectPop, reset, resetMetrics, resetReportWindow, resetImageWindow, dispose: () => glPipe.detachGL(), get,
     };

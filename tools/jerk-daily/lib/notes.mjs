@@ -1538,7 +1538,7 @@ export function figureReading(e) {
 }
 
 export function figureCompared(e) {
-  return e.copyChecks > e.unalignedChecks || e.figureChecks > 0;
+  return e.visibleCopyChecks > 0 || e.figureChecks > 0;
 }
 
 // The overall pop meter includes color, quality and many other changes.
@@ -1556,6 +1556,9 @@ export function figureComparisons(e) {
   if (e.copyChecks != null) parts.push(e.copyChecks
     ? `${e.copyChecks - e.unalignedChecks}/${e.copyChecks} copy comparisons aligned`
     : 'no new copy comparison');
+  if (e.copyChecks > e.unalignedChecks) parts.push(e.visibleCopyChecks == null
+    ? 'visible copy coverage unknown'
+    : `${e.visibleCopyChecks} with a visible copy checked`);
   if (e.layoutChecks != null) parts.push(`${plural(e.figureChecks, 'figure check')} across ${plural(e.layoutChecks, 'layout pair')}`);
   return parts.join(' · ') || 'figure coverage unknown';
 }
@@ -2129,7 +2132,9 @@ function playContext(e) {
   const parts = [`Episode ${e.id} had ${plural(e.skips ?? countedOf(e), 'skip')} and ${plural(e.pops ?? 0, 'pop')} in ${plural(e.frames, 'frame')}.`];
   if (e.playBoundary) {
     const { atMs, before } = e.playBoundary;
-    parts.push(`Skip reports placed ${before} before the first recorded Play start at +${atMs} ms and ${e.skips - before} at or after it. Timing alone cannot assign cause.`);
+    parts.push(before == null
+      ? `First recorded Play start at +${atMs} ms. Skip timing relative to that start is unknown.`
+      : `Skip reports placed ${before} before the first recorded Play start at +${atMs} ms and ${e.skips - before} at or after it. Timing alone cannot assign cause.`);
   }
   const startup = describePlayStart(e), previous = readCameraResponse(e);
   if (startup) parts.push(startup + '.');
@@ -3113,7 +3118,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
-      ...(devKey === 'ipad' && (active(best) || (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
+      ...(devKey === 'ipad' && (active(best) || c.settled.some(k => settledFor(best, c, k)) ||
+        (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
         ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),
       ...((surfaceOf(best) || best.fullPattern || best.visiblePanes) && best.mode && { mode: best.mode }),

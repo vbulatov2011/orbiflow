@@ -69,7 +69,7 @@ test('the daily figure reading distinguishes a slipped Scrolls layout from the s
     const { full, compact, entry, alerts } = reportDetector(view, ({ tracker, tick }) => {
       const layout = movingLayout(viewport, view.chart, {
         tick,
-        copyCheck: aligned => tracker.noteCopyCheck(aligned),
+        copyCheck: (aligned, eligible) => tracker.noteCopyCheck(aligned, eligible),
         layoutCheck: checked => tracker.noteLayoutCheck(checked),
         pop(d) {
           if (d.kind === 'local-figure-pop') tracker.noteLocalFigurePop({ ...d, source: view.print });

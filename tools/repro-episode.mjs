@@ -309,7 +309,7 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
         if (Number.isSafeInteger(data?.[k])) fields.push(`${data[k]} ${name}`);
       }
       if (data?.copyChecks || (data?.copyChecks === 0 && usesClockCopies(ep?.print))) {
-        fields.push(`${data.copyChecks} copy comparisons (${data.unalignedChecks ?? '?'} unaligned)`);
+        fields.push(`${data.copyChecks} copy comparisons (${data.unalignedChecks ?? '?'} unaligned), ${data.visibleCopyChecks ?? 'unknown'} with visible copies`);
         if (data.layoutChecks != null) fields.push(`${data.layoutChecks} layout pairs, ${data.figureChecks} figure checks`);
       }
       if (data?.surfaceAliasQueued != null) {

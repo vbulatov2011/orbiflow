@@ -711,8 +711,8 @@ export function createClocksView(deps) {
             return o;
           };
           let gone = 0, most = 0, looked = 0;
-          const seenAt = (c) => {
-            const st = C.put(T, c.p, w3);
+          const seenAt = (p) => {
+            const st = C.put(T, p, w3);
             if (st !== 1) return 0;
             const px = set.r * w3[2];
             return px >= AUDIT_PX && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H ? px : 0;
@@ -732,22 +732,27 @@ export function createClocksView(deps) {
             return false;
           };
           for (const c of list) {
-            const px = seenAt(c);
+            const px = seenAt(c.p);
             if (!(px > least)) continue;
             looked++;
             if (!hasMatch(was.list, sameFrame ? c.p : carriedInto(there, c.p, auditQScratch), c.e)) { gone++; most = Math.max(most, px); }
           }
           const gained = gone;
+          // An empty walk can align without checking a single visible copy.
+          // If the last copy disappears, only the previous walk supplies one.
+          let eligible = looked > 0;
           // (and those of the last walk that would be seen now: where each stands in this walk's frame)
           for (const c of was.list) {
             const p = sameFrame ? c.p : carriedInto(here, c.p, auditQScratch);
-            const st = C.put(T, p, w3), px = set.r * w3[2];
-            if (st === 1 && px >= AUDIT_PX && px > least && w3[0] > 0 && w3[0] < W && w3[1] > 0 && w3[1] < H && !hasMatch(list, p, c.e)) { gone++; most = Math.max(most, px); }
+            const px = seenAt(p);
+            if (!(px > least)) continue;
+            eligible = true;
+            if (!hasMatch(list, p, c.e)) { gone++; most = Math.max(most, px); }
           }
           // Many unmatched copies suggest a failed alignment. Count that gap in
           // coverage separately, without claiming every copy on screen jumped.
           const aligned = gone <= Math.max(6, 0.3 * looked);
-          if (!rehearsing) deps.copyCheck?.(aligned);
+          if (!rehearsing) deps.copyCheck?.(aligned, eligible);
           if (!aligned) lost++;
           else if (gone) {
             const change = { copies: gone, gained, lost: gone - gained, px: +most.toFixed(1) };

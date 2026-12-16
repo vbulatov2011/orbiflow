@@ -190,13 +190,14 @@ test('copy changes keep size and direction, and failed alignment is a coverage g
   for (const print of ['scrolls', 'clocks']) {
     const { logger, tracker, tick } = visit({ print });
     const change = { abrupt: true, source: print, copies: 3, gained: 0, lost: 3, px: 12.625 };
-    tracker.noteCopyCheck(false);
-    tracker.noteCopyCheck(true);
+    tracker.noteCopyCheck(false, true);
+    tracker.noteCopyCheck(true, false);
+    tracker.noteCopyCheck(true, true);
     tracker.noteTransition(print + '-copies', { ...change, t: tick() });
     tracker.suppress(60);
     tracker.noteTransition(print + '-copies', { ...change, gained: 3, lost: 0, t: tick() });
     const ep = throughCollector(logger.flush('copies'));
-    assert.deepEqual([ep.pops, ep.diagnostics.copyChecks, ep.diagnostics.unalignedChecks], [1, 2, 1]);
+    assert.deepEqual([ep.pops, ep.diagnostics.copyChecks, ep.diagnostics.unalignedChecks, ep.diagnostics.visibleCopyChecks], [1, 3, 1, 1]);
     const fields = p => [p.kind, p.px, p.copies, p.gained, p.lost];
     assert.deepEqual(fields(ep.popEvents[0]), [print + '-copies', 12.625, 3, 0, 3]);
     assert.deepEqual(fields(ep.nearMissPops[0]), [print + '-copies', 12.625, 3, 3, 0]);
@@ -204,6 +205,7 @@ test('copy changes keep size and direction, and failed alignment is a coverage g
     const fresh = throughCollector(logger.flush('later'));
     assert.equal(fresh.pops, 0);
     assert.equal(fresh.diagnostics.copyChecks, 0);
+    assert.equal(fresh.diagnostics.visibleCopyChecks, 0);
     tracker.noteLayoutCheck(0);
     tracker.noteLayoutCheck(21);
     tracker.recordAnomaly('shown-freeze', { t: tick(2000) });

@@ -56,6 +56,20 @@ export function viewportClips(raw) {
   return clips;
 }
 
+export function clipDetails(clips) {
+  const details = new Set();
+  for (const c of clips ?? []) {
+    const fields = [
+      ['surface', 'pattern'].includes(c.pane) && c.pane,
+      ['left', 'right', 'top', 'bottom'].includes(c.edge) && c.edge,
+      ['overflow', 'gap'].includes(c.direction) && c.direction,
+      Number.isFinite(c.offsetPx) && c.offsetPx >= 0 && c.offsetPx + ' CSS px',
+    ].filter(Boolean);
+    if (fields.length) details.add(fields.join(' '));
+  }
+  return [...details].join(' · ');
+}
+
 // vp describes the recording, typically its first measurement. A clip
 // carries the actual CSS box when it fired, possibly after a resize.
 function viewportSize(e, clip) {
@@ -84,6 +98,10 @@ export function viewportReading(original, e, matches, fits, other = false) {
     const separate = e !== original && (!size || size !== wanted || hostChanged || frameChanged);
     if (separate !== other) continue;
     const parts = [clip ? 'clipping reported for this pane' : 'successful CSS fit checks at sampled instants · ' + fits];
+    if (clip) {
+      const detail = clipDetails([clip]);
+      if (detail) parts.push(detail);
+    }
     parts.push(size ? (clip?.viewportW ? 'at warning ' : 'episode viewport ') + size + ' CSS px' : 'viewport size unknown');
     const pane = cssSize(clip?.paneW, clip?.paneH);
     if (pane) parts.push('pane ' + pane + ' CSS px');

@@ -1,5 +1,6 @@
 // Visual evidence has its own denominator. A skipped frame, a pop or a
 // spoken note is not required. Only replay-safe fields enter the page.
+import { clipDetails } from './viewport-clips.mjs';
 import { dayBounds } from './day.mjs';
 import { pageOfEpisode, primaryPage, splitOf } from './pages.mjs';
 import { countedSkips } from './telemetry.mjs';
@@ -74,20 +75,6 @@ function popEvidence(e, kinds, details) {
     kinds.add(key);
     details.set(key, [details.get(key), name + ' ×' + n].filter(Boolean).join(' · '));
   }
-}
-
-function clipDetails(clips) {
-  const details = new Set();
-  for (const c of clips ?? []) {
-    const fields = [
-      ['surface', 'pattern'].includes(c.pane) && c.pane,
-      ['left', 'right', 'top', 'bottom'].includes(c.edge) && c.edge,
-      ['overflow', 'gap'].includes(c.direction) && c.direction,
-      Number.isFinite(c.offsetPx) && c.offsetPx >= 0 && c.offsetPx + ' CSS px',
-    ].filter(Boolean);
-    if (fields.length) details.add(fields.join(' '));
-  }
-  return [...details].join(' · ');
 }
 
 function signals(e) {

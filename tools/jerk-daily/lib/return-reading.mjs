@@ -23,7 +23,7 @@ import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { generatorReading } from './generator-marks.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 import { LIFECYCLE_JERK_ANOMALIES } from './baselines.mjs';
-import { describeProbe, slimPresentation, timingEvidence } from './presentation.mjs';
+import { describeProbe, slimPresentation, sustainedLatency, timingEvidence } from './presentation.mjs';
 import { tcParse } from '../../../src/tc-store.js';
 
 export const HANDLE_CHECK = 'handle outline measurement';
@@ -376,7 +376,7 @@ function* probesFor(n, original, gesture) {
       if (e.playHold) parts.push(`longest measured camera hold ${e.playHold.durationMs} ms`);
       const signal = parts.length > 0;
       const b = e.playBoundary;
-      if (b) parts.push(`${b.before} ${b.before === 1 ? 'skip' : 'skips'} before the first recorded Play start, ${e.skips - b.before} at or after it`);
+      if (b?.before != null) parts.push(`${b.before} ${b.before === 1 ? 'skip' : 'skips'} before the first recorded Play start, ${e.skips - b.before} at or after it`);
       if (parts.length) return { detail: parts.join(' · '), signal };
     },
   };
@@ -441,6 +441,7 @@ function* probesFor(n, original, gesture) {
       if (p?.pairs > 0) return {
         detail: timingEvidence(p, { forReturn: true }),
         signal: p.held > 0 || p.lost > 0,
+        latencyMs: sustainedLatency(p),
       };
     },
   };
@@ -499,15 +500,15 @@ function* probesFor(n, original, gesture) {
 export function returnMeasurement(n, original, returns, gesture) {
   // Preserve the original single-reading shape for saved days. Each
   // additional question has its own sample, warning and comparison.
-  const [first, ...also] = Array.from(probesFor(n, original, gesture), p => selectReading(p, returns, gesture)).filter(Boolean);
+  const [first, ...also] = Array.from(probesFor(n, original, gesture)).flatMap(p => selectReadings(p, returns, gesture));
   if (!first) return null;
   return also.length ? { ...first, also } : first;
 }
 
-function selectReading(probe, returns, gesture) {
+function selectReadings(probe, returns, gesture) {
   // A quieter visit is useful context. It cannot replace an observed
   // warning, even if the warning came with high or unknown CPU pressure.
-  let signal, sample, responseOnly, peak;
+  let signal, sample, responseOnly, peak, delayed;
   for (const e of returns) {
     if (e.id == null || !visibleReading(e) || (!(e.frames > 0) && !(probe.settled && e.frames === 0)) || e.surfaceMixed) continue;
     // A submission may outlive its input. Keep its own episode and CPU
@@ -528,18 +529,27 @@ function selectReading(probe, returns, gesture) {
     // Keep the ordinary comparison and the longest observed wait for
     // this specific measurement. Duration alone never creates a warning.
     const wait = probe.wait?.(e);
-    const candidate = { row, ms: Number.isFinite(wait) && wait > 0 ? wait : 0 };
+    const candidate = { row, ms: Number.isFinite(wait) && wait > 0 ? wait : 0, latencyMs: reading.latencyMs };
     if (candidate.ms > (peak?.ms ?? 0)) peak = candidate;
+    // A slow median can occur with perfectly regular presentation.
+    // Keep it independent of held or co-presented pairs and their peaks.
+    const slow = reading.latencyMs >= 50;
+    if (slow && (!delayed || reading.latencyMs > delayed.latencyMs)) delayed = candidate;
     if (reading.signal) {
       if (!signal || (signal.row.load !== 'lower' && load === 'lower')) signal = candidate;
       if (!probe.wait && load === 'lower') break;
-    } else if (!sample || (sample.row.load !== 'lower' && load === 'lower')) sample = candidate;
+    } else if (!slow && (!sample || (sample.row.load !== 'lower' && load === 'lower'))) sample = candidate;
   }
-  if (probe.optional && !signal && !sample) return null;
-  const selected = signal ?? sample;
-  const comparison = signal && signal.row.load !== 'lower' && sample?.row.load === 'lower' ? sample : null;
+  // A jitter report can have a measured response without a new drag.
+  // Keep that receipt separate even when the drag check is optional.
+  const selected = signal ?? delayed ?? sample;
+  if (probe.optional && !selected && !responseOnly) return [];
+  const comparison = selected?.row.load !== 'lower' && sample?.row.load === 'lower' ? sample : null;
   const longer = peak && peak.ms > Math.max(selected.ms, comparison?.ms ?? 0);
-  return { label: probe.label, episodeId: null, ...selected?.row, ...(comparison && { comparison: comparison.row }),
+  const result = { label: probe.label, episodeId: null, ...selected?.row, ...(comparison && { comparison: comparison.row }),
     ...(longer && { longestWait: peak.row }),
     ...(responseOnly && { responseOnly }) };
+  if (delayed && delayed !== selected && !(longer && delayed === peak))
+    return [result, { label: 'delayed browser presentation', ...delayed.row }];
+  return [result];
 }

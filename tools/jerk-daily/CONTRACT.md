@@ -120,7 +120,8 @@ disk, not from the worker, whose daily read budget other sessions share.
     Play start (`atMs`) and the number of skip units reported strictly before it (`before`).
     New recordings include `total` and count the full window before sampling either list.
     Only use the split if the total agrees with the episode and the time and counts are valid.
-    A null `before` means the page could not account for every group. Never infer it from the
+    A null `before` means the page could not account for every group. Keep the known
+    start and null split through compact reads and repeated imports. Never infer it from the
     remaining detail. For older recordings, require complete trace and skip rows, usable
     timestamps and charges summing to the recorded skip total. Timing alone cannot assign a cause.
 - `viewKey(ep) -> string`: `"<sig> · <print> · <chart>"`, missing parts left out (`"23∞ · chain · disc"`).
@@ -393,10 +394,19 @@ ViewAgg: `{view, frames, perDevice: {<devKey>: {episodes, frames, skips, per1k, 
 - For a viewport report, compare the CSS size at the event, falling back to
   episode size when the event has no dimensions. Keep another host, embedding,
   unknown window or size change separate. A fit is sampled evidence for the
-  recorded viewport, never proof of a permanent fix.
+  recorded viewport, never proof of a permanent fix. Keep the reported edge,
+  direction and CSS offset in the comparison when available. A matching
+  settled reading can identify the iPad model even if no frame was drawn.
+  It cannot prove a gesture.
 - Play startup measures input to the first changed camera submission. A
   response carried from an earlier recording has a separate reading. Neither
   measures screen presentation or replaces camera hold or skip timing.
+- Keep a mouse, touch or pen response measured after the input window
+  separate even if the later recording contains no new movement. For
+  paired browser timestamps, retain the highest median delay of at least
+  50 ms across recordings with three or more latency samples. A repeat,
+  a loss and a sustained delay can occur independently. Preserve the
+  lower-pressure comparison when available.
 - `typedReports(markdown, date, config)` reads only [marked reports](README.md#typed-reports)
   from the same snapshot of `origin/main:REQUESTS.md` used for links.
   The daily window starts at 03:00 Pacific. The report carries
@@ -466,7 +476,9 @@ An event also reported as an anomaly contributes only once.
 A missing figure alert says nothing about how many figures were compared.
 Keep the coverage counters and any omitted alerts or pops visible on the
 original and on later visits. A return needs a matching alert, an aligned
-copy comparison or a completed figure check. Omitted details alone cannot
+copy comparison with at least one eligible visible centre in either
+direction (`visibleCopyChecks`), or a completed figure check. Treat
+older aligned walks as unknown coverage. Omitted details alone cannot
 make a return measured. A different kind of pop cannot establish figure loss.
 
 **Nearby only.** After an exact view lookup fails, an optional `nearbyEpisode`

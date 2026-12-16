@@ -2252,7 +2252,7 @@ clocksView = createClocksView({
   rawToPiece: picToPieceRaw, foldedToPiece: scrollToPiece,
   dark: isDark,
   // (a copy that came or went at once is a pop, and the page's meter counts it; the larger the copy, the worse)
-  copyCheck: aligned => fidelity?.noteCopyCheck(aligned),
+  copyCheck: (aligned, eligible) => fidelity?.noteCopyCheck(aligned, eligible),
   layoutCheck: checked => fidelity?.noteLayoutCheck(checked),
   pop: (d) => {
     if (d.kind === 'local-figure-pop') fidelity?.noteLocalFigurePop({ ...d, source: print.kind });
