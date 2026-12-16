@@ -31,7 +31,7 @@ import { icosphere, add, scale, dot, cross, norm, mirrorCol, sectorTable, emitCr
 import { CUSP_FADE, cuspHalf, cuspLeft, cuspTint } from './open-end.js';
 import { cornerFeats, cornerSpots, funnelSpots } from './rim.js';
 import { emitModel } from './gl3-model.js';
-import { createPrintPass, emitPrintedHull, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
+import { createPrintPass, emitPrintedHull, printedHullCamera, PRINTED_VERTEX, PRINTED_FRAGMENT } from './gl3-printed.js';
 import { buildCatmull5TapGLSL } from './fluid-shaders-common.js';
 import { ROLL_VERTEX, setRollUniforms } from './torus-unfold.js';
 import { hiddenBehind } from './vendor/zipper/render3d.js';
@@ -874,8 +874,12 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   let target = [0, 0, 0], radius = 2, goal = { c: [0, 0, 0], r: 2 }, dirty = true;
   let rectLeft = 0, rectTop = 0, rectW = 2, rectH = 2, openW = 2, shiftX = 0, sizeDirty = true, rectDirty = true;
   let meshDirty = true, cachedBallDraws = [], cachedBeads = [];
-  let tileDirty = false, torusUnfold = null, printPass = null;
+  let tileDirty = false, torusUnfold = null, printPass = null, printMotion = null;
   const foldedPrint = frame => frame?.t === 1 && !frame.tile ? frame.shape : undefined;
+  // A fully open printed sheet and all of its tiles use screen coordinates.
+  // The eye still turns for the journey back, without moving these pixels.
+  const screenFixed = () => !!torusUnfold?.shape && torusUnfold.shape.id === S.pose?.model &&
+    (torusUnfold.t === 0 || torusUnfold.tile > 0);
   S.setTorusUnfold = (journey) => {
     if (!journey && !torusUnfold) return;
     if (foldedPrint(journey) !== foldedPrint(torusUnfold)) meshDirty = true;
@@ -1581,9 +1585,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       gl.uniformMatrix4fv(pr.u.uVP, false, c.VP); gl.uniform3fv(pr.u.uEye, c.eye); gl.uniform3fv(pr.u.uLight, _scratchLight);
       if (first) { gl.uniform3fv(pr.u.uFront, th.front); gl.uniform3fv(pr.u.uBack, th.back); }
     };
+    printMotion = null;
     if (torusUnfold?.shape && torusUnfold.shape.id === S.pose.model) {
       printPass ??= createPrintPass(gl, compile(GLSL_HEAD + PRINTED_VERTEX, patchFragment(true)), TORUS_UNIT);
-      printPass(torusUnfold, c, rectW, rectH, common, openW);
+      printMotion = printPass(torusUnfold, c, rectW, rectH, common, openW);
       return;
     }
     // the balls
@@ -1656,7 +1661,21 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
   // Save the cameras actually painted. Interpolation scratch is reused
   // during the exposure, so replaying it later can give a different path.
   const exposureVP = Array.from({ length: MOST }, () => new Float32Array(16));
-  function drawHullScene(usePosePrev, u) {
+  function drawHullScene(end, start, clear, scale, small, usePosePrev = false) {
+    const u = blur.prog.u;
+    if (printMotion) {
+      // The camera-dependent alignment changes within each segment.
+      // Keep the mesh at its painted Unfold time for both endpoints.
+      end = printedHullCamera(printMotion.frame, end, printMotion.to);
+      start = printedHullCamera(printMotion.frame, start, printMotion.from);
+    }
+    if (small) blur.hullSmall(end, start.VP, clear, scale);
+    else blur.hull(end, start.VP, usePosePrev && !printMotion, clear, scale);
+    if (printMotion) {
+      gl.uniform4f(u.uBall, 0, 0, 0, 0);
+      printMotion.draw();
+      return;
+    }
     drawHullSpheres(hullMesh, cachedBallDraws, prevBalls, true, usePosePrev, u);
     if (pi > 0) { gl.uniform4f(u.uBall, 0, 0, 0, 0); gl.bindVertexArray(pvao); gl.drawElements(gl.TRIANGLES, pi, gl.UNSIGNED_INT, 0); }
     drawHullSpheres(beadMesh, cachedBeads, prevBeads, false, usePosePrev, u);
@@ -1668,7 +1687,6 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const sq = start.q, cq = cam.q;
       const dotQ = sq && cq ? Math.min(1, Math.abs(sq[0] * cq[0] + sq[1] * cq[1] + sq[2] * cq[2] + sq[3] * cq[3])) : 1;
       const parts = momentHullParts(K, 2 * Math.acos(dotQ));
-      const u = blur.prog.u;
       if (perfHooks) perfHooks.startSpan(spanDraw);
       try {
         let segA = start;
@@ -1679,13 +1697,10 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
           paint(moment, true, k === 0);
           blur.resolve();
           if (parts === 2) {
-            blur.hullSmall(moment, segA.VP, true, 2);
-            drawHullScene(false, u);
-            blur.hullSmall(segB, moment.VP, false, 2);
-            drawHullScene(false, u);
+            drawHullScene(moment, segA, true, 2, true);
+            drawHullScene(segB, moment, false, 2, true);
           } else {
-            blur.hullSmall(segB, segA.VP, true, 1);
-            drawHullScene(false, u);
+            drawHullScene(segB, segA, true, 1, true);
           }
           gl.bindVertexArray(null);
           blur.gatherMoment(taps, k);
@@ -1718,10 +1733,8 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
       const sq = start.q, cq = cam.q;
       const dotQ = sq && cq ? Math.min(1, Math.abs(sq[0] * cq[0] + sq[1] * cq[1] + sq[2] * cq[2] + sq[3] * cq[3])) : 1;
       const segs = hullSegmentCount(K, 2 * Math.acos(dotQ), usePosePrev);
-      const u = blur.prog.u;
       if (segs <= 1) {
-        blur.hull(cam, start.VP, usePosePrev, true, 1);
-        drawHullScene(usePosePrev, u);
+        drawHullScene(cam, start, true, 1, false, usePosePrev);
         gl.bindVertexArray(null);
         blur.gather(taps, K, small, K);
       } else {
@@ -1731,8 +1744,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
         let prev = start;
         for (let m = 0; m < segs; m++) {
           const next = m === segs - 1 ? cam : eyeBetween(start, cam, (m + 1) / segs, cam.P, (m & 1) ? _camSeg1 : _camSeg0);
-          blur.hull(next, prev.VP, false, m === 0, stepScale);
-          drawHullScene(false, u);
+          drawHullScene(next, prev, m === 0, stepScale, false);
           prev = next;
         }
         gl.bindVertexArray(null);
@@ -1747,7 +1759,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
    * in how many moments and taps, and were the moments drawn small (small; size: how small). most, fine: what the
    * guard on late frames allows now (the most moments; is a slow turn drawn as fine as the canvas).
    */
-  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, travel: lastFar, moments: lastK, taps: lastTaps,
+  S.blurInfo = () => ({ ok: blur.ok, many: blur.many, blurActive: smeared, screenFixed: screenFixed(), travel: lastFar, moments: lastK, taps: lastTaps,
     steps: lastSteps, samples: lastSamples, small: lastSmall, size: [blur.mw, blur.mh], most: guard.most, fine: guard.fine, away: guard.away, shutter: pacer.getConfig().shutter, draws, smears });
   // Call just after drawing. Only a camera turn with four or more
   // moments can leave the repeated outline this probe can identify.
@@ -1909,7 +1921,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     if (warm && hadMesh && !isThumb && !moving && !isAnim()) {
       setTimeout(() => { if (warm && !dirty && !moving && !isAnim() && S.pose && Math.min(rectW, rectH) >= 350) request(); }, 180);
     }
-    if (!blur.ok || warming) start = null;
+    if (!blur.ok || warming || screenFixed()) start = null;
     else if (probe) { coarse = false; start = matrices(viewOf(probe.az, probe.el, probe.roll || 0), (cam.dist * zoom) / clampZoom(probe.zoom), cam.tg, cam.P, _camStart); far = travel(cam, start); if (far < SMEAR_MIN) start = null; }
     else if (canStartBlur) {
       const fT = pacer.frameMs() / 1000;
@@ -1958,7 +1970,7 @@ export function createStage3(canvas, labelLayer, { onTap = () => {}, onChange = 
     // Each picture is sampled over its own fraction of the exposure. With
     // no geometry in the motion pass the gather can only repeat that picture.
     lastSteps = start ? steps : 0;
-    lastSamples = lastK * (pi || cachedBallDraws.length || cachedBeads.length ? taps : 1);
+    lastSamples = lastK * (printMotion || pi || cachedBallDraws.length || cachedBeads.length ? taps : 1);
     const tLabel0 = performance.now();
     S.times.drawMs = tLabel0 - tDraw0;
     if (perfHooks) perfHooks.startSpan(spanLabels);

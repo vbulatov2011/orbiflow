@@ -21296,3 +21296,22 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. 221 focused unit passes. Four browser sections passed across the batch. Repeated the 117 relevant units and six disc browser checks after the loop change. No full gate, physical mobile or Safari. Comparable live hand gestures are still needed.
 
 **Waiting for his look** · M5 Chrome, zoom [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&z=1.29) and [3333 Klein](https://yaroslavvb.github.io/orbiflow/#k=3333&chart=klein&print=jets&z=1.29).
+
+## Wed 16 Dec 2026 · Hub #267 · Camera turns partway through printed Unfold
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Live Pixel 10 Jets turns on oo in 1e335d3 (25622–25623) logged 87 flagged frames among 126 moving ones. The 419 frames also contained 10 skips and two pops (23.87 and 4.77 per thousand). The shutter was on but the retained events had three samples per step across two steps. Their starting links say Unfold 0. The adjacent drag reached 0.437. Reopening 0 alone gave 72 samples, then moving partway gave just six. The links do not identify the exact position at each flagged frame.
+
+**Change.** Between the closed shape and the flat sheet, the colour pass was drawing the opening mesh but the motion pass had no triangles. It now reuses the colour pass's vertex buffers, including the current Unfold shape. The camera endpoints are projected in that mesh's coordinates, applying the same alignment and flattening as the colour pass. Once the sheet is flat, rotating the saved eye has no effect on the displayed pixels. Draw the tiles once per frame and leave that hidden movement out of camera telemetry.
+
+- Principle 0. Swept the printed double torus and cylinder across opening, flattening, tiling and returning to a partly folded shape. Kept o and 3333 as controls. The exposure covers the camera turn at the current fold position. It does not interpolate a changing mesh between frames.
+- Principle 2. Checked real pointer handlers and synthetic touch events. The saved camera can still turn and reappear on folding back.
+- Principle 3. At the phone size, a fast diagonal turn went from six samples to 186 on three partly open views. Compared with 24 independent sharp pictures, mean absolute visible RGB error in units of 1/255 went from 0.44 to 0.37 on oo at 0.1. It stayed near 0.12 on oo at 0.437 and 0.46 on the cylinder. No broad image-quality improvement is inferred from the count alone.
+- Principle 4. Checked clip coordinates and projected normals at four stages and two views on each shape, including a shifted phone viewport.
+- Principle 7. A given turn has the same camera path under pointer input and explicit exposure. The folded mesh and the tile placements are unchanged.
+- Principle 8. Reused uploaded positions, normals and indices. Partly open shapes now incur extra geometry draws. The flat phase uses a single sharp draw in place of six camera samples. Device cost awaits live use.
+- Principle 10. On both shapes at 0.5, 0.6 and 0.95, changing only the eye changed zero pixels with time frozen. Four touch moves counted three false warnings per case before and zero after. Back at 0.1 all four moves were measured with 72 samples per exposure.
+- Principle 11. 101 focused unit checks and 15 browser checks passed on the mini. Chromium at his screen sizes. No physical mobile, Safari or full gate. Compare later Pixel 10 turns with the same phase and print.
+
+**Waiting for his look** · Pixel 10, turn the [partly open double torus](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=jets&eye=-0.404_0.585_1_-0.029&sv=double&tab=surface&unf=0.1) or [cylinder](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&sv=cylinder&tab=surface&unf=0.25).

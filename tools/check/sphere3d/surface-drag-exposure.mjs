@@ -1,3 +1,4 @@
+import { stepped } from '../helpers/stepped.mjs';
 import { contextOf, pick } from '../../lib/devices.mjs';
 import { section, openBare, rest, ok } from '../harness.mjs';
 
@@ -7,11 +8,14 @@ section('Surface drag follows the full camera arc on printed and ordinary figure
   const views = [
     ['o', 'k=o&e=1.41421_0&sv=torus&eye=0.962_-1.174_1_2.701&unf=0', 'torus'],
     ['oo', 'k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&sv=double&eye=2.592_-0.557_1_2.757', 'double'],
+    ['oo opening', 'k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&sv=double&eye=-0.404_0.585_1_-0.029&unf=0.1', 'double', 0.1],
+    ['oo flattening', 'k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&sv=double&eye=-0.404_0.585_1_-0.029&unf=0.437', 'double', 0.437],
     ['**', 'k=**&e=2&sv=cylinder', 'cylinder'],
+    ['** opening', 'k=**&e=2&sv=cylinder&unf=0.25', 'cylinder', 0.25],
     ['3333', 'k=3333&p=01a.a23&c=2.63392_0_0'],
   ];
-  for (const [sig, hash, model] of views) {
-    const { ctx, page } = await openBare(contextOf(pick(sig === '**' ? 'pixel-10' : 'laptop')[0]), hash + '&tab=surface&print=jets');
+  for (const [sig, hash, model, at] of views) {
+    const { ctx, page } = await openBare(contextOf(pick(at || sig === '**' ? 'pixel-10' : 'laptop')[0]), hash + '&tab=surface&print=jets');
     try {
       await page.waitForFunction(() => !!window.orbiflow?.stage?.pose);
       await rest(page);
@@ -60,13 +64,65 @@ section('Surface drag follows the full camera arc on printed and ordinary figure
             n++;
           }
         }
-        return { model: S.pose.model, n, diff: diff/n, error: error/n, info };
+        return { model: S.pose.model, j: window.orbiflow.unfold.state().j, n, diff: diff/n, error: error/n, info };
       });
       const { moments, taps, samples, steps } = result.info;
-      ok((!model || result.model === model) && result.n > 5000 && moments >= 4 && steps === 1 &&
+      ok((!model || result.model === model) && (!at || Math.abs(at - result.j) < 1e-5) &&
+          result.n > 5000 && moments >= 4 && steps === 1 &&
           taps >= 8 && samples === moments * taps && result.diff < 0.5 && result.error < 3,
         sig + ' follows the same path under a drag and explicit exposure',
         JSON.stringify(result));
     } finally { await ctx.close(); }
   }
 }, 8);
+
+// The viewer can still turn the saved camera for the return journey. Once
+// flat, the printed mesh no longer follows that camera. Freeze time to verify
+// that the two views have identical pixels, then turn with actual touch events.
+section('Flat printed tiles stay fixed during camera turns', async () => {
+  for (const hash of ['k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&sv=double', 'k=**&e=2&sv=cylinder']) {
+    const { page, ctx } = await stepped(hash + '&tab=surface&print=jets&unf=0.6', 'pixel-10');
+    try {
+      const rows = await page.evaluate(async () => {
+        const f = window.orbiflow, S = f.stage, D = window.__step, c = S.canvas, b = c.getBoundingClientRect();
+        const copy = document.createElement('canvas');
+        copy.width = c.width; copy.height = c.height;
+        const ctx = copy.getContext('2d', { willReadFrequently: true });
+        const grab = view => {
+          S.expose(view);
+          ctx.clearRect(0, 0, c.width, c.height);
+          ctx.drawImage(c, 0, 0);
+          return ctx.getImageData(0, 0, c.width, c.height).data;
+        };
+        const event = (type, j) => c.dispatchEvent(new PointerEvent(type, {
+          pointerId: 81, pointerType: 'touch', isPrimary: true, bubbles: true,
+          buttons: type === 'pointerup' ? 0 : 1, button: 0,
+          clientX: b.left + b.width/2 + 9*j, clientY: b.top + b.height/2 + 12*j,
+        }));
+        const rows = [];
+        for (const j of [0.5, 0.6, 0.95, 0.1]) {
+          f.unfold.to(j);
+          await D.frames(15);
+          const A = { ...S.view }, a = grab(A), b = grab({ ...A, az: A.az + 0.75, el: 0.25 });
+          let changed = 0, visible = 0;
+          for (let i = 0; i < a.length; i += 4) {
+            if (a[i+3]) visible++;
+            if (a[i] !== b[i] || a[i+1] !== b[i+1] || a[i+2] !== b[i+2] || a[i+3] !== b[i+3]) changed++;
+          }
+          await D.frames(3);
+          f.fidelity.reset();
+          await D.frame(() => event('pointerdown', 0));
+          for (let i = 1; i <= 4; ++i) await D.frame(() => event('pointermove', i));
+          const info = S.blurInfo(), g = f.fidelity.get().ghost;
+          rows.push({ j, changed, visible, samples: info.samples, moving: g.movingFrames, flagged: g.ghostFrames });
+          await D.frame(() => event('pointerup', 4));
+        }
+        return rows;
+      });
+      ok(rows.every(r => r.visible > 1000 && (r.j < 0.5
+        ? r.changed > 100 && r.samples > 6 && r.moving > 0
+        : r.changed === 0 && !r.samples && !r.moving && !r.flagged)),
+        hash + ' only the 3D camera-dependent view needs exposure', JSON.stringify(rows));
+    } finally { await ctx.close(); }
+  }
+}, 12);

@@ -382,6 +382,9 @@ export function createPageFidelity(deps) {
     const w = rectFallback?.width > 0 ? rectFallback.width : dimsOf(c3El).w;
     const h = rectFallback?.height > 0 ? rectFallback.height : dimsOf(c3El).h;
     const b3 = stage?.blurInfo?.();
+    // A saved eye can turn behind flat printed tiles. Drop both ends of
+    // that camera interval, including the first frame on the way back.
+    if (b3?.screenFixed) return null;
     return {
       paneKey: 'gl3', q: cam.q.slice(), zoom: Number(cam.zoom) || 1, margin: cam.margin || 1.02,
       w, h, blurActive: !!b3?.blurActive, blurTaps: Number(b3?.taps) || 0,
