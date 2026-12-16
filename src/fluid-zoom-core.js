@@ -789,20 +789,28 @@ export function buildDyeAnchorBlock({
   return `${guardAndSample}
     vec2 r = ${blurRadius};
     vec2 rIn = 0.45 * r, rDiag = 0.70710678 * r;
-    vec4 dyeSmooth = 0.16 * cur
-      + 0.12 * (
+    // The anchor subtracts this average every step. A negative frequency
+    // response feeds ripples back into the dye. Keep more weight at the
+    // centre than on both rings together, for every radius and direction.
+    vec4 dyeSmooth = 0.58 * cur
+      + 0.06 * (
         texture(${smoothTex}, clamp(uv + vec2(rIn.x, 0.0), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv - vec2(rIn.x, 0.0), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv + vec2(0.0, rIn.y), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv - vec2(0.0, rIn.y), 0.0, 1.0))
       )
-      + 0.09 * (
+      + 0.045 * (
         texture(${smoothTex}, clamp(uv + vec2(rDiag.x, rDiag.y), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv + vec2(-rDiag.x, rDiag.y), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv + vec2(rDiag.x, -rDiag.y), 0.0, 1.0)) +
         texture(${smoothTex}, clamp(uv + vec2(-rDiag.x, -rDiag.y), 0.0, 1.0))
       );
-    cur = clamp(cur + (parentCol - dyeSmooth) * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78), vec4(0.0), vec4(1.0));
+    // Across an edge, even a positive blur can ask for a push past the
+    // parent or away from it. Project the correction onto the segment
+    // from this texel to its parent, keeping premultiplied RGBA together.
+    vec4 toward = parentCol - cur;
+    float pull = clamp(dot(parentCol - dyeSmooth, toward) / max(dot(toward, toward), 1e-8), 0.0, 1.0);
+    cur = mix(cur, parentCol, pull * clamp(max(uAnchorRate * uDt, uDyeLock), 0.0, 0.78));
     float edgeDist = min(min(uv.x, 1.0 - uv.x), min(uv.y, 1.0 - uv.y));
     float wEdge = 1.0 - smoothstep(0.0, ${edgeWidth}, edgeDist);
     cur = mix(cur, parentCol, wEdge * ${edgeMix});

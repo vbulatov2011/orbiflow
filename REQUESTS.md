@@ -19941,6 +19941,14 @@ Recording 22903 in macOS Chrome, build 79b71dc, pinch from 0.388 through 0.455 a
 
 10. Measure first. Run `node tools/lib/jet-bands.mjs before.png after.png` on like frames. The supplied image has 84 of 494 profiles with repeated ridges and a longest coherent run of 120 px. Count RGB channels and both axes with smooth, noisy and broken contours as controls. Real vortices can also give ridges, so keep the measurement as evidence, never infer a fault from the count alone.
 
+The zoom simulation compares a neighbourhood average against the parent dye. For some frequencies the old average reversed the sign of an oscillation. Subtracting it amplified the ripple on each step. The centre now weighs more than all eight neighbours together. The correction can approach the parent colour but cannot move away from it or cross it.
+
+- Principle 0. The shared anchor covers flat, hyperbolic and spherical zoom. Check all six shader variants and activate the branches on **, *632, *237 and *532.
+- Principle 7. The GPU probe holds an already matching edge still. The old correction moved it by 8 out of 255.
+- Principle 8. The correction keeps the same eight neighbour reads. No increase in grid size.
+- Principle 10. One step of the actual shader now damps a 34-pixel wave from 64 to 58. It used to grow to 65. In seven early frames of a comparable zoom in guarded laptop Chromium, the worst upper green crop went from 22 profiles over 152 px to one isolated profile. Bilinear display still produced the bands with the old anchor. The precise brush history and timing of the original screenshot cannot be reconstructed.
+- Principle 11. No hardware or Safari run. **Waiting for his look** in [the original macOS Chrome six-phase view](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-1.680952_0.1167876_0&z=2.124).
+
 ## Tue 15 Dec 2026 · n-1215-172220-1 · Hub #251 · Edges of the upper half-plane
 
 <!-- orbiflow-report visual 2026-12-15T17:22:20-08:00 -->

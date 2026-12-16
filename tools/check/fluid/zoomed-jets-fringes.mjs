@@ -1,5 +1,6 @@
 import { GLSL_HEAD, QUAD_VS } from '../../../src/gl-utils.js';
 import { SHADE_FLUID_GLSL } from '../../../src/fluid-shaders-display.js';
+import { buildDyeAnchorBlock } from '../../../src/fluid-zoom-core.js';
 import { QUAD_VS as STATS_VS, STATS_FS } from '../../../src/fidelity-math.js';
 import { contextOf, pick } from '../../lib/devices.mjs';
 import { browser, ok, section } from '../harness.mjs';
@@ -17,7 +18,23 @@ void main() {
   o = shadeFluid(dye, uDark, 1.0, 1.0, 1.0, 1.0, uMag);
 }`;
 
-function compare([vs, fs, statsVs, statsFs]) {
+// Hub #250. The zoom window on ** spanned 4.757 units at 919 screen px
+// per unit. Its 2048 dye texels put a 34 px ripple at a period of 16 texels.
+const anchor = GLSL_HEAD + `
+uniform sampler2D uDye;
+const float uDt = 1.0 / 60.0, uAnchorRate = 0.3, uDyeLock = 0.2, uSeepRate = 0.0, uSeepCap = 0.0;
+out vec4 o;
+void main() {
+  vec2 uTexelSize = 1.0 / vec2(textureSize(uDye, 0)), uv = gl_FragCoord.xy * uTexelSize;
+  vec4 cur = texture(uDye, uv);
+  ${buildDyeAnchorBlock({
+    guardAndSample: 'vec4 parentCol = vec4(cur.r, 128.0 / 255.0, 0.0, 1.0);',
+    blurRadius: '12.288 * uTexelSize',
+  })}
+  o = cur;
+}`;
+
+function compare([vs, fs, statsVs, statsFs, anchorFs]) {
   const w = 64, h = 48;
   const gl = new OffscreenCanvas(w, h).getContext('webgl2', { antialias: false });
   if (!gl) throw new Error('WebGL2 unavailable');
@@ -63,6 +80,22 @@ function compare([vs, fs, statsVs, statsFs]) {
     return { dark, dyeShift, zoomShift, nativeShift, zoomRelief, nativeHighlight };
   });
 
+  // Red is a sharp edge already shared by both grids. Green is a wave
+  // present only in the zoom window. Run one real step of the dye anchor.
+  use(vs, anchorFs);
+  const row = new Uint8Array(4 * w), result = new Uint8Array(row.length);
+  for (let x = 0; x < w; x++) row.set([x < w / 2 ? 64 : 192, Math.round(128 + 64 * Math.cos(Math.PI * x / 8)), 0, 255], x * 4);
+  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, row);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.readPixels(0, 0, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, result);
+  let edge = 0, amplitude = 0;
+  for (let i = 4 * 16; i < 4 * (w - 16); i += 4) {
+    edge = Math.max(edge, Math.abs(result[i] - row[i]));
+    amplitude = Math.max(amplitude, Math.abs(result[i + 1] - 128));
+  }
+
   // The first picture strip in fidelity-gl.js starts at row 260. Keep
   // its RGB samples even when the ridge measurement writes zero alpha.
   const stats = use(statsVs, statsFs), target = gl.createRenderbuffer();
@@ -97,14 +130,16 @@ function compare([vs, fs, statsVs, statsFs]) {
     return { rgbOK, low: Math.min(...alpha), high: Math.max(...alpha) };
   }
   const ridges = ['x', 'y'].map(axis => ({ axis, aligned: pairs(axis, 0), shifted: pairs(axis, 1) }));
-  return { themes, ridges };
+  return { themes, ridges, edge, amplitude };
 }
 
 section('Zoomed Jets fringes stay absent when a smooth edge moves one pixel', async () => {
   const context = await browser.newContext(contextOf(pick('pixel-10')[0]));
   try {
     const page = await context.newPage();
-    const { themes, ridges } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS]);
+    const { themes, ridges, edge, amplitude } = await page.evaluate(compare, [QUAD_VS, ramp, STATS_VS, STATS_FS, anchor]);
+    ok(edge <= 1 && amplitude > 0 && amplitude < 64,
+      'the zoom dye anchor keeps a shared edge still and damps a 34 px ripple', JSON.stringify({ edge, amplitude }));
     for (const result of themes) {
       const theme = result.dark ? 'dark' : 'light', detail = JSON.stringify(result);
       ok(result.dyeShift <= 1 && result.zoomShift <= 1 && result.zoomRelief <= 1,
