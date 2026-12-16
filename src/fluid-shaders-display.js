@@ -611,8 +611,15 @@ vec3 screenToQPic(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
 
 const FOLD_H_DISPLAY_GLSL = SCREEN_TO_QPIC_GLSL + `
 ` + worstWallGLSL('worstWallFast', 'wallCount') + overWallXYGLSL('overWallFast') + `
+uniform float uUhpPeriod;
+vec3 screenToFoldQ(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx) {
+  // Only the base ink repeats. The child window, horizon and lighting
+  // still use the original pixel. Reduce before constructing large q.
+  if (uUhpPeriod > 0.0) pos.x -= uUhpPeriod * round((pos.x - center.x) / uUhpPeriod);
+  return screenToQPic(pos, chart, uhpParam, center, rpx);
+}
 vec3 foldHypQ(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh) {
-  vec3 qPic = screenToQPic(pos, chart, uhpParam, center, rpx);
+  vec3 qPic = screenToFoldQ(pos, chart, uhpParam, center, rpx);
   vec3 q = picToDom * qPic;
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
   for (int step = 0; step < 48; step++) {
@@ -705,7 +712,7 @@ vec4 applyColorSym3(vec4 dye, ivec3 perm) {
   return vec4(uInk[perm.x] * w.x + uInk[perm.y] * w.y + uInk[perm.z] * w.z, dye.a);
 }
 vec3 foldHypQColor(vec2 pos, int chart, vec4 uhpParam, vec2 center, float rpx, mat3 picToDom, int wallCount, int maxFoldSteps, float inradiusCosh, out ivec3 permOut) {
-  vec3 qPic = screenToQPic(pos, chart, uhpParam, center, rpx);
+  vec3 qPic = screenToFoldQ(pos, chart, uhpParam, center, rpx);
   vec3 q = picToDom * qPic;
   q.z = sqrt(1.0 + q.x * q.x + q.y * q.y);
   ivec3 perm = ivec3(uColorPerm0 + 0.5);
@@ -782,7 +789,7 @@ void main() {` + rimSetupH(false, true) + `
   vec4 dye = vec4(0.0);
   if (taps > 1) {
     float ph = tapPhase();
-    vec3 qPic = screenToQPic(pos, uChart, uUhp, uCenter, uRpx);
+    vec3 qPic = screenToFoldQ(pos, uChart, uUhp, uCenter, uRpx);
     vec3 q0 = uPicToDom * qPic;
     q0.z = sqrt(1.0 + q0.x * q0.x + q0.y * q0.y);
     vec3 q = q0;
@@ -846,7 +853,7 @@ void main() {` + rimSetupH(true, true) + `
   vec4 dye = vec4(0.0);
   if (taps > 1) {
     float ph = tapPhase();
-    vec3 qPic = screenToQPic(pos, uChart, uUhp, uCenter, uRpx);
+    vec3 qPic = screenToFoldQ(pos, uChart, uUhp, uCenter, uRpx);
     vec3 q = uPicToDom * qPic;
     q.z = sqrt(1.0 + dot(q.xy, q.xy));
     vec3 qp = uPicToDomPrev * qPic;

@@ -19957,3 +19957,13 @@ The zoom simulation compares a neighbourhood average against the parent dye. For
 Approximate time of typed report. No confirmed episode. The UHP wheel changes the camera by a dilation. The real axis bounds the image below and the ideal vertex stretches away up the chart. At this pose one period is 30.81 CSS pixels. The two blank ends of the strip are reproducible. The 12-copy Time + Color request separately exceeds the hyperbolic fluid capacity, leaving the base group.
 
 10. Compare 165 screen probes per view against a long reflection walk. The original walk stops too early at 25 probes on each side on laptop, 5 per side in the frame, 25 on iPad Chrome and 15 on Pixel 10. A diagnostic larger shader budget restores the ends on laptop.
+
+For an aligned cusp, remove complete horizontal periods before converting pixels into hyperbolic coordinates. The period is derived from the active cover. The shader can then reach the correct tile even at the two ends without a longer walk. Keep the original screen coordinates for the horizon and detail window.
+
+- Principle 0. Sweep 165 probes at each of nine screen presets against 512 reflections. All 1,485 match within tolerance, with at most two residual reflections in this pose. Check six supported time and colour settings separately.
+- Principle 3. Guard the stationary cache and the moving shader. A shutter that crosses a change of period or orientation keeps the ordinary walk.
+- Principle 4. The chart floor remains 1. A vertical wheel gesture moves the eye along the half-plane. Tiles can still get smaller. The upper empty region is the cusp where the ink tapers out.
+- Principle 5. Leave the requested address untouched. The [six-copy variant](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.1.1&v=0_-1.6072524974_3.2640773756_0.0013939535) preserves both colour permutations by adding a half-cycle delay at the second mirror. Confirmed 36 Jets and no refusal. The original 12-copy piece still exceeds the safe disc extent.
+- Principle 8. No extra reflection iterations. A slight misalignment, a colour-swapping wall or incompatible shutter cameras disable the shortcut.
+- Principle 10. Guarded Chromium on laptop and Pixel 10 presets now shows continuing ink on both sides. Inspected wheel motion at the supplied address.
+- Principle 11. Device unconfirmed. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the original half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535).

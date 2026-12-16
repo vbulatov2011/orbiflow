@@ -6,7 +6,7 @@ import { unproject as unprojectHyp } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
 import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
-import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc } from './hyp.js';
+import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc, det as hypDet } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
 import { GLSL_HDR, TAP_PHASE_GLSL, SOFT_LIGHT_GLSL, inkBaseGLSL, inkOverGLSL } from './fluid-shaders-common.js';
 import { DISPLAY_VS, SHADE_FLUID_GLSL, E_CHART_UNIFORMS_GLSL, E_CHART_SCREEN_GLSL, E_CHART_UNPROJECT_GLSL } from './fluid-shaders-display.js';
@@ -1887,6 +1887,37 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
   return hypSyncScratch;
 }
 
+// A horizontal screen shift is a symmetry only if UHP infinity is this
+// cusp's tip. In its frame the map is then (x,y) -> (±k*x+b,k*y):
+// the null vector at infinity becomes (0,-k,k). One *whole* turn there
+// translates x by 1, including both mirrors of an ideal corner. A Time
+// + Color cover has its own (often longer) periods in kernelCusps.
+export function uhpPeriodPx(domain, M, G, before = null) {
+  if (G.chartId !== 1 || domain.colorSym) return 0;
+  const ends = domain.tc ? domain.ends : domain.allCusps;
+  if (!ends?.length) return 0;
+  const { sinA, cosA, S, W } = G;
+  function scale(B, A) {
+    const x = A[0] * sinA + A[1] * cosA + A[2];
+    const y = A[3] * sinA + A[4] * cosA + A[5];
+    const z = A[6] * sinA + A[7] * cosA + A[8];
+    const lateral = B[0] * x + B[1] * y + B[2] * z;
+    const vertical = B[3] * x + B[4] * y + B[5] * z;
+    const k = B[6] * x + B[7] * y + B[8] * z;
+    return Math.abs(lateral) < 1e-8 && Math.abs(vertical + k) < 1e-8 ? k : 0;
+  }
+  for (const { Finv } of ends) {
+    const k = scale(Finv, M);
+    // Leave the ordinary fold alone unless several full periods fit.
+    if (!(k > 0 && W * k > 4 * S)) continue;
+    // A single-pass shutter shares the point between both cameras. The
+    // same translation must work in both, even across a change of tile.
+    if (before && (Math.abs(scale(Finv, before) - k) > 1e-8 || hypDet(M) * hypDet(before) < 0)) return 0;
+    return S / k;
+  }
+  return 0;
+}
+
 function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts, isUhp, hasCusps) {
   const { W, H, wPx, hPx, cx, cy, Rpx, curDpr, G, shut, cuspCadenceR } = frame;
   const gl = ctx.gl;
@@ -1948,6 +1979,7 @@ function maybeBakeStaticDisplayUv(ctx, frame, M, wallCount, meshMode, meshR, mes
     gl.useProgram(bakeDisplayUvP.prog);
     bindHypScreenUniforms(ctx, frame, bakeDisplayUvP.u, meshMode, meshR, meshYMax, wPx, hPx, 1);
     gl.uniformMatrix3fv(bakeDisplayUvP.u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
+    gl.uniform1f(bakeDisplayUvP.u.uUhpPeriod, uhpPeriodPx(ctx.currentDomain, M, G));
     gl.uniform1i(bakeDisplayUvP.u.uWallCount, wallCount);
     gl.uniform1i(bakeDisplayUvP.u.uMaxFoldSteps, ctx.MAX_FOLD_STEPS);
     gl.uniform1f(bakeDisplayUvP.u.uInradiusCosh, ctx.inradiusCosh);
@@ -2000,6 +2032,7 @@ function drawDisplayHPass(
   gl.useProgram(dispH.prog);
   bindCommonDisplayHUniforms(ctx, frame, u, ctx.shownDye(), meshMode, meshR, meshYMax, outW, outH, outW / Math.max(1, frame.wPx), frame.shutFilter, useMip, hasCusps, showCusps, hypChildOn, nTaps, mAlphaR, activePlay);
   gl.uniformMatrix3fv(u.uPicToDom, false, toColMajor3(M, ctx.mat3Scratch));
+  gl.uniform1f(u.uUhpPeriod, uhpPeriodPx(ctx.currentDomain, M, frame.G, nTaps > 1 ? prevM : null));
   gl.uniform1i(u.uTaps, nTaps);
   gl.uniform1f(u.uOpen, shutOpen);
   gl.uniform1f(u.uTurn, turnVal);
