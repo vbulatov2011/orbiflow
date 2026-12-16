@@ -3,6 +3,13 @@
 What the logger (`src/skip-log.js`, with `src/skip-log-format.js` and the transport of `src/skip-log-capture.js`)
 handed its transport and kept in storage, run on the stand-in clock, page and transport of
 `test/episode-entry.test.js`. First written at 8688030 (its `src/` is f80c90a's), Sun 13 Dec 2026.
+
+Updated Wed 16 Dec for Hub #267 using the logger from `aa24ea5c`. The
+test now advances performance.now with the timers on both hosts. The sent
+bodies gain the solver settings from `27272881` at the top level and in
+diagnostics. Sent and stored latency is zero because the stand-in supplies
+no presentation receipt for this episode (`a0ea38ac`). No other fields changed.
+
 Updated Tue 15 Dec for Hub #222 from `5f60a55`. Only the stored histories
 changed. They now keep the measured visual details, counter and load context
 across reloads. Both sent files matched the originals byte for byte.
