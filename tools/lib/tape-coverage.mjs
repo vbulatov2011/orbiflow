@@ -22,7 +22,7 @@ import path from 'node:path';
 let RULES = {
   print: /(?:print(?:Kind)?|\.kind|kind)\s*[!=]==?\s*'(jets|fluid|waves|clocks|scrolls|chain|pebbles|commas|weave|kagome|drops|pinwheels|rings|ripples)'/g,
   device: /(isPhone|isTablet|tablet_high|mobile_low|mobile_mid|desktop_high|gpuClass|isIOS|isSafari|isWebKit|isAndroid|SYNC_ANDROID|PowerVR)/g,
-  chart: /chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g,
+  chart: /chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring)'/g,
 };
 try {
   const lib = await import('./by-case.mjs');

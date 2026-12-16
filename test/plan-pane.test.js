@@ -68,7 +68,7 @@ test('ROWS: each painter once, with the path the telemetry keeps for it and the 
 });
 
 test('which world draws: planPane against D.draw\'s dispatch, over every kind and flat chart', () => {
-  const cells = grid({ kind: ['B', 'S', 'E', 'H', 'X', '', undefined], euclidChart: ['plane', 'proj', 'ring', 'riemann', 'logpolar', 'disc', 'plane~', '', undefined] });
+  const cells = grid({ kind: ['B', 'S', 'E', 'H', 'X', '', undefined], euclidChart: ['plane', 'proj', 'ring', 'riemann', 'disc', 'plane~', '', undefined] });
   const seen = new Set();
   for (const c of cells) {
     const old = legacy.worldOld({ o: { kind: c.kind }, D: { euclidChart: c.euclidChart }, f: {}, drawBad: () => 'bad', drawSphere: () => 'sphere', drawProjected: () => 'projected', drawPlane: () => 'plane' });

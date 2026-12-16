@@ -149,7 +149,7 @@ export function fullGrids(dev, s) {
 export const WIDE_PIECE = 0.85;
 
 function isEuclid3ViewChart(chart) {
-  return chart === 'proj' || chart === 'ring' || chart === 'logpolar' || chart === 'riemann';
+  return chart === 'proj' || chart === 'ring' || chart === 'riemann';
 }
 
 /**
@@ -784,7 +784,7 @@ export const LEVERS = Object.freeze({
         { kind: 'H', domHalf: [0.35, 0.1] }, { kind: 'H', domHalf: [0.36, 0.1] }, { kind: 'H', domHalf: [0.37, 0.1] },
         { kind: 'H', domHalf: [0.87, 0.1] }, { kind: 'H', domHalf: [0.88, 0.1] }, { kind: 'H', domHalf: [0.89, 0.1] },
       ],
-      chart: ['proj', 'ring', 'logpolar', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
+      chart: ['proj', 'ring', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
       baseSimRes: [undefined, -1, 0, 1, 144, Infinity],
       isPhone: [false, true],
       domHx: [undefined, 0.1, 0.35, 0.36, 0.37, 0.87, 0.88, 0.89],
@@ -837,7 +837,7 @@ export const LEVERS = Object.freeze({
         { kind: 'H', domHalf: [0.35, 0.1] }, { kind: 'H', domHalf: [0.36, 0.1] }, { kind: 'H', domHalf: [0.37, 0.1] },
         { kind: 'H', domHalf: [0.84, 0.1] }, { kind: 'H', domHalf: [0.85, 0.1] }, { kind: 'H', domHalf: [0.86, 0.1] },
       ],
-      chart: ['proj', 'ring', 'logpolar', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
+      chart: ['proj', 'ring', 'riemann', 'plane', 'disc', 'klein', 'uhp', undefined],
       zoom: [undefined, 1.54, 1.55, 1.6, 1.74, 1.75],
       // (2048: a base over 1024, so that the zoom's threshold, which the current grid picks, is seen in what is given)
       dyeResFlat: [undefined, 0, 1, 300, 1024, 2048, Infinity],

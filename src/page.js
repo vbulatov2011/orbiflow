@@ -22,7 +22,7 @@ import { createDisc } from './disc.js';
 import { createFluidLoop } from './fluid-loop.js';
 import { CHARTS, chartOf, uhpBorelMotion, toUhp, chartGeom, chartZoomMin } from './chart.js';
 import { SPHERE_CHARTS, sphereSubtype, normSphereChart, sphereChartOf } from './sphere-chart.js';
-import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, clampLpPanY, euclidChartGeom } from './euclid-chart.js';
+import { EUCLID_CHARTS, euclidSubtype, defaultEuclidChart, normEuclidChart, nextEuclidChart, euclidChartOf, defaultRiemannView, stepRiemannView, spinRiemannView, euclidChartGeom } from './euclid-chart.js';
 import { JETS_VISCOSITY } from './viscosity.js';
 import { apply, mul, inv, frameToward, dist, fromDisc, footOn, pointOn, tidy, unitPt, straightStep, partStep, turnAbout, horoDist, ORIGIN } from './hyp.js';
 import { keyOf, cusped, funnelled } from './tree.js';
@@ -365,7 +365,6 @@ fluid = createFluidLoop({
   getChartKind: renderChart,
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
-  getLpPanY: () => lpPanY,
   getCellScale: () => disc.cellScale,
   getMotionShutter: () => motionPacer.getConfig().shutter,
   isDark,
@@ -467,7 +466,6 @@ const page = createPageState({
   get chartKind() { return chartKind; }, set chartKind(v) { chartKind = v; },
   get uhpAngle() { return uhpAngle; }, set uhpAngle(v) { uhpAngle = v; },
   get riemannView() { return riemannView; }, set riemannView(v) { riemannView = v; },
-  get lpPanY() { return lpPanY; }, set lpPanY(v) { lpPanY = v; },
   get patZoom() { return patZoom; }, set patZoom(v) { patZoom = v; },
   get home() { return home; }, set home(v) { home = v; },
   get gone() { return gone; }, set gone(v) { gone = v; },
@@ -614,7 +612,6 @@ const pageFidelity = createPageFidelity({
   getPatZoom: () => patZoom,
   getUhpAngle: () => uhpAngle,
   getRiemannView: () => riemannView,
-  getLpPanY: () => lpPanY,
   getTimes: () => times,
   fitMain: () => { if (typeof fitMain === 'function') fitMain(); },
   request,
@@ -665,12 +662,12 @@ const setActiveEuclidChart = (c) => {
   if (sub === 'rosette') roChart = nc; else if (sub === 'frieze') fzChart = nc; else wpChart = nc;
   return nc;
 };
-let riemannView = defaultRiemannView('wallpaper'), lpPanY = 0, lastRiemannSubtype = 'wallpaper';
+let riemannView = defaultRiemannView('wallpaper'), lastRiemannSubtype = 'wallpaper';
 const activeChart = () => (m && m.kind === 'S' ? activeSphereChart() : m && m.kind === 'E' ? activeEuclidChart() : chartKind);
 const activeEuclidGeom = () => {
   const box = disc.rect();
   return euclidChartGeom(activeEuclidChart(), box && box.width > 0 ? box.width : 400, box && box.height > 0 ? box.height : 400, {
-    subtype: euclidSubtype(m) || 'wallpaper', zoom: patZoom, scaleE: disc.scaleE, cellScale: disc.cellScale, riemannView, lpPanY,
+    subtype: euclidSubtype(m) || 'wallpaper', zoom: patZoom, scaleE: disc.scaleE, cellScale: disc.cellScale, riemannView,
   });
 };
 const syncLockY = () => { disc.lockY = isFrieze(m) && activeEuclidChart() === 'plane'; };
@@ -732,7 +729,6 @@ function setChart(kind, quiet = false) {
     if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
     disc.setChart(nc);
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     syncLockY();
   } else {
     chartKind = kind;
@@ -1192,15 +1188,6 @@ function movePattern(from, to, batch = false, anew = false, sample = null) {
       stepRingX(activeEuclidGeom().ringKappa * dTh, true);
       return;
     }
-    if (ec === 'logpolar') {
-      const dTh = to[0] - from[0], dLogR = to[1] - from[1];
-      rotateFlatAbout(-dTh);
-      lpPanY = clampLpPanY(lpPanY - dLogR);
-      if (disc.setLpPanY) disc.setLpPanY(lpPanY);
-      trip += Math.hypot(dTh, dLogR);
-      markPatternDirty();
-      return;
-    }
     if (lockedRosette()) {
       const P = rosettePoint(), h = handFlat();
       if (h) turnPattern(P, rosetteTurn(h.x - P[0], h.y - P[1], to[0] - from[0], to[1] - from[1], h.r, ROSETTE_GRIP_PX / disc.scaleE), false, true);
@@ -1267,7 +1254,6 @@ function turnPattern(p, a, free = false, own = false, rotation = null) {
       moves++; movedAt = performance.now(); markPatternDirty(); return;
     }
     if (ec === 'ring' && !free) { stepRingX(-activeEuclidGeom().ringKappa * a, false); return; }
-    if (ec === 'logpolar' && !free) { rotateFlatAbout(a); markPatternDirty(); return; }
     if (isFrieze(m) && !free) return;
     if (!free && !own && lockedRosette()) {
       const P = rosettePoint(), h = handFlat();
@@ -1375,10 +1361,7 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (!isPlaying && m && m.kind !== 'B') {
     if (m.kind === 'E' && beforePt) {
-      if (ec === 'logpolar') {
-        const afterPt = disc.toPoint(x, y);
-        if (afterPt && beforePt.lp && afterPt.lp) movePattern(beforePt.lp, afterPt.lp, true, true);
-      } else if (ec !== 'riemann' && ec !== 'ring') {
+      if (ec !== 'riemann' && ec !== 'ring') {
         const afterPt = disc.toPoint(x, isFrieze(m) && ec === 'plane' && box ? box.height * 0.5 : y);
         if (afterPt && (ec !== 'proj' || Math.hypot(afterPt.z[0] - beforePt.z[0], afterPt.z[1] - beforePt.z[1]) < 10)) {
           movePattern(beforePt.z, afterPt.z, true, true);
@@ -1440,10 +1423,9 @@ function centre() {
   if (m.kind === 'H') { uhpAngle = uhpAngleFor(m, chartKind); openAxis(); disc.setChart(chartKind, uhpAngle); }
   if (m.kind === 'E') {
     const sub = euclidSubtype(m) || 'wallpaper';
-    riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = 0;
+    riemannView = defaultRiemannView(sub); lastRiemannSubtype = sub;
     if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(0);
     syncLockY();
   }
   aim.top = aim.bot = false;
@@ -1647,7 +1629,7 @@ pageLoop = createPageLoop({
   getProbe: () => probe, clearProbe: () => { probe = null; },
   getMoves: () => moves, getMovedAt: () => movedAt,
   getChartKind: () => chartKind, getSphereChart: () => activeSphereChart(), getUhpAngle: () => uhpAngle,
-  getRiemannView: () => riemannView, getLpPanY: () => lpPanY, getPatZoom: renderZoom,
+  getRiemannView: () => riemannView, getPatZoom: renderZoom,
   getSlideUntil: () => slideUntil, getPendingSlide: () => pendingSlide, getGlide: () => glide,
   getPhases: () => phases, getPhaseAt: () => phaseAt, setPhaseAt: (v) => { phaseAt = v; },
   getNow3: () => now3, setNow3: (v) => { now3 = v; }, setLayout: (v) => { L = v; }, setLayoutStale: (v) => { layoutStale = v; },
@@ -1938,7 +1920,7 @@ function fullAddress() {
     m, viewOf, fresh, L, chartKind, sphereChart: activeSphereChart(), activeEuclidChart: activeEuclidChart(), opensIn,
     print, marksOn: marksOn(), marksDefault: marksDefault(),
     jetsLook: fluid.getJetsLook(), jetsViscosity: getViscosity(), tc: tcAddressText(m), waveInks: fluid.getWaveInks(),
-    patZoom, riemannView, lpPanY, stageView: stage.view, eye0: EYE0, sv: surfaceViews.addressId(mainTab),
+    patZoom, riemannView, stageView: stage.view, eye0: EYE0, sv: surfaceViews.addressId(mainTab),
     unpainted: print.torusMode === 'plane', sel, mainTab, defaultTabOf,
     decomposing, aboutToken: about ? about.token() : '', toyAsked, toy,
     guestKind: guestKinds.kind(),
@@ -2030,10 +2012,9 @@ function load(model, { keepField = false, look = null, card = null, saved = fals
   if (m.kind === 'E') {
     const sub = euclidSubtype(m) || 'wallpaper';
     if (look && look.euclidChart) setActiveEuclidChart(look.euclidChart);
-    riemannView = (look && look.ball) || defaultRiemannView(sub); lastRiemannSubtype = sub; lpPanY = (look && look.lp) || 0;
+    riemannView = (look && look.ball) || defaultRiemannView(sub); lastRiemannSubtype = sub;
     if (disc.setEuclidSubtype) disc.setEuclidSubtype(sub);
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
   }
   uhpAngle = m.kind === 'H' ? uhpAngleFor(m, chartKind) : 0;
   openAxis(saved);

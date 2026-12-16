@@ -1833,7 +1833,6 @@ export function createFluidGL(overlayCanvas, opts = {}) {
               scaleE,
               cellScale: args.cellScale || 1,
               riemannView: args.riemannView,
-              lpPanY: args.lpPanY || 0,
             })
           : null;
         if (Ge) {
@@ -1897,7 +1896,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderS.rawTapCap = rawTapCap; renderS.fastTouchShut = fastTouchShut;
         const tapCap = fluidPlan.shutterTapCap(devView, renderS);
         const shut = !!(tapCap >= 2 && before && open > 0 && taps > 1 && picToDom
-          && ((kindNow === 'E' && picToDom.Vi && (before.Vi || before.riemannView || Number.isFinite(before.lpPanY)))
+          && ((kindNow === 'E' && picToDom.Vi && (before.Vi || before.riemannView))
             || (kindNow === 'S' && before.view && picToDom.view)
             || (kindNow === 'H' && before.M && picToDom.M)));
         let nTaps = shut ? Math.max(2, Math.min(tapCap, Math.round(taps))) : 0;

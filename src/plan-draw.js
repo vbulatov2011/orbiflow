@@ -20,7 +20,7 @@
  */
 export function planDrawWalk(f) {
   if (f.kind === 'H') return f.chart === 'uhp' ? 'uhpAngle' : '';
-  if (f.kind === 'E') return f.euclidChart === 'riemann' ? 'riemannView' : f.euclidChart === 'logpolar' ? 'lpPanY' : '';
+  if (f.kind === 'E') return f.euclidChart === 'riemann' ? 'riemannView' : '';
   return '';
 }
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { makeModel, parseSignature, pan } from '../src/model.js';
+import { makeModel, parseSignature } from '../src/model.js';
 import { setFlags, resetFlags } from '../src/flags.js';
 import {
   euclidChartGeom,
@@ -122,6 +122,7 @@ function createTrackingGL() {
     framebufferTexture2D: () => {},
     checkFramebufferStatus: () => 0x8cd5,
     viewport: () => {},
+    scissor: () => {},
     disable: () => {},
     enable: () => {},
     blendFunc: () => {},
@@ -185,7 +186,6 @@ test('DISPLAY_E_FS and DOMAIN_E_FS declare Euclidean chart uniforms and paths', 
       'uniform vec4 uEuclidParam;',
       'uniform mat3 uRiemannT;',
       'uniform mat3 uRiemannTPrev;',
-      'uniform float uLpPanYPrev;',
       'uniform float uRpx;',
       'uniform float uDpr;',
       'uEuclidChart == 1',
@@ -209,7 +209,7 @@ test('DISPLAY_E_FS and DOMAIN_E_FS declare Euclidean chart uniforms and paths', 
   }
 });
 
-test('canRenderDomainGL accepts wallpapers in plane, proj, riemann (including 2222) and rejects frieze/rosette/ring/logpolar', () => {
+test('canRenderDomainGL accepts wallpapers in plane, proj, riemann (including 2222) and rejects frieze/rosette/ring', () => {
   resetFlags();
   const mockChain = { isReady: () => true, renderToFbo: () => true };
 
@@ -219,12 +219,11 @@ test('canRenderDomainGL accepts wallpapers in plane, proj, riemann (including 22
     assert.equal(canRenderDomainGL({ kind: 'E', model: m, chart: 'proj' }, { chainGL: mockChain }), true, `${sig} proj`);
     assert.equal(canRenderDomainGL({ kind: 'E', model: m, chart: 'riemann' }, { chainGL: mockChain }), true, `${sig} riemann`);
     assert.equal(canRenderDomainGL({ kind: 'E', model: m, chart: 'ring' }, { chainGL: mockChain }), false, `${sig} ring`);
-    assert.equal(canRenderDomainGL({ kind: 'E', model: m, chart: 'logpolar' }, { chainGL: mockChain }), false, `${sig} logpolar`);
   }
 
   for (const sig of ['ii', '2*i', '5.', '*5.', '.']) {
     const m = makeModel(parseSignature(sig));
-    for (const ch of ['plane', 'proj', 'riemann', 'ring', 'logpolar']) {
+    for (const ch of ['plane', 'proj', 'riemann', 'ring']) {
       assert.equal(canRenderDomainGL({ kind: 'E', model: m, chart: ch }, { chainGL: mockChain }), false, `${sig} ${ch}`);
     }
   }
@@ -310,7 +309,7 @@ test('createDomainGLPass renders wallpapers on proj and riemann, sets uRiemannT 
   pass.destroy();
 });
 
-test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
+test('createFluidGL binds Euclidean chart uniforms across all charts', () => {
   resetFlags();
   const gl = createTrackingGL();
   const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
@@ -323,7 +322,8 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
       { sig: '2222', chart: 'proj', id: 1, subtype: 'wallpaper' },
       { sig: '*632', chart: 'riemann', id: 2, subtype: 'wallpaper' },
       { sig: 'ii', chart: 'ring', id: 3, subtype: 'frieze' },
-      { sig: '5.', chart: 'logpolar', id: 4, subtype: 'rosette' },
+      { sig: '5.', chart: 'plane', id: 0, subtype: 'rosette' },
+      { sig: '5.', chart: 'riemann', id: 2, subtype: 'rosette' },
     ];
 
     setFlags({ 'fluid.bloom': false });
@@ -346,19 +346,13 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
         kind: 'E',
         subtype: c.subtype,
         riemannView: rv,
-        lpPanY: 0.4,
-        before: { kind: 'E', Vi: pic.Vi, riemannView: rvPrev, lpPanY: 0.1 },
+        before: { kind: 'E', Vi: pic.Vi, riemannView: rvPrev },
         open: 1,
         taps: 4,
       });
       assert.equal(ok, true, `${c.sig} ${c.chart}`);
       assert.deepEqual(gl._lastUniform('uEuclidChart'), [c.id], `${c.sig} ${c.chart} id`);
       assert.ok(gl._clearCalls() >= 1, `${c.sig} ${c.chart} clears framebuffer`);
-      if (c.chart === 'logpolar') {
-        const lpPrev = gl._lastUniform('uLpPanYPrev')[0];
-        const Ge = euclidChartGeom('logpolar', 800, 600, { subtype: 'rosette', lpPanY: 0.4 });
-        assert.ok(Math.abs(lpPrev - (Ge.lpLogR0 + 0.1)) < 1e-5);
-      }
     }
   } finally {
     swap.restore();
@@ -366,16 +360,15 @@ test('createFluidGL binds Euclidean chart uniforms across all 5 charts', () => {
   }
 });
 
-test('createFluidLoop tracks riemannView and lpPanY in fluidShutter for camera-only motion', () => {
+test('createFluidLoop tracks riemannView in fluidShutter for camera-only motion', () => {
   resetFlags();
   const gl = createTrackingGL();
   const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
   const swap = swapGlobals({ document: { createElement: () => createdCanvas } });
   try {
-    let m = makeModel(parseSignature('2222'));
-    let curChart = 'riemann';
+    const m = makeModel(parseSignature('2222'));
+    const curChart = 'riemann';
     let curRv = defaultRiemannView('wallpaper');
-    let curLpPanY = 0;
     const discStub = {
       rect: () => ({ width: 800, height: 800 }),
       zoom: 1,
@@ -392,7 +385,6 @@ test('createFluidLoop tracks riemannView and lpPanY in fluidShutter for camera-o
       getChartKind: () => curChart,
       getUhpAngle: () => 0,
       getRiemannView: () => curRv,
-      getLpPanY: () => curLpPanY,
       getCellScale: () => 1,
       getMotionShutter: () => 1,
       isDark: () => true,
@@ -411,22 +403,13 @@ test('createFluidLoop tracks riemannView and lpPanY in fluidShutter for camera-o
     curRv = spinRiemannView(curRv, 0.25);
     loop.stepAndRender(1 / 60, pace);
     assert.equal(loop.wasShut(), true, 'Riemann camera-only turn engages shutter');
-
-    // Switch to rosette + logpolar and pan ONLY lpPanY
-    m = makeModel(parseSignature('5.'));
-    curChart = 'logpolar';
-    loop.ensureDomain(false, null, { force: true });
-    loop.stepAndRender(1 / 60, pace);
-    curLpPanY = 0.25;
-    loop.stepAndRender(1 / 60, pace);
-    assert.equal(loop.wasShut(), true, 'Log-polar camera-only pan engages shutter');
   } finally {
     swap.restore();
     resetFlags();
   }
 });
 
-test('viewSplatRadius and strokeSplats handle curved Euclidean charts, ring 6-o-clock seam wrap, and rosette-centered logpolar', () => {
+test('viewSplatRadius and strokeSplats handle curved Euclidean charts and ring 6-o-clock seam wrap', () => {
   // 1. viewSplatRadius scales with euclidScaleAt when euclidGeom is supplied
   const mWp = makeModel(parseSignature('2222'));
   const domWp = buildFluidDomain(mWp);
@@ -459,30 +442,4 @@ test('viewSplatRadius and strokeSplats handle curved Euclidean charts, ring 6-o-
   // inradius; the long way round, 15.8, would take all 8 a stroke may have)
   assert.ok(splatsSeam.length >= 1 && splatsSeam.length <= 5, `seam wrap should take 1..5 steps, got ${splatsSeam.length}`);
   assert.ok(splatsSeam[0].v[0] > 0, `wrapped velocity across +8 -> -8 should be positive, got ${splatsSeam[0].v[0]}`);
-
-  // 3. logpolar stays rosette-centered even when model.st.view is panned
-  const mRo = makeModel(parseSignature('5.'));
-  const ang = 0.4, ca = Math.cos(ang), sa = Math.sin(ang);
-  const v0 = mRo.st.view;
-  mRo.st.view = [
-    ca * v0[0] - sa * v0[3], ca * v0[1] - sa * v0[4], ca * v0[2] - sa * v0[5],
-    sa * v0[0] + ca * v0[3], sa * v0[1] + ca * v0[4], sa * v0[2] + ca * v0[5],
-    0, 0, 1,
-  ];
-  const domRo = buildFluidDomain(mRo);
-  const GeLp = euclidChartGeom('logpolar', 800, 800, { subtype: 'rosette' });
-  const p0 = { z: [0.6, 0.5], p: [0.6, 0.5, 1] };
-  const p1 = { z: [0.7, 0.55], p: [0.7, 0.55, 1] };
-  const unpanned = strokeSplats(mRo, domRo, p0, p1, [0.9, 0.4, 0.2], { chart: 'logpolar', euclidGeom: GeLp, targetPx: 14 });
-  assert.ok(unpanned.length >= 1);
-
-  pan(mRo, [0, 0], [1.8, -1.1]);
-  const panned = strokeSplats(mRo, domRo, p0, p1, [0.9, 0.4, 0.2], { chart: 'logpolar', euclidGeom: GeLp, targetPx: 14 });
-  assert.equal(panned.length, unpanned.length);
-  for (let i = 0; i < unpanned.length; i++) {
-    assert.ok(Math.abs(panned[i].uv[0] - unpanned[i].uv[0]) < 1e-12);
-    assert.ok(Math.abs(panned[i].uv[1] - unpanned[i].uv[1]) < 1e-12);
-    assert.ok(Math.abs(panned[i].v[0] - unpanned[i].v[0]) < 1e-12);
-    assert.ok(Math.abs(panned[i].v[1] - unpanned[i].v[1]) < 1e-12);
-  }
 });

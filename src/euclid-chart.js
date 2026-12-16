@@ -1,5 +1,5 @@
 // euclid-chart.js — Euclidean & Rosette chart projections (flat plane/strip, projective disc, Riemann sphere,
-// conformal ring for friezes, and log-polar strip for rosettes).
+// conformal ring for friezes).
 // Pure ES module with zero DOM dependencies.
 
 import { I3, mul as mul3 } from './hyp.js';
@@ -10,37 +10,24 @@ export const EUCLID_WALLPAPER_CHARTS = ['plane', 'proj', 'riemann'];
 // "for the frieze patterns, make the flat strip the default view". (From Sun 6 Dec, at his word of that day, the
 // ring was the first: "make this original circular one the default, and the strip should be the second view".)
 export const EUCLID_FRIEZE_CHARTS = ['plane', 'ring'];
-export const EUCLID_ROSETTE_CHARTS = ['plane', 'logpolar', 'riemann'];
-export const EUCLID_CHARTS = ['plane', 'proj', 'riemann', 'ring', 'logpolar'];
+export const EUCLID_ROSETTE_CHARTS = ['plane', 'riemann'];
+export const EUCLID_CHARTS = ['plane', 'proj', 'riemann', 'ring'];
 
 export const EUCLID_CHART_IDS = {
   plane: 0,
   proj: 1,
   riemann: 2,
   ring: 3,
-  logpolar: 4,
 };
-
-const CHART_BY_ID = ['plane', 'proj', 'riemann', 'ring', 'logpolar'];
 
 export const EUCLID_RING_COPIES = 8;
 export const RING_KAPPA = (EUCLID_RING_COPIES * 2) / (2 * Math.PI); // 8 / Math.PI
-
-export const LP_PAN_Y_MIN = -2.2;
-export const LP_PAN_Y_MAX = 1.4;
 
 const ZOOM_MIN = 0.35;
 const ZOOM_MAX = 8.0;
 const DEG = Math.PI / 180;
 
 const clampZoom = (z) => (Number.isFinite(z) && z > 0 ? Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z)) : 1);
-
-/**
- * Clamp log-polar vertical pan offset (log-radius units) to [LP_PAN_Y_MIN, LP_PAN_Y_MAX].
- */
-export function clampLpPanY(y) {
-  return Number.isFinite(y) ? Math.max(LP_PAN_Y_MIN, Math.min(LP_PAN_Y_MAX, y)) : 0;
-}
 
 /**
  * Classify a model into its Euclidean chart subtype: 'rosette' | 'frieze' | 'wallpaper' | null.
@@ -70,14 +57,14 @@ export function defaultEuclidChart(subtype = 'wallpaper') {
 }
 
 /**
- * Normalize a chart name or numeric id (0..4) against the charts allowed for `subtype`, defaulting to the subtype's
+ * Normalize a chart name or numeric id (0..3) against the charts allowed for `subtype`, defaulting to the subtype's
  * own first chart (defaultEuclidChart).
  */
 export function normEuclidChart(chart, subtype = 'wallpaper') {
   const allowed = euclidChartsFor(subtype);
   let c = null;
-  if (typeof chart === 'number' && Number.isInteger(chart) && chart >= 0 && chart < CHART_BY_ID.length) {
-    c = CHART_BY_ID[chart];
+  if (typeof chart === 'number' && Number.isInteger(chart) && chart >= 0 && chart < EUCLID_CHARTS.length) {
+    c = EUCLID_CHARTS[chart];
   } else if (typeof chart === 'string') {
     const s = chart.trim().toLowerCase();
     if (Object.prototype.hasOwnProperty.call(EUCLID_CHART_IDS, s)) c = s;
@@ -121,8 +108,7 @@ export function euclidChartName(chart, subtype = 'wallpaper') {
   if (c === 'plane') return subtype === 'frieze' ? 'Flat strip' : 'Flat plane';
   if (c === 'proj') return 'Projective disc';
   if (c === 'riemann') return 'Riemann sphere';
-  if (c === 'ring') return 'Conformal ring';
-  return 'Log-polar strip';
+  return 'Conformal ring';
 }
 
 /**
@@ -133,8 +119,7 @@ export function euclidChartNext(chart, subtype = 'wallpaper') {
   if (c === 'plane') return subtype === 'frieze' ? 'flat strip' : 'flat plane';
   if (c === 'proj') return 'projective disc';
   if (c === 'riemann') return 'Riemann sphere';
-  if (c === 'ring') return 'conformal ring';
-  return 'log-polar strip';
+  return 'conformal ring';
 }
 
 // ---- SO(3) helpers for Riemann sphere view (I3 and mul3 are hyp.js's; dot3, cross3, norm3 tc-group.js's) ----
@@ -255,18 +240,12 @@ export function euclidChartGeom(chart, W, H, opts = {}) {
     : defaultRiemannView(subtype);
   const ringKappa = RING_KAPPA;
   const ringMid = 0.54 * Rpx;
-  const lpScaleBase = Math.max(W / (2 * Math.PI), H / 4.4);
-  const lpScale = lpScaleBase * z;
-  const lpLogR0 = Math.log(3.35) - H / (2 * lpScaleBase);
-  const lpPanY = clampLpPanY(o.lpPanY ?? 0);
-  const lpLogCenter = lpLogR0 + lpPanY;
 
   let originScale;
   if (chartId === 0) originScale = scaleE;
   else if (chartId === 1) originScale = Rpx / projR;
   else if (chartId === 2) originScale = Rpx;
-  else if (chartId === 3) originScale = ringMid;
-  else originScale = lpScale;
+  else originScale = ringMid;
 
   return {
     chart: c,
@@ -287,19 +266,13 @@ export function euclidChartGeom(chart, W, H, opts = {}) {
     riemannView,
     ringKappa,
     ringMid,
-    lpScaleBase,
-    lpScale,
-    lpLogR0,
-    lpPanY,
-    lpLogCenter,
   };
 }
 
 /**
  * Project a world point p = [x, y, 1] (or [x, y]) into existing [sx, sy, k] array `out`.
- * `thetaShift` is an optional branch shift in radians for the log-polar strip.
  */
-export function projectEuclidInto(G, p, out, thetaShift = 0) {
+export function projectEuclidInto(G, p, out) {
   const px = p[0];
   const py = p[1];
   const id = G.chartId;
@@ -339,35 +312,19 @@ export function projectEuclidInto(G, p, out, thetaShift = 0) {
     return out;
   }
 
-  if (id === 3) {
-    const th = px / G.ringKappa;
-    const r = G.ringMid * Math.exp(Math.max(-6, Math.min(6, py / G.ringKappa)));
-    out[0] = G.cx + r * Math.sin(th);
-    out[1] = G.cy - r * Math.cos(th);
-    out[2] = r / G.ringKappa;
-    return out;
-  }
-
-  // chartId === 4: logpolar
-  const r = Math.hypot(px, py);
-  if (r < 1e-9) {
-    out[0] = G.cx + G.lpScale * thetaShift;
-    out[1] = G.cy;
-    out[2] = 0;
-    return out;
-  }
-  const th = Math.atan2(px, py) + thetaShift;
-  out[0] = G.cx + G.lpScale * th;
-  out[1] = G.cy - G.lpScale * (Math.log(r) - G.lpLogCenter);
-  out[2] = G.lpScale / r;
+  const th = px / G.ringKappa;
+  const r = G.ringMid * Math.exp(Math.max(-6, Math.min(6, py / G.ringKappa)));
+  out[0] = G.cx + r * Math.sin(th);
+  out[1] = G.cy - r * Math.cos(th);
+  out[2] = r / G.ringKappa;
   return out;
 }
 
 /**
- * Convenience allocating wrapper around `projectEuclidInto(G, p, [0, 0, 0], thetaShift)`.
+ * Convenience allocating wrapper around `projectEuclidInto(G, p, [0, 0, 0])`.
  */
-export function projectEuclid(G, p, thetaShift = 0) {
-  return projectEuclidInto(G, p, [0, 0, 0], thetaShift);
+export function projectEuclid(G, p) {
+  return projectEuclidInto(G, p, [0, 0, 0]);
 }
 
 /**
@@ -416,26 +373,14 @@ export function unprojectEuclid(G, sx, sy) {
     return { z: [wx, wy], p: [wx, wy, 1], s2: [ux, uy, pz] };
   }
 
-  if (id === 3) {
-    const dx = sx - G.cx;
-    const dy = -(sy - G.cy);
-    const r = Math.hypot(dx, dy);
-    if (!(r >= 2)) return null;
-    const theta = Math.atan2(dx, dy);
-    const wx = G.ringKappa * theta;
-    const wy = G.ringKappa * Math.log(r / G.ringMid);
-    return { z: [wx, wy], p: [wx, wy, 1], ringTheta: theta };
-  }
-
-  // chartId === 4: logpolar
   const dx = sx - G.cx;
   const dy = -(sy - G.cy);
-  const theta = dx / G.lpScale;
-  const logR = G.lpLogCenter + dy / G.lpScale;
-  const r = Math.exp(Math.max(-10, Math.min(6, logR)));
-  const wx = r * Math.sin(theta);
-  const wy = r * Math.cos(theta);
-  return { z: [wx, wy], p: [wx, wy, 1], lp: [theta, logR] };
+  const r = Math.hypot(dx, dy);
+  if (!(r >= 2)) return null;
+  const theta = Math.atan2(dx, dy);
+  const wx = G.ringKappa * theta;
+  const wy = G.ringKappa * Math.log(r / G.ringMid);
+  return { z: [wx, wy], p: [wx, wy, 1], ringTheta: theta };
 }
 
 const _scaleTmp = [0, 0, 0];
@@ -481,20 +426,11 @@ export function euclidMarkAngle(G, p, dir) {
     return Math.atan2(-dpy, dpx);
   }
 
-  if (id === 3) {
-    const th = px / G.ringKappa;
-    const c = Math.cos(th);
-    const s = Math.sin(th);
-    const dx = vx * c + vy * s;
-    const dy = vx * s - vy * c;
-    return Math.atan2(dy, dx);
-  }
-
-  // chartId === 4: logpolar
-  const r2 = px * px + py * py;
-  if (r2 < 1e-18) return Math.atan2(-vy, vx);
-  const dx = py * vx - px * vy;
-  const dy = -(px * vx + py * vy);
+  const th = px / G.ringKappa;
+  const c = Math.cos(th);
+  const s = Math.sin(th);
+  const dx = vx * c + vy * s;
+  const dy = vx * s - vy * c;
   return Math.atan2(dy, dx);
 }
 
@@ -506,6 +442,5 @@ export function euclidViewRadius(G) {
   if (id === 1) return Math.min(18, G.projR * 4.5);
   if (id === 2) return Math.min(18, G.stereoR * 4.5);
   if (id === 3) return 8.5;
-  if (id === 4) return 3.5;
   return Math.hypot(G.W, G.H) / (2 * G.scaleE) + 0.5;
 }

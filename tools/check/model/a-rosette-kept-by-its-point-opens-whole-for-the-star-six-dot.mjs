@@ -137,18 +137,17 @@ section('his note of Mon 7 Dec 2026, 21:30: a rosette kept by its point opens wh
     await c4.close();
   }
 
-  // -- its other two views are drawn as they were: neither is fitted by the plane's measure
+  // The Riemann sphere keeps its own scale when the flat view is fitted to the pool.
   {
-    const geomOf = async (hash) => {
-      const { ctx: cx, page: V } = await open(desk, hash, true, true);
-      await rest(V);
-      const G = await V.evaluate(() => { const G = window.orbiflow.disc.euclidGeom(); return { chart: G.chart, W: G.W, H: G.H, zoom: G.zoom, originScale: G.originScale, lpScale: G.lpScale, Rpx: G.Rpx }; });
-      await cx.close();
-      return G;
-    };
-    const lp = await geomOf('k=*6.&chart=logpolar'), ri = await geomOf('k=*6.&chart=riemann');
-    ok(lp.chart === 'logpolar' && lp.zoom === 1 && Math.abs(lp.originScale - Math.max(lp.W / (2 * Math.PI), lp.H / 4.4)) < 1e-9 && ri.chart === 'riemann' && ri.zoom === 1 && Math.abs(ri.originScale - Math.max(10, 0.47 * Math.min(ri.W, ri.H))) < 1e-9,
-      'the rosette\'s other two views are as they were: the log-polar strip a turn wide (or 4.4 high), the Riemann sphere 0.47 of the picture\'s nearer side in radius', `(log-polar: ${f3(lp.originScale)} px to the unit in ${r0(lp.W)} by ${r0(lp.H)}; the sphere: ${f3(ri.originScale)} px in radius)`);
+    const { ctx, page } = await open(desk, 'k=*6.&chart=riemann', true, true);
+    await rest(page);
+    const ri = await page.evaluate(() => {
+      const { chart, W, H, zoom, originScale } = window.orbiflow.disc.euclidGeom();
+      return { chart, W, H, zoom, originScale };
+    });
+    await ctx.close();
+    ok(ri.chart === 'riemann' && ri.zoom === 1 && Math.abs(ri.originScale - Math.max(10, 0.47 * Math.min(ri.W, ri.H))) < 1e-9,
+      'the rosette opens on the Riemann sphere with radius 47% of the shorter side', `(${f3(ri.originScale)} px in radius)`);
   }
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
 }, 12);

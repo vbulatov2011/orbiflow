@@ -256,7 +256,7 @@ export function createDrawView(deps) {
         if (!(px >= LEAST_PX)) return 0;
         if (st === 2 && limb && !(w3[3] > -(1.2 * px) / limb.R - 0.02)) return 0;
         const pad = px + WALK_PAD + Math.min(1.5 * Math.max(W, H), 2 * (set.span || 0) * w3[2]);
-        if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
+        if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
         const spot = Math.round(sx * 2) * 65536 + Math.round(sy * 2);
         if (taken.has(spot)) return 0;
         taken.add(spot);
@@ -274,7 +274,7 @@ export function createDrawView(deps) {
       }
       const list = clockCopies(set, wanted, seeds, DRAW_MOST, kind === 'H' ? neighbourhood : null);
       copies = new Array(list.length);
-      const once = !C.period && !peirce && typeof C.reach === 'function';
+      const once = !peirce && typeof C.reach === 'function';
       for (let i = 0; i < list.length; i++) {
         const c = list[i], PM = mul3(T, c.M);
         let px = 1e9, off = false, k = 0;
@@ -427,7 +427,7 @@ export function createDrawView(deps) {
   /**
    * The run as it stands in X, Y, S, OK into the paths: a line of the width `w` (a length of the surface) in the
    * colour `col`, `alpha` strong (0 to 1). `ax`, `bx`, `ay`, `by`: where a place of the run goes on the screen (x to
-   * ax x + bx: the whole of it for most charts; a tile of Peirce's square; a step of a chart that winds). `far`: a
+   * ax x + bx for each tile of Peirce's square, unchanged for other charts). `far`: a
    * stretch longer than this is torn by the chart. `fade`: how much less of the line a small copy shows.
    *
    * The line is as wide at each point as the chart shows a length there. Ink that hides what is under it is
@@ -598,7 +598,7 @@ export function createDrawView(deps) {
     b.path.moveTo(x + rp, y); b.path.arc(x, y, rp, 0, TAU);
     return 1;
   }
-  /** Whatever is in the run, wherever the chart shows it: once, or once in every tile, or at every step of a chart that winds. */
+  /** Draw the run once, or once per visible tile of Peirce's square. */
   function everywhere(pr, f) {
     if (pr.peirce) {
       // (the tiles of the square that show this run, and no others: the list of tiles is made with room to spare, three
@@ -623,14 +623,6 @@ export function createDrawView(deps) {
       return;
     }
     const far = pr.C.rigid || pr.C.whole ? 1e9 : 0.45 * Math.max(pr.W, pr.H) + 60;
-    if (pr.C.period) {
-      let lo = Infinity, hi = -Infinity;
-      for (let i = 0; i < nRun; i++) if (OK[i]) { if (X[i] < lo) lo = X[i]; if (X[i] > hi) hi = X[i]; }
-      if (!(hi >= lo)) return;
-      const P = pr.C.period, k0 = Math.ceil((-40 - hi) / P), k1 = Math.floor((pr.W + 40 - lo) / P);
-      for (let k = k0; k <= k1 && k - k0 < 24; k++) f(1, k * P, 1, 0, far, 1);
-      return;
-    }
     f(1, 0, 1, 0, far, 1);
   }
 
@@ -658,7 +650,7 @@ export function createDrawView(deps) {
   function paint(g, pr, t, dt, what = 'all') {
     const t1 = now(), kind = pr.kind, N = pr.N, mulT = pr.mul, inv = pr.inv, tc = pr.tc, T = DRAW_PERIOD;
     C = pr.C; bend = !C.rigid; peirceG = pr.peirce || null; wLn = pr.fine ? W_STEP_FINE : W_STEP;
-    offW = pr.arcs && !peirceG && !C.period ? pr.W : 0; offH = pr.H;
+    offW = pr.arcs && !peirceG ? pr.W : 0; offH = pr.H;
     if (g) { g.lineCap = 'round'; g.lineJoin = 'round'; }
     wideNow = live && live.style ? live.style.w || 0 : 0;
     for (const it of pr.items) wideNow = Math.max(wideNow, 4 * (it.w || 0), it.type === 'wheel' ? 0 : 4 * (it.r || 0));
@@ -919,7 +911,7 @@ export function createDrawView(deps) {
   function tilePlan(pr) {
     const no = (why) => { lastTiles = { on: false, why }; return null; };
     if (tilesWant === 'off') return no('off');
-    if (pr.peirce || pr.C.period || typeof document === 'undefined') return no('a chart that shows a copy more than once');
+    if (pr.peirce || typeof document === 'undefined') return no('a chart that shows a copy more than once');
     // (a sphere's copies are few, and most of them large on the screen or cut by the limb: the tiles would serve a
     // handful, and the painter is as quick. The same for the plane on Riemann's sphere.)
     if (tilesWant !== 'on' && (pr.kind === 'S' || pr.C.limb)) return no('a sphere: few copies, and large');

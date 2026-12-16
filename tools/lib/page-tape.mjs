@@ -867,7 +867,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
   }
   const W = {
     m, feats, featAt, print, sel: [], active: null, pv: null, probe: null, moves: 0, movedAt: -1000, mainTab: cfg.shown3 && !cfg.shown2 ? 'surface' : 'pattern',
-    chartKind: cfg.chart, uhpAngle: 0, riemannView: null, lpPanY: 0, patZoom: 1, slideUntil: 0, pendingSlide: null, glide: null,
+    chartKind: cfg.chart, uhpAngle: 0, riemannView: null, patZoom: 1, slideUntil: 0, pendingSlide: null, glide: null,
     phases: [], phaseAt: 0, now3: L0, L: L0, layoutStale: false, sharpAnchor: null, collar: null, collarFor: '', collarFast: false,
     sc: null, scStale: true, tagsSeeded: false, dirty2: true, dirty3: !!cfg.shown3, twisting: null, eyeAt: null, guestFrame: null, guestFigure: null,
     guestOpaque3: false, cuffSet: false, cutInkCached: '#0f766e', activeTouchPtrs: new Set(), lastGestureTouch: false,
@@ -970,7 +970,7 @@ function makeStage(run, { model, figure, motion, psu, tree, vnowOf, line, hush, 
       canUseDomainGL: () => !!cfg.folding, isDomainGLCrisp: () => true, isDomainGLCoarse: () => false,
       step: () => { const s = H.step; H.step = null; if (s) s(); return H.coasting; },
       draw: () => { self.work(cost.draw); if (H.loseGl) { H.loseGl = false; H.glLost = true; } },
-      setChart: () => {}, setEuclidSubtype: () => {}, setRiemannView: () => {}, setLpPanY: () => {}, setPeircePan: () => {},
+      setChart: () => {}, setEuclidSubtype: () => {}, setRiemannView: () => {}, setPeircePan: () => {},
       namesPending: () => false, settleNames: () => {}, redrawGL: () => {}, euclidGeom: () => ({ ringKappa: 0.5 }),
       prepareGLTargets: () => {}, warmDomainGL: () => {}, warmSphereMarks: () => {},
     });

@@ -2,8 +2,8 @@ import {
   section, errors, ok, waitFrames, openBare, state, pickPrint, rest, pick, snap, diff, inked,
 } from '../harness.mjs';
 
-// ---- Euclidean & Rosette 3-view charts: Wallpapers, Friezes, Rosettes ----
-section('Euclidean & Rosette 3-view charts', async () => {
+// ---- Euclidean & Rosette charts: Wallpapers, Friezes, Rosettes ----
+section('Euclidean & Rosette charts', async () => {
   const errE0 = errors.length;
   const iconOfE = (pg) => pg.evaluate(() => {
     const b = document.getElementById('chart-btn');
@@ -11,7 +11,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
     return {
       shownBtn: !document.getElementById('views-key').disabled,
       chart: b.dataset.chart,
-      shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|strip|proj|riemann|ring|logpolar)$/.test(c))).join(' '),
+      shown: vis.map((el) => [...el.classList].find((c) => /^ic-(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|strip|proj|riemann|ring)$/.test(c))).join(' '),
       nShown: vis.length,
     };
   });
@@ -164,7 +164,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
     await ctx.close();
   }
 
-  // 3. Rosettes (5., *5., .): plane -> logpolar -> riemann -> plane
+  // 3. Rosettes (5., *5., .): plane -> riemann -> plane
   {
     const { ctx, page: RO } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=5.');
     await rest(RO);
@@ -172,7 +172,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
       await pick(RO, sig);
       await rest(RO);
       const seq = [];
-      for (let step = 0; step < 3; step++) {
+      for (let step = 0; step < 2; step++) {
         const st = await state(RO);
         const ic = await iconOfE(RO);
         seq.push(`${st.chart}:${ic.chart}:${ic.shown}:${ic.nShown}`);
@@ -181,50 +181,64 @@ section('Euclidean & Rosette 3-view charts', async () => {
       }
       const stEnd = await state(RO);
       ok(
-        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'logpolar:logpolar:ic-logpolar:1' && seq[2] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane',
-        `rosette ${sig} cycles plane -> logpolar -> riemann -> plane with matching #chart-btn icon`,
+        seq[0] === 'plane:plane:ic-plane:1' && seq[1] === 'riemann:riemann:ic-riemann:1' && stEnd.chart === 'plane' && !/chart=/.test(stEnd.address),
+        `rosette ${sig} cycles plane -> riemann -> plane with matching #chart-btn icon`,
         `(${seq.join(' -> ')} -> ${stEnd.chart})`
       );
     }
     await pick(RO, '5.');
     await rest(RO);
-    await RO.evaluate(() => window.orbiflow.setChart('logpolar'));
-    await rest(RO);
     await pickPrint(RO, 'jets');
     await RO.waitForFunction(() => window.orbiflow.state().print === 'jets' && !window.orbiflow.state().moving);
-    await waitFrames(RO, 8);
-    const b2 = await RO.locator('#c2').boundingBox();
-    const mx = b2.x + b2.width / 2, my = b2.y + b2.height / 2;
-    await snap(RO, 'ro_0');
-    await RO.mouse.move(mx - 40, my);
-    await RO.mouse.down();
-    for (let i = 1; i <= 5; i++) { await RO.mouse.move(mx - 40 + i * 20, my); await RO.waitForTimeout(14); }
-    await RO.mouse.up();
-    await rest(RO);
-    await snap(RO, 'ro_h');
-    await RO.mouse.move(mx, my + 30);
-    await RO.mouse.down();
-    for (let i = 1; i <= 5; i++) { await RO.mouse.move(mx, my + 30 - i * 16); await RO.waitForTimeout(14); }
-    await RO.mouse.up();
-    await rest(RO);
-    await snap(RO, 'ro_v');
-    const dH = await diff(RO, 'ro_0', 'ro_h');
-    const dV = await diff(RO, 'ro_h', 'ro_v');
-    await RO.click('#go2');
-    await waitFrames(RO, 8);
-    await snap(RO, 'ro_p');
-    const dRoPlay = await diff(RO, 'ro_v', 'ro_p');
-    const roPlaying = await RO.evaluate(() => !!(window.orbiflow.play() && window.orbiflow.play().kind === 'go'));
-    await RO.click('#go2');
-    await rest(RO);
-    ok(dH > 0.002 && dV > 0.002 && roPlaying && dRoPlay > 0.002 && (await glErrOf(RO)) === 0, 'rosette 5• logpolar horizontal/vertical drag and Play animate cleanly', `(h=${dH.toFixed(4)}, v=${dV.toFixed(4)}, play=${dRoPlay.toFixed(4)})`);
+    for (const chart of ['plane', 'riemann']) {
+      await RO.evaluate((c) => window.orbiflow.setChart(c), chart);
+      await rest(RO);
+      await waitFrames(RO, 8);
+      const b = await RO.locator('#c2').boundingBox();
+      const mx = b.x + b.width / 2, my = b.y + b.height / 2;
+      // A radial drag through the centre cannot turn a locked rosette. Move tangentially.
+      const r = 0.2 * Math.min(b.width, b.height);
+      const token = async () => new URLSearchParams((await state(RO)).address).get(chart === 'plane' ? 'v' : 'ball');
+      const drag = async (x, y, dx, dy) => {
+        const before = await token();
+        await RO.mouse.move(x, y);
+        await RO.mouse.down();
+        for (let i = 1; i <= 5; i++) {
+          await RO.mouse.move(x + i * dx / 5, y + i * dy / 5);
+          await RO.waitForTimeout(14);
+        }
+        await RO.mouse.up();
+        await rest(RO);
+        return before !== (await token());
+      };
+      await snap(RO, 'ro_0');
+      const movedH = await drag(mx - 40, my - r, 80, 0);
+      await snap(RO, 'ro_h');
+      const movedV = await drag(mx + r, my - 40, 0, 80);
+      await snap(RO, 'ro_v');
+      const dH = await diff(RO, 'ro_0', 'ro_h');
+      const dV = await diff(RO, 'ro_h', 'ro_v');
+      await RO.click('#go2');
+      await waitFrames(RO, 8);
+      await snap(RO, 'ro_p');
+      const dRoPlay = await diff(RO, 'ro_v', 'ro_p');
+      const roPlaying = await RO.evaluate(() => window.orbiflow.play()?.kind === 'go');
+      await RO.click('#go2');
+      await rest(RO);
+      ok((await state(RO)).chart === chart && movedH && movedV && dH > 0.002 && dV > 0.002 && roPlaying && dRoPlay > 0.002 && (await glErrOf(RO)) === 0,
+        `rosette 5• ${chart} responds to horizontal and vertical drags and Play`, `(camera=${movedH}/${movedV}, h=${dH.toFixed(4)}, v=${dV.toFixed(4)}, play=${dRoPlay.toFixed(4)})`);
+    }
     await ctx.close();
   }
-  for (const [hash, wantChart] of [['k=5.&chart=logpolar', 'logpolar'], ['k=5.&chart=riemann', 'riemann']]) {
+  for (const [hash, wantChart] of [['k=5.&chart=logpolar&lp=0.75&print=jets', 'plane'], ['k=5.&chart=riemann&print=jets', 'riemann']]) {
     const { ctx, page: R } = await openBare({ viewport: { width: 1280, height: 860 } }, hash);
     await rest(R);
+    await waitFrames(R, 8);
     const st = await state(R), ic = await iconOfE(R), nInk = await inkSample(R);
-    ok(st.sig === '5•' && st.chart === wantChart && ic.chart === wantChart && nInk > 6 && (await glErrOf(R)) === 0, `reloading #${hash} restores ${wantChart} cleanly`, `(${st.address}, colors=${nInk})`);
+    const q = new URLSearchParams(st.address);
+    const canonical = q.get('k') === '5.' && q.get('print') === 'jets' && !q.has('lp') && q.get('chart') === (wantChart === 'plane' ? null : wantChart);
+    ok(st.sig === '5•' && st.print === 'jets' && st.chart === wantChart && ic.chart === wantChart && canonical && nInk > 6 && (await glErrOf(R)) === 0,
+      `reloading #${hash} opens 5• Jets in ${wantChart} with a canonical address`, `(${st.address}, colors=${nInk})`);
     await ctx.close();
   }
 
@@ -247,7 +261,7 @@ section('Euclidean & Rosette 3-view charts', async () => {
   {
     const { ctx, page: M } = await openBare({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=*632');
     await rest(M);
-    for (const [sig, want2] of [['*632', 'proj'], ['*22i', 'ring'], ['5.', 'logpolar']]) {
+    for (const [sig, want2] of [['*632', 'proj'], ['*22i', 'ring'], ['5.', 'riemann']]) {
       await pick(M, sig);
       await rest(M);
       const ic0 = await iconOfE(M);
@@ -265,5 +279,5 @@ section('Euclidean & Rosette 3-view charts', async () => {
     await ctx.close();
   }
 
-  ok(errors.length === errE0, 'zero console/page errors across all Euclidean & Rosette 3-view checks', errors.slice(errE0).join(' | '));
-}, 24);
+  ok(errors.length === errE0, 'zero console/page errors across all Euclidean & Rosette checks', errors.slice(errE0).join(' | '));
+}, 24, { id: 'sec:f76919fd9517' }); // Preserve the section ID from the former three-view title.

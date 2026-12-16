@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { ICON, chartIcons, planeTriangle, strip, projTriangle, ball, wheel, hang } from '../tools/chart-icons.mjs';
+import { ICON, chartIcons, planeTriangle, strip, projTriangle, ball, wheel } from '../tools/chart-icons.mjs';
 import {
   EUCLID_CHARTS, EUCLID_CHART_IDS, EUCLID_RING_COPIES, RING_KAPPA, projectEuclidInto, defaultRiemannView,
 } from '../src/euclid-chart.js';
@@ -23,7 +23,7 @@ const offEllipse = (x, y, a, b, rot) => {
 
 test('the page holds each flat chart\'s icon as the tool computes it, in the frame of the hyperbolic ones', () => {
   const icons = chartIcons();
-  assert.deepEqual(Object.keys(icons).sort(), ['logpolar', 'plane', 'proj', 'riemann', 'ring', 'strip']);
+  assert.deepEqual(Object.keys(icons).sort(), ['plane', 'proj', 'riemann', 'ring', 'strip']);
   for (const [name, body] of Object.entries(icons)) {
     assert.ok(template.includes(HEAD(name) + body + '</svg>'), `ic-${name} is not the computed icon`);
     assert.equal(template.split(`ic-${name}"`).length, 2, `ic-${name} stands once`);
@@ -153,38 +153,5 @@ test('ring: the spokes are the borders of a frieze\'s eight cells, and the two c
   for (const x of [0.3, 1.7, 9.1]) {
     projectEuclidInto(G, [x, h], out); near(Math.hypot(out[0] - C, out[1] - C), R, 1e-9, 'the upper edge is the rim');
     projectEuclidInto(G, [x, -h], out); near(Math.hypot(out[0] - C, out[1] - C), r0, 1e-9, 'the lower edge is the inner circle');
-  }
-});
-
-test('logpolar: a triangle\'s side hangs between the rays to its corners as the strip draws it, and a smaller triangle\'s is the same curve further down', () => {
-  const [yFar, yNear] = ICON.hangTops, H = hang(yFar), s = H.scale, d = 1;
-  // (the strip's own scale and place: the far side's middle, at the distance d straight up from the point, stands at the far rung's lowest)
-  const G = { chartId: EUCLID_CHART_IDS.logpolar, cx: C, cy: yFar + H.depth, lpScale: s, lpLogCenter: Math.log(d) };
-  near(s, (ICON.postRight - ICON.postLeft) / (2 * ICON.hangHalf), 1e-12, 'the scale: the two corners\' rays stand on the posts');
-  near(H.depth, s * Math.log(2), 1e-9, 'a triangle\'s side hangs by s log 2');
-  const cubic = (p, t) => { const u = 1 - t; return [0, 1].map((i) => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i]); };
-  const out = [0, 0, 0];
-  assert.ok(yNear > yFar && yNear + H.depth < ICON.postBottom && yFar > ICON.postTop, 'both rungs hang between the posts\' ends');
-  // (the nearer triangle: smaller by exp(-(yNear - yFar) / s), a third of the size)
-  for (const [yTop, size] of [[yFar, 1], [yNear, Math.exp(-(yNear - yFar) / s)]]) {
-    const nums = hang(yTop).d.match(/-?\d+(\.\d+)?/g).map(Number);            // M x y C six C six
-    const P = [[nums[0], nums[1]], [nums[2], nums[3]], [nums[4], nums[5]], [nums[6], nums[7]]], Q = [P[3], [nums[8], nums[9]], [nums[10], nums[11]], [nums[12], nums[13]]];
-    near(P[0][0], ICON.postLeft, 1e-9, 'it sets out on the left post'); near(Q[3][0], ICON.postRight, 1e-9, 'and ends on the right one');
-    near(P[0][1], yTop, 1e-9, 'at the height of the corners'); near(Q[3][1], yTop, 1e-9, 'both of them');
-    const drawn = [];
-    for (let i = 0; i <= 200; i++) { drawn.push(cubic(P, i / 200)); drawn.push(cubic(Q, i / 200)); }
-    let worst = 0;
-    for (let i = -30; i <= 30; i++) {
-      const th = (i / 30) * ICON.hangHalf, r = (size * d) / Math.cos(th);   // the side: the points at the distance d / cos(angle)
-      projectEuclidInto(G, [r * Math.sin(th), r * Math.cos(th)], out);
-      worst = Math.max(worst, Math.min(...drawn.map(([x, y]) => Math.hypot(x - out[0], y - out[1]))));
-    }
-    assert.ok(worst < 0.08, `the rung at ${yTop} is ${worst.toFixed(3)} of the box off the strip's own curve, at most`);
-  }
-  assert.ok(Math.abs(Math.exp(-(yNear - yFar) / s) - 1 / 3) < 0.01, 'the nearer triangle is a third of the size');
-  assert.ok(chartIcons().logpolar.includes(hang(yFar).d + hang(yNear).d), 'the icon holds the two rungs');
-  // (a ray from the point is an upright line: the two posts)
-  for (const [th, x] of [[-ICON.hangHalf, ICON.postLeft], [ICON.hangHalf, ICON.postRight]]) {
-    for (const r of [0.2, 1, 5]) { projectEuclidInto(G, [r * Math.sin(th), r * Math.cos(th)], out); near(out[0], x, 1e-9, 'a corner\'s ray stands on its post'); }
   }
 });

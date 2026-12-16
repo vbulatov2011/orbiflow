@@ -310,17 +310,8 @@ void main() {
     cov *= smoothstep(1.5, 3.0, r);
     wp = vec2(uEuclidParam.x * atan(d.x, d.y), uEuclidParam.x * log(r / uEuclidParam.y));
     scale = r / max(1e-3, uEuclidParam.x);
-  } else {
-    vec2 dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
-    float theta = dLp.x / uEuclidParam.x;
-    float r = exp(clamp(uEuclidParam.y + dLp.y / uEuclidParam.x, -10.0, 6.0));
-    wp = vec2(r * sin(theta), r * cos(theta));
-    scale = uEuclidParam.x / max(1e-4, r);
   }
-  vec2 roCenter = uRosette > 0.0 ? 0.5 * (uE1 + uE2) : vec2(0.0);
-  vec2 xm = (uEuclidChart == 4)
-    ? vec2(uVi0.x * wp.x + uVi0.y * wp.y, uVi1.x * wp.x + uVi1.y * wp.y) + roCenter
-    : vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
+  vec2 xm = vec2(uVi0.x * wp.x + uVi0.y * wp.y + uVi0.z, uVi1.x * wp.x + uVi1.y * wp.y + uVi1.z);
   if (uFrieze != 0) {
     // (a frieze's band has two edges: the picture of it ends there, as the fluid's does)
     float stripDist = abs(xm.y) - uStripHalf;
@@ -516,9 +507,8 @@ uniform vec4 uEuclidParam;
 uniform vec4 uPrevVi0;
 uniform vec4 uPrevVi1;
 uniform mat3 uRiemannT;
-uniform mat3 uPrevRiemannT;
-uniform float uLpPanDelta;`,
-  setup: `  vec2 wp;
+uniform mat3 uPrevRiemannT;`,
+  setup: `  vec2 wp = vec2(0.0);
   vec3 pScreen = vec3(0.0, 0.0, 1.0);
   if (uEuclidChart == 0) {
     wp = vec2((pos.x - uCenter.x) / uScaleE, -(pos.y - uCenter.y) / uScaleE);
@@ -538,11 +528,6 @@ uniform float uLpPanDelta;`,
     vec2 d = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
     float r = max(2.0, length(d));
     wp = vec2(uEuclidParam.x * atan(d.x, d.y), uEuclidParam.x * log(r / uEuclidParam.y));
-  } else {
-    vec2 dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
-    float theta = dLp.x / uEuclidParam.x;
-    float r = exp(clamp(uEuclidParam.y + dLp.y / uEuclidParam.x, -10.0, 6.0));
-    wp = vec2(r * sin(theta), r * cos(theta));
   }
   vec2 wpPrev = vec2(uPrevVi0.x * wp.x + uPrevVi0.y * wp.y + uPrevVi0.z, uPrevVi1.x * wp.x + uPrevVi1.y * wp.y + uPrevVi1.z);`,
   at: `    vec2 wpAt = mix(wp, wpPrev, tau);`,
@@ -563,11 +548,6 @@ uniform float uLpPanDelta;`,
       float r = uEuclidParam.y * exp(wpAt.y / max(1e-3, uEuclidParam.x));
       float th = wpAt.x / max(1e-3, uEuclidParam.x);
       posAt = uCenter + vec2(r * sin(th), -r * cos(th));
-    } else {
-      float r = max(1e-4, length(wpAt));
-      float th = atan(wpAt.x, wpAt.y);
-      float lpY = mix(uEuclidParam.y, uEuclidParam.y + uLpPanDelta, tau);
-      posAt = vec2(uCenter.x + th * uEuclidParam.x, uCenter.y - (log(r) - lpY) * uEuclidParam.x);
     }`,
 });
 
@@ -667,7 +647,6 @@ export function shortGlobeTaps(step) {
 
 const SOURCES = { H: FS_H, E: FS_E, S: FS_S };
 const BLUR_SOURCES = { H: BLUR_H, E: BLUR_E, S: BLUR_S };
-const EUCLID_ID = { plane: 0, proj: 1, riemann: 2, ring: 3, logpolar: 4 };
 const DEFAULT_RIEMANN = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 
 /** How many pixels a frame may have (a phone's picture is drawn smaller than a desk's, as the fluid's is). */
@@ -868,8 +847,9 @@ export function createWavesGL(overlayCanvas) {
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
   }
   const colMajor = (M) => toColMajor3(M, mat);
-  function setEuclidUniforms(u, view, chart, Ge) {
-    const id = Ge ? Ge.chartId : (EUCLID_ID[chart] || 0);
+  function setEuclidUniforms(u, view, Ge) {
+    // Each projection needs the parameters from its chart geometry.
+    const id = Ge?.chartId ?? 0;
     gl.uniform2f(u.uCenter, Ge ? Ge.cx : view.cx, Ge ? Ge.cy : view.cy);
     gl.uniform1f(u.uRpx, Ge ? Ge.Rpx : view.Rpx);
     gl.uniform1f(u.uScaleE, view.scaleE);
@@ -877,7 +857,6 @@ export function createWavesGL(overlayCanvas) {
     if (id === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
     else if (id === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
     else if (id === 3) gl.uniform4f(u.uEuclidParam, Ge.ringKappa, Ge.ringMid, 0, 0);
-    else if (id === 4) gl.uniform4f(u.uEuclidParam, Ge.lpScale, Ge.lpLogCenter, 0, 0);
     else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
     mat.set((Ge && Ge.riemannView) || DEFAULT_RIEMANN);
     gl.uniformMatrix3fv(u.uRiemannT, false, mat);
@@ -1003,7 +982,7 @@ export function createWavesGL(overlayCanvas) {
       } else if (K === 'E') {
         const Ge = view.euclidGeom, Vi = picToDom && picToDom.Vi;
         if (!Vi) return false;
-        setEuclidUniforms(u, view, chart, Ge);
+        setEuclidUniforms(u, view, Ge);
         gl.uniform4f(u.uVi0, Vi[0], Vi[1], Vi[2], 0);
         gl.uniform4f(u.uVi1, Vi[3], Vi[4], Vi[5], 0);
         gl.uniform4f(u.uInv, domain.inv[0], domain.inv[1], domain.inv[2], domain.inv[3]);
@@ -1061,7 +1040,7 @@ export function createWavesGL(overlayCanvas) {
           travelPx = (d0 + dRot) * (G.chartId === 1 ? G.S : G.Rpx) * tentT;
         } else if (K === 'E') {
           const Ge = view.euclidGeom, Vi = picToDom.Vi, Vb = bef.Vi || Vi;
-          setEuclidUniforms(bu, view, chart, Ge);
+          setEuclidUniforms(bu, view, Ge);
           // (the step itself, before -> now, as on the hyperbolic plane above: inv(Vi) Vb)
           const dV = (Vi[0] * Vi[4] - Vi[1] * Vi[3]) || 1;
           const iv0 = Vi[4] / dV, iv1 = -Vi[1] / dV, iv3 = -Vi[3] / dV, iv4 = Vi[0] / dV;
@@ -1072,15 +1051,12 @@ export function createWavesGL(overlayCanvas) {
           const rvPrev = bef.riemannView || DEFAULT_RIEMANN;
           toColMajor3(rvPrev, mat2);
           gl.uniformMatrix3fv(bu.uPrevRiemannT, false, mat2);
-          const lpDelta = Number.isFinite(bef.lpPanY) && Ge && Number.isFinite(Ge.lpLogCenter) ? (bef.lpPanY - Ge.lpLogCenter) : 0;
-          gl.uniform1f(bu.uLpPanDelta, -lpDelta);
           const scE = (Ge && Ge.chartId === 2 && Ge.Rpx && Ge.stereoR) ? (2 * Ge.Rpx / Ge.stereoR) : view.scaleE;
           const dPan = Math.hypot(Vi[2] - Vb[2], Vi[5] - Vb[5]) * scE;
           const dRot = Math.abs(Math.atan2(Vi[3], Vi[0]) - Math.atan2(Vb[3], Vb[0])) * 0.4 * Math.hypot(W, H);
           const rTr = rvNow[0] * rvPrev[0] + rvNow[1] * rvPrev[1] + rvNow[2] * rvPrev[2] + rvNow[3] * rvPrev[3] + rvNow[4] * rvPrev[4] + rvNow[5] * rvPrev[5] + rvNow[6] * rvPrev[6] + rvNow[7] * rvPrev[7] + rvNow[8] * rvPrev[8];
           const rAng = Math.acos(Math.max(-1, Math.min(1, 0.5 * (rTr - 1)))) * ((Ge && Ge.Rpx) || view.Rpx || 0);
-          const lpPx = Math.abs(lpDelta) * ((Ge && Ge.lpScale) || 0);
-          travelPx = Math.max(dPan + dRot, rAng, lpPx) * tentT;
+          travelPx = Math.max(dPan + dRot, rAng) * tentT;
         } else {
           const Gs = view.sphereGeom, V = picToDom.view, Vb = bef.view || V;
           gl.uniform2f(bu.uCenter, Gs.cx, Gs.cy);

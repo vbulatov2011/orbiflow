@@ -17,7 +17,7 @@ import { apply, mdot } from './hyp.js';
 import { chartGeom, scaleAt as chartScaleAt, project, unproject, viewRadius, cornerRadius, sightOf } from './chart.js';
 import { SPHERE_CHARTS, normSphereChart, sphereChartGeom, projectSphere, unprojectSphere, sphereScaleAt } from './sphere-chart.js';
 import { projectSphereCompat, scaleSphereCompat } from './sphere-draw.js';
-import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, clampLpPanY, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
+import { EUCLID_CHARTS, normEuclidChart, defaultRiemannView, euclidChartGeom, projectEuclid, unprojectEuclid, euclidScaleAt, euclidViewRadius } from './euclid-chart.js';
 import { flatFit, ringOuterPx } from './euclidean.js';
 import { createEuclidDrawer } from './euclid-draw.js';
 import { createChainGL } from './chain-gl.js';
@@ -166,7 +166,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     return patScale;
   };
   const uhpCollarInfoCache = new WeakMap();
-  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), lpPanY: 0, uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, whole: 0, cellScale: 1 };
+  const D = { canvas, kind: 'H', chart: 'disc', sphereChart: 'globe', peircePan: [0, 0], euclidChart: 'plane', euclidSubtype: 'wallpaper', riemannView: defaultRiemannView('wallpaper'), uhpAngle: 0, scaleE: 1, zoom: 1, cover: 0, whole: 0, cellScale: 1 };
   const labelTracker = createFeatureLabelTracker();
   D.takeLabelJump = labelTracker.take;
   const spherePainter = createSpherePainter(labelTracker);
@@ -248,7 +248,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   }
   D.setEuclidSubtype = (sub) => setEuclidChart(D.euclidChart, sub === 'rosette' || sub === 'frieze' ? sub : 'wallpaper');
   D.setRiemannView = (R) => { if (Array.isArray(R) && R.length === 9) D.riemannView = R.slice(); };
-  D.setLpPanY = (y) => { D.lpPanY = clampLpPanY(y); };
   D.euclidGeom = () => {
     ensureSize();
     return euclidChartGeom(D.euclidChart, W, H, {
@@ -257,7 +256,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       scaleE: D.scaleE,
       cellScale: D.cellScale,
       riemannView: D.riemannView,
-      lpPanY: D.lpPanY,
     });
   };
   function syncUhpViewport(G0 = null) {
@@ -576,7 +574,6 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     drew.commaStats = { round: 0, plain: 0, sizes: o.commas && o.commas.size ? Array.from(o.commas.size) : [], maxSpanFrac: 0 };
     if (o.euclidSubtype !== undefined) D.setEuclidSubtype(o.euclidSubtype);
     if (o.riemannView !== undefined) D.setRiemannView(o.riemannView);
-    if (o.lpPanY !== undefined) D.setLpPanY(o.lpPanY);
     if (o.chart !== undefined) {
       if (isSphereChartName(o.chart)) D.sphereChart = o.chart;
       else if (o.kind === 'E' && EUCLID_CHARTS.includes(o.chart)) setEuclidChart(o.chart);
@@ -883,7 +880,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
       orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
       gap: o.gap || 0.5, levelGap: o.levelGap || 0,
       chart: D.euclidChart, euclidChart: D.euclidChart, euclidSubtype: D.euclidSubtype,
-      riemannView: D.riemannView, lpPanY: D.lpPanY, cellScale: D.cellScale,
+      riemannView: D.riemannView, cellScale: D.cellScale,
       uhpAngle: 0, lod, drsTier, sceneR: o.sceneR || 0, captureSharp: !!o.captureSharp,
     });
     if (domainGLPass.canRender(domProbe)) {

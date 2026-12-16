@@ -380,7 +380,7 @@ export function readPage(code) {
 // seven edits): a row is the whole of a new piece of state.
 export const ROOT = 'page';
 export const RECORDS = Object.freeze({
-  view: Object.freeze(['m', 'feats', 'featAt', 'chartKind', 'uhpAngle', 'riemannView', 'lpPanY', 'patZoom', 'home', 'gone', 'trip', 'moves', 'movedAt']),
+  view: Object.freeze(['m', 'feats', 'featAt', 'chartKind', 'uhpAngle', 'riemannView', 'patZoom', 'home', 'gone', 'trip', 'moves', 'movedAt']),
   choice: Object.freeze(['sel', 'pv', 'active', 'printWant', 'marksHis', 'openCut']),
   hand: Object.freeze(['glide', 'pendingSlide', 'slideUntil', 'slideRestTimer', 'probe', 'probedSlideId', 'goCaught', 'twisting', 'twistOff', 'zKeyHeld', 'inTick', 'lastPanAddrAt', 'lastWheelAt', 'lastInputAt', 'lastGestureTouch']),
   figure: Object.freeze(['L', 'now3', 'phases', 'phaseAt', 'layoutStale', 'eyeAt', 'eyeSeen', 'guestEye', 'guestFrame', 'guestFigure', 'guestOpaque3', 'cuffSet', 'zipSteps', 'addrQuiet']),

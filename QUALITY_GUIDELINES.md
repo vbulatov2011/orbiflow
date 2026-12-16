@@ -9,7 +9,7 @@ Standing quality contract for Orbiflow. Every rendering, adaptive-resolution, mo
 Live telemetry and interactive reviews across 10 device labels / 14 device-OS builds surfaced recurring blurriness, visual pops, and frame skips on individual orbifolds (`oof`, `of`, `2*32`, `442`, `4*2`, `237`, `*288`, `3333`, `*532`, `22×`, `*537`, `*632`, `222∞`, `o2`, `oooo`). Those failures stemmed from six systemic gaps rather than isolated math bugs:
 
 1. **Per-case reactive patches instead of full-sweep Jacobian + empirical verification:**
-   Individual fixes patched one signature or one chart at a time (e.g., bumping `oof` wide-domain `dyeRes` to `1024`, tweaking `*632` `cellScale`, lifting `|G| >= 4` spherical `simRes`, or halving Klein speck radii) without sweeping the full `FAMOUS` (122) + `CHIPS` (20) union (128 unique orbifolds) across all 12 active charts (`disc`, `uhp`, `klein`, `globe`, `stereo`, `peirce`, `plane`, `frieze`, `proj`, `ring`, `logpolar`, `riemann`) at `{1×, 4×}` zoom on both desktop and phone viewports.
+   Individual fixes patched one signature or one chart at a time (e.g., bumping `oof` wide-domain `dyeRes` to `1024`, tweaking `*632` `cellScale`, lifting `|G| >= 4` spherical `simRes`, or halving Klein speck radii) without sweeping the full `FAMOUS` (122) + `CHIPS` (20) union (128 unique orbifolds) across all 12 active charts (`disc`, `uhp`, `klein`, `globe`, `stereo`, `peirce`, `plane`, `lambert`, `projdisc`, `proj`, `ring`, `riemann`) at `{1×, 4×}` zoom on both desktop and phone viewports.
 2. **Center-only sharpness reporting blind to peripheral & upper-viewport stretching:**
    `fluid-gl.js` computed `fidelityPpt` from center scale (`Rpx` or `G.S`), and `fidelity.js` graded sharpness from that single scalar (`SHARP_MAX = 1.65`, `SOFT_MAX = 2.60`). Because upper half-plane (`uhp`) magnifies linearly with height (`2 * S * y`, `S / max(1e-6, p[2] - ry)`), Klein disc magnifies `2×` at the center and stretches anisotropically toward the rim, Peirce Quincuncial concentrates conformal scale near its `4K`-periodic tile corners/branch points, and spherical cubemaps distort near cube face edges, the top 25% of `of` and `2*32` on `uhp` could render visibly blurry while the top bar still reported `sharp`.
 3. **Untested scroll, zoom, and print/orbifold state transitions:**
@@ -32,7 +32,7 @@ Live telemetry and interactive reviews across 10 device labels / 14 device-OS bu
 
 ### Gate 1 — Viewport-Worst-Case Sharpness (`worstPpt`)
 - **Metric:** Evaluate the Jacobian `J = d(texel) / d(phys_px)` across a visible `9×9` viewport sample grid (plus center) over every valid chart pixel, taking `pptMax = 1 / sigmaMin(J)` at each sample and reporting `centerPpt` and `worstPpt = p95(pptMax)`.
-- **Scope:** ALL unique `FAMOUS` + `CHIPS` orbifolds (128 orbifolds) × ALL active charts (`disc`, `uhp`, `klein`, `globe`, `stereo`, `peirce`, `plane`, `frieze`, `proj`, `ring`, `logpolar`, `riemann`) × `{zoom: 1, zoom: 4}` × `{desktop 1280×800@2x, phone 390×844@3x}`.
+- **Scope:** ALL unique `FAMOUS` + `CHIPS` orbifolds (128 orbifolds) × ALL active charts (`disc`, `uhp`, `klein`, `globe`, `stereo`, `peirce`, `plane`, `lambert`, `projdisc`, `proj`, `ring`, `riemann`) × `{zoom: 1, zoom: 4}` × `{desktop 1280×800@2x, phone 390×844@3x}`.
 - **Thresholds:**
   - **Sharp:** `worstPpt <= 1.45`
   - **Soft:** `1.45 < worstPpt <= 1.95`

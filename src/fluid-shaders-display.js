@@ -1132,7 +1132,7 @@ uniform vec4 uVi1p;
 uniform float uStripHalf;
 `;
 export const E_CHART_SCREEN_GLSL = `vec2 screenPosE() { return vec2(gl_FragCoord.x * uInvPxScale.x, uSize.y - gl_FragCoord.y * uInvPxScale.y); }
-vec2 xmOf(vec4 r0, vec4 r1, vec2 wp, float tr) { return vec2(r0.x * wp.x + r0.y * wp.y + tr * r0.z, r1.x * wp.x + r1.y * wp.y + tr * r1.z); }
+vec2 xmOf(vec4 r0, vec4 r1, vec2 wp) { return vec2(r0.x * wp.x + r0.y * wp.y + r0.z, r1.x * wp.x + r1.y * wp.y + r1.z); }
 bool applyFriezeRimE(float absY, float scale, bool allowDiscard, bool minSoft, inout float rimCov, inout float rimSoft) {
   float stripDist = absY - uStripHalf;
   float pxFade = max(0.03 * uStripHalf, 2.5 / max(1.0, scale));
@@ -1144,10 +1144,10 @@ bool applyFriezeRimE(float absY, float scale, bool allowDiscard, bool minSoft, i
 }
 `;
 // The point of the chart under the pixel `pos`, in the lines of a main() that has declared pos and the floats rimCov,
-// rimSoft, globeShade, specMask, localScale, infFade and thetaLp: it sets those, declares wp, dLp, pScreen, qRiem,
-// roCenter and xm (the point of the lattice), and lays a strip's rim over the pixel. Written at the shutter's depth;
+// rimSoft, globeShade, specMask, localScale and infFade. It sets those, declares wp, pScreen, qRiem
+// and xm (the point of the lattice), and lays a strip's rim over the pixel. Written at the shutter's depth;
 // DISPLAY_E_FS takes it two spaces deeper, inside its branch of the charts.
-export const E_CHART_UNPROJECT_GLSL = `  vec2 wp = vec2(0.0), dLp = vec2(0.0);
+export const E_CHART_UNPROJECT_GLSL = `  vec2 wp = vec2(0.0);
   vec3 pScreen = vec3(0.0, 0.0, 1.0), qRiem = vec3(0.0, 0.0, 1.0);
   if (uEuclidChart == 1 || uEuclidChart == 2) {
     float distRim = length(pos - uCenter) - uRpx;
@@ -1181,16 +1181,8 @@ export const E_CHART_UNPROJECT_GLSL = `  vec2 wp = vec2(0.0), dLp = vec2(0.0);
     float ringKappa = uEuclidParam.x;
     wp = vec2(ringKappa * atan(d.x, d.y), ringKappa * log(r / uEuclidParam.y));
     localScale = r / max(1e-3, ringKappa);
-  } else {
-    dLp = vec2(pos.x - uCenter.x, -(pos.y - uCenter.y));
-    float lpScale = uEuclidParam.x;
-    thetaLp = dLp.x / lpScale;
-    float r = exp(clamp(uEuclidParam.y + dLp.y / lpScale, -10.0, 6.0));
-    wp = vec2(r * sin(thetaLp), r * cos(thetaLp));
-    localScale = lpScale / max(1e-4, r);
   }
-  vec2 roCenter = uRosette.x > 0.0 ? 0.5 * (uE1 + uE2) : vec2(0.0);
-  vec2 xm = xmOf(uVi0, uVi1, wp, uEuclidChart == 4 ? 0.0 : 1.0) + (uEuclidChart == 4 ? roCenter : vec2(0.0));
+  vec2 xm = xmOf(uVi0, uVi1, wp);
   if (uFrieze != 0 && !applyFriezeRimE(abs(xm.y), localScale, uEuclidChart != 2, uEuclidChart == 2, rimCov, rimSoft)) discard;`;
 
 // The normal display and its shutter must look up the same fine dye. A ring
@@ -1244,7 +1236,6 @@ uniform int uEuclidChart;
 uniform vec4 uEuclidParam;
 uniform mat3 uRiemannT;
 uniform mat3 uRiemannTPrev;
-uniform float uLpPanYPrev;
 uniform float uUseMip;
 uniform float uDstLinear;
 out vec4 o;
@@ -1346,7 +1337,7 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
   vec4 dye = vec4(0.0);
   if (uEuclidChart != 0) {
     vec2 pos = screenPosE();
-    float globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0, thetaLp = 0.0;
+    float globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0;
 ` + E_CHART_UNPROJECT_GLSL.replace(/^(?=.)/gm, '  ') + `
     float invScalePx = 1.0 / max(1e-4, localScale * max(1.0, uDpr));
     float tppC = float(uDyeRes) * invScalePx * min(length(uInv.xy), length(uInv.zw));
@@ -1362,20 +1353,11 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
           float denomJ = max(1e-4, 1.0 + qJ.z);
           vec2 wpJ = uEuclidParam.x * qJ.xy / denomJ;
           float fadeJ = (uFrieze == 0 && uRosette.x <= 0.0 && denomJ < 0.025) ? smoothstep(0.002, 0.025, denomJ) : 1.0;
-          vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ, 1.0), xmOf(uVi0p, uVi1p, wpJ, 1.0), tFrac);
+          vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
           dye += evalTapE(xmJ, uFrieze, uFilter) * fadeJ;
         }
-      } else if (uEuclidChart == 4) {
-        for (int j = 0; j < 8; j++) {
-          if (j >= taps) break;
-          float tFrac = uOpen * (float(j) + ph) / float(taps);
-          float rJ = exp(clamp(mix(uEuclidParam.y, uLpPanYPrev, tFrac) + dLp.y / uEuclidParam.x, -10.0, 6.0));
-          vec2 wpJ = vec2(rJ * sin(thetaLp), rJ * cos(thetaLp));
-          vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ, 0.0), xmOf(uVi0p, uVi1p, wpJ, 0.0), tFrac) + roCenter;
-          dye += evalTapE(xmJ, 0, uFilter);
-        }
       } else {
-        vec2 xp = xmOf(uVi0p, uVi1p, wp, 1.0);
+        vec2 xp = xmOf(uVi0p, uVi1p, wp);
         for (int j = 0; j < 8; j++) {
           if (j >= taps) break;
           dye += evalTapE(mix(xm, xp, uOpen * (float(j) + ph) / float(taps)), uFrieze, uFilter) * infFade;
@@ -1390,13 +1372,13 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
   }
   vec2 posW = screenPosE();
   vec2 wpW = (posW - uCenter) / vec2(uScaleE, -uScaleE);
-  vec2 xm = xmOf(uVi0, uVi1, wpW, 1.0);
+  vec2 xm = xmOf(uVi0, uVi1, wpW);
   if (uFrieze == 0) {
     vec2 uv0 = vec2(uScreenToUvX.x * gl_FragCoord.x + uScreenToUvX.y * gl_FragCoord.y + uScreenToUvX.z, uScreenToUvY.x * gl_FragCoord.x + uScreenToUvY.y * gl_FragCoord.y + uScreenToUvY.z);
     float magE = (taps <= 1 && uFilter == 0) ? viewMagFromUv(uv0, float(uDyeRes)) : 0.0;
     float pptE = (taps <= 1 && uFilter == 0) ? viewPptFromUv(uv0, float(uDyeRes)) : 0.0;
     if (taps > 1) {
-      vec2 xmP = xmOf(uVi0p, uVi1p, wpW, 1.0);
+      vec2 xmP = xmOf(uVi0p, uVi1p, wpW);
       vec2 uvP = vec2(uScreenToUvXp.x * gl_FragCoord.x + uScreenToUvXp.y * gl_FragCoord.y + uScreenToUvXp.z, uScreenToUvYp.x * gl_FragCoord.x + uScreenToUvYp.y * gl_FragCoord.y + uScreenToUvYp.z);
       float wTap = 0.0;
       vec2 d0 = uv0 - vec2(0.5), dP = uvP - vec2(0.5);
@@ -1428,7 +1410,7 @@ vec4 sampleTapE(vec2 uvl, int frieze, int filt, vec2 xmJ) {
   if (!applyFriezeRimE(abs(xm.y), uScaleE, true, false, rimCov, rimSoft)) discard;
   float magF = 0.0;
   if (taps > 1) {
-    vec2 xp = xmOf(uVi0p, uVi1p, wpW, 1.0);
+    vec2 xp = xmOf(uVi0p, uVi1p, wpW);
     float pxFade = 1.5 / max(1.0, uScaleE);
     for (int j = 0; j < 8; j++) {
       if (j >= taps) break;

@@ -77,8 +77,8 @@ export const SURFACES = Object.freeze({
   '2*23': { kind: 'H', charts: ['disc', 'uhp'] },             // (a crown: arcs of mirror and its stretches)
   '*3×': { kind: 'H', charts: ['disc', 'klein'] },            // (crosscaps' lines)
   '4*2': { kind: 'E', charts: ['plane', 'riemann'] },         // (glides and mirrors)
-  '*5•': { kind: 'E', charts: ['plane', 'logpolar', 'riemann'] },   // (a rosette: its whole fitted, the log-polar chart)
-  '*•': { kind: 'E', charts: ['plane', 'logpolar'] },        // (a rosette of one line of mirror)
+  '*5•': { kind: 'E', charts: ['plane', 'riemann'] },       // (a rosette, its whole fitted)
+  '*•': { kind: 'E', charts: ['plane', 'riemann'] },        // (a rosette of one line of mirror)
   23: { kind: 'B', charts: ['disc'] },
 });
 const SIGS = Object.keys(SURFACES);
@@ -176,7 +176,7 @@ export function paneScript({ seed, pane, steps: count, block = 10 }) {
     canon: SURFACES[sig].kind === 'S' ? chance(0.85) : false, skipView: SURFACES[sig].kind === 'S' && chance(0.3), selCones: [], selCuts: [], mark: null, rings: false, preview: false,
     fastCollar: false, coarseCollar: false, levelGap: 0, motion: 'none', fallback: null, turned: SURFACES[sig].kind === 'H' && chance(0.3),
     euclidKey: SURFACES[sig].kind === 'E' && chance(0.15), chartKey: SURFACES[sig].kind === 'S' && chance(0.2),
-    turnView: false, lpPan: 0, pan: false, markUnit: false, sceneR: false, cutInk: false,
+    turnView: false, pan: false, markUnit: false, sceneR: false, cutInk: false,
   });
   const answers = () => {
     const cones = chance(0.75), lines = chance(0.75), segs = chance(0.75);
@@ -206,7 +206,7 @@ export function paneScript({ seed, pane, steps: count, block = 10 }) {
     if (view.turned) bits.push('turned');
     if (view.euclidKey) bits.push('euclidChart-key');
     if (view.chartKey) bits.push('chart-key');
-    if (view.turnView || view.lpPan || view.pan) bits.push('panned');
+    if (view.turnView || view.pan) bits.push('panned');
     if (view.over) bits.push('over');
     if (view.fluid) bits.push(view.skip ? 'fluid-skip' : 'fluid');
     if (view.under !== 'none') bits.push('under:' + view.under);
@@ -248,7 +248,7 @@ export function paneScript({ seed, pane, steps: count, block = 10 }) {
     else if (what === 'weave') v.weave = v.weave ? null : pick(['plain', 'kagome']);
     else if (what === 'commas') v.commas = v.commas ? false : pick([true, true, 'bare', 'absent']);
     else if (what === 'view') { v.skipView = !v.skipView; v.turned = !v.turned; v.euclidKey = !v.euclidKey && v.kind === 'E'; v.chartKey = !v.chartKey && v.kind === 'S'; }
-    else if (what === 'hand') { v.turnView = !v.turnView; v.lpPan = v.lpPan ? 0 : 0.25; v.pan = !v.pan; }
+    else if (what === 'hand') { v.turnView = !v.turnView; v.pan = !v.pan; }
     else if (what === 'collar') { v.fastCollar = pick([false, 'list', 'parts']); v.coarseCollar = chance(0.3); }
     else if (what === 'levels') v.levelGap = v.levelGap ? 0 : 0.3;
     else if (what === 'mode') Object.assign(v, MODES[pick(MODE_NAMES)]);
@@ -310,8 +310,8 @@ export function paneScript({ seed, pane, steps: count, block = 10 }) {
           v.lod = pick([0, 0, 0, 0.245, 0.25, 0.3, 0.7]);
           // (on the sphere: names over no print at all now and then, whose collar is empty while its names are not)
           if (world === 'S' && chance(0.3)) { v.print = 'none'; v.names = true; }
-          // (the Riemann sphere turned, the log-polar strip and the Peirce square panned: by the hand, as the page hands them)
-          v.turnView = chance(0.4); v.lpPan = chance(0.4) ? 0.25 : 0; v.pan = chance(0.4);
+          // Turn the Riemann sphere or pan the Peirce square. Keep the seeded slots of the other gestures.
+          v.turnView = chance(0.4); rnd(); v.pan = chance(0.4);
           // (and what is said over the picture: rings, names, a mark chosen, a cut chosen)
           v.rings = chance(0.25); v.names = chance(0.25); v.mark = pick([null, null, null, null, [1], []]); v.selCuts = chance(0.15) ? [1] : [];
           v.markUnit = chance(0.5); v.sceneR = chance(0.7); v.captureSharp = chance(0.2); v.cutInk = chance(0.5);
@@ -386,7 +386,7 @@ function probeView(sig, chart, patch = {}) {
     sig, kind, chart, zoom: 1, dark: false, marks: true, names: false, rest: true, print: 'none', weave: null, commas: false, over: false,
     fluid: false, skip: false, under: 'none', clocks: false, scrolls: false, lod: 0, drsTier: 0, captureSharp: false, useDomainGL: undefined,
     canon: kind === 'S', skipView: false, selCones: [], selCuts: [], mark: null, rings: false, preview: false, fastCollar: false, coarseCollar: false,
-    levelGap: 0, motion: 'none', fallback: null, turned: false, euclidKey: false, chartKey: false, turnView: false, lpPan: 0, pan: false,
+    levelGap: 0, motion: 'none', fallback: null, turned: false, euclidKey: false, chartKey: false, turnView: false, pan: false,
     markUnit: false, sceneR: false, cutInk: false, empty: false, zoomNear: false,
     ...patch,
   };
@@ -473,8 +473,8 @@ export function probeSteps(P) {
     chosenProbes(sig, chart, { fluid: true, under: 'mesh', motion: 'big', print: sig === '3333' ? 'chain' : 'none' }, DREW_ALL, 'chosen over the Clocks\' mesh');
   }
 
-  // ---- a ring order with one cone shown: the rosette's one corner, on its folded charts
-  for (const chart of ['logpolar', 'riemann']) {
+  // ---- a ring order with one cone shown: the rosette's one corner, on its two charts
+  for (const chart of ['plane', 'riemann']) {
     load('*5•', chart);
     draw('*5•', chart, { rings: true }, DREW_ALL, 'a ring of one cone');
     draw('*5•', chart, {}, DREW_ALL, 'no ring');

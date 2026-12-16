@@ -512,7 +512,7 @@ export function computeCameraFidelityMotion({
   kind = 'H', chart = 'disc', W = 1, H = 1, Rpx = 0, scaleE = 1, zoom = 1, prevZoom = 1, dtSec = 1 / 60,
   uhpAngle = 0, frameAccH = null, frameAccE = null, sphereView = null, prevSphereView = null,
   peircePan = null, prevPeircePan = null, riemannView = null, prevRiemannView = null,
-  lpPanY = 0, prevLpPanY = 0, ringY = 0, euclidSubtype = 'wallpaper', cellScale = 1, hadSlide = false, slideDelta = 0,
+  ringY = 0, euclidSubtype = 'wallpaper', cellScale = 1, hadSlide = false, slideDelta = 0,
 } = {}) {
   const safeW = W > 0 ? W : 1, safeH = H > 0 ? H : 1, safeDt = dtSec > 1e-6 ? dtSec : 1 / 60;
   const safeZoom = zoom > 0 ? zoom : 1, safePrevZoom = prevZoom > 0 ? prevZoom : safeZoom;
@@ -546,7 +546,7 @@ export function computeCameraFidelityMotion({
       flowPx = Math.max(Math.hypot(dx, dy), hypTravelPx, Math.abs(rotRad) * effRpx);
     }
   } else if (kind === 'E') {
-    const Ge = euclidChartGeom(chart, safeW, safeH, { subtype: euclidSubtype, zoom: safeZoom, scaleE, cellScale, riemannView, lpPanY });
+    const Ge = euclidChartGeom(chart, safeW, safeH, { subtype: euclidSubtype, zoom: safeZoom, scaleE, cellScale, riemannView });
     if (chart === 'riemann') {
       if (riemannView && prevRiemannView) {
         const step = so3StepCenter(riemannView, prevRiemannView);
@@ -559,10 +559,6 @@ export function computeCameraFidelityMotion({
           turnPx = Math.atan2(frameAccE[1], frameAccE[0]) * Ge.Rpx;
         }
       }
-    } else if (chart === 'logpolar') {
-      dx = -(frameAccE ? Math.atan2(frameAccE[1] || 0, frameAccE[0] || 1) : 0) * Ge.lpScale;
-      dy = (Number.isFinite(lpPanY - prevLpPanY) ? lpPanY - prevLpPanY : 0) * Ge.lpScale;
-      flowPx = Math.hypot(dx, dy);
     } else if (chart === 'ring') {
       const dTh = Ge.ringKappa > 0 ? ((frameAccE?.[2] || 0) / Ge.ringKappa) : 0;
       rotRad = -dTh; flowPx = Math.abs(dTh) * ringOuterPx(Ge, ringY);

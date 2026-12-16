@@ -33,7 +33,6 @@ export const PAGE = frozen({
   chartKind: { rec: 'view', from: 'src/page.js:554', init: undefined },   // computed: chartOf(initHref)
   uhpAngle: { rec: 'view', from: 'src/page.js:554', init: 0 },
   riemannView: { rec: 'view', from: 'src/page.js:570', init: undefined },   // computed: defaultRiemannView('wallpaper')
-  lpPanY: { rec: 'view', from: 'src/page.js:570', init: 0 },
   patZoom: { rec: 'view', from: 'src/page.js:175', init: 1 },
   home: { rec: 'view', from: 'src/page.js:164', init: undefined },   // computed: ORIGIN.slice()
   gone: { rec: 'view', from: 'src/page.js:164', init: [1, 0, 0, 0, 1, 0, 0, 0, 1] },

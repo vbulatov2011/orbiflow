@@ -9,9 +9,6 @@ import {
   EUCLID_CHART_IDS,
   EUCLID_RING_COPIES,
   RING_KAPPA,
-  LP_PAN_Y_MIN,
-  LP_PAN_Y_MAX,
-  clampLpPanY,
   euclidSubtype,
   euclidChartsFor,
   normEuclidChart,
@@ -57,20 +54,11 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(defaultEuclidChart('wallpaper'), 'plane');
   assert.equal(defaultEuclidChart('rosette'), 'plane');
   assert.equal(defaultEuclidChart(), 'plane');
-  assert.deepEqual(EUCLID_ROSETTE_CHARTS, ['plane', 'logpolar', 'riemann']);
-  assert.deepEqual(EUCLID_CHARTS, ['plane', 'proj', 'riemann', 'ring', 'logpolar']);
-  assert.deepEqual(EUCLID_CHART_IDS, { plane: 0, proj: 1, riemann: 2, ring: 3, logpolar: 4 });
+  assert.deepEqual(EUCLID_ROSETTE_CHARTS, ['plane', 'riemann']);
+  assert.deepEqual(EUCLID_CHARTS, ['plane', 'proj', 'riemann', 'ring']);
+  assert.deepEqual(EUCLID_CHART_IDS, { plane: 0, proj: 1, riemann: 2, ring: 3 });
   assert.equal(EUCLID_RING_COPIES, 8);
   assert.ok(Math.abs(RING_KAPPA - 8 / Math.PI) < 1e-15);
-  assert.equal(LP_PAN_Y_MIN, -2.2);
-  assert.equal(LP_PAN_Y_MAX, 1.4);
-
-  // clampLpPanY
-  assert.equal(clampLpPanY(-10), -2.2);
-  assert.equal(clampLpPanY(10), 1.4);
-  assert.equal(clampLpPanY(0.25), 0.25);
-  assert.equal(clampLpPanY(NaN), 0);
-  assert.equal(clampLpPanY(Infinity), 0);
 
   // euclidSubtype across all geometries
   assert.equal(euclidSubtype(makeModel(parseSignature('2222'))), 'wallpaper');
@@ -96,13 +84,12 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(normEuclidChart('PROJ', 'wallpaper'), 'proj');
   assert.equal(normEuclidChart('ring', 'wallpaper'), 'plane');
   assert.equal(normEuclidChart(3, 'frieze'), 'ring');
-  assert.equal(normEuclidChart('logpolar', 'frieze'), 'plane');
   assert.equal(normEuclidChart('riemann', 'frieze'), 'plane');
   assert.equal(normEuclidChart(2, 'frieze'), 'plane');
   assert.equal(normEuclidChart('plane', 'frieze'), 'plane');
   assert.equal(normEuclidChart('ring', 'frieze'), 'ring');
   assert.equal(normEuclidChart(undefined, 'frieze'), 'plane');
-  assert.equal(normEuclidChart(4, 'rosette'), 'logpolar');
+  assert.equal(normEuclidChart(4, 'rosette'), 'plane');
   assert.equal(normEuclidChart(2, 'rosette'), 'riemann');
   assert.equal(normEuclidChart('bogus', 'rosette'), 'plane');
 
@@ -112,8 +99,7 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(nextEuclidChart('ring', 'frieze'), 'plane');
   assert.equal(nextEuclidChart('plane', 'frieze'), 'ring');
   assert.equal(nextEuclidChart('riemann', 'frieze'), 'ring');    // (no such view: taken for the strip, whose next is the ring)
-  assert.equal(nextEuclidChart('plane', 'rosette'), 'logpolar');
-  assert.equal(nextEuclidChart('logpolar', 'rosette'), 'riemann');
+  assert.equal(nextEuclidChart('plane', 'rosette'), 'riemann');
   assert.equal(nextEuclidChart('riemann', 'rosette'), 'plane');
 
   // URL parsing
@@ -122,7 +108,8 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(euclidChartOf('?chart=proj#k=333&chart=riemann', 'wallpaper'), 'riemann');
   assert.equal(euclidChartOf('?chart=ring#k=ii&chart=proj', 'frieze'), 'ring');
   assert.equal(euclidChartOf('#k=ii&chart=ring', 'frieze'), 'ring');
-  assert.equal(euclidChartOf('#k=5.&chart=logpolar', 'rosette'), 'logpolar');
+  assert.equal(euclidChartOf('#k=5.&chart=logpolar', 'rosette'), 'plane');
+  assert.equal(euclidChartOf('#k=5.&chart=riemann', 'rosette'), 'riemann');
   assert.equal(euclidChartOf('#k=5.&chart=ring', 'rosette'), 'plane');
   assert.equal(euclidChartOf('', 'wallpaper'), 'plane');
   assert.equal(euclidChartOf(null, 'frieze'), 'plane');
@@ -139,14 +126,12 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   assert.equal(euclidChartName('proj', 'wallpaper'), 'Projective disc');
   assert.equal(euclidChartName('riemann', 'rosette'), 'Riemann sphere');
   assert.equal(euclidChartName('ring', 'frieze'), 'Conformal ring');
-  assert.equal(euclidChartName('logpolar', 'rosette'), 'Log-polar strip');
 
   assert.equal(euclidChartNext('plane', 'wallpaper'), 'flat plane');
   assert.equal(euclidChartNext('plane', 'frieze'), 'flat strip');
   assert.equal(euclidChartNext('proj', 'wallpaper'), 'projective disc');
   assert.equal(euclidChartNext('riemann', 'wallpaper'), 'Riemann sphere');
   assert.equal(euclidChartNext('ring', 'frieze'), 'conformal ring');
-  assert.equal(euclidChartNext('logpolar', 'rosette'), 'log-polar strip');
 
   for (const [sub, charts] of [
     ['wallpaper', EUCLID_WALLPAPER_CHARTS],
@@ -158,14 +143,14 @@ test('constants, euclidSubtype, euclidChartsFor, normEuclidChart, nextEuclidChar
   }
 });
 
-test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and boundary handling', () => {
+test('forward/inverse round-trip accuracy < 1e-11 across all charts and boundary handling', () => {
   const configs = [
     { chart: 'plane', subtype: 'wallpaper', pts: [[0, 0], [0.7, -0.4], [-1.3, 1.1], [2.2, -1.8]] },
     { chart: 'proj', subtype: 'wallpaper', pts: [[0, 0], [0.5, -0.3], [-1.8, 1.4], [4.2, -3.1]] },
     { chart: 'riemann', subtype: 'wallpaper', pts: [[0, 0], [0.4, 0.6], [-1.1, 0.3], [0.8, -0.2]] },
     { chart: 'riemann', subtype: 'rosette', pts: [[0, 0], [0.5, 0.4], [-0.9, 0.2], [0.6, -0.1]] },
     { chart: 'ring', subtype: 'frieze', pts: [[0, 0], [2.3, 0.4], [-5.1, -0.7], [7.2, 0.85]] },
-    { chart: 'logpolar', subtype: 'rosette', pts: [[0.5, 0.4], [-1.2, 0.8], [0.15, -1.5], [-0.4, -0.9]] },
+    { chart: 'plane', subtype: 'rosette', pts: [[0.5, 0.4], [-1.2, 0.8], [0.15, -1.5], [-0.4, -0.9]] },
   ];
 
   const out = [0, 0, 0];
@@ -175,7 +160,6 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
         subtype: cfg.subtype,
         zoom,
         cellScale: 0.85,
-        lpPanY: cfg.chart === 'logpolar' ? -0.35 : 0,
       });
       for (const [wx, wy] of cfg.pts) {
         const p = [wx, wy, 1];
@@ -214,13 +198,9 @@ test('forward/inverse round-trip accuracy < 1e-11 across all 5 charts and bounda
   const Gr = euclidChartGeom('ring', 800, 800, { subtype: 'frieze' });
   assert.equal(unprojectEuclid(Gr, Gr.cx + 1.5, Gr.cy), null);
   assert.equal(unprojectEuclid(Gr, Gr.cx, Gr.cy), null);
-
-  // logpolar origin singularity
-  const Glp = euclidChartGeom('logpolar', 800, 800, { subtype: 'rosette' });
-  assert.equal(projectEuclid(Glp, [0, 0, 1])[2], 0);
 });
 
-test('ring (±8L = ±16) and logpolar (±2π) periodicity', () => {
+test('ring (±8L = ±16) periodicity', () => {
   const Gr = euclidChartGeom('ring', 800, 800, { subtype: 'frieze' });
   const period = EUCLID_RING_COPIES * 2; // 16
   for (const [x, y] of [[-4.3, -0.6], [0, 0.2], [5.7, 0.85]]) {
@@ -231,21 +211,6 @@ test('ring (±8L = ±16) and logpolar (±2π) periodicity', () => {
     assert.ok(Math.hypot(p0[0] - pMinus[0], p0[1] - pMinus[1]) < 1e-11);
     assert.ok(Math.abs(p0[2] - pPlus[2]) < 1e-12);
   }
-
-  const Glp = euclidChartGeom('logpolar', 960, 720, { subtype: 'rosette', lpPanY: 0.4 });
-  const p = [0.8, 1.3, 1];
-  const s0 = projectEuclid(Glp, p, 0);
-  const sPlus = projectEuclid(Glp, p, 2 * Math.PI);
-  const sMinus = projectEuclid(Glp, p, -2 * Math.PI);
-  assert.ok(Math.abs(sPlus[0] - s0[0] - 2 * Math.PI * Glp.lpScale) < 1e-10);
-  assert.ok(Math.abs(sMinus[0] - s0[0] + 2 * Math.PI * Glp.lpScale) < 1e-10);
-  assert.equal(sPlus[1], s0[1]);
-
-  const u0 = unprojectEuclid(Glp, s0[0], s0[1]);
-  const uPlus = unprojectEuclid(Glp, sPlus[0], sPlus[1]);
-  const uMinus = unprojectEuclid(Glp, sMinus[0], sMinus[1]);
-  assert.ok(Math.hypot(uPlus.z[0] - u0.z[0], uPlus.z[1] - u0.z[1]) < 1e-11);
-  assert.ok(Math.hypot(uMinus.z[0] - u0.z[0], uMinus.z[1] - u0.z[1]) < 1e-11);
 });
 
 test('riemann SO(3) orthogonality, defaultRiemannView tilts, stepRiemannView, spinRiemannView, and pole clamping', () => {
@@ -301,7 +266,7 @@ test('euclidMarkAngle matches finite differences and euclidViewRadius returns ex
     { chart: 'proj', subtype: 'wallpaper', p: [1.3, -0.9] },
     { chart: 'riemann', subtype: 'wallpaper', p: [0.6, 0.5] },
     { chart: 'ring', subtype: 'frieze', p: [2.4, -0.3] },
-    { chart: 'logpolar', subtype: 'rosette', p: [0.7, -1.1] },
+    { chart: 'riemann', subtype: 'rosette', p: [0.7, -1.1] },
   ];
   const dirs = [[1, 0], [0, 1], [Math.SQRT1_2, -Math.SQRT1_2], [-0.6, 0.8]];
 
@@ -329,6 +294,4 @@ test('euclidMarkAngle matches finite differences and euclidViewRadius returns ex
   assert.ok(Math.abs(euclidViewRadius(Gri) - 1.65 * 4.5) < 1e-12);
   const Grg = euclidChartGeom('ring', 1000, 800, { subtype: 'frieze' });
   assert.equal(euclidViewRadius(Grg), 8.5);
-  const Glp = euclidChartGeom('logpolar', 1000, 800, { subtype: 'rosette' });
-  assert.equal(euclidViewRadius(Glp), 3.5);
 });

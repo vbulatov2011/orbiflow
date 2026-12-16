@@ -85,7 +85,6 @@ const sizePx = (b) => CLOCK_DOT + ((b + 0.5) * (CLOCK_EDGED - CLOCK_DOT)) / SIZE
  *   pieces           the chart hides or tears: scrolls are drawn in pieces (see the head of this file)
  *   limb             { cx, cy, R }: the circle a globe ends at, or null
  *   peirce           the chart's geometry where it is Peirce's square, or null
- *   period           where the chart shows the plane over and over along x (the unrolled rosette), that step in pixels; else 0
  *   reach(P, x, r, k) how far from its own place P x a scroll may reach on the screen, at most, where it reaches r in
  *                    the model and the chart has k pixels to a unit there. More than r k where the chart shows things
  *                    larger towards the middle: a scroll whose middle is r k outside the picture may still stand in it
@@ -99,7 +98,7 @@ export function carrier(disc, kind) {
   const t = [0, 0, 0];
   const at = (P, x) => { t[0] = P[0] * x[0] + P[1] * x[1] + P[2] * x[2]; t[1] = P[3] * x[0] + P[4] * x[1] + P[5] * x[2]; t[2] = P[6] * x[0] + P[7] * x[1] + P[8] * x[2]; };
   const space = (P, x, o) => { at(P, x); o[0] = t[0]; o[1] = t[1]; o[2] = t[2]; };
-  const base = { put: null, space, pieces: false, limb: null, rim: null, peirce: null, period: 0, reach: (P, x, r, k) => r * k };
+  const base = { put: null, space, pieces: false, limb: null, rim: null, peirce: null, reach: (P, x, r, k) => r * k };
   // (a point behind a limb: the point of the limb it is hidden behind)
   const hide = (out, cx, cy, R, x, y) => { const r = Math.sqrt(x * x + y * y); if (r > 1e-6) { out[0] = cx + (R * x) / r; out[1] = cy - (R * y) / r; } else { out[0] = cx + R; out[1] = cy; } return 2; };
   if (kind === 'H' && typeof disc.hypGeom === 'function') {
@@ -214,13 +213,12 @@ export function carrier(disc, kind) {
         },
       };
     }
-    const period = G.chartId === 4 ? TAU * G.lpScale : 0;
     // (the plane as a disc: its larger scale, across the way to the middle, at the nearest place the scroll reaches)
     const reach = G.chartId === 1 ? (P, x, r) => {
       at(P, x);
       return (r * G.Rpx) / Math.hypot(G.projR, Math.max(0, Math.hypot(t[0], t[1]) - r));
     } : base.reach;
-    return { ...base, period, reach, put: (P, x, out) => { at(P, x); projectEuclidInto(G, t, out); out[3] = 1; return fine(out) && out[2] > 0 ? 1 : 0; } };
+    return { ...base, reach, put: (P, x, out) => { at(P, x); projectEuclidInto(G, t, out); out[3] = 1; return fine(out) && out[2] > 0 ? 1 : 0; } };
   }
   if (kind === 'E') {
     // (the plane as it lies: a place and a scale, read off two points)
@@ -568,8 +566,7 @@ export function createClocksView(deps) {
     // made again when the picture has moved by REWALK_PX, or has another size, zoom or chart.
     // These camera moves change the projection without changing the model's matrix.
     const projection = kind === 'H' && disc.chart === 'uhp' ? disc.uhpAngle
-      : kind === 'E' && disc.euclidChart === 'riemann' ? disc.riemannView
-      : kind === 'E' && disc.euclidChart === 'logpolar' ? disc.lpPanY : '';
+      : kind === 'E' && disc.euclidChart === 'riemann' ? disc.riemannView : '';
     const chartKey = (disc.chart || '') + '|' + (disc.sphereChart || '') + '|' + (disc.euclidChart || '') + '|' + projection;
     const zoom = disc.zoom || 1, ox = peirce ? peirce.ox : 0, oy = peirce ? peirce.oy : 0;
     const w3 = w3Scratch, PM = pmScratch, T = F.toPicM;
@@ -641,7 +638,7 @@ export function createClocksView(deps) {
           } else {
             const far = Math.max(px, C.reach(T, centre, set.r, w3[2]));
             const pad = far + walkBasePad + Math.min(Math.max(1.5 * side, 2 * far), span2 * w3[2]);
-            if (C.period) { if (!(sy > -pad && sy < H + pad)) return 0; } else if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
+            if (!(sx > -pad && sx < W + pad && sy > -pad && sy < H + pad)) return 0;
           }
           // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one of them is drawn)
           const spot = Math.round(sx * 2) * 65536 + Math.round(sy * 2);
@@ -773,7 +770,7 @@ export function createClocksView(deps) {
     // -- where the scrolls stand on the screen: worked out once for a view, since they do not move while it stands
     if (!laid || !sameViewPose(laidPose, W, H, zoom, chartKey, T, ox, oy) || laidSet !== set || laid.mesh !== mesh) {
       laidPose = saveViewPose(laidPose, W, H, zoom, chartKey, T, ox, oy); laidSet = set;
-      const audit = figures && !rehearsing && !C.pieces && !C.period && (kind === 'E' || travelBefore);
+      const audit = figures && !rehearsing && !C.pieces && (kind === 'E' || travelBefore);
       if (figures && !rehearsing && !audit) figures.reset();
       // (the last layout's arrays of points are used again: while the picture is dragged a layout is made at every
       // frame, and hundreds of new arrays a frame are work for the browser's own housekeeping)
@@ -835,7 +832,7 @@ export function createClocksView(deps) {
         if (!st0 || o4[3] < behind) continue;
         const sx = o4[0], sy = o4[1], px = set.r * o4[2];
         if (!(px >= leastPx)) continue;
-        if (!C.pieces && !C.period && (sx < 0 || sx > W || sy < 0 || sy > H)) {
+        if (!C.pieces && (sx < 0 || sx > W || sy < 0 || sy > H)) {
           if (C.uhp) {
             const k = o4[2], dDown = k * uhpDownL, dUp = k * uhpUpL, dX = k * uhpXL;
             if (sx < -dX || sx > W + dX || sy < -dDown || sy > H + dUp) continue;
@@ -854,8 +851,6 @@ export function createClocksView(deps) {
               const x = peirce.cx + peirce.S * ((tl.even ? tl.m * PEIRCE_TILE + zb[0] : tl.m * PEIRCE_TILE - zb[0]) + peirce.ox), y = peirce.cy - peirce.S * ((tl.even ? tl.n * PEIRCE_TILE + zb[1] : tl.n * PEIRCE_TILE - zb[1]) + peirce.oy);
               if (x > -px && x < W + px && y > -px && y < H + px) dotAt(c.vi, x, y, px, dot);
             }
-          } else if (C.period) {
-            for (let x = sx - Math.ceil((sx + px) / C.period) * C.period; x < W + px; x += C.period) if (x > -px) dotAt(c.vi, x, sy, px, dot);
           } else dotAt(c.vi, sx, sy, px, dot);
         }
         if (!(body > 0)) continue;
@@ -882,7 +877,7 @@ export function createClocksView(deps) {
           // Use the finest outline (SCROLLS[0]) above 240 px on both 2D and WebGL so strong zoom matches across rest and motion.
           const lod = px > 240 ? 0 : lodOf(px), src = set.bodies[lod], n = src.length, pts = take(2 * n);
           let ok = true, done = false;
-          if (px <= FIT_PX && !C.period) {
+          if (px <= FIT_PX) {
             // A scroll that is not large: seven places of its frame are carried to the screen (CLOCK_NODES). The map of
             // the second order through the first six puts the seventh somewhere; where that is within FIT_TOL of where
             // the chart puts it, the outline goes by that map (a fifth to a twentieth of the points to carry), and
@@ -926,37 +921,19 @@ export function createClocksView(deps) {
             ok = true;
           }
           if (!done) {
-            // (a polygon carried to the screen; left out whole only if a point cannot be projected, or on a periodic
-            // chart where a step jumps across the singularity by far more than the scroll's own reach. Continuous
-            // charts like disc, uhp, klein, plane never tear — dropping edges > 0.5*rim made zoomed-in scrolls vanish.)
-            const maxStep = C.period ? Math.max(0.5 * rim, 2 * px) : Infinity;
-            for (let i = 0; i < n && ok; i++) {
+            // On a continuous chart even a long projected edge is valid at high zoom.
+            for (let i = 0; i < n; i++) {
               if (C.put(P, src[i], o4) !== 1) { ok = false; break; }
-              if (i && C.period) { const d = o4[0] - pts[2 * i - 2]; if (d > 0.5 * C.period) o4[0] -= C.period * Math.round(d / C.period); else if (d < -0.5 * C.period) o4[0] += C.period * Math.round(-d / C.period); }
-              if (i && C.period && Math.sqrt((o4[0] - pts[2 * i - 2]) * (o4[0] - pts[2 * i - 2]) + (o4[1] - pts[2 * i - 1]) * (o4[1] - pts[2 * i - 1])) > maxStep) ok = false;
-              else { pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1]; }
+              pts[2 * i] = o4[0]; pts[2 * i + 1] = o4[1];
             }
           }
           if (!ok) { const b = spare.get(2 * n); if (b) b.push(pts); else spare.set(2 * n, [pts]); continue; }
           if (audit) figures.add(ci, sx, sy, px);
           const flat = px < FLAT_PX, runs0 = FULL_RUNS[lod], targetList = (flat ? laid.flats : laid.items)[c.vi];
           const path0 = P2 ? laidIn(px).both : null;
-          if (C.period) {
-            // (the unrolled rosette shows the plane over and over along x: the scroll in every one of its places that the picture holds)
-            let x0 = Infinity, x1 = -Infinity;
-            for (let i = 0; i < n; i++) { x0 = Math.min(x0, pts[2 * i]); x1 = Math.max(x1, pts[2 * i]); }
-            for (let k = Math.ceil((-x1) / C.period); x0 + k * C.period < W; k++) {
-              const q = take(2 * n);
-              for (let i = 0; i < n; i++) { q[2 * i] = pts[2 * i] + k * C.period; q[2 * i + 1] = pts[2 * i + 1]; }
-              if (path0) { if (flat) flatAll(path0, q, n); else smoothAll(path0, q, n); }
-              targetList.push({ lod, px, pts: q, runs: runs0, flat });
-              laid.drawn++;
-            }
-          } else {
-            if (path0) { if (flat) flatAll(path0, pts, n); else smoothAll(path0, pts, n); }
-            targetList.push({ lod, px, pts, runs: runs0, flat });
-            laid.drawn++;
-          }
+          if (path0) { if (flat) flatAll(path0, pts, n); else smoothAll(path0, pts, n); }
+          targetList.push({ lod, px, pts, runs: runs0, flat });
+          laid.drawn++;
           continue;
         }
         // ---- a scroll drawn in pieces: every point where the chart puts it, with what is hidden told apart. One

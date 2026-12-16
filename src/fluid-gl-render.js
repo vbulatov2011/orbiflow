@@ -4,7 +4,7 @@
 
 import { unproject as unprojectHyp } from './chart.js';
 import { sphereChartGeom } from './sphere-chart.js';
-import { defaultRiemannView, clampLpPanY, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
+import { defaultRiemannView, unprojectEuclid, projectEuclidInto, euclidScaleAt } from './euclid-chart.js';
 import { defineFlag, flag } from './flags.js';
 import { mul as hypMul, rot as hypRot, ty as hypTy, inv as hypInv, toDisc as hypToDisc, det as hypDet } from './hyp.js';
 import { MAX_FLUID_WALLS } from './fluid-shaders-sim.js';
@@ -103,8 +103,6 @@ uniform int uEuclidChart;
 uniform vec4 uEuclidParam;
 uniform mat3 uRiemannT;
 uniform mat3 uRiemannTPrev;
-uniform float uLpPanYPrev;
-uniform float uLpSpin;
 uniform float uLinearLight;
 uniform float uNoJit;
 uniform float uUseMip;
@@ -158,7 +156,7 @@ vec4 evalTapEShut(vec2 xmPos, int frieze, float lod) {
 }
 ` + E_CHART_SCREEN_GLSL + inkBaseGLSL('euclidInkBase') + inkOverGLSL('shadeEuclidInkOver', true);
 const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
-  float rimCov = 1.0, rimSoft = 1.0, globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0, thetaLp = 0.0;
+  float rimCov = 1.0, rimSoft = 1.0, globeShade = 1.0, specMask = 1.0, localScale = max(1.0, uScaleE), infFade = 1.0;
   vec2 pos = screenPosE();
 ` + E_CHART_UNPROJECT_GLSL + `
   int taps = clamp(uTaps, 1, 72);
@@ -192,33 +190,14 @@ const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {
         float tppJ = float(uDyeRes) * min(length(uInv.xy), length(uInv.zw)) / max(1e-4, locScaleJ * max(1.0, uDpr));
         if (tppJ > 1.28) lodJ = clamp(log2(tppJ), 0.0, 4.0) * smoothstep(1.28, 2.38, tppJ);
       }
-      vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ, 1.0), xmOf(uVi0p, uVi1p, wpJ, 1.0), tFrac);
+      vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
       if (uFrieze != 0) fadeJ *= smoothstep(pxFadeF, -0.5 * pxFadeF, abs(xmJ.y) - uStripHalf);
       vec4 dJ = evalTapEShut(xmJ, uFrieze, lodJ) * fadeJ;
       dye += wJ * dJ;
       if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
     }
-  } else if (uEuclidChart == 4) {
-    for (int j = 0; j < 72; j++) {
-      if (j >= taps) break;
-      float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
-      wSum += wJ;
-      float rJ = exp(clamp(mix(uEuclidParam.y, uLpPanYPrev, tFrac) + dLp.y / uEuclidParam.x, -10.0, 6.0));
-      vec2 xmJ;
-      if (abs(uLpSpin) > 1e-6) {
-        float thJ = thetaLp - tFrac * uLpSpin;
-        vec2 wpJ = vec2(rJ * sin(thJ), rJ * cos(thJ));
-        xmJ = xmOf(uVi0, uVi1, wpJ, 0.0) + roCenter;
-      } else {
-        vec2 wpJ = vec2(rJ * sin(thetaLp), rJ * cos(thetaLp));
-        xmJ = mix(xmOf(uVi0, uVi1, wpJ, 0.0), xmOf(uVi0p, uVi1p, wpJ, 0.0), tFrac) + roCenter;
-      }
-      vec4 dJ = evalTapEShut(xmJ, 0, 0.0);
-      dye += wJ * dJ;
-      if (lit) light += wJ * srgbToLin(clamp(euclidInkBase(dJ, groundS), vec3(0.0), vec3(1.0)));
-    }
   } else {
-    vec2 xp = xmOf(uVi0p, uVi1p, wp, 1.0);
+    vec2 xp = xmOf(uVi0p, uVi1p, wp);
     for (int j = 0; j < 72; j++) {
       if (j >= taps) break;
       float part = (float(j) + ph) / float(taps), wJ = softLight(part), tFrac = uOpen * part;
@@ -269,7 +248,7 @@ vec4 sheetLight(vec3 s, float zPix) {
     float tpp = float(uDyeRes) * min(length(uInv.xy), length(uInv.zw)) / max(1e-4, locScale * max(1.0, uDpr));
     if (tpp > 1.28) lod = clamp(log2(tpp), 0.0, 4.0) * smoothstep(1.28, 2.38, tpp);
   }
-  vec2 xm = xmOf(uVi0, uVi1, wp, 1.0);
+  vec2 xm = xmOf(uVi0, uVi1, wp);
   if (uFrieze != 0) {
     float pxFade = 1.5 / max(1.0, locScale);
     fade *= smoothstep(pxFade, -0.5 * pxFade, abs(xm.y) - uStripHalf);
@@ -317,7 +296,7 @@ bool sheetPixel(out vec3 pScreen, out float rimCov, out float rimSoft, out float
   if (uFrieze != 0) {
     vec3 qRiem = uRiemannT * pScreen;
     float denom = max(1e-4, 1.0 + qRiem.z);
-    vec2 xm = xmOf(uVi0, uVi1, uEuclidParam.x * qRiem.xy / denom, 1.0);
+    vec2 xm = xmOf(uVi0, uVi1, uEuclidParam.x * qRiem.xy / denom);
     float localScale = (uRpx / max(1e-3, uEuclidParam.x)) * denom * (0.82 + 0.18 * pScreen.z);
     applyFriezeRimE(abs(xm.y), localScale, false, true, rimCov, rimSoft);
   }
@@ -552,11 +531,10 @@ function ensureEuclidChartShutP(gl, display, exposing) {
 }
 
 function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
-  if (!Ge || !before || !(open > 0)) return { travelPx: 0, lpSpin: 0 };
+  if (!Ge || !before || !(open > 0)) return 0;
   const Rpx = Ge.Rpx || Math.min(W, H) * 0.44;
   const cx = Ge.cx != null ? Ge.cx : 0.5 * W;
   const cy = Ge.cy != null ? Ge.cy : 0.5 * H;
-  let lpSpin = 0;
   let travelPx = 0;
   if (euclidChartId === 2 && Array.isArray(before.riemannView) && before.riemannView.length === 9) {
     const R = Ge.riemannView;
@@ -569,21 +547,6 @@ function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
   }
   const Vp = before.Vi;
   if (Vp && Vi) {
-    if (euclidChartId === 4) {
-      const detV = Vi[0] * Vi[4] - Vi[1] * Vi[3];
-      if (Math.abs(detV) > 1e-12) {
-        const invD = 1 / detV;
-        const c = (Vi[4] * Vp[0] - Vi[1] * Vp[3]) * invD;
-        const s = (-Vi[3] * Vp[0] + Vi[0] * Vp[3]) * invD;
-        if (Math.abs(Math.hypot(c, s) - 1) < 1e-4) lpSpin = Math.atan2(s, c);
-        travelPx = Math.max(travelPx, Math.abs(Math.atan2(s, c)) * Ge.lpScale * open);
-      }
-      const lpCur = Ge.lpLogCenter;
-      const lpPrev = Number.isFinite(before.lpPanY) ? (Ge.lpLogR0 + clampLpPanY(before.lpPanY)) : lpCur;
-      const panPx = Math.abs(lpPrev - lpCur) * Ge.lpScale * open;
-      travelPx = Math.hypot(travelPx, panPx);
-      return { travelPx, lpSpin };
-    }
     const vScale = Math.hypot(Vi[0], Vi[3]) || 1;
     const spanR = euclidChartId === 3 ? (Ge.ringMid * 1.4 || 0.7 * Rpx) : Rpx;
     for (let i = 0; i < _euclidProbes.length; i++) {
@@ -600,11 +563,8 @@ function euclidChartTravelPx(Ge, euclidChartId, Vi, before, open, W, H) {
       const dPx = (Math.hypot(dxm, dym) / vScale) * locScale * open;
       if (dPx > travelPx) travelPx = dPx;
     }
-  } else if (euclidChartId === 4 && Number.isFinite(before.lpPanY)) {
-    const panPx = Math.abs((Ge.lpLogR0 + clampLpPanY(before.lpPanY)) - Ge.lpLogCenter) * Ge.lpScale * open;
-    travelPx = Math.max(travelPx, panPx);
   }
-  return { travelPx, lpSpin };
+  return travelPx;
 }
 const uhpProbesBase = [
   [0, 0], [0, 0], [0, 0], [0, 0],
@@ -869,7 +829,6 @@ function bindEuclidChartUniforms(ctx, frame, u) {
     if (euclidChartId === 1) gl.uniform4f(u.uEuclidParam, Ge.projR, 0, 0, 0);
     else if (euclidChartId === 2) gl.uniform4f(u.uEuclidParam, Ge.stereoR, 0, 0, 0);
     else if (euclidChartId === 3) gl.uniform4f(u.uEuclidParam, Ge.ringKappa, Ge.ringMid, 0, 0);
-    else if (euclidChartId === 4) gl.uniform4f(u.uEuclidParam, Ge.lpScale, Ge.lpLogCenter, 0, 0);
     else gl.uniform4f(u.uEuclidParam, 0, 0, 0, 0);
   }
   if (u.uRiemannT != null) {
@@ -882,13 +841,6 @@ function bindEuclidChartUniforms(ctx, frame, u) {
       : ((Ge && Ge.riemannView) || defaultRiemannView(subtypeE || 'wallpaper'));
     mat3Scratch.set(rvPrev);
     gl.uniformMatrix3fv(u.uRiemannTPrev, false, mat3Scratch);
-  }
-  if (u.uLpPanYPrev != null) {
-    const lpCenterCur = Ge ? Ge.lpLogCenter : 0;
-    const lpCenterPrev = (Ge && shut && before && Number.isFinite(before.lpPanY))
-      ? Ge.lpLogR0 + clampLpPanY(before.lpPanY)
-      : lpCenterCur;
-    gl.uniform1f(u.uLpPanYPrev, lpCenterPrev);
   }
 }
 
@@ -1235,7 +1187,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
   }
   const pptGridOptsE = {
     W, H, zoom, dpr: curDpr, dyeRes: DYE_RES, cx, cy, Rpx, scaleE,
-    subtype: subtypeE, cellScale: args.cellScale || 1, riemannView: args.riemannView, lpPanY: args.lpPanY || 0, Vi,
+    subtype: subtypeE, cellScale: args.cellScale || 1, riemannView: args.riemannView, Vi,
   };
   const parentGridE = computeViewportPptGrid(currentDomain, chart, pptGridOptsE);
   const activePlayOrPaintE = !!(frame.playing || frame.painting);
@@ -1356,33 +1308,6 @@ export function renderEuclideanBranch(ctx, frame, out) {
         flowTravelE = Math.abs(dTh) * ringR1 * shutOpenE;
         if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
           canFlowBlurE = true;
-        }
-      }
-    }
-  } else if (euclidChartId === 4 && Ge && shut && frame.useFastShutter && before && before.Vi && picToDom && picToDom.Vi) {
-    const Vp = before.Vi;
-    const lpCur = Ge.lpLogCenter;
-    const lpPrev = Number.isFinite(before.lpPanY) ? (Ge.lpLogR0 + clampLpPanY(before.lpPanY)) : lpCur;
-    const detV = Vi[0] * Vi[4] - Vi[1] * Vi[3];
-    if (Math.abs(lpPrev - lpCur) < 1e-5 && Ge.lpScale > 0 && 2 * Math.PI * Ge.lpScale <= W + 2 && Math.abs(detV) > 1e-12) {
-      const invD = 1 / detV;
-      const c = (Vi[4] * Vp[0] - Vi[1] * Vp[3]) * invD;
-      const s = (-Vi[3] * Vp[0] + Vi[0] * Vp[3]) * invD;
-      if (Math.abs(Math.hypot(c, s) - 1) < 1e-4) {
-        const dAng = Math.atan2(s, c);
-        if (Number.isFinite(dAng)) {
-          flowXE = { k: 0, br: (-dAng * Ge.lpScale) / scaleE, bi: 0 };
-          const nRos = (currentDomain.rosette && currentDomain.rosette.n) || 1;
-          const maxRotSweep = Math.min(0.95, Math.max(0.42, (0.45 * 2 * Math.PI) / nRos));
-          if (Math.abs(dAng * shutOpenE) > maxRotSweep) {
-            shutOpenE *= maxRotSweep / Math.abs(dAng * shutOpenE);
-          }
-          sweepStepsE = maxRotSweep / Math.max(1e-6, Math.abs(dAng));
-          flowTravelE = Math.abs(dAng) * Ge.lpScale * shutOpenE;
-          if (flowTravelE >= 0.75 && ctx.ensureFlowPlaneFastP() && ctx.ensureShutFbos(wPx, hPx)) {
-            latticeE = buildPlaneLattice([2 * Math.PI * Ge.lpScale, 0], null);
-            canFlowBlurE = true;
-          }
         }
       }
     }
@@ -1573,9 +1498,9 @@ export function renderEuclideanBranch(ctx, frame, out) {
         if (dAng * fbOpenE > maxFbRot) fbOpenE = maxFbRot / Math.max(1e-4, dAng);
         fbSweep = maxFbRot / Math.max(1e-6, dAng);
       }
-      const { travelPx: chartTravelPx, lpSpin } = (shut && nTaps > 1 && frame.useFastShutter && before && euclidChartId !== 0)
+      const chartTravelPx = (shut && nTaps > 1 && frame.useFastShutter && before && euclidChartId !== 0)
         ? euclidChartTravelPx(Ge, euclidChartId, Vi, before, fbOpenE, W, H)
-        : { travelPx: 0, lpSpin: 0 };
+        : 0;
       // Sat 12 Dec, 18:08. LINK_STATUS on the first Riemann drag took more
       // than 100 ms. Link as the chart opens. A clipped draw warms the Metal
       // pipeline in the same target the real shutter uses, before the ordinary
@@ -1622,7 +1547,6 @@ export function renderEuclideanBranch(ctx, frame, out) {
           if (su.uOpen != null) gl.uniform1f(su.uOpen, open);
           if (su.uSoft != null) gl.uniform1f(su.uSoft, soft);
           if (su.uTurn != null) gl.uniform1f(su.uTurn, turnVal);
-          if (su.uLpSpin != null) gl.uniform1f(su.uLpSpin, lpSpin);
           // (as light on either ground and on every device: the averaged dye came out up to a fifth too dark, and on the
           //  light ground 5 % of white away. The plan's lever by device and theme, shutterLinearLight, went with the
           //  choice, Sun 13 Dec 2026)

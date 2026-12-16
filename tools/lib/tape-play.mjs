@@ -137,7 +137,7 @@ function* beatsOf(script, hz) {
 
 /**
  * A surface is loaded onto the page's disc as src/page.js load() sets it up: the chart (a frieze's, a rosette's or a
- * wallpaper's own list), the default views of the ball and of log-polar, the rosette's whole or its cover, the cell's
+ * wallpaper's own list), the default view of the ball, the rosette's whole or its cover, the cell's
  * scale, the zoom. Gives what the players read back.
  */
 function loadSurface(m, view, disc, c, { chartMod, euc, eucChart }) {
@@ -145,9 +145,9 @@ function loadSurface(m, view, disc, c, { chartMod, euc, eucChart }) {
   const sub = m.kind === 'E' ? (eucChart.euclidSubtype(m) || 'wallpaper') : null;
   const chart = m.kind === 'E' ? eucChart.normEuclidChart(view.chart, sub) : view.chart;
   if (chart !== view.chart) ISSUE(`the chart ${view.chart} is not one of a ${sub}'s`);
-  const riemannView = m.kind === 'E' ? eucChart.defaultRiemannView(sub) : null, lpPanY = 0;
+  const riemannView = m.kind === 'E' ? eucChart.defaultRiemannView(sub) : null;
   const uhpAngle = m.kind === 'H' ? chartMod.defaultUhpAngle(m) : 0;
-  if (m.kind === 'E') { disc.setEuclidSubtype(sub); disc.setRiemannView(riemannView); disc.setLpPanY(lpPanY); }
+  if (m.kind === 'E') { disc.setEuclidSubtype(sub); disc.setRiemannView(riemannView); }
   disc.kind = m.kind;
   const opensWhole = isRosette && euc.rosetteWhole(m.st.rosette);
   disc.setWhole(opensWhole ? euc.ROSETTE_WHOLE : 0);
@@ -159,7 +159,7 @@ function loadSurface(m, view, disc, c, { chartMod, euc, eucChart }) {
   if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
   const zoom = Number.isFinite(c.zoom) && c.zoom > 0 ? c.zoom : 1;
   disc.setZoom(zoom);
-  return { isRosette, isFrieze, sub, chart, riemannView, lpPanY, uhpAngle, zoom, cellScale };
+  return { isRosette, isFrieze, sub, chart, riemannView, uhpAngle, zoom, cellScale };
 }
 
 // ---- the Fluid and the Jets ------------------------------------------------------------------------------------------
@@ -184,7 +184,7 @@ async function playFluid(c, { page, tape, src }) {
   // a surface is loaded: src/page.js load()
   const surf = loadSurface(m, view, disc, c, { chartMod, euc, eucChart });
   const { isFrieze, chart, uhpAngle } = surf;
-  let { riemannView, lpPanY, zoom } = surf;
+  let { riemannView, zoom } = surf;
 
   // the loop of the Fluid and the Jets, as src/page.js makes it
   const slack = [];
@@ -200,7 +200,6 @@ async function playFluid(c, { page, tape, src }) {
     getChartKind: () => chart,
     getUhpAngle: () => uhpAngle,
     getRiemannView: () => riemannView,
-    getLpPanY: () => lpPanY,
     getCellScale: () => disc.cellScale,
     getMotionShutter: () => pacer.getConfig().shutter,
     isDark: () => c.theme !== 'light',
@@ -291,9 +290,6 @@ async function playFluid(c, { page, tape, src }) {
           const ang = px / R, co = Math.cos(ang), si = Math.sin(ang), V = riemannView;
           riemannView = [co * V[0] + si * V[6], co * V[1] + si * V[7], co * V[2] + si * V[8], V[3], V[4], V[5], -si * V[0] + co * V[6], -si * V[1] + co * V[7], -si * V[2] + co * V[8]];
           disc.setRiemannView(riemannView);
-        } else if (chart === 'logpolar') {
-          lpPanY += px / Math.max(40, disc.scaleE);
-          disc.setLpPanY(lpPanY);
         } else {
           const dx = (px * Math.cos(a)) / disc.scaleE, dy = chart === 'ring' || isFrieze ? 0 : (px * Math.sin(a)) / disc.scaleE;
           pan(m, [0, 0], [dx, dy]);

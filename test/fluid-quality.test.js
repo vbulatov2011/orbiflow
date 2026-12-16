@@ -198,9 +198,6 @@ test('computeViewportPptGrid covers all H, S, and E charts and detects upper-vie
   const friezeRes = computeViewportPptGrid({ kind: 'E', frieze: true, e1: [2, 0], e2: [0, 2] }, 'ring', { W: 640, H: 640, dyeRes: 512, subtype: 'frieze' });
   assert.ok(friezeRes.worstPpt > friezeRes.centerPpt, 'frieze ring outer edge worstPpt > centerPpt');
 
-  const logpolarRes = computeViewportPptGrid({ kind: 'E', rosette: { rim: 0.9 }, e1: [6.4, 0], e2: [0, 6.4] }, 'logpolar', { W: 640, H: 640, dyeRes: 1024, subtype: 'rosette' });
-  assert.ok(logpolarRes.worstPpt > logpolarRes.centerPpt * 1.5, 'rosette logpolar small-r worstPpt >> centerPpt');
-
   const zoomed = computeViewportPptGrid(eDom, 'plane', { W: 640, H: 640, dyeRes: 512, zoom: 3 });
   const unzoomed = computeViewportPptGrid(eDom, 'plane', { W: 640, H: 640, dyeRes: 512, zoom: 1 });
   assert.ok(Math.abs(zoomed.centerPpt / unzoomed.centerPpt - 3) < 1e-6, 'zoom scales PPT linearly');
@@ -218,7 +215,6 @@ test('computeBrushNormalization scales brush radius smoothly with zoom and chart
 });
 
 test('euclid-3views adaptive grid upgrades and child plan helpers', () => {
-  assert.equal(wantAdaptiveSimRes({ kind: 'E' }, 'logpolar', { isPhone: false }), 224);
   assert.equal(wantAdaptiveSimRes({ kind: 'E' }, 'proj', { isPhone: true }), 160);
   assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'riemann', 1, { isPhone: false }), 1024);
   assert.equal(wantAdaptiveDyeRes({ kind: 'E' }, 'ring', 1, { isPhone: true }), 512);

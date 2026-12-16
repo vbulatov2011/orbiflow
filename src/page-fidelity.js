@@ -135,7 +135,7 @@ export function createPageFidelity(deps) {
     getPlayCtrl, getFluidInitStats, getFstate, getLodGov, getGlide, getPendingSlide, getSlideUntil,
     getSlideSettleFrames, decSlideSettleFrames, getFrameDrawCount, getLastFrameBlurred, getLastWheelAt,
     isInTick, isShown2, isShown3, fluidy, activeChart, isRosette,
-    getPatZoom, getUhpAngle, getRiemannView, getLpPanY, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
+    getPatZoom, getUhpAngle, getRiemannView, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
   } = deps;
   // (a drag paints: the Fluid and the Jets with their pencil on, and Draw with any tool but the hand: draw-ui.js)
   const paintMode = () => !!((fluidy() && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
@@ -703,7 +703,7 @@ export function createPageFidelity(deps) {
         sphereView: m?.kind === 'S' ? m.st?.view : null, prevSphereView: fidSnap.prevSphereView,
         peircePan: m?.kind === 'S' ? m.st?.peircePan : null, prevPeircePan: fidSnap.prevPeircePan,
         riemannView: getRiemannView(), prevRiemannView: fidSnap.prevRiemannView,
-        lpPanY: getLpPanY(), prevLpPanY: fidSnap.prevLpPanY, ringY: m?.st?.view?.[5] || 0,
+        ringY: m?.st?.view?.[5] || 0,
         euclidSubtype: m ? (euclidSubtype(m) || 'wallpaper') : 'wallpaper', cellScale: disc.cellScale,
         hadSlide: slidingNow, slideDelta: fidSnap.slideDelta,
       });

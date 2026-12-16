@@ -25,11 +25,11 @@ section('the same two notes, what else his view of them showed: with the far poi
     ok(bad.length === 0 && said.length === 6, 'with infinity before the eye the names of the corners and of the cone points lie apart, each where its feature is large enough to see', (bad.length ? bad : said).join('; '));
   }
 
-  // ---- the address: the ball as the hand left it, the log-polar chart too
+  // ---- the address: the ball as the hand left it
   {
     const bad = [], said = [];
-    for (const [sig, chart, name] of [['*2222', 'riemann', 'ball'], ['442', 'riemann', 'ball'], ['5.', 'riemann', 'ball'], ['*3.', 'logpolar', 'lp']]) {
-      const { ctx, page: P } = await openBare(flat, `k=${sig}&chart=${chart}&print=clocks&marks=0&paused=1&time=2`);
+    for (const sig of ['*2222', '442', '5.', '*3.']) {
+      const { ctx, page: P } = await openBare(flat, `k=${sig}&chart=riemann&print=clocks&marks=0&paused=1&time=2`);
       await rest(P);
       const adr = (pg) => pg.evaluate(() => window.orbiflow.state().address), a0 = await adr(P), b = await P.locator('#stage2').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2;
       await P.mouse.move(x, y - 90); await P.mouse.down(); for (let i = 1; i <= 10; i++) await P.mouse.move(x + 6 * i, y - 90 + 15 * i); await P.waitForTimeout(180); await P.mouse.up(); await rest(P);
@@ -39,13 +39,13 @@ section('the same two notes, what else his view of them showed: with the far poi
       const o = await openBare(flat, a1.replace(/^.*#/, '')); await rest(o.page);
       const a2 = await adr(o.page);
       await still(o.page, 'b'); await o.page.evaluate((d) => { window.__stills.a = d; }, shown);
-      const apart = await stillsApart(o.page, 'a', 'b'), of = (s) => (new RegExp(`[#&]${name}=([^&]*)`).exec(s) || [])[1] || '';
-      const line = `${sig}: ${name}=${of(a1)}, ${(100 * apart).toFixed(2)} in a hundred apart`;
+      const apart = await stillsApart(o.page, 'a', 'b'), of = (s) => (/[#&]ball=([^&]*)/.exec(s) || [])[1] || '';
+      const line = `${sig}: ball=${of(a1)}, ${(100 * apart).toFixed(2)} in a hundred apart`;
       said.push(line);
       if (!(of(a0) === '' && of(a1) !== '' && of(bar) === of(a1) && of(a2) === of(a1) && apart < 0.01)) bad.push(`${line}; before "${of(a0)}", in the bar "${of(bar)}", opened again "${of(a2)}"`);
       await o.ctx.close();
     }
-    ok(bad.length === 0 && said.length === 4, 'the ball turned by the hand, and the log-polar chart slid, are in the address, and open again as they were left', (bad.length ? bad : said).join('; '));
+    ok(bad.length === 0 && said.length === 4, 'the address preserves the Riemann rotation after a drag on wallpapers and rosettes', (bad.length ? bad : said).join('; '));
   }
   ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
 }, 14);

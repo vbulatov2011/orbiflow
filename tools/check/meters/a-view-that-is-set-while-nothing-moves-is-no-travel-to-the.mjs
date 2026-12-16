@@ -2,7 +2,7 @@ import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { section, errors, ok, openBare, rest } from '../harness.mjs';
 
 // ---- the ghost meter at rest (found by tools/draw-sweep.mjs, Sun 13 Dec 2026) ----
-// The meter measures a sphere's travel, Peirce's pan, a flat pattern's Riemann view and the log-polar pan between
+// The meter measures a sphere's travel, Peirce's pan and a flat pattern's Riemann view between
 // two views it remembers. A view set while nothing moved (an address opened in the open tab, another surface) was
 // not taken, and the next Play's first picture was charged the whole of it: one ghost frame for a picture that
 // had none. test/meter-rest.test.js has the list of views; here is the page, under three prints. The picture is

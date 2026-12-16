@@ -169,7 +169,7 @@ test('a flat translation and a spherical rotation track the grabbed point and sk
     step(m, disc, from, to, () => pan(m, from, to));
     assert.equal(meter.snapshot().maxErrorPx, 0);
     step(m, disc, from, to, () => pan(m, to, from));
-    disc.euclidChart = 'logpolar';
+    disc.euclidChart = 'riemann';
     disc.sphereChart = 'peirce';
     step(m, disc, from, to, () => {});
     meter.reset();

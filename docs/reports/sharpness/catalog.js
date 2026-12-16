@@ -2,7 +2,7 @@ const $ = id => document.getElementById(id);
 const charts = {
   disc:'Poincaré disc', uhp:'Upper half-plane', klein:'Klein disc',
   plane:'Flat plane or strip', proj:'Projective disc · flat', riemann:'Riemann sphere',
-  ring:'Conformal ring', logpolar:'Log-polar strip', globe:'3D globe',
+  ring:'Conformal ring', globe:'3D globe',
   stereo:'Stereographic', peirce:'Peirce quincuncial', projdisc:'Projective disc · sphere',
   lambert:'Equal-area disc'
 };
@@ -99,6 +99,8 @@ function renderRow(r) {
 function draw() {
   const data = profiles[$('device').value], {dpr,renderDpr} = data.viewport;
   const sig = $('sig').value, chart = $('chart').value, order = $('order').value;
+  $('totals').textContent = (signatures.length + data.skipped.length) + ' signatures · ' +
+    data.summary.length + ' charts · ' + data.rows.length + ' measured views per profile';
   $('resolution').textContent = 'DPR ' + dpr + ' · Render scale ' + renderDpr + '×';
   overview(data,sig,chart);
   const rows = data.rows.filter(r => (!sig || sig === r.sig) && (!chart || chart === r.chart));
@@ -113,7 +115,7 @@ function draw() {
   $('page').textContent = (page + 1) + ' / ' + pages;
   $('page').parentElement.hidden = pages < 2;
   $('prev').disabled = page === 0; $('next').disabled = page >= pages-1;
-  $('skipped').textContent = 'No Jets domain for ' + data.skipped.map(s => s.sig).join(' or ') + '. These signatures are excluded from the 473 measured views.';
+  $('skipped').textContent = 'No Jets domain for ' + data.skipped.map(s => s.sig).join(' or ') + '. These signatures are excluded from the ' + data.rows.length + ' measured views.';
   const state = new URLSearchParams();
   for (const id of fields) if ($(id).selectedIndex) state.set(id,$(id).value);
   if (mode !== 'vertical') state.set('mode',mode);
@@ -130,7 +132,7 @@ $('clear').onclick = event => { event.preventDefault(); $('catalog').scrollIntoV
 $('export').onclick = () => {
   const device = $('device').value, a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(profiles[device],null,2)],{type:'application/json'}));
-  a.download = 'orbiflow-sharpness-5680b1e-' + device + '.json';
+  a.download = 'orbiflow-sharpness-' + device + '.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href),1000);
 };

@@ -892,7 +892,7 @@ function optionsOf(v, ctx) {
   const uhpAngle = m.kind === 'H' ? lib.chartMod.defaultUhpAngle(m) + (v.turned ? 0.3 : 0) : 0;
   const o = {
     kind: m.kind, chart: v.chart, uhpAngle, scene: sc,
-    ...(m.kind === 'E' ? { euclidSubtype: sub, riemannView: riemannViewOf(v, sub, lib), lpPanY: v.lpPan || 0, cellScale: D.cellScale } : null),
+    ...(m.kind === 'E' ? { euclidSubtype: sub, riemannView: riemannViewOf(v, sub, lib), cellScale: D.cellScale } : null),
     collar, levelGap: v.levelGap || 0,
     commas: commasArgOf(v.commas, s, sc, lib),
     colors: feats.map((x) => x.color), orders,
@@ -1040,7 +1040,7 @@ function motionFor(v, ctx, m, uhpAngle = 0) {
   const scaleE = D.scaleE * zoom / (D.zoom || 1);
   if (m.kind === 'E' && v.chart === 'ring') {
     const sub = lib.eucChart.euclidSubtype(m) || 'wallpaper';
-    const Ge = lib.eucChart.euclidChartGeom('ring', W, H, { subtype: sub, zoom, scaleE, cellScale: D.cellScale, riemannView: lib.eucChart.defaultRiemannView(sub), lpPanY: 0 });
+    const Ge = lib.eucChart.euclidChartGeom('ring', W, H, { subtype: sub, zoom, scaleE, cellScale: D.cellScale, riemannView: lib.eucChart.defaultRiemannView(sub) });
     const outer = lib.euc.ringOuterPx(Ge, m.st && m.st.view ? m.st.view[5] : undefined);
     return { ...base, X: { k: target / (2 * open * outer), br: 0, bi: 0 } };
   }
@@ -1070,7 +1070,7 @@ function playStep(step, ctx) {
       D.resetNames();
       if (m.kind === 'B') { D.kind = 'B'; return; }
       const sub = m.kind === 'E' ? (ctx.lib.eucChart.euclidSubtype(m) || 'wallpaper') : null;
-      if (m.kind === 'E') { D.setEuclidSubtype(sub); D.setRiemannView(ctx.lib.eucChart.defaultRiemannView(sub)); D.setLpPanY(0); }
+      if (m.kind === 'E') { D.setEuclidSubtype(sub); D.setRiemannView(ctx.lib.eucChart.defaultRiemannView(sub)); }
       D.kind = m.kind;
       const isRosette = m.kind === 'E' && !!m.st && !!m.st.rosette, isFrieze = m.kind === 'E' && !!m.st && !!m.st.frieze;
       const opensWhole = isRosette && ctx.lib.euc.rosetteWhole(m.st.rosette);
@@ -1111,7 +1111,7 @@ function playStep(step, ctx) {
         const subE = m.kind === 'E' ? (ctx.lib.eucChart.euclidSubtype(m) || 'wallpaper') : null;
         const uhpAngle = m.kind === 'H' ? ctx.lib.chartMod.defaultUhpAngle(m) + (step.v.turned ? 0.3 : 0) : 0;
         D.draw({
-          kind: m.kind, chart: step.v.chart, uhpAngle, euclidSubtype: subE, riemannView: m.kind === 'E' ? riemannViewOf(step.v, subE, ctx.lib) : null, lpPanY: step.v.lpPan || 0, cellScale: D.cellScale,
+          kind: m.kind, chart: step.v.chart, uhpAngle, euclidSubtype: subE, riemannView: m.kind === 'E' ? riemannViewOf(step.v, subE, ctx.lib) : null, cellScale: D.cellScale,
           scene: emptySc, weave: null, woven: false, collar: [], levelGap: 0, commas: label({ polys: [], frames: [], size: [], usesRims: [] }, 'EMPTY_COMMAS'),
           colors: [], orders: [], markUnit: null, sel: EMPTY_SEL, mark: null, preview: null, names: [], rest: true, dark: !!step.v.dark, over: false,
           cutInk: step.v.cutInk ? '#d0453b' : null, motion: null, lod: 0, drsTier: 0, fluid: true, fluidOverlaySkip: false, marks: step.v.marks !== false, zoom: step.v.zoom || 1,

@@ -50,7 +50,6 @@ export function createCameraAccumulator() {
     prevSphereView: null,
     prevPeircePan: null,
     prevRiemannView: null,
-    prevLpPanY: 0,
     slideDelta: 0,
   });
   const frame = mkSlot();
@@ -63,7 +62,6 @@ export function createCameraAccumulator() {
     slot.prevSphereView = snap && snap.sphereView ? snap.sphereView.slice() : null;
     slot.prevPeircePan = snap && snap.peircePan ? [snap.peircePan[0], snap.peircePan[1]] : null;
     slot.prevRiemannView = snap && snap.riemannView ? snap.riemannView.slice() : null;
-    slot.prevLpPanY = snap ? (snap.lpPanY || 0) : 0;
     slot.slideDelta = 0;
   };
 
@@ -108,7 +106,6 @@ export function createCameraAccumulator() {
       fid.prevSphereView = snap && snap.sphereView ? snap.sphereView.slice() : null;
       fid.prevPeircePan = snap && snap.peircePan ? [snap.peircePan[0], snap.peircePan[1]] : null;
       fid.prevRiemannView = snap && snap.riemannView ? snap.riemannView.slice() : null;
-      fid.prevLpPanY = snap ? (snap.lpPanY || 0) : 0;
     },
     resetAll() {
       resetSlot(frame, null);
@@ -150,7 +147,6 @@ export function createPageLoop(deps) {
     getSphereChart,
     getUhpAngle,
     getRiemannView,
-    getLpPanY,
     getPatZoom,
     getSlideUntil,
     getPendingSlide,
@@ -533,7 +529,6 @@ export function createPageLoop(deps) {
       sphereView: m && m.kind === 'S' && m.st && m.st.view ? m.st.view : null,
       peircePan: m && m.kind === 'S' && getSphereChart() === 'peirce' && m.st && m.st.peircePan ? m.st.peircePan : null,
       riemannView: m && m.kind === 'E' && ec === 'riemann' ? getRiemannView() : null,
-      lpPanY: m && m.kind === 'E' && ec === 'logpolar' ? getLpPanY() : 0,
     };
   }
 
@@ -545,7 +540,6 @@ export function createPageLoop(deps) {
     const sphereChart = getSphereChart();
     const uhpAngle = getUhpAngle();
     const riemannView = getRiemannView();
-    const lpPanY = getLpPanY();
     const patZoom = getPatZoom();
     const feats = getFeats();
     disc.kind = m.kind;
@@ -556,7 +550,6 @@ export function createPageLoop(deps) {
     if (m.kind === 'S') disc.setPeircePan(m.st.peircePan);
     if (m.kind === 'E') {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
-      if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     }
     const rimKey = bareFluidRimKeyFor();
     times.collars = 0;
@@ -581,7 +574,7 @@ export function createPageLoop(deps) {
       } else {
         disc.draw({
           kind: m.kind, chart: activeChart(), uhpAngle,
-          euclidSubtype: subE, riemannView, lpPanY, cellScale: disc.cellScale,
+          euclidSubtype: subE, riemannView, cellScale: disc.cellScale,
           scene: emptySc, weave: null, woven: false,
           collar: [], levelGap: 0, commas: EMPTY_COMMAS,
           colors: [], orders: [], markUnit: null, sel: EMPTY_SEL,
@@ -627,7 +620,6 @@ export function createPageLoop(deps) {
     const sphereChart = getSphereChart();
     const uhpAngle = getUhpAngle();
     const riemannView = getRiemannView();
-    const lpPanY = getLpPanY();
     const patZoom = getPatZoom();
     const decomposing = isDecomposing();
     const times = getTimes();
@@ -692,7 +684,6 @@ export function createPageLoop(deps) {
     lastDrawnDark = isDark();
     if (m.kind === 'E') {
       if (disc.setRiemannView) disc.setRiemannView(riemannView);
-      if (disc.setLpPanY) disc.setLpPanY(lpPanY);
     }
     if (base.world === 'sphere') {
       disc.setPeircePan(m.st.peircePan);
@@ -858,7 +849,7 @@ export function createPageLoop(deps) {
         preview: null,
         names: null,
         collar: wantCollar ? collar : [],
-        ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
+        ...(m.kind === 'E' ? { riemannView, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
       }),
       crisp: () => disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts),
       ringOrders: () => feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)),
@@ -999,7 +990,7 @@ export function createPageLoop(deps) {
     const fluidDomainNow = fluid.domain ? fluid.domain() : null;
     const drawOptsBase = {
       kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: drawPlan.kagome,
-      ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
+      ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, cellScale: disc.cellScale } : null),
       collar: wantCollar ? collar : [],
       levelGap: drawPlan.ripples ? rippleStep(m) : 0,
       commas: commasArg,

@@ -251,7 +251,7 @@ resting eye sees of the page and of the motion; `REQUESTS.md`, the entry of Fri 
   pace itself"): the frame's sharp picture is painted once as the screen shows the sphere, its moments are read from
   that sheet, and a long exposure is laid in two passes (`src/riemann-sheet.js`). On the mini's M4 the shutter of his
   view takes 6.2 ms at 100 px a frame for the one pass's 20.0, with 153 moments for 72; on the Pixel 9 the two are
-  level, with twice the moments under the sheet. **Still open:** the projective disc, the ring and the log-polar strip,
+  level, with twice the moments under the sheet. **Still open:** the projective disc and the ring,
   which no turn carries and which keep the one pass; a plane that moves under the sphere (Play); and his iPad's own
   count. **Done when** his view scrolls at 60 pictures a second on the iPad by its own count, with no more ghosts than
   it has now.

@@ -1333,7 +1333,7 @@ test('E3 page-fidelity + page-loop wiring: Surface Draw 1 closes surface latency
     getFrameDrawCount: () => 1, getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9,
     isInTick: () => false, isShown2: () => shown2, isShown3: () => shown3,
     fluidy: () => false, activeChart: () => 'disc', isRosette: () => false,
-    getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+    getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
     fitMain: () => {}, request: () => {},
   });

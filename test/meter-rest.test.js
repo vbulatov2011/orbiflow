@@ -8,7 +8,7 @@
 // frame. tools/draw-sweep.mjs found it on Sun 13 Dec 2026 (its "reload" was an address opened in the same tab).
 //
 // The class (DESIGN_PRINCIPLES.md, 0): every view the meter measures between two states. Those are the sphere's five
-// charts, Peirce's pan, the flat pattern's Riemann sphere, and the rosette's log-polar pan.
+// charts, Peirce's pan and the flat pattern's Riemann sphere.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -44,11 +44,6 @@ const CASES = [
     a: { riemannView: defaultRiemannView(sub) }, b: { riemannView: mul(rotX(0.4), defaultRiemannView(sub)) }, c: { riemannView: mul(rotX(0.404), defaultRiemannView(sub)) },
     measure: (now, fid) => computeCameraFidelityMotion({ kind: 'E', chart: 'riemann', W, H, euclidSubtype: sub, riemannView: now.riemannView, prevRiemannView: fid.prevRiemannView }),
   })),
-  {
-    name: "a rosette's log-polar pan",
-    a: { lpPanY: 0 }, b: { lpPanY: 0.8 }, c: { lpPanY: 0.804 },
-    measure: (now, fid) => computeCameraFidelityMotion({ kind: 'E', chart: 'logpolar', W, H, euclidSubtype: 'rosette', lpPanY: now.lpPanY, prevLpPanY: fid.prevLpPanY }),
-  },
 ];
 
 test('a view set at rest is not travel: the next frame in motion is charged its own step and no more, in every view measured between two states', () => {
@@ -86,21 +81,20 @@ test('what the meter sums from the pans is left alone: only the views it compare
   const acc = createCameraAccumulator();
   acc.resetFidelity({ sphereView: rotX(0) });
   acc.addH(psuBoostX(0.3), true); acc.addE([1, 0, 4, 5], true); acc.addSlide(0.25);
-  acc.atRest({ sphereView: rotX(0.4), peircePan: [1, 2], riemannView: rotX(0.1), lpPanY: 0.5 });
+  acc.atRest({ sphereView: rotX(0.4), peircePan: [1, 2], riemannView: rotX(0.1) });
   assert.deepEqual(acc.fid.H, psuMul(psuBoostX(0.3), psuI()));
   assert.deepEqual(acc.fid.E, [1, 0, 4, 5]);
   assert.equal(acc.fid.slideDelta, 0.25);
   assert.deepEqual(acc.fid.prevSphereView, rotX(0.4));
   assert.deepEqual(acc.fid.prevPeircePan, [1, 2]);
   assert.deepEqual(acc.fid.prevRiemannView, rotX(0.1));
-  assert.equal(acc.fid.prevLpPanY, 0.5);
   // (a copy: the page's own view is changed in place by the next step)
   const live = rotX(0.2);
   acc.atRest({ sphereView: live });
   live[0] = 7;
   assert.equal(acc.fid.prevSphereView[0], 1);
   // (and a surface that is no sphere has no such view to keep)
-  acc.atRest({ sphereView: null, peircePan: null, riemannView: null, lpPanY: 0 });
+  acc.atRest({ sphereView: null, peircePan: null, riemannView: null });
   assert.equal(acc.fid.prevSphereView, null);
 });
 

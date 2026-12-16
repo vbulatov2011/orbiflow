@@ -1107,15 +1107,7 @@ export function strokeSplats(model, domain, fromPt, toPt, colorRgb, opts = {}) {
     const pFrom = fromPt.p || [fromPt.z[0], fromPt.z[1], 1], pTo = toPt.p || [toPt.z[0], toPt.z[1], 1];
     const r0 = viewSplatRadius(domain, pFrom, o), r1 = viewSplatRadius(domain, pTo, o);
     const rMinStep = Math.min(r0, r1);
-    let w0, w1;
-    if (o.chart === 'logpolar') {
-      const cx0 = domain.rosette ? 0.5 * (domain.e1[0] + domain.e2[0]) : 0;
-      const cy0 = domain.rosette ? 0.5 * (domain.e1[1] + domain.e2[1]) : 0;
-      w0 = [Vi[0] * pFrom[0] + Vi[1] * pFrom[1] + cx0, Vi[3] * pFrom[0] + Vi[4] * pFrom[1] + cy0, 1];
-      w1 = [Vi[0] * pTo[0] + Vi[1] * pTo[1] + cx0, Vi[3] * pTo[0] + Vi[4] * pTo[1] + cy0, 1];
-    } else {
-      w0 = apply(Vi, pFrom); w1 = apply(Vi, pTo);
-    }
+    const w0 = apply(Vi, pFrom), w1 = apply(Vi, pTo);
     const period = EUCLID_RING_COPIES * 2;
     let dx = w1[0] - w0[0], pDx = pTo[0] - pFrom[0];
     if (o.chart === 'ring') {

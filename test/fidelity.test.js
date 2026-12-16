@@ -1156,20 +1156,6 @@ test('computeCameraFidelityMotion computes accurate shiftUv and speedPx across E
   });
   assert.ok(eRot.speedPx >= 27.9);
 
-  // Euclidean logpolar drag
-  const lpRes = computeCameraFidelityMotion({
-    kind: 'E',
-    chart: 'logpolar',
-    W: 800,
-    H: 600,
-    frameAccE: [Math.cos(-0.08), Math.sin(-0.08), 0, 0],
-    lpPanY: 0.15,
-    prevLpPanY: 0.05,
-  });
-  assert.ok(lpRes.shiftUv[0] > 0);
-  assert.ok(lpRes.shiftUv[1] < 0);
-  assert.ok(lpRes.speedPx > 10);
-
   // Euclidean ring rotation (+txE rotates CW -> negative rotRad; -txE rotates CCW -> positive rotRad)
   const ringCw = computeCameraFidelityMotion({
     kind: 'E',
@@ -3577,7 +3563,6 @@ test('non-fluid LOD-switch / quality-switch pop detection, generator-mark ghosti
       getPatZoom: () => 1,
       getUhpAngle: () => 0,
       getRiemannView: () => null,
-      getLpPanY: () => 0,
       getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
       fitMain: () => {},
       request: () => {},
@@ -3786,7 +3771,6 @@ test('Unfold/Zip guest canvas detection prevents false content-vanished anomalie
       getPatZoom: () => 1,
       getUhpAngle: () => 0,
       getRiemannView: () => null,
-      getLpPanY: () => 0,
       getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
       fitMain: () => {},
       request: () => {},
@@ -3996,7 +3980,6 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
     getPatZoom: () => 1,
     getUhpAngle: () => 0,
     getRiemannView: () => null,
-    getLpPanY: () => 0,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
     fitMain: () => {},
     request: () => {},
@@ -4110,7 +4093,7 @@ test('3D ghosting across all 3D panes (#c3, #unfc, #zipc), zoom cadence jerks vs
     getLastFrameBlurred: () => false, getLastWheelAt: () => -1e9, isInTick: () => false,
     isShown2: () => true, isShown3: () => false, fluidy: () => true, activeChart: () => 'peirce',
     isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
-    getLpPanY: () => 0, getTimes: () => ({}), fitMain: () => {}, request: () => {},
+    getTimes: () => ({}), fitMain: () => {}, request: () => {},
   });
   const wGm = pfWaves.activeGpuMetrics();
   assert.equal(wGm.source, 'waves-gl');

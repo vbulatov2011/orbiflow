@@ -9,10 +9,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { planDrawWalk, planDrawSphereShutter } from '../src/plan-draw.js';
 
-const HYP = ['disc', 'uhp', 'klein'], FLAT = ['plane', 'riemann', 'ring', 'logpolar'], SPHERE = ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
+const HYP = ['disc', 'uhp', 'klein'], FLAT = ['plane', 'proj', 'riemann', 'ring'], SPHERE = ['globe', 'stereo', 'peirce', 'projdisc', 'lambert'];
 
-test('the walk of copies turns on the half-plane\'s angle, the turn of a flat pattern\'s sphere and the strip\'s place, and on nothing else', () => {
-  const clocks = (kind, chart, euclidChart) => (kind === 'H' && chart === 'uhp' ? 'uhpAngle' : kind === 'E' && euclidChart === 'riemann' ? 'riemannView' : kind === 'E' && euclidChart === 'logpolar' ? 'lpPanY' : '');
+test('the walk of copies depends only on the half-plane angle and the Riemann sphere rotation', () => {
+  const clocks = (kind, chart, euclidChart) => (kind === 'H' && chart === 'uhp' ? 'uhpAngle' : kind === 'E' && euclidChart === 'riemann' ? 'riemannView' : '');
   let asked = 0;
   for (const kind of ['H', 'E', 'S']) for (const chart of [...HYP, undefined]) for (const euclidChart of [...FLAT, undefined]) {
     assert.equal(planDrawWalk({ kind, chart, euclidChart }), clocks(kind, chart, euclidChart), `${kind} ${chart} ${euclidChart}`);
@@ -22,7 +22,7 @@ test('the walk of copies turns on the half-plane\'s angle, the turn of a flat pa
   // (a chart of another geometry that the pane still remembers moves nothing)
   assert.equal(planDrawWalk({ kind: 'S', chart: 'uhp', euclidChart: 'riemann' }), '');
   assert.equal(planDrawWalk({ kind: 'E', chart: 'uhp', euclidChart: 'plane' }), '');
-  assert.equal(planDrawWalk({ kind: 'H', chart: 'disc', euclidChart: 'logpolar' }), '');
+  assert.equal(planDrawWalk({ kind: 'H', chart: 'disc', euclidChart: 'riemann' }), '');
 });
 
 test('the sphere\'s shutter: Peirce\'s square slides; the other charts turn, each in its mode and over its own length', () => {

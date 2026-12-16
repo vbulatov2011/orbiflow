@@ -55,7 +55,7 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
       return g;
     })() : null;
     const G_E = m.kind === 'E' && chart !== 'plane'
-      ? euclidChartGeom(chart, curW, curH, { subtype: sub, zoom: curZoom, scaleE, cellScale, riemannView, lpPanY: 0 })
+      ? euclidChartGeom(chart, curW, curH, { subtype: sub, zoom: curZoom, scaleE, cellScale, riemannView })
       : null;
     return { scaleE, Rpx, G_H, G_S, G_E };
   };
@@ -153,7 +153,6 @@ function makePaceRig(sig, chart, { W = 1705, H = 1026, zoom = 1, fluidy = false 
     }
     if (chart === 'riemann') return isRosette ? v * 0.55 * G_E.Rpx : v * G_E.Rpx;
     if (chart === 'ring') return (v / RING_KAPPA) * G_E.ringMid;
-    if (chart === 'logpolar') return v * G_E.lpScale;
     return NaN;
   };
 
@@ -210,7 +209,7 @@ test('n-1214-204449 catalogue sweep: starting Play pace at x1 matches 2222 scree
 });
 
 test('n-1214-204449: Play pace holds constant screen CSS px/s across zoom levels, print switches, and rate multiples', () => {
-  for (const [sig, chart] of [['442', 'plane'], ['*632', 'plane'], ['3333', 'disc'], ['3333', 'klein'], ['532', 'globe'], ['532', 'peirce'], ['22i', 'ring'], ['5.', 'logpolar']]) {
+  for (const [sig, chart] of [['442', 'plane'], ['*632', 'plane'], ['3333', 'disc'], ['3333', 'klein'], ['532', 'globe'], ['532', 'peirce'], ['22i', 'ring'], ['5.', 'plane'], ['5.', 'riemann']]) {
     const rig = makePaceRig(sig, chart, { W: 443, H: 715, zoom: 1, fluidy: false });
     const v1 = rig.ctrl.goSpeed(rig.ctrl.goLine());
     rig.ctrl.goOn(true);

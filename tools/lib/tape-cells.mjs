@@ -207,7 +207,7 @@ export const VIEWS = Object.freeze({
   'E-riemann': { sig: '333', chart: 'riemann', kind: 'E', what: 'a wallpaper on the ball' },
   'E-frieze-ring': { sig: '∞∞', chart: 'ring', kind: 'E', what: 'a frieze in its ring' },
   'E-frieze-plane': { sig: '*∞∞', chart: 'plane', kind: 'E', what: 'a frieze in the plane' },
-  'E-rosette-logpolar': { sig: '*5•', chart: 'logpolar', kind: 'E', what: 'a rosette with mirrors, log-polar (a frieze has the plane and the ring only: src/euclid-chart.js)' },
+  'E-rosette-mirrors-riemann': { sig: '*5•', chart: 'riemann', kind: 'E', what: 'a rosette with mirrors on the ball' },
   'E-frieze-22i': { sig: '22∞', chart: 'plane', kind: 'E', what: 'a frieze with half-turns, its strip' },
   'E-rosette': { sig: '*5•', chart: 'plane', kind: 'E', what: 'a rosette with mirrors' },
   'E-rosette-3': { sig: '3•', chart: 'plane', kind: 'E', what: 'a rosette' },
@@ -589,7 +589,7 @@ function fluidCells() {
 
   // every triple of form, level and chart (pairs hold no triple, and the census's rules join these three:
   // src/fluid-gl-render.js phoneKleinTier2 is a phone, level 2 and Klein), on a row of each form, under a hand
-  const CHART_VIEWS = ['H-disc', 'H-uhp', 'H-klein', 'E-wide', 'E-proj', 'E-riemann', 'E-frieze-ring', 'E-rosette-logpolar', 'S-globe', 'S-stereo', 'S-peirce', 'S-lambert', 'S-projdisc'];
+  const CHART_VIEWS = ['H-disc', 'H-uhp', 'H-klein', 'E-wide', 'E-proj', 'E-riemann', 'E-frieze-ring', 'E-rosette-mirrors-riemann', 'S-globe', 'S-stereo', 'S-peirce', 'S-lambert', 'S-projdisc'];
   first = true;
   for (const [device, motion] of [['phone-mobile_mid', 'finger'], ['tablet-tablet_high', 'finger'], ['desk-desktop_high', 'drag']]) {
     for (const level of [0, 1, 2]) {

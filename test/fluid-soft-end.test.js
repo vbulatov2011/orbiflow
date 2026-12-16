@@ -396,19 +396,17 @@ test('the flat plane, the strip and its ring: the same, and a rosette\'s soft en
       for (const [sig, chart, way, before, most] of [
         ['2222', 'plane', 'a drag', E(0, 0.5, 0.2)], ['2222', 'plane', 'a fast drag', E(0, -1.6, 0.4)], ['2222', 'plane', 'a slow drag', E(0, 0.03, 0)],
         ['*632', 'plane', 'a turn with a drag', E(0.2, 0.3, -0.2)], ['22∞', 'strip', 'a drag', E(0, 0.6, 0)], ['∞∞', 'ring', 'a drag', E(0, 0.5, 0)],
-        ['6•', 'plane', 'a turn', E(0.16, 0, 0), 0.4712], ['6•', 'plane', 'a fast turn', E(0.4, 0, 0), 0.4712], ['6•', 'logpolar', 'a turn', E(0.16, 0, 0), 0.4712],
+        ['6•', 'plane', 'a turn', E(0.16, 0, 0), 0.4712], ['6•', 'plane', 'a fast turn', E(0.4, 0, 0), 0.4712],
       ]) {
         f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
         const subtype = /•/.test(sig) ? 'rosette' : /∞/.test(sig) ? 'frieze' : 'wallpaper', Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1 });
         const draw = (o = {}) => {
           draws.length = 0;
-          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: device !== 'desktop', motionAlpha: device === 'desktop' ? 0 : 0.7, ...o }), true);
+          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: device !== 'desktop', motionAlpha: device === 'desktop' ? 0 : 0.7, ...o }), true);
           return f.stats().flowTaps;
         };
         const label = `${device}, ${sig} ${chart}, ${way}`;
         const first = draw(), ft = draw();
-        // (a log-polar strip wider than the screen is exposed in one pass: the next test)
-        if (chart === 'logpolar' && device !== 'desktop') { assert.equal(ft.passes, 1, label); continue; }
         assert.ok(ft && ft.passes >= 2, `${label}: ${shown(ft)}`);
         const ang = Math.atan2(before[3], before[0]);
         const flow = draws.filter((d) => d.src.includes('uTapsMat') && d.u.uTapsMat), counts = ft.n0 > 1 ? [ft.n0, ft.n1, ft.n2] : [ft.n1, ft.n2];
@@ -430,7 +428,7 @@ test('the flat plane, the strip and its ring: the same, and a rosette\'s soft en
         assert.equal(ft.effective, Math.floor(all / ft.steps + 1e-9), `${label}: the moments of one step`);
         const want = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H));
         if (most) {
-          const swept = unit * ft.steps / (chart === 'logpolar' ? Ge.lpScale : 1);
+          const swept = unit * ft.steps;
           assert.ok(swept <= most + 1e-4, `${label}: it sweeps ${swept.toFixed(3)} of a turn's angle, the cap is ${most}`);
           assert.ok(soft <= want + 1e-9, label);
         } else assert.ok(Math.abs(soft - want) < 1e-9, `${label}: a soft end of ${soft}, the rule's ${want}`);
@@ -443,7 +441,7 @@ test('the flat plane, the strip and its ring: the same, and a rosette\'s soft en
   }
 });
 
-test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s log-polar strip): the shader is given the longer way and the soft end', () => {
+test('the one-pass charts (Riemann\'s sphere and the projective disc): the shader is given the longer way and the soft end', () => {
   const E = (a, x) => [Math.cos(a), -Math.sin(a), x, Math.sin(a), Math.cos(a), 0], still = E(0, 0);
   for (const device of ['phone', 'tablet', 'desktop']) {
     const { f, draws, size: [W, H], restore } = flatEngine(device);
@@ -452,16 +450,15 @@ test('the one-pass charts (Riemann\'s sphere, the projective disc, a rosette\'s 
       // (the one pass: it has Riemann's sphere where the plane moves under it, in a turn wider than the sheet reaches, and
       //  with the sheet's flag off, as here; the sheet of a sphere that only turned has the test after the next)
       setFlags({ 'fluid.riemannSheet': false });
-      for (const [sig, subtype, chart] of [['2222', 'wallpaper', 'riemann'], ['2222', 'wallpaper', 'proj'], ['6•', 'rosette', 'logpolar']]) for (const [way, a] of [['a drag', 0.25], ['a slow drag', 0.02]]) {
+      for (const [sig, subtype, chart] of [['2222', 'wallpaper', 'riemann'], ['2222', 'wallpaper', 'proj']]) for (const [way, a] of [['a drag', 0.25], ['a slow drag', 0.02]]) {
         f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
         const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1, ...(now ? { riemannView: now } : null) });
-        const Vi = chart === 'riemann' ? still : chart === 'logpolar' ? E(0.7 * a, 0) : E(0, 2 * a);
+        const Vi = chart === 'riemann' ? still : E(0, 2 * a);
         const draw = (o = {}) => {
           draws.length = 0;
-          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2, ...o }), true);
+          assert.equal(f.render({ W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0 }, open: 2, exposed: 1, taps: 8, shutter: 2, ...o }), true);
           return f.stats().flowTaps;
         };
-        if (chart === 'logpolar' && device === 'desktop') continue;        // (several passes, where the strip's whole turn is on the screen)
         const label = `${device}, ${sig} ${chart}, ${way}`, first = draw(), ft = draw(), want = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H));
         assert.ok(draws.some((d) => d.src.includes('softLight(') && !d.clip), `${label}: ${shown(ft)}, ${draws.length} draws`);
         const { u } = draws.filter((d) => d.src.includes('softLight(') && !d.clip).at(-1);
@@ -587,7 +584,7 @@ test('a phone, and a tablet under a finger, take the plan of few moments in a fa
       }
       for (const [sig, chart, way, before] of [['2222', 'plane', 'a drag', E(0, 0.5, 0.2)], ['2222', 'plane', 'a fast drag', E(0, -1.6, 0.4)], ['*632', 'plane', 'a turn with a drag', E(0.2, 0.3, -0.2)], ['22∞', 'strip', 'a drag', E(0, 0.6, 0)], ['∞∞', 'ring', 'a drag', E(0, 0.5, 0)]]) {
         const subtype = /∞/.test(sig) ? 'frieze' : 'wallpaper', Ge = euclidChartGeom(chart, W, H, { subtype, zoom: 1 });
-        frames.push([`${sig} ${chart}, ${way}`, sig, { W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before, lpPanY: 0 }, ...hand }, null]);
+        frames.push([`${sig} ${chart}, ${way}`, sig, { W, H, dpr: 2, chart, subtype, zoom: 1, scaleE: chart === 'plane' || chart === 'strip' ? 100 : Ge.scaleE, picToDom: { kind: 'E', Vi: E(0, 0, 0) }, before: { kind: 'E', Vi: before }, ...hand }, null]);
       }
       let sigNow = '';
       for (const [name, sig, moving, rest] of frames) {
@@ -637,7 +634,7 @@ test('the one-pass charts on a touch screen: from half a step of soft end on, as
       for (const chart of ['riemann', 'proj']) for (const a of [0.02, 0.05, 0.1, 0.25]) {
         const V0 = defaultRiemannView('wallpaper'), now = chart === 'riemann' ? mul(V0, yaw(a)) : null, Ge = euclidChartGeom(chart, W, H, { subtype: 'wallpaper', zoom: 1, ...(now ? { riemannView: now } : null) });
         const Vi = chart === 'riemann' ? still : E(0, 2 * a);
-        const draw = () => { assert.equal(f.render({ W, H, dpr: 2, chart, subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
+        const draw = () => { assert.equal(f.render({ W, H, dpr: 2, chart, subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi }, before: { kind: 'E', Vi: still, riemannView: V0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
         draw(); const ft = draw(), label = `${device}, 2222 ${chart}, ${ft.tentTravel.toFixed(1)} px a frame over ${ft.steps.toFixed(2)} steps: ${ft.total} moments`;
         assert.equal(ft.passes, 1, label);
         // (the frame's own way where a touch screen's soft end is half a step or more, else the whole exposure; and
@@ -670,7 +667,7 @@ test('Riemann\'s sphere turned over a standing plane: the sheet is painted once,
       f.setDomain(buildFluidDomain(makeModel(parseSignature('2222'))), { preserve: false, burst: false });
       for (const a of [0.02, 0.05, 0.1, 0.25]) {
         const V0 = defaultRiemannView('wallpaper'), now = mul(V0, yaw(a)), Ge = euclidChartGeom('riemann', W, H, { subtype: 'wallpaper', zoom: 1, riemannView: now });
-        const draw = () => { draws.length = 0; assert.equal(f.render({ W, H, dpr: 2, chart: 'riemann', subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi: still }, before: { kind: 'E', Vi: still, riemannView: V0, lpPanY: 0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
+        const draw = () => { draws.length = 0; assert.equal(f.render({ W, H, dpr: 2, chart: 'riemann', subtype: 'wallpaper', zoom: 1, scaleE: Ge.scaleE || 100, riemannView: now, picToDom: { kind: 'E', Vi: still }, before: { kind: 'E', Vi: still, riemannView: V0 }, open: 2, exposed: 1, taps: 8, shutter: 2 }), true); return f.stats().flowTaps; };
         draw(); const first = draw(), ft = draw(), label = `${device}, a turn of ${a}: ${shown(ft)}`;
         const soft = softEnd(ft.tentTravel, 2, first.tentTravel, Math.min(W, H)), of = (k) => draws.filter((d) => d.src.includes(is[k]));
         assert.ok(ft.sheet > 0 && Math.abs(ft.steps - 1 - soft) < 1e-6, `${label}: from the sheet, over the rule's ${1 + soft} steps`);

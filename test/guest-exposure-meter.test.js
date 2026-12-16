@@ -91,7 +91,7 @@ function spin({ pane = 'unf', stepPx = 41, info = undefined, frames = 12, led = 
     getUnfView: () => viewOf(unfOpen, () => ({ open: unfOpen, view: { q: led ? [0, 0, 0, 1] : q, zoom: 1 } })),
     getZipView: () => viewOf(zipOpen, () => ({ open: zipOpen, q, zoom: 1 })),
     fluidy: () => false, activeChart: () => 'peirce', isRosette: () => false,
-    getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+    getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }),
     fitMain: () => {}, request: () => {},
   });

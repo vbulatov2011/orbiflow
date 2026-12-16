@@ -97,11 +97,11 @@ section('his notes of Fri 11 Dec 2026 on the Clocks (11:43 "I want to avoid this
     await ctx.close();
   }
 
-  // -- every chart has its scrolls: the surfaces with one copy and two, the sphere's three charts, a rosette's three
+  // -- every chart has its scrolls: the surfaces with one copy and two, the sphere's three charts, a rosette's two
   {
     const got = [];
     for (const hash of ['k=1&print=clocks&marks=0', 'k=x&print=clocks&marks=0', 'k=2*&print=clocks&marks=0&chart=stereo', 'k=2*&print=clocks&marks=0&chart=peirce', 'k=*532&print=clocks&marks=0&chart=peirce',
-      'k=4.&print=clocks&marks=0', 'k=4.&print=clocks&marks=0&chart=logpolar', 'k=4.&print=clocks&marks=0&chart=riemann', 'k=1.&print=clocks&marks=0', 'k=*442&print=clocks&marks=0&chart=riemann']) {
+      'k=4.&print=clocks&marks=0', 'k=4.&print=clocks&marks=0&chart=riemann', 'k=1.&print=clocks&marks=0', 'k=*442&print=clocks&marks=0&chart=riemann']) {
       const { ctx, page: P } = await open(desk, hash, true, true);
       await settled(P); await up(P);
       const p = await read(P), print = (await P.evaluate(() => window.orbiflow.state().print));
@@ -110,7 +110,7 @@ section('his notes of Fri 11 Dec 2026 on the Clocks (11:43 "I want to avoid this
     }
     const bad = got.filter((x) => x.print !== 'clocks' || !x.on || x.problem || !(x.drawn + x.dots > 0));
     ok(bad.length === 0,
-      'the Clocks stand on every one of these: the sphere with no symmetry (one scroll) and the sphere of one cross-cap (two), which had none; 2∗ and ∗532 in the stereographic chart and in Peirce\'s square, where a scroll that the chart tears is drawn in every tile it lies in; a rosette in its three charts, which had no Clocks at all; and a wallpaper on Riemann\'s sphere',
+      'the Clocks stand on every one of these: the sphere with no symmetry (one scroll) and the sphere of one cross-cap (two), which had none; 2∗ and ∗532 in the stereographic chart and in Peirce\'s square, where a scroll that the chart tears is drawn in every tile it lies in; a rosette in both its charts, which had no Clocks at all; and a wallpaper on Riemann\'s sphere',
       `(${got.map((x) => `${x.hash.replace(/^k=|&print=clocks&marks=0/g, '').replace('&chart=', ' ')}: ${x.drawn}`).join('; ')}${bad.length ? '; WRONG: ' + bad.map((x) => x.hash + ' ' + x.print + ' "' + x.problem + '"').join(', ') : ''})`);
   }
 

@@ -216,7 +216,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
   // 2. the other kinds of surface: their own views, in the page's order, under its names
   for (const [sig, family, ids, names, count] of [
     ['22i', 'frieze', ['plane', 'ring'], ['Flat strip', 'Conformal ring'], 'Two'],
-    ['5.', 'rosette', ['plane', 'logpolar', 'riemann'], ['Flat plane', 'Log-polar strip', 'Riemann sphere'], 'Three'],
+    ['5.', 'rosette', ['plane', 'riemann'], ['Flat plane', 'Riemann sphere'], 'Two'],
     ['2345', 'H', ['disc', 'uhp', 'klein'], ['Poincaré disc', 'Upper half-plane', 'Klein disc'], 'Three'],
     ['235', 'S_noncentro', ['globe', 'stereo', 'peirce', 'lambert'], ['3D globe', 'Stereographic', 'Peirce quincuncial', 'Equal-area disc'], 'Four'],
     ['*235', 'S_centro', ['globe', 'stereo', 'peirce', 'projdisc'], ['3D globe', 'Stereographic', 'Peirce quincuncial', 'Projective disc'], 'Four'],
@@ -501,7 +501,7 @@ section('his note of Sun 6 Dec 2026, 22:54: a question mark under the picture sa
     await rest(P);
     await P.tap('#views-key'); await opened(P);
     const g = await look(P), n = g.note;
-    ok(g.rows.map((r) => r.id).join() === 'plane,logpolar,riemann' && g.rows.every((r, i) => r.namePainted && r.words === r.name && r.box[3] - r.box[1] >= 43.5 && (i === 0 || r.box[1] >= g.rows[i - 1].box[3] - 0.5)) && inWindow(g) && n[0] >= g.col[0] - 0.5 && n[2] <= g.col[2] + 0.5 && n[1] >= g.foot[3] && n[1] - g.foot[3] < 20,
+    ok(g.rows.map((r) => r.id).join() === 'plane,riemann' && g.rows.every((r, i) => r.namePainted && r.words === r.name && r.box[3] - r.box[1] >= 43.5 && (i === 0 || r.box[1] >= g.rows[i - 1].box[3] - 0.5)) && inWindow(g) && n[0] >= g.col[0] - 0.5 && n[2] <= g.col[2] + 0.5 && n[1] >= g.foot[3] && n[1] - g.foot[3] < 20,
       'the iPad on its side: the note is the list, and it opens under the bar in the column of keys, no wider than that: it covers of the picture what the column\'s card would', `(the note ${boxSays(n)}; the column from ${r1(g.col[0])})`);
     await ctx.close();
   }

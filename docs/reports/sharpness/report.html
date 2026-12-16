@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>The State of Sharpness</title>
+<meta name="docs-ledger" content="{&quot;v&quot;:1,&quot;sections&quot;:5,&quot;pages&quot;:null,&quot;next&quot;:{&quot;d-s0&quot;:2,&quot;d-s1&quot;:3,&quot;d-s2&quot;:4,&quot;d-s3&quot;:4,&quot;d-s4&quot;:4,&quot;d-s5&quot;:4},&quot;blocks&quot;:{&quot;d-title&quot;:&quot;ba0f9b97768e83d6&quot;,&quot;d-s0-1&quot;:&quot;20927a62bd6763fe&quot;,&quot;d-s1-h&quot;:&quot;afd0c9830e323c50&quot;,&quot;d-s1-1&quot;:&quot;fcbd9f0c7305bd04&quot;,&quot;d-s2-h&quot;:&quot;2fcc2b252fd68dfb&quot;,&quot;d-s2-1&quot;:&quot;2da113ace9f7705d&quot;,&quot;d-s3-h&quot;:&quot;9c21146c98e0cc74&quot;,&quot;d-s3-1&quot;:&quot;a8a8a8699f123a34&quot;,&quot;d-s4-h&quot;:&quot;fa2d6abe6d26089b&quot;,&quot;d-s4-1&quot;:&quot;f26ab72484c66783&quot;,&quot;d-s5-h&quot;:&quot;12a404c2a5824a24&quot;,&quot;d-s5-1&quot;:&quot;4313c4c25a46be71&quot;,&quot;d-s1-2&quot;:&quot;13c2b00af970adc9&quot;,&quot;d-s2-2&quot;:&quot;aa8d2b37a7f2c7b3&quot;,&quot;d-s2-3&quot;:&quot;e06509aa0c4978c4&quot;,&quot;d-s3-2&quot;:&quot;0eef64614be17472&quot;,&quot;d-s3-3&quot;:&quot;5f0931b8399dd454&quot;,&quot;d-s4-2&quot;:&quot;80d367ea0196545a&quot;,&quot;d-s4-3&quot;:&quot;7ecfd81e1232c7a6&quot;,&quot;d-s5-2&quot;:&quot;2f3343ed6075d3e4&quot;,&quot;d-s5-3&quot;:&quot;f366174ff9300af8&quot;},&quot;checked&quot;:true}">
+<meta name="ss-edit" content="open">
+<style>
+:root {
+  --canvas: #f5f4f0;
+  --paper: #ffffff;
+  --ink: #181715;
+  --body-ink: #2c2a26;
+  --soft: #5c5850;
+  --muted: #8a847a;
+  --border: #e7e4dc;
+  --rule: #ece9e2;
+  --accent: #4c5fd5;
+  --link: #3652b8;
+  --quote-bg: #f8f7f3;
+  --code-bg: #f3f1ec;
+  --todo: #9a948b;
+  --blank: #fdf1cf;
+  --blank-border: #ead28f;
+  --shadow: 0 1px 2px rgba(24, 22, 18, 0.04), 0 10px 30px rgba(24, 22, 18, 0.045);
+  --font: ui-sans-serif, -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #111113;
+    --paper: #1a1a1d;
+    --ink: #f2f0ec;
+    --body-ink: #d9d6cf;
+    --soft: #a49f96;
+    --muted: #78736b;
+    --border: #2a2a2f;
+    --rule: #252529;
+    --accent: #8294ff;
+    --link: #93abff;
+    --quote-bg: #222226;
+    --code-bg: #242429;
+    --todo: #77716a;
+    --blank: #3b341e;
+    --blank-border: #62542b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.25), 0 12px 32px rgba(0, 0, 0, 0.28);
+  }
+}
+* { box-sizing: border-box; }
+html { background: var(--canvas); color: var(--body-ink); -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  padding: clamp(1rem, 3.2vw, 2.5rem) clamp(0.75rem, 3vw, 2rem) clamp(2.5rem, 6vw, 4.5rem);
+  font: 16px/1.68 var(--font);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+main {
+  max-width: 760px;
+  min-height: calc(100vh - 5rem);
+  margin: 0 auto;
+  padding: clamp(2.25rem, 5vw, 3.75rem) clamp(1.5rem, 6vw, 4.25rem) clamp(3.5rem, 7vw, 5.25rem);
+  background: var(--paper);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  box-shadow: var(--shadow);
+}
+h1, h2, h3 { color: var(--ink); font-family: var(--font); margin: 0; }
+h1 {
+  font-size: clamp(1.75rem, 3.2vw, 2.25rem);
+  font-weight: 700;
+  line-height: 1.18;
+  letter-spacing: -0.028em;
+  margin-bottom: 1.25rem;
+}
+h1:not(:last-child) { padding-bottom: 1.05rem; border-bottom: 1px solid var(--rule); margin-bottom: 1.5rem; }
+section + section { margin-top: 2rem; padding-top: 1.65rem; border-top: 1px solid var(--rule); }
+h2 {
+  font-size: 1.22rem;
+  font-weight: 650;
+  line-height: 1.3;
+  letter-spacing: -0.018em;
+  margin: 0 0 0.75rem;
+}
+section:not(:first-of-type) h2 { margin-top: 0; }
+h3 {
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: -0.01em;
+  margin: 1.35rem 0 0.45rem;
+}
+p, ul, ol, blockquote, pre, table { margin: 0 0 0.95rem; }
+p:last-child, ul:last-child, ol:last-child, blockquote:last-child { margin-bottom: 0; }
+strong { font-weight: 600; color: var(--ink); }
+ul, ol { padding-left: 1.45rem; }
+li { margin: 0.4rem 0; padding-left: 0.2rem; }
+li::marker { color: var(--muted); font-weight: 500; }
+blockquote {
+  margin: 1.25rem 0;
+  padding: 0.9rem 1.2rem;
+  background: var(--quote-bg);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 8px 8px 0;
+  color: var(--soft);
+}
+a {
+  color: var(--link);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2.5px;
+  text-decoration-color: color-mix(in srgb, currentColor 38%, transparent);
+}
+a:hover { text-decoration-color: currentColor; }
+hr { border: 0; border-top: 1px solid var(--rule); margin: 1.75rem 0; }
+code {
+  font-family: var(--mono);
+  font-size: 0.88em;
+  background: var(--code-bg);
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+}
+pre {
+  background: var(--code-bg);
+  padding: 0.9rem 1.1rem;
+  border-radius: 8px;
+  overflow-x: auto;
+  line-height: 1.5;
+}
+pre code { background: none; padding: 0; font-size: 0.86rem; }
+table { width: 100%; border-collapse: collapse; font-size: 0.94rem; }
+th, td { text-align: left; padding: 0.55rem 0.75rem; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { color: var(--ink); font-weight: 600; background: var(--quote-bg); }
+section[data-ss-id="d-s0"] p { font-size: 1.08rem; line-height: 1.65; color: var(--soft); }
+mark.blank {
+  background: var(--blank);
+  border: 1px solid var(--blank-border);
+  color: var(--ink);
+  border-radius: 4px;
+  padding: 0.04em 0.32em;
+  font-weight: 500;
+}
+mark.blank:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.todo:empty::before { content: "Writing…"; color: var(--todo); font-style: italic; }
+@media (max-width: 640px) {
+  html { background: var(--paper); }
+  body { padding: 0; font-size: 15.5px; }
+  main { min-height: 100vh; padding: 1.75rem 1.25rem 3.5rem; border: 0; border-radius: 0; box-shadow: none; }
+  h1 { font-size: 1.65rem; }
+  section + section { margin-top: 1.65rem; padding-top: 1.35rem; }
+}
+@page { size: A4; margin: 16mm 18mm; }
+@media print {
+  html { background: #fff; color: #111; }
+  body { padding: 0; min-height: auto; font-size: 10.5pt; line-height: 1.48; }
+  main { max-width: none; min-height: auto; padding: 0; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  h1 { font-size: 17pt; margin: 0 0 8pt; padding-bottom: 6pt; border-bottom: 0.5pt solid #d4d4d4; }
+  section + section { margin-top: 12pt; padding-top: 10pt; border-top: 0.5pt solid #e2e2e2; }
+  h2 { font-size: 12pt; margin: 0 0 4pt; break-after: avoid; }
+  h3 { font-size: 10.5pt; margin: 8pt 0 2pt; break-after: avoid; }
+  p, ul, ol, blockquote { margin: 0 0 6pt; }
+  blockquote { background: none; border-left: 2pt solid #999; padding: 2pt 0 2pt 9pt; border-radius: 0; }
+  section[data-ss-id="d-s0"] p { font-size: 11pt; color: #333; }
+  mark.blank { background: none; border: 0; padding: 0; font-weight: inherit; }
+  a { color: inherit; text-decoration: none; }
+}
+</style>
+</head>
+<body>
+<main data-ss-id="d-doc">
+<h1 data-ss-id="d-title">The State of Sharpness</h1>
+<section data-ss-id="d-s0">
+<p data-ss-id="d-s0-1">In Orbiflow, a jet can look crisp on one side of the screen and soft on the other. Use this survey to decide where more simulation detail will help and where the renderer is losing detail that already exists.</p>
+</section>
+<section data-ss-id="d-s1">
+<h2 data-ss-id="d-s1-h">The ring seen from two sides</h2>
+<p data-ss-id="d-s1-1">Compare the top and bottom of <a href="https://yaroslavvb.github.io/orbiflow/#k=*22i&amp;chart=ring&amp;print=jets&amp;tc=p3.021.102.012_t2.0.0.1&amp;v=0.2508167_0_0&amp;z=1.037">the reported Jets ring</a> at the same distance from its center. The map wraps a strip around a circle. One unit of the strip covers twice as many screen pixels at twice the radius. The outer edge is therefore harder to resolve. <strong>At equal radii the geometric magnification is identical</strong>, whichever way the jet points.</p>
+<p data-ss-id="d-s1-2">The two captures are seven seconds apart. Their colors and moving edges differ. A fair check freezes the simulation, keeps radius fixed, and compares the same detail at several angles. It also records which parts of the image received finer simulation data. A single sharpness score for the window cannot answer that question.</p>
+</section>
+<section data-ss-id="d-s2">
+<h2 data-ss-id="d-s2-h">Where detail is lost</h2>
+<p data-ss-id="d-s2-1"><strong>The solver</strong> stores velocity and dye on separate grids. A high-resolution patch can add detail locally. In the reported ring, the patch covered a square about 5.66 units wide near twelve o’clock. Along the strip it had about 362 dye samples per unit, compared with about 171 elsewhere. A sharper filter alone cannot fill that gap.</p>
+<p data-ss-id="d-s2-2"><strong>The chart</strong> stretches the grid. On the ring the stretch grows with radius. On the Poincaré disc, repeated tiles shrink toward the boundary. A chart can need finer samples in one region and more careful averaging in another.</p>
+<p data-ss-id="d-s2-3"><strong>The final image</strong> can waste good samples. The <a href="https://yaroslavvb.github.io/orbiflow/#k=o&amp;e=1.41421_0&amp;print=jets&amp;v=-0.5602037_0.455726_-0.0241278&amp;z=2.294&amp;eye=-0.686_1.146_1_-2.392&amp;sv=torus&amp;tab=surface">donut</a> used to squeeze its pattern through a square copy. Drawing a rectangular repeat directly reduced average magnification from 3.54 to 1.53 backing pixels per texture sample in a fixed Chromium replay. The flat view measured 1.13. These numbers describe texture sampling, not the solver’s grid.</p>
+</section>
+<section data-ss-id="d-s3">
+<h2 data-ss-id="d-s3-h">What the catalog predicts</h2>
+<p data-ss-id="d-s3-1"><strong>459 views across 12 charts</strong> on each of two screen profiles. The survey covers 151 of 153 catalog entries. Two rosettes, ∗7. and ∗8., have no Jets domain. The others now offer the flat plane and Riemann sphere. Friezes retain the flat strip and conformal ring.</p>
+<ul data-ss-id="d-s3-2"><li data-ss-id="auto-li-miegk0"><strong>Upper half-plane</strong> · Across 86 surfaces, one base dye sample spans a median of 2.36 CSS pixels near the top and 0.36 near the bottom on the laptop. The Pixel 10 profile gives 7.54 and 1.04. The upper band needs about seven times the sampling density to match the lower band.</li><li data-ss-id="auto-li-c9slrl"><strong>Where to start</strong> · Check the upper half-plane on <a href="https://yaroslavvb.github.io/orbiflow/reports/sharpness/#device=phone&amp;sig=oii&amp;chart=uhp&amp;mode=tail">oii</a> first. On the phone profile its 95th percentile reaches 37 CSS pixels per sample before local refinement.</li><li data-ss-id="auto-li-q9h0c3"><strong>Ring</strong> · The upper and lower medians agree across seven surfaces at 0.47 CSS pixels on the laptop and 0.39 on the phone. In the reported color setting the outer edge stretches a dye sample 3.25 times as far as the inner edge.</li><li data-ss-id="auto-li-a9hihv"><strong>Stereographic sphere</strong> · On the laptop, spacing grows from 0.57 near the center to 2.31 outside. The Poincaré disc goes the other way, from 0.55 to 0.12.</li><li data-ss-id="auto-li-0epa8h"><strong>Plane</strong> · Across each view, spacing stays constant. The medians are 0.70 on the laptop and 0.58 on the phone. Use the plane as a control when testing the renderer.</li></ul>
+<p data-ss-id="d-s3-3">The <a href="https://github.com/yaroslavvb/orbiflow/blob/main/tools/jets-sharpness.mjs">survey</a> samples a 9 × 9 grid at 1× zoom with the current catalog cameras, including the closed paths in the upper half-plane. The laptop viewport is 1,705 × 1,082 CSS pixels and the Pixel 10 viewport is 443 × 771. The numbers estimate base dye spacing before local refinement, motion and filtering. Smaller values mean denser sampling. Both profiles are simulations.</p>
+</section>
+<section data-ss-id="d-s4">
+<h2 data-ss-id="d-s4-h">What the ring fix changes</h2>
+<p data-ss-id="d-s4-1">The renderer now looks up the finer simulation through the pattern’s full six-unit repeat. It also uses that lookup during motion. When the fine grid is active, its 2,048 samples span eight units with room for the edges to blend. <strong>The ring now has 256 fine samples per unit all the way around.</strong> The lower sector gains about 50 percent. The top shares some of its former resolution with the rest of the circle.</p>
+<p data-ss-id="d-s4-2">A shader check sampled 64 angles at each of three radii. The earlier window covered the top and missed the bottom. The new one covers both. This addresses the angular imbalance across seven frieze families. Radial magnification remains, and the 16-unit circumference still ends partway through a six-unit color cycle. A color jump at six o’clock is a separate issue.</p>
+<p data-ss-id="d-s4-3"><a href="https://yaroslavvb.github.io/orbiflow/reports/sharpness/">Explore every surveyed combination</a> to compare charts, surfaces and screen sizes. The catalog isolates the base grid so the benefit of finer patches can be measured separately in a running view.</p>
+</section>
+<section data-ss-id="d-s5">
+<h2 data-ss-id="d-s5-h">How to keep every view sharp</h2>
+<p data-ss-id="d-s5-1"><strong>Set the budget in the observer’s pixels.</strong> Treat one backing pixel per dye sample as an initial target. Measure both axes of the projected grid locally, including the actual render scale. The target is uniform visible detail. Adding blur to the better half would make two numbers agree while losing information.</p>
+<ol data-ss-id="d-s5-2"><li data-ss-id="auto-li-migu12">Measure the center, rim, upper and lower bands separately. Record the coarser axis, the 95th percentile and how much of each band has finer data. Keep dye, velocity and display resolution separate.</li><li data-ss-id="auto-li-3s4bcy">Place fine simulation cells where the largest visible gaps occur. For the <a href="https://yaroslavvb.github.io/orbiflow/#k=23x&amp;p=01a&amp;c=2.4_0_1_x0&amp;print=jets&amp;tc=c3.1.2_t4.0.3&amp;v=0_1.6312854294_0.3283567691_1.783246655_f&amp;dec=0">23× disc</a>, check the center first. In the <a href="https://yaroslavvb.github.io/orbiflow/#k=*iii&amp;chart=uhp&amp;print=jets">upper half-plane</a>, check both top corners. For rings, cover a full color period before spending more on the outer band.</li><li data-ss-id="auto-li-bycf90">Check a frozen edge, a moving jet and a transition between grids. If the geometry stretches farther than one patch can cover, use overlapping regions with matched velocities and dye at their borders.</li><li data-ss-id="auto-li-w1do3q">Keep frame time and device load beside these readings. Reduce work on regions already sampled more finely than the screen can show. Repeat on hardware before raising a device’s memory budget.</li></ol>
+<p data-ss-id="d-s5-3">The catalog estimates are a baseline. Uniform sharpness across every device and every zoom remains an engineering target.</p>
+</section>
+</main>
+</body>
+</html>

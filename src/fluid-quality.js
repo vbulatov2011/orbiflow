@@ -400,7 +400,7 @@ export function sphereDyeCoverage(uvRadius, blend) {
 /**
  * Sample pixels-per-texel (PPT, in CSS px per fluid texel, or physical px if `opts.dpr` is provided)
  * across the visible viewport for any H (`disc`, `uhp`, `klein`), S (`globe`, `stereo`, `peirce`),
- * or E (`plane`, `frieze`, `proj`, `ring`, `logpolar`, `riemann`) chart.
+ * or E (`plane`, `frieze`, `proj`, `ring`, `riemann`) chart.
  *
  * Accepts optional active child patch descriptors (`opts.hypChild`, `opts.euclidChild`, `opts.sphereChild`)
  * so `worstPpt` reflects effective composite sharpness (`min(parentPpt, childPpt)` inside active child patch).
@@ -503,7 +503,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
       ? Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1]))
       : 2.0;
     const Ge = euclidChartGeom(chart, W, H, {
-      subtype, zoom, scaleE: opts.scaleE, cellScale: opts.cellScale || 1, riemannView: opts.riemannView, lpPanY: opts.lpPanY || 0,
+      subtype, zoom, scaleE: opts.scaleE, cellScale: opts.cellScale || 1, riemannView: opts.riemannView,
     });
     if (opts.cx !== undefined) Ge.cx = opts.cx;
     if (opts.cy !== undefined) Ge.cy = opts.cy;
@@ -532,9 +532,7 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
     const centerUnp = unprojectEuclid(Ge, Ge.cx, Ge.cy - (Ge.chartId === 3 ? Ge.ringMid : 0));
     const centerPpt = Ge.chartId === 3
       ? evalEuclidSample(centerUnp, Ge.ringMid / Ge.ringKappa)
-      : Ge.chartId === 4
-        ? evalEuclidSample(centerUnp, Ge.lpScale / Math.exp(Math.max(-10, Math.min(6, Ge.lpLogCenter))))
-        : evalEuclidSample(centerUnp, centerUnp ? euclidScaleAt(Ge, centerUnp.p) : Ge.originScale);
+      : evalEuclidSample(centerUnp, centerUnp ? euclidScaleAt(Ge, centerUnp.p) : Ge.originScale);
 
     for (let iy = 0; iy < gridN; iy++) {
       const sy = ((iy + 0.5) / gridN) * H;

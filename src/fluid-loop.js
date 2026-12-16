@@ -905,9 +905,8 @@ export function createFluidLoop(deps) {
     const disc = deps.getDisc ? deps.getDisc() : null;
     const zoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
     const riemannView = deps.getRiemannView ? deps.getRiemannView() : null;
-    const lpPanY = deps.getLpPanY ? deps.getLpPanY() : 0;
     const rvCopy = Array.isArray(riemannView) && riemannView.length === 9 ? riemannView.slice() : null;
-    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false, riemannView: rvCopy, lpPanY };
+    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false, riemannView: rvCopy };
     shutMostIn.was = was; shutMostIn.p = p;
     shutterMostNext(devLoop, shutMostIn, shutMostOut);
     SHUT_MOST.late = shutMostOut.late; SHUT_MOST.fine = shutMostOut.fine; SHUT_MOST.wait = shutMostOut.wait; fluidShutLog.most = shutMostOut.most;
@@ -941,10 +940,6 @@ export function createFluidLoop(deps) {
         const ang = Math.acos(Math.max(-1, Math.min(1, 0.5 * (tr - 1))));
         const rpx = (disc && typeof disc.Rpx === 'function' && disc.Rpx()) || 0.47 * Math.min(W, H);
         camPx = ang * rpx;
-      } else if (chartKind === 'logpolar' && Number.isFinite(was.lpPanY)) {
-        const dLp = Math.abs(lpPanY - was.lpPanY);
-        const lpScaleBase = Math.max(W / (2 * Math.PI), H / 4.4);
-        camPx = dLp * lpScaleBase * zoom;
       }
       if (!before && camPx > 0 && (!was.pic || !was.pic.Vi || (pic.Vi && Math.hypot(pic.Vi[2] - was.pic.Vi[2], pic.Vi[5] - was.pic.Vi[5]) < 1e-6))) {
         before = { kind: 'E', Vi: pic.Vi, travel: 0 };
@@ -952,7 +947,7 @@ export function createFluidLoop(deps) {
     }
     if (!before) { fluidShutLog.apart++; lastShutHold = null; return null; }
     if (pic.kind === 'E') {
-      before = { ...before, riemannView: was ? was.riemannView : null, lpPanY: was ? was.lpPanY : lpPanY };
+      before = { ...before, riemannView: was ? was.riemannView : null };
     }
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
     const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
@@ -1013,7 +1008,6 @@ export function createFluidLoop(deps) {
       scaleE: disc ? disc.scaleE : undefined,
       picToDom, dark: deps.isDark(), kind: m.kind,
       riemannView: deps.getRiemannView ? deps.getRiemannView() : null,
-      lpPanY: deps.getLpPanY ? deps.getLpPanY() : 0,
       cellScale: deps.getCellScale ? deps.getCellScale() : 1,
       subtype: euclidSubtype(m),
       ...(extra || {}),

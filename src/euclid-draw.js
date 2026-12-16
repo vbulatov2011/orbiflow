@@ -1,11 +1,11 @@
 // euclid-draw.js — 2D canvas renderers for projected Euclidean & Rosette charts:
-// Projective disc ('proj'), Riemann sphere ('riemann'), Conformal ring ('ring'), and Log-polar strip ('logpolar').
+// Projective disc ('proj'), Riemann sphere ('riemann'), and Conformal ring ('ring').
 // Supports both full 2D print rendering (collars/pebbles/rings/ripples, commas/motifs, weave/kagome,
 // frieze open-band tint & dashed borders, mirrors/segs/glides, crystallographic marks, ring badges, name pills)
 // and overlay-only / fluid mode over WebGL2 passes.
 
 import { projectEuclidInto, euclidScaleAt, euclidMarkAngle } from './euclid-chart.js';
-import { BAND, ROSETTE_VIEW } from './euclidean.js';
+import { BAND } from './euclidean.js';
 import { markShape, markRadius, marked, isRingOrder, markBadge, MARK_UNIT, MARK_FADE, MARK_BADGE_R, mirrorInk, transInk, traceArrowHeadsOnPolyline } from './marks.js';
 import { clipS2Runs } from './sphere-draw.js';
 import { apply3 } from './gl-math.js';
@@ -20,7 +20,6 @@ const NONE = Object.freeze([]);
 
 // Reusable scratch buffers
 let scX = new Float64Array(256), scY = new Float64Array(256), scK = new Float64Array(256);
-let scTh = new Float64Array(256), scR = new Float64Array(256);
 
 function ensureScratch(n) {
   if (scX.length < n) {
@@ -28,8 +27,6 @@ function ensureScratch(n) {
     scX = new Float64Array(cap);
     scY = new Float64Array(cap);
     scK = new Float64Array(cap);
-    scTh = new Float64Array(cap);
-    scR = new Float64Array(cap);
   }
 }
 
@@ -213,48 +210,6 @@ function sampleLineRiemannS2(p, t, G, N = 56) {
 }
 
 /**
- * Compute continuous unwrapped (theta, r) arrays for a polyline centered by `rosAt` in log-polar coords.
- */
-function unwrapLogPolarPts(pts, rosAt, closed) {
-  const m = pts.length;
-  ensureScratch(m);
-  let prevTh = 0, minTh = Infinity, maxTh = -Infinity;
-  for (let i = 0; i < m; i++) {
-    const x = pts[i][0] - rosAt[0];
-    const y = pts[i][1] - rosAt[1];
-    const r = Math.max(1e-6, Math.hypot(x, y));
-    let th = Math.atan2(x, y);
-    if (i > 0) {
-      th = prevTh + Math.atan2(Math.sin(th - prevTh), Math.cos(th - prevTh));
-    }
-    prevTh = th;
-    scTh[i] = th;
-    scR[i] = r;
-    if (th < minTh) minTh = th;
-    if (th > maxTh) maxTh = th;
-  }
-  let wraps = false;
-  if (closed && m >= 3) {
-    const x0 = pts[0][0] - rosAt[0], y0 = pts[0][1] - rosAt[1];
-    const th0 = Math.atan2(x0, y0);
-    const endTh = prevTh + Math.atan2(Math.sin(th0 - prevTh), Math.cos(th0 - prevTh));
-    if (Math.abs(endTh - scTh[0]) > Math.PI) wraps = true;
-  }
-  return { m, minTh, maxTh, wraps };
-}
-
-/**
- * Visible integer 2πk shifts so `(th + 2πk)` overlaps `[0, W]` with `pad` pixels.
- */
-function logPolarShifts(G, minTh, maxTh, pad = 36) {
-  const thMin = (-pad - G.cx) / G.lpScale;
-  const thMax = (G.W + pad - G.cx) / G.lpScale;
-  const kMin = Math.floor((thMin - maxTh) / TAU);
-  const kMax = Math.ceil((thMax - minTh) / TAU);
-  return [kMin, kMax];
-}
-
-/**
  * Create a stateful projected-Euclidean 2D canvas drawer.
  */
 export function createEuclidDrawer(labelTracker) {
@@ -317,7 +272,7 @@ export function createEuclidDrawer(labelTracker) {
     const G = o.euclidGeom;
     if (!G || G.chartId === 0) return { markStats: o.markStats || { n: {}, big: {}, dots: 0 }, commaStats: o.commaStats || { round: 0, plain: 0, sizes: [] } };
 
-    const chartId = G.chartId; // 1: proj, 2: riemann, 3: ring, 4: logpolar
+    const chartId = G.chartId; // 1: proj, 2: riemann, 3: ring
     const W = o.W ?? G.W, H = o.H ?? G.H;
     const cx = o.cx ?? G.cx, cy = o.cy ?? G.cy, Rpx = o.Rpx ?? G.Rpx;
     const dark = !!o.dark;
@@ -332,7 +287,6 @@ export function createEuclidDrawer(labelTracker) {
     const glDrewLines = !!o.glDrewLines;
     const glDrewSegs = !!o.glDrewSegs;
     const sc = o.scene || {};
-    const view = o.view || (sc && sc.view) || null;
     const colors = o.colors || NONE;
     const n = o.n !== undefined ? o.n : (colors.length && o.names ? o.names.length : (o.collar ? o.collar.length : 0));
     const selC = o.selC || (o.sel && o.sel.cones) || new Set();
@@ -367,18 +321,6 @@ export function createEuclidDrawer(labelTracker) {
     if (!o.commaStats) commaStats.sizes = (o.commas && o.commas.size) ? Array.from(o.commas.size) : [];
 
     if (isFluid && o.fluidOverlaySkip) return { markStats, commaStats };
-
-    // Rosette origin in picture coordinates (for logpolar centering: strips view translation, keeps rotation)
-    let rosAt = [0, 0];
-    if (chartId === 4) {
-      if (sc.rosette && sc.rosette.at) {
-        rosAt = sc.rosette.at;
-      } else if (view && view.length >= 6 && !conesAll.length) {
-        rosAt = [view[0] * 3.2 + view[1] * 3.2 + view[2], view[3] * 3.2 + view[4] * 3.2 + view[5]];
-      } else if (conesAll.length && conesAll[0] && conesAll[0].p) {
-        rosAt = conesAll[0].p;
-      }
-    }
 
     const RIB = o.ribbon || 0.075;
     const isDiscChart = chartId === 1 || chartId === 2;
@@ -468,8 +410,8 @@ export function createEuclidDrawer(labelTracker) {
       }
     }
 
-    // ---- Helper: project a closed or open E^2 polygon/band into a Path2D ----
-    const traceE2BandPoly = (path, ptsE2, closed = true, fillMode = false) => {
+    // ---- Helper: project a filled E^2 polygon/band into a Path2D ----
+    const traceE2BandPoly = (path, ptsE2) => {
       const m = ptsE2.length;
       if (m < 2) return false;
       if (chartId === 1 || chartId === 3) {
@@ -477,48 +419,13 @@ export function createEuclidDrawer(labelTracker) {
           projectEuclidInto(G, ptsE2[i], _proj);
           if (i === 0) path.moveTo(_proj[0], _proj[1]); else path.lineTo(_proj[0], _proj[1]);
         }
-        if (closed) path.closePath();
+        path.closePath();
         return true;
       }
-      if (chartId === 2) {
-        let src = ptsE2;
-        if (fillMode && signedArea2D(src) < 0) src = src.slice().reverse();
-        const sPts = new Array(src.length);
-        for (let i = 0; i < src.length; i++) sPts[i] = euclidToS2View(G, src[i][0], src[i][1]);
-        if (fillMode) return traceS2Fill(path, sPts, G);
-        const runs = clipS2Runs(sPts, closed, 0);
-        traceS2Runs(path, runs, cx, cy, Rpx, true);
-        return runs.length > 0;
-      }
-      // logpolar
-      const { m: um, minTh, maxTh, wraps } = unwrapLogPolarPts(ptsE2, rosAt, closed);
-      if (um < 2) return false;
-      const [kMin, kMax] = logPolarShifts(G, minTh, maxTh, 40);
-      let drew = false;
-      for (let k = kMin; k <= kMax; k++) {
-        const shift = TAU * k;
-        if (fillMode && wraps) {
-          for (let i = 0; i < um; i++) {
-            const sx = G.cx + G.lpScale * (scTh[i] + shift);
-            const sy = G.cy - G.lpScale * (Math.log(scR[i]) - G.lpLogCenter);
-            if (i === 0) path.moveTo(sx, sy); else path.lineTo(sx, sy);
-          }
-          const sxLast = G.cx + G.lpScale * (scTh[um - 1] + shift);
-          const sxFirst = G.cx + G.lpScale * (scTh[0] + shift);
-          path.lineTo(sxLast, H + 24);
-          path.lineTo(sxFirst, H + 24);
-          path.closePath();
-        } else {
-          for (let i = 0; i < um; i++) {
-            const sx = G.cx + G.lpScale * (scTh[i] + shift);
-            const sy = G.cy - G.lpScale * (Math.log(scR[i]) - G.lpLogCenter);
-            if (i === 0) path.moveTo(sx, sy); else path.lineTo(sx, sy);
-          }
-          if (closed && !wraps) path.closePath();
-        }
-        drew = true;
-      }
-      return drew;
+      const src = signedArea2D(ptsE2) < 0 ? ptsE2.slice().reverse() : ptsE2;
+      const sPts = new Array(src.length);
+      for (let i = 0; i < src.length; i++) sPts[i] = euclidToS2View(G, src[i][0], src[i][1]);
+      return traceS2Fill(path, sPts, G);
     };
 
     const buildLineBandE2 = (l, half) => {
@@ -587,8 +494,8 @@ export function createEuclidDrawer(labelTracker) {
       const N = 40;
       const dot = l.p[0] * ux + l.p[1] * uy;
       const px0 = l.p[0] - dot * ux, py0 = l.p[1] - dot * uy;
-      const sScale = chartId === 1 ? Math.max(2.0, G.projR) : 2.5;
-      const uMax = chartId === 1 ? 0.47 * Math.PI : 0.42 * Math.PI;
+      const sScale = Math.max(2.0, G.projR);
+      const uMax = 0.47 * Math.PI;
       const pts = [];
       for (let i = 0; i <= N; i++) {
         const u = -uMax + (2 * uMax * i) / N;
@@ -614,7 +521,7 @@ export function createEuclidDrawer(labelTracker) {
         return;
       }
       const pts = buildLineBandE2(l, half);
-      traceE2BandPoly(path, pts, true, true);
+      traceE2BandPoly(path, pts);
     };
 
     // ---- 2. Weave / Kagome ----
@@ -715,9 +622,9 @@ export function createEuclidDrawer(labelTracker) {
                 const rimB = b.half * 1.34 + E0;
                 const haloB = rimB + b.half * GAP + 0.6 / Math.max(20, G.originScale);
                 const padB = 0.02;
-                traceE2BandPoly(cl.halo, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, haloA, haloB, sinT), true, true);
-                traceE2BandPoly(cl.rim, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, rimA, haloB + 0.5 * padB, sinT), true, true);
-                traceE2BandPoly(cl.body, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, a.half, haloB + padB, sinT), true, true);
+                traceE2BandPoly(cl.halo, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, haloA, haloB, sinT));
+                traceE2BandPoly(cl.rim, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, rimA, haloB + 0.5 * padB, sinT));
+                traceE2BandPoly(cl.body, buildCellPolyE2(ix, iy, la.ux, la.uy, lb.ux, lb.uy, a.half, haloB + padB, sinT));
                 cl.any = true;
               }
             }
@@ -805,23 +712,15 @@ export function createEuclidDrawer(labelTracker) {
             if (chartId === 3 && (c.p[0] < -RING_HALF - 1e-6 || c.p[0] >= RING_HALF - 1e-6)) continue;
             if (chartId === 1 && Math.hypot(c.p[0], c.p[1]) > PROJ_MAX_R) continue;
             const T = c.T;
-            const T0 = T[0], T1 = T[1], T2 = chartId === 4 ? T[2] - rosAt[0] : T[2];
-            const T3 = T[3], T4 = T[4], T5 = chartId === 4 ? T[5] - rosAt[1] : T[5];
+            const T0 = T[0], T1 = T[1], T2 = T[2];
+            const T3 = T[3], T4 = T[4], T5 = T[5];
 
-            let kScale;
-            if (chartId === 4) {
-              const cxC = T0 * pre[0].cent[0] + T1 * pre[0].cent[1] + T2;
-              const cyC = T3 * pre[0].cent[0] + T4 * pre[0].cent[1] + T5;
-              const rMid = Math.max(0.08, Math.hypot(cxC, cyC));
-              kScale = G.lpScale / rMid;
-            } else {
-              const cxW = T0 * pre[0].cent[0] + T1 * pre[0].cent[1] + T2;
-              const cyW = T3 * pre[0].cent[0] + T4 * pre[0].cent[1] + T5;
-              kScale = euclidScaleAt(G, [cxW, cyW, 1]);
-            }
+            const cxW = T0 * pre[0].cent[0] + T1 * pre[0].cent[1] + T2;
+            const cyW = T3 * pre[0].cent[0] + T4 * pre[0].cent[1] + T5;
+            let kScale = euclidScaleAt(G, [cxW, cyW, 1]);
             if (chartId === 2) {
               // On Riemann, check if copy centroid or any part could be on front hemisphere
-              const s2c = euclidToS2View(G, T0 * pre[0].cent[0] + T1 * pre[0].cent[1] + T2, T3 * pre[0].cent[0] + T4 * pre[0].cent[1] + T5);
+              const s2c = euclidToS2View(G, cxW, cyW);
               if (s2c[2] < -0.45 && size < 1.5) continue;
               if (kScale <= 0) kScale = G.Rpx / G.stereoR;
             }
@@ -880,36 +779,6 @@ export function createEuclidDrawer(labelTracker) {
                   if (signedArea2D(fullPts) < 0) fullPts.reverse();
                   const s2Full = fullPts.map((pt) => euclidToS2View(G, pt[0], pt[1]));
                   if (traceS2Fill(path, s2Full, G, layer ? commaStats : null) && layer) commaStats.plain++;
-                }
-              } else if (chartId === 4) {
-                // Logpolar: unwrap continuously and repeat across visible 2πk shifts
-                const cnt = wantRound ? pr.mKeep : Math.ceil(pr.mAll / step);
-                const wE2 = new Array(cnt);
-                let idx = 0;
-                for (let j = 0; j < m; j += (wantRound ? 1 : step)) {
-                  const q = srcPts[j];
-                  wE2[idx++] = [T0 * q[0] + T1 * q[1] + T2, T3 * q[0] + T4 * q[1] + T5, 1];
-                }
-                const { m: um, minTh, maxTh, wraps } = unwrapLogPolarPts(wE2, [0, 0], true);
-                if (um < 2) continue;
-                const [kMin, kMax] = logPolarShifts(G, minTh, maxTh, 32);
-                ensureScratch(um);
-                for (let k = kMin; k <= kMax; k++) {
-                  const shift = TAU * k;
-                  for (let j = 0; j < um; j++) {
-                    scX[j] = G.cx + G.lpScale * (scTh[j] + shift);
-                    scY[j] = G.cy - G.lpScale * (Math.log(scR[j]) - G.lpLogCenter);
-                  }
-                  if (wantRound && !wraps) {
-                    roundOutline(path, scX, scY, um);
-                    if (layer) { trackSpan(scX, scY, um); commaStats.round++; }
-                  } else {
-                    for (let j = 0; j < um; j++) {
-                      if (j === 0) path.moveTo(scX[0], scY[0]); else path.lineTo(scX[j], scY[j]);
-                    }
-                    if (!wraps) path.closePath();
-                    if (layer) { trackSpan(scX, scY, um); commaStats.plain++; }
-                  }
                 }
               } else {
                 // Proj or Ring
@@ -996,9 +865,7 @@ export function createEuclidDrawer(labelTracker) {
             if (chartId === 3 && (c.p[0] < -RING_HALF - 1e-6 || c.p[0] >= RING_HALF - 1e-6)) continue;
             if (chartId === 1 && Math.hypot(c.p[0], c.p[1]) > PROJ_MAX_R) continue;
 
-            const kCenter = chartId === 4
-              ? G.lpScale / Math.max(0.25, radE || 1)
-              : euclidScaleAt(G, c.p);
+            const kCenter = euclidScaleAt(G, c.p);
             if (poly.level !== undefined && levelGap > 0) {
               const kUse = kCenter > 0 ? kCenter : (chartId === 2 ? G.Rpx / G.stereoR : G.originScale);
               const gap = levelGap * kUse;
@@ -1008,8 +875,8 @@ export function createEuclidDrawer(labelTracker) {
             if (chartId === 1 && kCenter * (radE || 1) < 0.35) continue;
 
             const T = c.T;
-            const T0 = T[0], T1 = T[1], T2 = chartId === 4 ? T[2] - rosAt[0] : T[2];
-            const T3 = T[3], T4 = T[4], T5 = chartId === 4 ? T[5] - rosAt[1] : T[5];
+            const T0 = T[0], T1 = T[1], T2 = T[2];
+            const T3 = T[3], T4 = T[4], T5 = T[5];
 
             if (chartId === 2) {
               // Riemann sphere: transform E^2 poly -> lift to S^2 in view space
@@ -1048,54 +915,6 @@ export function createEuclidDrawer(labelTracker) {
                     if (kk < kMinMail && dPx < 0.2) { prevEntry = null; prevEnd = -1; continue; }
                     prevEntry = emitBucketSeg(map, prevEntry, prevEnd, j, (j + 1) % rm, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
                     prevEnd = (j + 1) % rm;
-                  }
-                }
-              }
-              continue;
-            }
-
-            if (chartId === 4) {
-              // Logpolar: unwrap continuously and repeat across visible 2πk shifts
-              const wE2 = new Array(smE);
-              for (let j = 0; j < smE; j++) {
-                const q = spE[j];
-                wE2[j] = [T0 * q[0] + T1 * q[1] + T2 * (q[2] ?? 1), T3 * q[0] + T4 * q[1] + T5 * (q[2] ?? 1), 1];
-              }
-              const { m: um, minTh, maxTh, wraps } = unwrapLogPolarPts(wE2, [0, 0], !open || look === 'fill');
-              if (um < 2) continue;
-              const [kMin, kMax] = logPolarShifts(G, minTh, maxTh, 40);
-              if (look === 'fill') {
-                const d = body || (body = new Path2D());
-                for (let k = kMin; k <= kMax; k++) {
-                  const shift = TAU * k;
-                  for (let j = 0; j < um; j++) {
-                    const sx = G.cx + G.lpScale * (scTh[j] + shift);
-                    const sy = G.cy - G.lpScale * (Math.log(scR[j]) - G.lpLogCenter);
-                    if (j === 0) d.moveTo(sx, sy); else d.lineTo(sx, sy);
-                  }
-                  if (wraps) {
-                    const sxLast = G.cx + G.lpScale * (scTh[um - 1] + shift);
-                    const sxFirst = G.cx + G.lpScale * (scTh[0] + shift);
-                    d.lineTo(sxLast, H + 24);
-                    d.lineTo(sxFirst, H + 24);
-                    d.closePath();
-                  }
-                }
-              } else {
-                const lastSeg = open ? um - 1 : um;
-                for (let k = kMin; k <= kMax; k++) {
-                  const shift = TAU * k;
-                  let prevEntry = null, prevEnd = -1;
-                  for (let j = 0; j < lastSeg; j++) {
-                    const a = j, b2 = (j + 1) % um;
-                    if (!open && wraps && b2 === 0) continue; // unwrapped loop wraps into next 2πk copy!
-                    const sxA = G.cx + G.lpScale * (scTh[a] + shift);
-                    const syA = G.cy - G.lpScale * (Math.log(scR[a]) - G.lpLogCenter);
-                    const sxB = G.cx + G.lpScale * (scTh[b2] + shift);
-                    const syB = G.cy - G.lpScale * (Math.log(scR[b2]) - G.lpLogCenter);
-                    const kk = G.lpScale / Math.max(0.05, 0.5 * (scR[a] + scR[b2]));
-                    prevEntry = emitBucketSeg(map, prevEntry, prevEnd, a, b2, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
-                    prevEnd = b2;
                   }
                 }
               }
@@ -1227,19 +1046,7 @@ export function createEuclidDrawer(labelTracker) {
           if (pts) pts.push([_proj[0], _proj[1]]);
         }
         if (pts) stampRuns(headPath, pts);
-        return;
       }
-      // logpolar: off-center general line (radial lines handled below as vertical lines)
-      const N = 48, big = 5.5;
-      const pts = [], sPts = headPath ? [] : null;
-      for (let i = 0; i <= N; i++) {
-        const s = -big + (2 * big * i) / N;
-        const wp = [p[0] + ux * s, p[1] + uy * s, 1];
-        pts.push(wp);
-        if (sPts) { projectEuclidInto(G, wp, _proj); sPts.push([_proj[0], _proj[1]]); }
-      }
-      traceE2BandPoly(path, pts, false, false);
-      if (sPts) stampRuns(headPath, sPts);
     };
 
     const traceSegInto = (path, a, b) => {
@@ -1255,15 +1062,6 @@ export function createEuclidDrawer(labelTracker) {
           sPts[i] = euclidToS2View(G, a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]));
         }
         traceS2Runs(path, clipS2Runs(sPts, false, 0), cx, cy, Rpx, false);
-        return;
-      }
-      if (chartId === 4) {
-        const pts = new Array(N + 1);
-        for (let i = 0; i <= N; i++) {
-          const t = i / N;
-          pts[i] = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]), 1];
-        }
-        traceE2BandPoly(path, pts, false, false);
         return;
       }
       for (let i = 0; i <= N; i++) {
@@ -1288,28 +1086,8 @@ export function createEuclidDrawer(labelTracker) {
       //  strip: his note of Mon 7 Dec 2026, 17:02, of 22∞ on its strip: "I don't understand what this dashed line means. Does it need to be there? It's not a generator". Until then it was dashed.
       //  The tint beyond the band, above, is what shows where the band ends.)
 
-      const syTop = chartId === 4 ? Math.max(0, G.cy - G.lpScale * (Math.log(ROSETTE_VIEW) - G.lpLogCenter)) : 0;
-      const seenRays = chartId === 4 ? new Set() : null;
-      const thMin = chartId === 4 ? (-8 - G.cx) / G.lpScale : 0, thMax = chartId === 4 ? (W + 8 - G.cx) / G.lpScale : 0;
       for (const l of linesShown || NONE) {
         if (!l || !l.p || !l.t) continue;
-        if (chartId === 4 && l.mirror && syTop < H) {
-          const ox = l.p[0] - rosAt[0], oy = l.p[1] - rosAt[1], tl = Math.hypot(l.t[0], l.t[1]) || 1;
-          const ux = l.t[0] / tl, uy = l.t[1] / tl;
-          if (Math.abs(ox * uy - oy * ux) < 1e-3) {
-            const alpha = Math.atan2(ux, uy), target = selK.has(l.c) ? new Path2D() : mirP;
-            const kMin = Math.floor((thMin - alpha) / Math.PI), kMax = Math.ceil((thMax - alpha) / Math.PI);
-            for (let k = kMin; k <= kMax; k++) {
-              const th = alpha + Math.PI * k, key = Math.round(th * 1e5);
-              if (seenRays.has(key) && target === mirP) continue;
-              if (target === mirP) seenRays.add(key);
-              const sx = G.cx + G.lpScale * th;
-              if (sx >= -8 && sx <= W + 8) { target.moveTo(sx, syTop); target.lineTo(sx, H); }
-            }
-            if (target === mirP) hasMir = true; else selMirrors.push(target);
-            continue;
-          }
-        }
         if (l.mirror) {
           const target = selK.has(l.c) ? new Path2D() : mirP;
           traceLineInto(target, l.p, l.t);
@@ -1336,7 +1114,6 @@ export function createEuclidDrawer(labelTracker) {
 
       if (hasMir) {
         ctx.save();
-        if (chartId === 4) ctx.setLineDash([6, 4]);
         ctx.lineWidth = mW;
         ctx.strokeStyle = mInkE;
         ctx.stroke(mirP);
@@ -1396,22 +1173,6 @@ export function createEuclidDrawer(labelTracker) {
         const foreshort = 0.82 + 0.18 * s2[2];
         const kGeo = _proj[2] > 0 ? _proj[2] / foreshort : 0;
         fn(px, py, kGeo, foreshort, 1, c.p);
-        return;
-      }
-      if (chartId === 4) {
-        const pC = [c.p[0] - rosAt[0], c.p[1] - rosAt[1], 1];
-        if (Math.hypot(pC[0], pC[1]) < 1e-6) return;
-        const th0 = Math.atan2(pC[0], pC[1]);
-        projectEuclidInto(G, pC, _proj, 0);
-        const py = _proj[1], k = _proj[2];
-        if (py < -24 || py > H + 24) return;
-        const kMin = Math.floor(((-24 - G.cx) / G.lpScale - th0) / TAU);
-        const kMax = Math.ceil(((W + 24 - G.cx) / G.lpScale - th0) / TAU);
-        for (let kc = kMin; kc <= kMax; kc++) {
-          const px = G.cx + G.lpScale * (th0 + TAU * kc);
-          if (px < -24 || px > W + 24) continue;
-          fn(px, py, k, 1, 1, pC);
-        }
         return;
       }
       // proj (1) or ring (3)
@@ -1609,22 +1370,6 @@ export function createEuclidDrawer(labelTracker) {
             projectEuclidInto(G, c.p, _proj);
             if (_proj[2] < NAME_LEAST) continue;
             take(px, py);
-            continue;
-          }
-          if (chartId === 4) {
-            const pC = [c.p[0] - rosAt[0], c.p[1] - rosAt[1], 1];
-            if (Math.hypot(pC[0], pC[1]) < 1e-6) continue;
-            const th0 = Math.atan2(pC[0], pC[1]);
-            projectEuclidInto(G, pC, _proj, 0);
-            const py = _proj[1];
-            if (py < 28 || py > H - 20) continue;
-            const kMin = Math.floor(((24 - G.cx) / G.lpScale - th0) / TAU);
-            const kMax = Math.ceil(((W - 24 - G.cx) / G.lpScale - th0) / TAU);
-            for (let kc = kMin; kc <= kMax; kc++) {
-              const px = G.cx + G.lpScale * (th0 + TAU * kc);
-              if (px < 24 || px > W - 24) continue;
-              take(px, py);
-            }
             continue;
           }
           projectEuclidInto(G, c.p, _proj);

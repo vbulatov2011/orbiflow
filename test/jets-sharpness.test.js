@@ -1,5 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { decode } from '../src/model.js';
 import { survey } from '../tools/jets-sharpness.mjs';
 import { precoded } from '../tools/jets-list.mjs';
 import { RING_KAPPA } from '../src/euclid-chart.js';
@@ -16,7 +18,16 @@ test('Jets survey covers each preset once per chart and names unavailable rosett
     if (r.chart === 'globe') assert.ok(r.spread > 1); // cube-face foreshortening
     if (r.chart === 'ring') assert.equal(r.top, r.bottom);
   }
-  assert.equal(summary.length, 13);
+  assert.equal(summary.length, 12);
+  for (const sig of seen) {
+    if (!decode('k=' + sig).st?.rosette) continue;
+    assert.deepEqual(rows.filter(r => r.sig === sig).map(r => r.chart), ['plane', 'riemann'], sig);
+  }
+  const saved = readFileSync(new URL('../docs/reports/sharpness/profiles.js', import.meta.url), 'utf8');
+  const keys = list => list.map(r => r.sig + '/' + r.chart).sort();
+  for (const profile of Object.values(JSON.parse(saved.slice(saved.indexOf('{'), saved.lastIndexOf('}') + 1)))) {
+    assert.deepEqual(keys(profile.rows), keys(rows), 'rerun node tools/jets-sharpness.mjs --write');
+  }
   const uhp = summary.find(r => r.chart === 'uhp');
   assert.ok(uhp.top > uhp.bottom);
 });

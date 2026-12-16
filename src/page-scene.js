@@ -395,7 +395,6 @@ export function createSceneHelper(deps) {
     if (m.kind === 'E') {
       const ec = deps.activeEuclidChart();
       if (deps.isFrieze(m) && ec === 'ring') rBase = Math.max(rBase, 9);
-      else if (deps.isRosette(m) && ec === 'logpolar') rBase = Math.max(rBase, 3.6);
     }
     const raw = preRaw || scene(m, rBase, sceneOpts);
     if (marksAlone === 'ahead') return null;

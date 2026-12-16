@@ -654,7 +654,7 @@ for (const [distance, passes] of [[0.025, 2], [0.16, 3]]) test(`fluidShutter car
   }
 });
 
-test('Euclidean phone 2-pass shutter scales moments cleanly and 1-pass charts (riemann, proj, logpolar) adapt taps', () => {
+test('Euclidean phone 2-pass shutter scales moments cleanly and 1-pass charts (riemann, proj) adapt taps', () => {
   const env = createShutterMockEnv();
   try {
     resetFlags();
@@ -671,7 +671,7 @@ test('Euclidean phone 2-pass shutter scales moments cleanly and 1-pass charts (r
     const ftPhone = fPhone.stats().flowTaps;
     assert.ok(ftPhone && ftPhone.passes === 2 && ftPhone.effective >= 42 && ftPhone.total <= 15, `phone 85px E shutter uses >= 42 moments in <= 15 reads (${JSON.stringify(ftPhone)})`);
 
-    // 2. Desktop 1-pass charts (riemann, proj, logpolar) adapt taps and report accurate flowTaps
+    // 2. Desktop 1-pass charts (riemann, proj) adapt taps and report accurate flowTaps
     globalThis.window.innerWidth = 1440;
     globalThis.window.innerHeight = 900;
     globalThis.window.matchMedia = () => ({ matches: false });
@@ -703,18 +703,6 @@ test('Euclidean phone 2-pass shutter scales moments cleanly and 1-pass charts (r
     });
     const ftProj = fDesk.stats().flowTaps;
     assert.ok(ftProj && ftProj.passes === 1 && ftProj.effective > 8 && ftProj.tentTravel > 20, `Projective disc adapts > 8 taps (${JSON.stringify(ftProj)})`);
-
-    const dRos = buildFluidDomain(makeModel(parseSignature('6•')));
-    fDesk.setDomain(dRos, { preserve: false, burst: false });
-    const lpAng = 0.25, lc = Math.cos(lpAng), ls = Math.sin(lpAng);
-    const GeLp = euclidChartGeom('logpolar', 1376, 894, { subtype: 'rosette', zoom: 1 });
-    fDesk.render({
-      W: 1376, H: 894, dpr: 2, chart: 'logpolar', subtypeE: 'rosette', zoom: 1, scaleE: GeLp.scaleE, Ge: GeLp,
-      picToDom: { kind: 'E', Vi: [lc, -ls, 0, ls, lc, 0] }, before: { kind: 'E', Vi: [1, 0, 0, 0, 1, 0], lpPanY: 0 },
-      open: 2.0, taps: 8, tier: 0,
-    });
-    const ftLp = fDesk.stats().flowTaps;
-    assert.ok(ftLp && ftLp.passes === 2 && ftLp.effective >= 30 && ftLp.tentTravel > 35, `Log-polar rosette spin promotes to 2-pass shutter (${JSON.stringify(ftLp)})`);
   } finally {
     resetFlags();
     env.restore();

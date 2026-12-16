@@ -37,6 +37,7 @@ test('getAuditOrbifolds covers FAMOUS + CHIPS and all 12 active chart names', ()
   const chartSet = new Set();
   for (const o of orbs) {
     assert.ok(o.charts.length > 0);
+    if (o.subtype === 'rosette') assert.deepEqual(o.charts, ['plane', 'riemann']);
     for (const c of o.charts) chartSet.add(c);
   }
   for (const ch of ALL_AUDIT_CHARTS) {
@@ -83,11 +84,11 @@ test('evaluateViewportJacobianGrid computes 9x9 grid and captures UHP top stretc
   );
   assert.ok(ringFrieze.samplesCount > 0);
 
-  const logpolarRos = evaluateViewportJacobianGrid(
-    { ascii: '3.', chart: 'logpolar' },
+  const rosetteBall = evaluateViewportJacobianGrid(
+    { ascii: '3.', chart: 'riemann' },
     { name: 'desktop', W: 1280, H: 800, dpr: 2, isPhone: false, zoom: 1 },
   );
-  assert.ok(logpolarRos.samplesCount > 0);
+  assert.ok(rosetteBall.samplesCount > 0);
 });
 
 test('analyzeGradientStripes distinguishes isotropic cells from diagonal-stripe collapse', () => {

@@ -174,7 +174,7 @@ test('a cell has a name a shell takes, which says its address', () => {
   assert.ok(HIS_VIEWS.every((v) => v.his && cellOf(v.id).hash === v.hash));
 });
 
-/** What the page said of the six surfaces on Sun 13 Dec 2026 (the _plan.json of a record of build b4da6ea, on the M5). */
+/** The six surfaces from build b4da6ea with the current rosette charts. */
 const PLAN = {
   prints: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'],
   surfaces: [
@@ -182,7 +182,7 @@ const PLAN = {
     { role: 'wallpaper', sig: '632', chart: 'plane', charts: ['plane', 'proj', 'riemann'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
     { role: 'sphere', sig: '*532', chart: 'globe', charts: ['globe', 'stereo', 'peirce', 'projdisc'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
     { role: 'frieze', sig: '22i', chart: 'plane', charts: ['plane', 'ring'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
-    { role: 'rosette', sig: '5.', chart: 'plane', charts: ['plane', 'logpolar', 'riemann'], offers: ['jets', 'scrolls', 'drops', 'waves', 'clocks'], sliders: 0 },
+    { role: 'rosette', sig: '5.', chart: 'plane', charts: ['plane', 'riemann'], offers: ['jets', 'scrolls', 'drops', 'waves', 'clocks'], sliders: 0 },
     { role: 'cusp', sig: '23i', chart: 'disc', charts: ['disc', 'uhp', 'klein'], offers: ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks'], sliders: 0 },
   ],
 };
@@ -212,13 +212,13 @@ test('the sample: every listed print on three kinds of surface, each motion on e
   }
   // the zoom through a change of painter: Voronoi on the hyperbolic surface, in the disc
   assert.ok(cells.some((c) => c.id === '3333-disc-chain-zoom'));
-  // as the tool listed them on the M5 that day
+  // the ordered sample on the active charts
   assert.deepEqual(cells.filter((c) => !c.his).map((c) => c.id).join(' '), [
     '3333-uhp-jets-play 632-plane-jets-rest star532-stereo-jets-zoom 3333-disc-chain-zoom 632-proj-chain-drag star532-globe-chain-rest',
     '3333-uhp-scrolls-slider 632-plane-scrolls-play star532-stereo-scrolls-drag 3333-disc-drops-rest 632-proj-drops-zoom star532-globe-drops-play',
     '3333-uhp-weave-drag 632-plane-weave-rest star532-stereo-weave-zoom 3333-disc-pebbles-play 632-proj-pebbles-drag star532-globe-pebbles-rest',
     '3333-uhp-waves-zoom 632-plane-waves-play star532-stereo-waves-drag 3333-disc-clocks-slider 632-proj-clocks-zoom star532-globe-clocks-play',
-    '22i-plane-scrolls-drag 22i-ring-jets-play 5dot-plane-scrolls-zoom 5dot-logpolar-waves-rest 5dot-plane-jets-rest 23i-uhp-chain-drag 23i-disc-pebbles-zoom',
+    '22i-plane-scrolls-drag 22i-ring-jets-play 5dot-plane-scrolls-zoom 5dot-riemann-waves-rest 5dot-plane-jets-rest 23i-uhp-chain-drag 23i-disc-pebbles-zoom',
     '3333-disc-jets-drag 3333-disc-chain-slider',
   ].join(' '));
   // two cells each on the frieze, the rosette and the cusp, in prints they offer (and the rosette's fluid at rest)

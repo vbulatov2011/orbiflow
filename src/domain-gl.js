@@ -1725,7 +1725,6 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
           scaleE,
           cellScale: opts.cellScale || 1,
           riemannView: opts.riemannView,
-          lpPanY: opts.lpPanY || 0,
         })
       : null;
     if (Ge) {

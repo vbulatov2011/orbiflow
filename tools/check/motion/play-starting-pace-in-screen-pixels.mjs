@@ -32,7 +32,7 @@ section('his note of Mon 14 Dec 2026, 20:44 (n-1214-204449): Play starting pace 
       ['532 Jets peirce', 'k=532&chart=peirce&print=jets&marks=0'],
       ['22i Scrolls ring', 'k=22i&chart=ring&print=scrolls&marks=0'],
       ['5. Scrolls plane', 'k=5.&print=scrolls&marks=0'],
-      ['5. Scrolls logpolar', 'k=5.&chart=logpolar&print=scrolls&marks=0'],
+      ['5. Scrolls riemann', 'k=5.&chart=riemann&print=scrolls&marks=0'],
       ['442 Clocks riemann', 'k=442&chart=riemann&print=clocks&marks=0'],
     ];
     const bad = [];

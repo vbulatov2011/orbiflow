@@ -6,8 +6,8 @@
 // by it. Here is the proof, and what it does not prove is said at the foot of this comment.
 //
 //   legacy()        is the body of draw2 as it stood on main before the move (791c7f8; the same text at df5c945 and at
-//                   7c72383), plus the three generator options from d8944238. The lines ending in `// ~` tell the
-//                   test what the old conditions came to, and change nothing.
+//                   7c72383), plus the generator options from d8944238 and without the retired rosette strip's pan.
+//                   The lines ending in `// ~` tell the test what the old conditions came to, and change nothing.
 //   planned()       is the body of draw2 as src/page-loop.js has it, pasted the same way: what it gathers, the stages
 //                   it asks in their order, the answers it has for the plan's questions, what it then builds and draws.
 //   legacyStage()   and plannedStage() are the same two for the stage 'pattern.render', from its reading of the clock
@@ -239,7 +239,6 @@ const getSphereChart = () => { hear('getSphereChart'); return 'globe'; };
 const RIEMANN_VIEW = { riemann: true };
 const getUhpAngle = () => { hear('getUhpAngle'); return 0.25; };
 const getRiemannView = () => { hear('getRiemannView'); return RIEMANN_VIEW; };
-const getLpPanY = () => { hear('getLpPanY'); return 0.3; };
 const getPatZoom = () => { hear('getPatZoom'); return X.zoom; };
 const isDecomposing = () => { hear('isDecomposing'); return X.decomposing; };
 const getTimes = () => { hear('getTimes'); return times; };
@@ -319,7 +318,6 @@ const disc = {
   setPeircePan: (pan) => { hear('disc.setPeircePan'); eff('setPeircePan: the surface\'s', pan === X.m.st.peircePan); },
   setEuclidSubtype: (sub0) => { hear('disc.setEuclidSubtype'); eff('setEuclidSubtype', sub0); },
   setRiemannView: (v) => { hear('disc.setRiemannView'); eff('setRiemannView: the page\'s', v === RIEMANN_VIEW); },
-  setLpPanY: (y) => { hear('disc.setLpPanY'); eff('setLpPanY', y); },
   rect: () => { hear('disc.rect'); return BOX; },
   moving: () => { hear('disc.moving'); return phased(X.moving, X.moving2, X.moving3); },
   holding: () => { hear('disc.holding'); return X.holding; },
@@ -501,7 +499,6 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
   const sphereChart = getSphereChart();
   const uhpAngle = getUhpAngle();
   const riemannView = getRiemannView();
-  const lpPanY = getLpPanY();
   const patZoom = getPatZoom();
   const decomposing = isDecomposing();
   const times = getTimes();
@@ -567,7 +564,6 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
   lastDrawnDark = isDark();
   if (m.kind === 'E') {
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
   }
   if (m.kind === 'S') {
     disc.setPeircePan(m.st.peircePan);
@@ -728,7 +724,7 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
     preview: null,
     names: null,
     collar: wantCollar ? collar : [],
-    ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
+    ...(m.kind === 'E' ? { riemannView, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
   } : null;
   const domainGLSupported = !!(domProbeOpts && disc.canUseDomainGL(domProbeOpts));
   const isDomainGLCrisp = !!(domainGLSupported && disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts));
@@ -982,7 +978,7 @@ function legacy(preRaw = null, motion = null, allowOnlyLines = false) {
   note('draw', weaving, bare, needMarkUnits, captureSharp, fullOverlay, onlyLinesUsed ? 'none' : euclidCommas ? 'fixed' : 'fitted'); // ~
   const drawOptsBase = {
     kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: print.kind === 'kagome',
-    ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
+    ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, cellScale: disc.cellScale } : null),
     collar: wantCollar ? collar : [],
     levelGap: print.kind === 'ripples' ? rippleStep(m) : 0,
     commas: commasArg,
@@ -1111,7 +1107,6 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
   const sphereChart = getSphereChart();
   const uhpAngle = getUhpAngle();
   const riemannView = getRiemannView();
-  const lpPanY = getLpPanY();
   const patZoom = getPatZoom();
   const decomposing = isDecomposing();
   const times = getTimes();
@@ -1178,7 +1173,6 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
   lastDrawnDark = isDark();
   if (m.kind === 'E') {
     if (disc.setRiemannView) disc.setRiemannView(riemannView);
-    if (disc.setLpPanY) disc.setLpPanY(lpPanY);
   }
   if (base.world === 'sphere') {
     disc.setPeircePan(m.st.peircePan);
@@ -1347,7 +1341,7 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
       preview: null,
       names: null,
       collar: wantCollar ? collar : [],
-      ...(m.kind === 'E' ? { riemannView, lpPanY, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
+      ...(m.kind === 'E' ? { riemannView, cellScale: disc.cellScale, euclidSubtype: 'wallpaper' } : null),
     }),
     crisp: () => disc.isDomainGLCrisp && disc.isDomainGLCrisp(domProbeOpts),
     ringOrders: () => feats.some((x) => (x.kind === 'cone' || x.kind === 'corner') && isRingOrder(x.order)),
@@ -1493,7 +1487,7 @@ function planned(preRaw = null, motion = null, allowOnlyLines = false) {
   note('draw', drawPlan.weaving, drawPlan.bare, drawPlan.needMarkUnits, drawPlan.captureSharp, drawPlan.fullOverlay, drawPlan.commas); // ~
   const drawOptsBase = {
     kind: m.kind, chart: chartNow, uhpAngle, scene: scNow, weave: wovenGroups, woven: drawPlan.kagome,
-    ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, lpPanY, cellScale: disc.cellScale } : null),
+    ...(m.kind === 'E' ? { euclidSubtype: subE || 'wallpaper', riemannView, cellScale: disc.cellScale } : null),
     collar: wantCollar ? collar : [],
     levelGap: drawPlan.ripples ? rippleStep(m) : 0,
     commas: commasArg,
@@ -1900,7 +1894,7 @@ const AT_REST = PHASES[0], IN_MOTION = PHASES[2];
 const FOLDING = [{ folding: false }, { folding: true }, { folding: true, coarse: true }, { folding: true, crisp: true }, { folding: true, crisp: true, coarse: true }];
 const CANNOT = FOLDING[0], SHARP = FOLDING[3];
 const VIEWS_H = ['disc', 'klein', 'uhp'].map((c) => ({ kind: 'H', chart: c, chartKind: c }));
-const VIEWS_E = ['plane', 'proj', 'riemann', 'ring', 'logpolar'].map((c) => ({ kind: 'E', chart: c, euclidChart: c }));
+const VIEWS_E = ['plane', 'proj', 'riemann', 'ring'].map((c) => ({ kind: 'E', chart: c, euclidChart: c }));
 const DISC = VIEWS_H[0], UHP = VIEWS_H[2], PLANE = VIEWS_E[0], RIEMANN = VIEWS_E[2];
 const OPEN = { flagDomainGL: true, hasFolding: true };       // the folding painter may be asked
 const SOME_PRINTS = [P('chain'), P('commas'), P('weave'), P('kagome'), P('jets', false), P('jets', true), P('clocks'), P('scrolls')];
@@ -1922,11 +1916,11 @@ test('the copies are their sources: planned() is draw2 as src/page-loop.js has i
   const c = src.indexOf('        const nowT = performance.now();'), d = src.indexOf('      } else {', c);
   assert.ok(c > 0 && d > c && src.lastIndexOf('        const nowT = performance.now();') === c, 'the stage reads the clock where it did');
   assert.equal(first(copy('plannedStage'), src.slice(c, d).map((l) => l.slice(6))), '', `plannedStage() is not the stage as src/page-loop.js has it: ${HOW}`);
-  // the old text: its fingerprint (git show 791c7f8:src/page-loop.js, the same lines)
+  // Fingerprints of the old draw2 with the documented changes above, and of the original stage.
   const sha1 = (lines) => crypto.createHash('sha1').update(lines.join('\n')).digest('hex');
   const beforeGeneratorOptions = copy('legacy').filter(l => !/^ +(onGeneratorDraw|exposeGenerators):/.test(l));
-  assert.equal(sha1(beforeGeneratorOptions), 'e9248b52708bdf5d5ba4cf453a2edfb65c7922e8', 'the rest of legacy() is untouched since 791c7f8');
-  assert.equal(copy('legacy').length, 592); assert.equal(sha1(copy('legacy')), '9ae55acb062aef09eb698cf9f004faec050254d3', 'legacy() includes the generator options of d8944238');
+  assert.equal(sha1(beforeGeneratorOptions), 'e82b03a8ce52e230f2f7b920c1477594b995b14e', 'legacy() without generator options matches 791c7f8 minus the retired strip pan');
+  assert.equal(copy('legacy').length, 590); assert.equal(sha1(copy('legacy')), '32092a0691f9e3ce9dec46982cdb4a2ff5b1676d', 'legacy() includes the generator options of d8944238 and omits the retired strip pan');
   assert.equal(copy('legacyStage').length, 26); assert.equal(sha1(copy('legacyStage')), 'cb4f62f2dafe971ea8424c766b618a9998a1433d', 'legacyStage() is the stage as it stood at 791c7f8, untouched');
 });
 
@@ -2193,7 +2187,7 @@ function anyX(rnd) {
   Object.assign(x, ALL_PRINTS[(rnd() * ALL_PRINTS.length) | 0]);
   if (rnd() < 0.2) { Object.assign(x, DRAG, rnd() < 0.5 ? P('weave') : P('kagome')); if (rnd() < 0.5) x.zoom = x.anchorZoom; }
   if (x.kind === 'H') { x.chart = x.chartKind = ['disc', 'klein', 'uhp'][(rnd() * 3) | 0]; }
-  else if (x.kind === 'E') { x.chart = x.euclidChart = ['plane', 'proj', 'riemann', 'ring', 'logpolar'][(rnd() * 5) | 0]; x.chartKind = ['disc', 'klein', 'uhp'][(rnd() * 3) | 0]; x.frieze = rnd() < 0.15; x.rosette = rnd() < 0.15; }
+  else if (x.kind === 'E') { x.chart = x.euclidChart = VIEWS_E[(rnd() * VIEWS_E.length) | 0].chart; x.chartKind = ['disc', 'klein', 'uhp'][(rnd() * 3) | 0]; x.frieze = rnd() < 0.15; x.rosette = rnd() < 0.15; }
   else x.chart = 'globe';
   X = x;
   model();
@@ -2384,7 +2378,7 @@ test('the real draw2, on surfaces the page opens, does and asks what draw2 did b
   const page = createPageLoop({
     disc, fluid, playCtrl, paneBridge, pageFidelity, spans: {}, finishChainGl,
     sceneCtrl: { wv, weaveOf, chainOf, buildSceneForCurrent, sceneRadius: () => 4 },
-    getModel, getFeats, getFeatAt, getPrint, getSel, getActive, getPv, getProbe, clearProbe, getMoves, getMovedAt, getChartKind, getSphereChart, getUhpAngle, getRiemannView, getLpPanY,
+    getModel, getFeats, getFeatAt, getPrint, getSel, getActive, getPv, getProbe, clearProbe, getMoves, getMovedAt, getChartKind, getSphereChart, getUhpAngle, getRiemannView,
     getPatZoom, getSlideUntil, getPendingSlide, getGlide, getSharpAnchor, setSharpAnchor, getCollar, setCollar, getCollarFor, setCollarFor, getCollarFast, setCollarFast,
     getSc, setSc, setScStale, getTagsSeeded, setTagsSeeded, setDirty2, getCutInkCached, ensureGeoFresh, ensureCommas, figureTheta, activeChart, activeEuclidChart, isFrieze, isRosette, isDark,
     shown2, isDecomposing, fluidy, strandy, woven, figured, styleOf, marksOn, carvedSide, hint, movedInSight, getTimes, isFeat, schedulePlayWarm: deps.schedulePlayWarm,

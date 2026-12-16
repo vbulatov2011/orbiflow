@@ -23,11 +23,6 @@
 //              through the opposite pole too, the point at infinity.
 //   ring       a frieze's strip wrapped into its ring: two circles, and the eight cells' borders between them.
 //   strip      the same cells in a row: a frieze's flat strip.
-//   logpolar   angle across, the log of the radius up: a ray from the rosette's point is an upright line, and one side
-//              of the triangle hangs between the rays to its two corners, log r = log d - log cos(angle). A second
-//              triangle about the point, a third of the size, is the same curve further down: in this chart a
-//              change of size is a slide up or down. The half-plane's icon has the same two uprights, with an arch
-//              between them on a floor; a frieze's strip has straight rungs between two rails.
 
 export const ICON = {
   box: 20, mid: 10, rim: 7.6,
@@ -37,7 +32,6 @@ export const ICON = {
   ballTurn: 60,                    // degrees between the three lines through the point
   ringInner: 3.6, ringCells: 8,    // EUCLID_RING_COPIES
   stripTop: 7.6, stripBottom: 12.4, stripRungs: [5.2, 10, 14.8],
-  postLeft: 5, postRight: 15, postTop: 3.2, postBottom: 16.8, hangTops: [5.2, 10.4], hangHalf: Math.PI / 3,
 };
 
 const f = (v) => String(+v.toFixed(2));
@@ -95,52 +89,14 @@ export function strip() {
   return path(`M${f(lo)} ${f(t)}h${f(w)}M${f(lo)} ${f(b)}h${f(w)}${stripRungs.map((x) => `M${f(x)} ${f(t)}v${f(b - t)}`).join('')}`);
 }
 
-/**
- * One side of a triangle about the rosette's point, in the log-polar strip, between the rays to its two corners:
- * the angle runs from -half to half, and the side hangs by -s log cos(angle) under its ends, s being the strip's
- * scale (the same across and up: the chart keeps angles). Two cubics, fitted to the curve.
- */
-export function hang(yTop = ICON.hangTops[0], xl = ICON.postLeft, xr = ICON.postRight, half = ICON.hangHalf) {
-  const s = (xr - xl) / (2 * half), x0 = (xl + xr) / 2, depth = -s * Math.log(Math.cos(half));
-  const at = (th) => [x0 + s * th, yTop + depth + s * Math.log(Math.cos(th))];
-  const A = [xl, yTop], B = [x0, yTop + depth], tA = [Math.cos(half), Math.sin(half)], L = Math.hypot(B[0] - A[0], B[1] - A[1]);
-  const pts = [];
-  for (let i = 1; i < 24; i++) pts.push(at(-half + (half * i) / 24));
-  let best = null;
-  for (let a = 0.05; a <= 0.95; a += 0.01) {
-    for (let b = 0.05; b <= 0.95; b += 0.01) {
-      const c1 = [A[0] + tA[0] * a * L, A[1] + tA[1] * a * L], c2 = [B[0] - b * L, B[1]];
-      let err = 0;
-      for (const p of pts) {
-        let m = Infinity;
-        for (let t = 0; t <= 1.0001; t += 0.02) {
-          const u = 1 - t;
-          const x = u * u * u * A[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * B[0];
-          const y = u * u * u * A[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * B[1];
-          m = Math.min(m, (x - p[0]) ** 2 + (y - p[1]) ** 2);
-        }
-        err += m;
-      }
-      if (!best || err < best.err) best = { err, c1, c2 };
-    }
-  }
-  const { c1, c2 } = best, mirror = (p) => [2 * x0 - p[0], p[1]];
-  return {
-    scale: s, depth, at,
-    d: `M${f(A[0])} ${f(A[1])}C${f(c1[0])} ${f(c1[1])} ${f(c2[0])} ${f(c2[1])} ${f(B[0])} ${f(B[1])}C${f(mirror(c2)[0])} ${f(c2[1])} ${f(mirror(c1)[0])} ${f(c1[1])} ${f(xr)} ${f(yTop)}`,
-  };
-}
-
 /** Each icon's svg body, by the class it has in the page (`ic-plane`, ...). */
 export function chartIcons() {
-  const { postLeft: xl, postRight: xr, postTop: t, postBottom: b } = ICON;
   return {
     plane: planeTriangle(),
     strip: strip(),
     proj: circle(ICON.rim) + path(projTriangle().d),
     riemann: circle(ICON.rim) + path(ball().d),
     ring: circle(ICON.rim) + circle(ICON.ringInner) + path(wheel().d),
-    logpolar: path(`M${f(xl)} ${f(t)}v${f(b - t)}M${f(xr)} ${f(t)}v${f(b - t)}${ICON.hangTops.map((y) => hang(y).d).join('')}`),
   };
 }
 

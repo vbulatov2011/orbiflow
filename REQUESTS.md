@@ -20281,3 +20281,22 @@ The spoken report followed an explicit page note by 191 seconds with no interven
 - Principle 11. The mini passed 280 focused tests. No physical device, Safari evaluation, full gate or nightly run. Changes to daily device code require renewed approval before a device run.
 
 **Waiting for his look** · [Spoken report in the private tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-133107)
+
+## Tue 15 Dec 2026 · Hub #264 · Retire the rosette strip and refresh The State of Sharpness
+
+> I don't need log polar strip, remove it, and update the state of sharpness
+
+The class is retiring a projection across all prints and every place that lists, saves, draws, measures or samples it.
+
+- Principle 0. Recomputed [the survey](https://yaroslavvb.github.io/orbiflow/reports/sharpness/) on the laptop and Pixel 10 profiles with the current upper half-plane opening cameras. Each has 459 surface and chart combinations across 12 charts and 151 of 153 signatures. ∗7• and ∗8• lack Jets domains.
+- Principle 1. Rosettes offer Plane and Riemann. Friezes keep the flat strip and conformal ring. Checked chart cycles, names, help, icons and mobile layout. Moved the two projective sphere arrowheads inside the same bounds as the other keys.
+- Principle 2. Horizontal and vertical drags and Play move both rosette views in the browser check.
+- Principle 4. The laptop upper and lower band medians across 86 half-planes are 2.36 and 0.36 CSS pixels per base dye sample. The phone profile gives 7.54 and 1.04. At equal radii ring magnification stays symmetric.
+- Principle 5. A saved 5• Jets strip link opens on Plane with Jets and the same surface. The canonical address drops both obsolete parameters.
+- Principle 6. No hidden third stop on the chart control. Retested the two remaining stops.
+- Principle 7. Existing supported chart IDs stay unchanged, including Lambert on the sphere. Older telemetry can still name the retired view.
+- Principle 8. Removed its renderers, shader branches, duplicate scroll copies and gesture state. No speedup claimed.
+- Principle 10. The survey estimates the resting base grid. It excludes local refinement, filtering, hardware timing and motion. Regenerate both datasets with `node tools/jets-sharpness.mjs --write`.
+- Principle 11. Inspected 80 Chromium stills across five screen profiles in both themes and checked both report layouts. No physical phones, iPads, Safari or full gate. The chart icon baseline can tighten on the next whole run.
+
+**Waiting for his look** · [Rosette Jets](https://yaroslavvb.github.io/orbiflow/#k=5.&print=jets) · [The State of Sharpness](https://spacesheep.dev/@yaroslavvb/the-state-of-sharpness)

@@ -704,7 +704,9 @@ test('saved links still open Ripples, the fluid\'s loop runs it as a programme w
       assert.ok(at[0] > 0 && at[at.length - 1] < T + 0.5 * T / n1 + 1e-9, `n1=${n1}: nothing ahead of the picture, and the lag is half a pitch of the first pass`);
     }
   }
-  assert.ok(gl.includes('mul3(inv3(Q, scratchA), P, scratchB);') && gl.includes('mul3(Vb, toColMajor3(V, scratchA), mat);') && gl.includes('gl.uniform1f(bu.uLpPanDelta, -lpDelta);'), 'the taps walk the step from before to now (behind the picture), on all three geometries');
+  assert.ok(gl.includes('mul3(inv3(Q, scratchA), P, scratchB);') && gl.includes('mul3(Vb, toColMajor3(V, scratchA), mat);') &&
+    gl.includes('iv0 * Vb[2] + iv1 * Vb[5] + iDx') && gl.includes('iv3 * Vb[2] + iv4 * Vb[5] + iDy'),
+    'the taps walk the step from before to now (behind the picture), on all three geometries');
   assert.doesNotMatch(gl, /mul3\(inv3\(P, scratchA\), Q, scratchB\)/, 'no tap takes what is still to come');
   assert.ok(gl.includes('stageProgramSpec') && gl.includes('shutPool') && gl.includes('shutTmpPool'), 'prewarms blur shaders and pools FBOs');
   assert.ok(gl.includes('blurInfo:') && gl.includes('shutTaps:') && gl.includes('fboPasses:') && gl.includes('compiles:'), 'reports shutter and compile telemetry');

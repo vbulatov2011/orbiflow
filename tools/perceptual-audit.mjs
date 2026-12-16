@@ -29,7 +29,7 @@ import { buildFluidDomain, picToDomMatrix, foldPoint, brushTargetPx, viewSplatRa
 import { chartGeom, defaultUhpAngle } from '../src/chart.js';
 import * as SphereChart from '../src/sphere-chart.js';
 const { sphereChartGeom, peirceToS2, unprojectSphere } = SphereChart;
-import { euclidChartGeom, euclidSubtype, defaultRiemannView, unprojectEuclid } from '../src/euclid-chart.js';
+import { EUCLID_CHARTS, euclidChartsFor, euclidChartGeom, euclidSubtype, defaultRiemannView, unprojectEuclid } from '../src/euclid-chart.js';
 import { snapZoomWindow } from '../src/fluid-zoom-gl.js';
 import { snapHypSpan } from '../src/fluid-hyp-zoom-gl.js';
 import { snapSphereSpan } from '../src/fluid-sphere-zoom-gl.js';
@@ -64,7 +64,7 @@ export const AUDIT_ZOOMS = Object.freeze([1, 4]);
 export const ALL_AUDIT_CHARTS = Object.freeze([
   'disc', 'uhp', 'klein',
   'globe', 'stereo', 'peirce', 'projdisc', 'lambert',
-  'plane', 'proj', 'ring', 'logpolar', 'riemann',
+  ...EUCLID_CHARTS,
 ]);
 
 function sphereSubtypeCompat(model) {
@@ -176,9 +176,7 @@ export function getAuditOrbifolds() {
       let charts;
       if (domain.kind === 'H') charts = ['disc', 'uhp', 'klein'];
       else if (domain.kind === 'S') charts = sphereChartsForCompat(subtype);
-      else if (subtype === 'frieze') charts = ['ring', 'plane'];
-      else if (subtype === 'rosette') charts = ['plane', 'logpolar', 'riemann'];
-      else charts = ['plane', 'proj', 'riemann'];
+      else charts = euclidChartsFor(subtype);
       out.push({
         ascii: item.ascii,
         sig,
@@ -347,7 +345,6 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
       zoom,
       cellScale,
       riemannView: defaultRiemannView(subtype),
-      lpPanY: 0,
     });
   }
 
@@ -413,7 +410,7 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
       : Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, Ge.originScale || Ge.scaleE)));
     if (wave2) {
       const parentGridE = computeViewportPptGrid(domain, chart, {
-        W, H, zoom, dpr: 1.0, dyeRes, subtype, cellScale, riemannView: defaultRiemannView(subtype), lpPanY: 0, Vi,
+        W, H, zoom, dpr: 1.0, dyeRes, subtype, cellScale, riemannView: defaultRiemannView(subtype), Vi,
       });
       if (zoom > 1.25 || parentGridE.worstPpt > CHILD_PPT_THRESHOLD || (Ge.chartId === 0 && domain.rosette && wantSpan < eMax * 0.92)) {
         const simResE = domain.rosette ? (isPhone ? 160 : 256) : (isPhone ? 128 : 160);
@@ -541,7 +538,7 @@ export function evaluateViewportJacobianGrid(spec, runtime = {}) {
       );
     }
 
-    // Euclidean ('E') across plane / frieze / proj / ring / logpolar / riemann
+    // Euclidean ('E') across plane / frieze / proj / ring / riemann
     const unp0 = unprojectEuclid(Ge, x, y);
     if (!unp0) return null;
     const Vi = picToDom.Vi;

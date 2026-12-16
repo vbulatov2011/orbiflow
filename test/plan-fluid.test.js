@@ -13,7 +13,7 @@ export const CHANGES_NOTHING = {
   'isWideEuclidPlane: 0 -> 1 #3': 'a cell without e1 and e2 has eMax 0, or 1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
   'isWideEuclidPlane: 0 -> (-1) #3': 'a cell without e1 and e2 has eMax 0, or -1 when spoiled: both under 2.5, so the picture\'s size alone decides either way',
   // wantAdaptiveSimRes (moved whole; its lever is simGrid)
-  'wantAdaptiveSimRes: \'disc\' -> \'disc~\' #1': 'the default chart is named by no comparison of the function: \'disc\' and \'disc~\' are both none of proj, ring, logpolar, riemann and klein, and are taken alike',
+  'wantAdaptiveSimRes: \'disc\' -> \'disc~\' #1': 'the default chart is named by no comparison of the function: \'disc\' and \'disc~\' are both none of proj, ring, riemann and klein, and are taken alike',
   'wantAdaptiveSimRes: || -> ?? #1': '`!domain` is a boolean, so ?? keeps its value and a sphere is not returned on that line: it then meets no other arm (each asks for E or H) and the last line gives it its base, the same (the lever\'s odd)',
   'wantAdaptiveSimRes: \'S\' -> \'S~\' #1': 'a sphere that is not returned on that line meets no other arm (each asks for E or H) and the last line gives it its base, the same (the lever\'s odd)',
   'wantAdaptiveSimRes: 0.96 -> 0.95 #1': 'the fallback half-width is only set against 0.36 and 0.88: 0.95, 0.96 and 0.97 are over both',

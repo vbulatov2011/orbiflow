@@ -36,14 +36,14 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const NO_PARSER = SM.PARSER_MISSING || false;
 /**
- * The table as spec-state §1 made it at 791c7f8 (68 fields in six records), and its parts (eight there, and clocksView,
- * a part since 504503a). A state lane's first commit may add a row or a part (a feature's state, absorbed) or take out
+ * The table from spec-state §1 at 791c7f8, with the retired rosette strip pan removed and clocksView added as a
+ * part at 504503a. A state lane's first commit may add a row or a part (a feature's state, absorbed) or take out
  * one whose let went; it never makes a field a part, a part a field, or a field another record's: each would change
  * what the store moves, with no other test failing. (Not a count: nothing here holds how many rows there are.) The
  * tests on made-up trees run on this table (MU, below).
  */
 const SPEC_RECORDS = {
-  view: ['m', 'feats', 'featAt', 'chartKind', 'uhpAngle', 'riemannView', 'lpPanY', 'patZoom', 'home', 'gone', 'trip', 'moves', 'movedAt'],
+  view: ['m', 'feats', 'featAt', 'chartKind', 'uhpAngle', 'riemannView', 'patZoom', 'home', 'gone', 'trip', 'moves', 'movedAt'],
   choice: ['sel', 'pv', 'active', 'printWant', 'marksHis', 'openCut'],
   hand: ['glide', 'pendingSlide', 'slideUntil', 'slideRestTimer', 'probe', 'probedSlideId', 'goCaught', 'twisting', 'twistOff', 'zKeyHeld', 'inTick', 'lastPanAddrAt', 'lastWheelAt', 'lastInputAt', 'lastGestureTouch'],
   figure: ['L', 'now3', 'phases', 'phaseAt', 'layoutStale', 'eyeAt', 'eyeSeen', 'guestEye', 'guestFrame', 'guestFigure', 'guestOpaque3', 'cuffSet', 'zipSteps', 'addrQuiet'],

@@ -3468,7 +3468,6 @@ test('page-fidelity: pre-swap waves-gl probe ignores post-swap clear, catches tr
       getPatZoom: () => 1,
       getUhpAngle: () => 0,
       getRiemannView: () => null,
-      getLpPanY: () => 0,
       getTimes: () => [],
       fitMain: () => {},
       request: (reason) => scheduledLater.push({ type: 'request', reason }),

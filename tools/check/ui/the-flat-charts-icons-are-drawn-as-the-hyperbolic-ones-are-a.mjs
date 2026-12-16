@@ -47,7 +47,7 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his notes of 19:38 that day and o
       ['*532', ['globe:ic-globe', 'stereo:ic-stereo', 'peirce:ic-peirce', 'projdisc:ic-projdisc']],
       ['333', ['plane:ic-plane', 'proj:ic-proj', 'riemann:ic-riemann']],
       ['22i', ['plane:ic-strip', 'ring:ic-ring']],
-      ['5.', ['plane:ic-plane', 'logpolar:ic-logpolar', 'riemann:ic-riemann']],
+      ['5.', ['plane:ic-plane', 'riemann:ic-riemann']],
     ];
     const seen = [], frames = new Set(), bad = [];
     for (const [sig, cycle] of want) {
@@ -207,7 +207,7 @@ section('his ask of Sun 6 Dec 2026, 17:09, and his notes of 19:38 that day and o
     }
   }
 
-  // 3. the others open flat, as they did, and keep their three views
+  // 3. Wallpapers and rosettes both open on the flat plane.
   {
     const { ctx, page: W } = await openBare({ viewport: { width: 1280, height: 860 } }, 'k=333');
     await rest(W);

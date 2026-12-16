@@ -1167,7 +1167,7 @@ export async function recordScripted(dir, { seed = 7 } = {}) {
       getFrameDrawCount: () => frameDraws, getLastFrameBlurred: () => !!P.blur, getLastWheelAt: () => -1e9,
       isInTick: () => false, isShown2: () => true, isShown3: () => false,
       fluidy: () => false, activeChart: () => 'plane', isRosette: () => false,
-      getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+      getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
       getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }), fitMain() {}, request() {},
     });
     const { skipLog, idleSleepCtrl } = pf.initTelemetry({

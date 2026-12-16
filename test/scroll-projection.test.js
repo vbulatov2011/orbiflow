@@ -18,13 +18,12 @@ function camera(chart, moved) {
   }
   const opts = { subtype: 'rosette' };
   if (moved && chart === 'riemann') opts.riemannView = spinRiemannView(defaultRiemannView(opts.subtype), 0.45);
-  if (moved && chart === 'logpolar') opts.lpPanY = 0.25;
   const G = euclidChartGeom(chart, width, height, opts);
-  return { euclidChart: chart, riemannView: G.riemannView, lpPanY: G.lpPanY, euclidGeom: () => G,
+  return { euclidChart: chart, riemannView: G.riemannView, euclidGeom: () => G,
     toScreen: p => projectEuclid(G, p), toPoint: (x, y) => unprojectEuclid(G, x, y) };
 }
 
-for (const print of ['Scrolls', 'Clocks']) for (const chart of ['riemann', 'logpolar', 'uhp']) {
+for (const print of ['Scrolls', 'Clocks']) for (const chart of ['riemann', 'uhp']) {
   test(`${print} redraws after changing the ${chart} projection alone`, t => {
     const saved = globalThis.requestAnimationFrame;
     globalThis.requestAnimationFrame = () => 1;

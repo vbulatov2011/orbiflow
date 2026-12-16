@@ -40,7 +40,7 @@ function stroke({ fluid, names, marks, sharpMarks = false, generatorDraw = sharp
     getFluidInitStats: () => ({ isMobile: false, isPhone: false }), getFstate: () => fstate, getLodGov: () => ({ drsTier: 0, velEma: 0.4, lod: 0, justRestored: false }),
     getGlide: () => null, getPendingSlide: () => null, getSlideUntil: () => 0, getSlideSettleFrames: () => 0, decSlideSettleFrames: () => {},
     getFrameDrawCount: () => 10, getLastFrameBlurred: () => true, getLastWheelAt: () => -1e9, isInTick: () => false, isShown2: () => true, isShown3: () => false,
-    fluidy: () => fluid, activeChart: () => 'globe', isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null, getLpPanY: () => 0,
+    fluidy: () => fluid, activeChart: () => 'globe', isRosette: () => false, getPatZoom: () => 1, getUhpAngle: () => 0, getRiemannView: () => null,
     getTimes: () => ({ scene: 0, paint: 0, weave: 0, collars: 0 }), fitMain: () => {}, request: () => {},
   });
   let t = performance.now() + 5000;

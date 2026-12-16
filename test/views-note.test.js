@@ -31,6 +31,7 @@ test('every kind of surface has its views, each under a name of its own', () => 
   }
   // (what he counted: "for wallpaper groups, there is now three different views")
   assert.deepEqual(FAMILIES.wallpaper.ids, ['plane', 'proj', 'riemann']);
+  assert.deepEqual(FAMILIES.rosette.ids, ['plane', 'riemann']);
 });
 
 test('the selector has the views\' names and no description, on any kind of surface (his notes of Thu 10 Dec 2026, 12:44 and 14:20)', () => {
@@ -69,7 +70,7 @@ test('a view\'s name has a capital for its first letter and for a person\'s name
     const inLine = f === 'H' ? CHART_NEXT[id] : f.startsWith('S_') ? SPHERE_CHART_NEXT[id] : euclidChartNext(id, f);
     assert.ok(words(inLine).every(low), `${f}/${id}, in a sentence: "${inLine}"`);
   }
-  assert.equal(said.length, 19);
+  assert.equal(said.length, 18);
   assert.deepEqual(said.slice(0, 6), ['Poincaré disc', 'Upper half-plane', 'Klein disc', '3D globe', 'Stereographic', 'Peirce quincuncial']);
 });
 
@@ -182,21 +183,6 @@ test('the ring: the strip closes on itself, angles are true, and the inner edge 
   }
   const inner = at(G, 0, -0.9), outer = at(G, 0, 0.9);
   assert.ok(Math.hypot(inner[0] - G.cx, inner[1] - G.cy) < Math.hypot(outer[0] - G.cx, outer[1] - G.cy) && inner[2] < outer[2], 'the edge nearer the middle is drawn at a smaller scale');
-});
-
-test('the log-polar strip: a turn about the point is a slide across, a zoom is a slide up, and angles are true', () => {
-  const G = geom('logpolar', 'rosette');
-  const rot = (x, y, t) => [x * Math.cos(t) + y * Math.sin(t), -x * Math.sin(t) + y * Math.cos(t)];
-  for (const [x, y] of [[0.4, 0.7], [1.2, 0.3]]) {
-    const o = at(G, x, y);
-    const [tx, ty] = rot(x, y, 0.2), t = at(G, tx, ty);
-    assert.ok(Math.abs(t[1] - o[1]) < 1e-6 && Math.abs(Math.abs(t[0] - o[0]) - 0.2 * G.lpScale) < 1e-6, 'a turn by 0.2 is a slide across by 0.2 of the strip\'s scale, at one height');
-    const z = at(G, 1.5 * x, 1.5 * y);
-    assert.ok(Math.abs(z[0] - o[0]) < 1e-6 && Math.abs((o[1] - z[1]) - Math.log(1.5) * G.lpScale) < 1e-6, 'a zoom by 1.5 is a slide up by its logarithm');
-    const h = 1e-6, u = at(G, x + h, y), v = at(G, x, y + h);
-    const ux = u[0] - o[0], uy = u[1] - o[1], vx = v[0] - o[0], vy = v[1] - o[1];
-    assert.ok(Math.abs(ux * vx + uy * vy) < 1e-4 * Math.hypot(ux, uy) * Math.hypot(vx, vy) && Math.abs(Math.hypot(ux, uy) / Math.hypot(vx, vy) - 1) < 1e-4, 'angles are true');
-  }
 });
 
 // ---- the hyperbolic plane's three: a point is [x, y, t] on the sheet t^2 - x^2 - y^2 = 1

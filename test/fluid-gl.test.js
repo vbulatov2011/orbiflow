@@ -302,11 +302,16 @@ function createMockWebGL2Env({ fboFloatComplete = true } = {}) {
   };
 }
 
+// Shared by the one-pass shutter and the four Riemann sheet programs.
+function isEuclidShutter(program) {
+  return program?.uniforms.includes('uEuclidChart') && program.uniforms.includes('uNoJit');
+}
+
 test('3• Riemann and the other projected Euclidean charts prepare the shutter before the first scroll', () => {
   const I = [1, 0, 0, 0, 1, 0, 0, 0, 1];
   // (Riemann's sphere twice: with the sheet of a turning sphere, src/riemann-sheet.js, whose four programs are warmed
   //  beside the one pass's, and with its flag off, where the one pass has every frame)
-  for (const [sig, chart, sheet] of [['3•', 'riemann', true], ['3•', 'riemann', false], ['3•', 'logpolar'], ['2222', 'proj'], ['2222', 'riemann', true], ['2222', 'riemann', false], ['∞×', 'ring'], ['2222', 'plane']]) {
+  for (const [sig, chart, sheet] of [['3•', 'riemann', true], ['3•', 'riemann', false], ['2222', 'proj'], ['2222', 'riemann', true], ['2222', 'riemann', false], ['∞×', 'ring'], ['2222', 'plane']]) {
     const env = createMockWebGL2Env();
     try {
       resetFlags();
@@ -317,7 +322,7 @@ test('3• Riemann and the other projected Euclidean charts prepare the shutter 
       gl.enable = key => { if (key === gl.SCISSOR_TEST) clipped = true; };
       gl.disable = key => { if (key === gl.SCISSOR_TEST) clipped = false; };
       gl.scissor = () => {};
-      gl.useProgram = p => { shutter = p?.uniforms.includes('uLpSpin'); use(p); };
+      gl.useProgram = p => { shutter = isEuclidShutter(p); use(p); };
       gl.drawArrays = (...args) => { if (shutter) draws.push(clipped); draw(...args); };
       f.setVisible(true);
       f.setDomain(buildFluidDomain(makeModel(parseSignature(sig))), { preserve: false, burst: false });
@@ -357,7 +362,7 @@ test('an early drag uses the existing exposure while the projected shutter links
     const query = gl.getProgramParameter;
     gl.getExtension = name => name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : {};
     gl.getProgramParameter = (p, key) => {
-      if (p.uniforms.includes('uLpSpin')) {
+      if (isEuclidShutter(p)) {
         if (key === 0x91B1) { polls++; return complete; }
         if (key === gl.LINK_STATUS) { if (!complete) waits++; links++; }
       }
@@ -2116,7 +2121,7 @@ test('movingTouch adaptive Jets mode scales shutScale to 0.75 and cuspCadence to
   }
 });
 
-test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3views, and honest worstPpt fidelity', () => {
+test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, Euclidean plane 4x, and honest worstPpt fidelity', () => {
   const env = createMockWebGL2Env({ fboFloatComplete: true });
   try {
     resetFlags();
@@ -2145,11 +2150,11 @@ test('universal multi-scale: UHP 1x, phone 3333 4x, sphere *532 4x, euclid-3view
     f.queueSplat({ kind: 'S', splats: [{ p: [0, 0, 1], v: [1, 0, 0] }], color: [0.3, 0.9, 0.8], radius: 0.04, isBrush: true, alphaGain: 1.3 });
     assert.equal(f.step(1 / 60), true);
 
-    // 3. euclid-3views logpolar upgrades dyeRes to 1024 and activates zoomGL when zoomed deeply
+    // 3. Euclidean plane upgrades dyeRes to 1024 and activates zoomGL when zoomed deeply
     const m42 = makeModel(parseSignature('4*2'));
     const d42 = buildFluidDomain(m42);
     f.setDomain(d42, { preserve: false, burst: false });
-    f.render({ W: 800, H: 800, dpr: 1, chart: 'logpolar', picToDom: picToDomMatrix(m42, d42), zoom: 4 });
+    f.render({ W: 800, H: 800, dpr: 1, chart: 'plane', picToDom: picToDomMatrix(m42, d42), zoom: 4 });
     assert.ok(f.getFidelityMetrics().regionPpt.left > 0 && f.getFidelityMetrics().regionPpt.right > 0);
     assert.equal(f.stats().dyeRes, 1024);
     assert.equal(f.stats().zoomActive, true);

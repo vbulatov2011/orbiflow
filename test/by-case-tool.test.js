@@ -25,7 +25,7 @@ test('what counts: the three expressions the 706 were counted by', () => {
   // (a change here changes every count: it comes with a baseline recorded anew)
   assert.equal(String(RULES.print), String.raw`/(?:print(?:Kind)?|\.kind|kind)\s*[!=]==?\s*'(jets|fluid|waves|clocks|scrolls|chain|pebbles|commas|weave|kagome|drops|pinwheels|rings|ripples)'/g`);
   assert.equal(String(RULES.device), '/(isPhone|isTablet|tablet_high|mobile_low|mobile_mid|desktop_high|gpuClass|isIOS|isSafari|isWebKit|isAndroid|SYNC_ANDROID|PowerVR)/g');
-  assert.equal(String(RULES.chart), String.raw`/chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring|logpolar)'/g`);
+  assert.equal(String(RULES.chart), String.raw`/chart\w*\s*[!=]==?\s*'(disc|uhp|klein|globe|stereo|peirce|projdisc|lambert|plane|proj|riemann|ring)'/g`);
   for (const [text, want] of [
     ["if (print === 'jets') go();", [1, 0, 0]],
     ["o.kind !== 'kagome' && printKind == 'ripples' || S.print!='waves'", [3, 0, 0]],

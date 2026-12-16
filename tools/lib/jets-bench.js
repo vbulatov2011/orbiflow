@@ -76,7 +76,7 @@ export async function movingAgainstSharp(o) {
       const mid = J.domain.rosette ? J.domain.rosette.cell / 2 : 0;
       if (!flat) return { picToDom: { kind: 'E', Vi: [1, 0, mid, 0, 1, mid] }, riemannView: mul(turnY((-u * px) / (R * zoom)), V0) };
       const a = way === 'turn' ? (u * px) / (0.35 * Math.min(W, H)) : 0;
-      return { picToDom: { kind: 'E', Vi: [Math.cos(a), Math.sin(a), mid + (way === 'turn' ? 0 : (u * px) / J.scaleE), -Math.sin(a), Math.cos(a), mid], lpPanY: 0 } };
+      return { picToDom: { kind: 'E', Vi: [Math.cos(a), Math.sin(a), mid + (way === 'turn' ? 0 : (u * px) / J.scaleE), -Math.sin(a), Math.cos(a), mid] } };
     };
     const moving = (u, px) => { const was = pose(u + 1, px); return J.draw(pose(u, px), { before: { ...was.picToDom, riemannView: was.riemannView, travel: 0.05 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: touch, motionAlpha: 1 }); };
     // the jets run for a second and more, and the shutter's programs are linked over as many frames as that takes

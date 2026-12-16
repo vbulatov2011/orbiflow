@@ -26,6 +26,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadPlaywright, resolveChromeBin } from './lib/playwright.mjs';
 import { servePage } from './lib/serve.mjs';
+import { euclidChartsFor } from '../src/euclid-chart.js';
 const CHROME = resolveChromeBin();
 if (process.env.NODE_TEST_CONTEXT) process.exit(0);
 const here = path.dirname(new URL(import.meta.url).pathname);
@@ -35,7 +36,7 @@ const [file = path.join(here, '..', 'docs', 'index.html'), outDir = path.join(os
 const STEP_FAST = 26, STEP_SLOW = 2.5;
 
 // The charts each kind of surface has (the page's own lists: chart.js, sphere-chart.js, euclid-chart.js).
-const CHARTS = { H: ['disc', 'uhp', 'klein'], S: ['globe', 'stereo', 'peirce'], wallpaper: ['plane', 'proj', 'riemann'], frieze: ['ring', 'plane'], rosette: ['plane', 'logpolar', 'riemann'] };
+const CHARTS = { H: ['disc', 'uhp', 'klein'], S: ['globe', 'stereo', 'peirce'], wallpaper: euclidChartsFor('wallpaper'), frieze: euclidChartsFor('frieze'), rosette: euclidChartsFor('rosette') };
 // Where the Clocks go through a shutter: the pane's own for a picture drawn in two dimensions (disc.js: the hyperbolic
 // charts, the flat plane, a frieze's ring), and theirs on the sphere (clocks-shutter-gl.js: the globe and the
 // stereographic chart as the sphere turns; Peirce's square, whose drag turns the sphere, has none).
@@ -62,7 +63,7 @@ else if (flag('catalogue')) {
   add('2*', 'S', 'globe'); add('*532', 'S', 'globe'); add('2*', 'S', 'stereo'); add('332', 'S', 'peirce');
   add('*632', 'wallpaper', 'plane', { tc: 'c2.0.1.0_t2.1.0.1' }); add('4*2', 'wallpaper', 'plane'); add('632', 'wallpaper', 'proj'); add('*442', 'wallpaper', 'riemann');
   add('ii', 'frieze', 'ring'); add('2*i', 'frieze', 'plane');
-  add('4.', 'rosette', 'plane'); add('*4.', 'rosette', 'logpolar'); add('4.', 'rosette', 'riemann');
+  add('4.', 'rosette', 'plane'); add('*4.', 'rosette', 'riemann'); add('4.', 'rosette', 'riemann');
   // what he had before him in the afternoon (15:13 to 15:16, on his iPad), and Play in each kind of chart
   cases.push({ name: '433-uhp-play', sig: '433', sub: 'H', chart: 'uhp', w: 1376, h: 900, dsf: 2, play: 5.28, hash: 'k=433&p=012&c=&chart=uhp&print=clocks&tc=c3.0.1_t3.0.1&v=0_-1.819493532_0.2293464201_1.2747382732' });
   cases.push({ name: 'ooo-uhp-play', sig: 'ooo', sub: 'H', chart: 'uhp', w: 1376, h: 900, play: 4, hash: 'k=ooo&p=aAd.bBe.cCf.def&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/3.6_0_0/3.6_0_0/3.6_0_0&chart=uhp&print=clocks&v=3_1.1291680568_1.7090919958_-1.8731586959' });

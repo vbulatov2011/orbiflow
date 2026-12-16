@@ -2,6 +2,7 @@
 // extracted from disc.js. Attaches all input handlers and motion stepping methods directly onto the disc object `D`.
 
 import { dist } from './hyp.js';
+import { EUCLID_CHART_IDS } from './euclid-chart.js';
 import { flingVelocity, gestureReleaseVelocity, GEST_R, createTwinTracker, twinWindow as sharedTwinWindow, TWIN_LIFT, TWIN_SLIDES, TWIN_MIX, stampOf } from './release.js';
 import { createWheelKind, wheelZoom } from './wheel-kind.js';
 import { createWheelRoute, wheelIsPinch, ctrlHeld, wheelModHeld } from './wheel-route.js';
@@ -254,11 +255,10 @@ export function attachPatternGestures(
   };
   const getEuclidGeom = () => (euclidGeom ? euclidGeom() : {
     chart: D.euclidChart || 'plane',
-    chartId: D.euclidChart === 'proj' ? 1 : D.euclidChart === 'riemann' ? 2 : D.euclidChart === 'ring' ? 3 : D.euclidChart === 'logpolar' ? 4 : 0,
+    chartId: EUCLID_CHART_IDS[D.euclidChart] ?? 0,
     originScale: D.scaleE,
     Rpx: getRpx(),
     ringMid: 0.54 * getRpx(),
-    lpScale: 100,
   });
   const activeChart = () => (D.kind === 'S' ? (D.sphereChart || 'globe') : D.kind === 'E' ? (D.euclidChart || 'plane') : D.chart);
   const coordAt = (at, x, y) => {
@@ -288,9 +288,6 @@ export function attachPatternGestures(
       }
       if (Ge.chartId === 3) {
         return [Number.isFinite(at.ringTheta) ? at.ringTheta : Math.atan2(x - getCx(), -(y - getCy())), 0];
-      }
-      if (Ge.chartId === 4) {
-        return at.lp || [(x - getCx()) / Ge.lpScale, -(y - getCy()) / Ge.lpScale];
       }
     }
     return at.z;
@@ -899,9 +896,6 @@ export function attachPatternGestures(
       } else if (Ge.chartId === 3) {
         const sc = Ge.ringMid || 0.54 * getRpx();
         vx = -dx / sc; vy = 0;
-      } else if (Ge.chartId === 4) {
-        const sc = Ge.lpScale || 100;
-        vx = -dx / sc; vy = dy / sc;
       } else {
         vx = -dx / D.scaleE; vy = dy / D.scaleE;
       }
@@ -1286,7 +1280,7 @@ export function attachPatternGestures(
         return true;
       } else if (D.kind !== 'B') {
         const Ge = D.kind === 'E' && D.euclidChart && D.euclidChart !== 'plane' ? getEuclidGeom() : null;
-        const sc = Ge ? (Ge.chartId === 4 ? (Ge.lpScale || 100) : (Ge.originScale || D.scaleE)) : D.scaleE;
+        const sc = Ge ? (Ge.originScale || D.scaleE) : D.scaleE;
         const sx = (run.vx * far) / sc, sy = (-run.vy * far) / sc;
         if (sx || sy) onPan([0, 0], [sx, sy], false);
       }
@@ -1350,7 +1344,7 @@ export function attachPatternGestures(
         const sc = Ge.ringMid || 0.54 * getRpx();
         onPan([0, 0], [dx / sc, 0], true);
       } else {
-        const sc = Ge ? (Ge.chartId === 4 ? (Ge.lpScale || 100) : (Ge.originScale || D.scaleE)) : D.scaleE;
+        const sc = Ge ? (Ge.originScale || D.scaleE) : D.scaleE;
         onPan([0, 0], [dx / sc, -dy / sc], true);
       }
       return;
