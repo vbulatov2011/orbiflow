@@ -38,6 +38,7 @@ export function attachPatternGestures(
   // touch/mouse release decays via RUN_TAU = 500 ms with a soft landing on every chart.
   const RUN_TAU = 500, RUN_MIN = 0.08, RUN_MAX = 12, RUN_END = 0.02, CATCH_SPEED = 0.15, CATCH_LEFT = 12;
   const TAIL_V = 3 * RUN_END;
+  const maxSoftStep = previous => Math.max(4, previous * 1.5);
   const sTailInt = (u) => u - u * u + (u * u * u) / 3;
   const sTailVel = (u) => { const w = 1 - u; return w * w; };
   if (D.lockY === undefined) D.lockY = false;
@@ -570,7 +571,11 @@ export function attachPatternGestures(
     const span = carry ? distCoord(first.z, end.z) : 0;
     const spent = span > DRAG_EPS ? dt * distCoord(carry.from, carry.to) / span : 0;
     const leadMs = softLeadMs(softLag, vx, vy);
-    run = { vx, vy, prev: 0, direct, lastX, lastY, spent, leadMs, releaseSource: isPen ? 'pen' : isSoft ? 'touch' : 'mouse' };
+    // Keep the last displayed step across the reset of the drag filter.
+    // The first picture after a lift uses the same limit as a held stroke.
+    const releaseStep = isSoft && !many && softPos.active ? softPos.prevMag : 0;
+    run = { vx, vy, prev: 0, direct, lastX, lastY, spent, leadMs, releaseStep,
+      releaseSource: isPen ? 'pen' : isSoft ? 'touch' : 'mouse' };
     recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lastX, lastY);
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
@@ -817,7 +822,7 @@ export function attachPatternGestures(
     // returning any excess to softPos.lx/ly so zero displacement is lost and final pointer lock remains exact.
     if (softPos.prevMag > 0 && pts.size === 1 && !twin) {
       const mag = Math.hypot(sx, sy);
-      const cap = Math.max(4, softPos.prevMag * 1.5);
+      const cap = maxSoftStep(softPos.prevMag);
       if (mag > cap) {
         const keep = cap / mag;
         softPos.lx += sx * (1 - keep);
@@ -1335,6 +1340,15 @@ export function attachPatternGestures(
       return true;
     }
     const speed = Math.hypot(run.vx, run.vy);
+    // Advance only part of the glide while it catches up. Clipping the
+    // velocity or the resulting displacement would shorten the throw.
+    if (run.releaseStep > 0) {
+      const cap = maxSoftStep(run.releaseStep);
+      if (speed * dt > cap) {
+        dt = cap / speed;
+        run.releaseStep = cap;
+      } else run.releaseStep = 0;
+    }
     let leadFar = 0;
     if (run.leadMs > 0) {
       leadFar = Math.min(dt, run.leadMs);

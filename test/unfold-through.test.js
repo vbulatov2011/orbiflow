@@ -3,7 +3,8 @@
 // the middle before the tiling, but it should happen autonomously"). The legs a press plays, as the view asks for them.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { routeToPattern, TILE_REST_MS, OPEN_HOLD_MS, holdLeft } from '../src/unfoldview.js';
+import { routeToPattern, TILE_REST_MS, OPEN_HOLD_MS, holdLeft, scrubRest } from '../src/unfoldview.js';
+import { createSyncMonitor } from '../src/vsync.js';
 import { enhanceRange } from '../src/vendor/folding/timeline.js';
 import { fullAddress, lookOf } from '../src/page-address.js';
 import { makeModel, parseSignature, piecesOf, cutsOf } from '../src/model.js';
@@ -11,6 +12,43 @@ import { build } from '../src/figure.js';
 import { flag, flagDefs } from '../src/flags.js';
 
 const lay = { a: 0.45 };
+
+test('Unfold counts a blocked scrub but leaves a stationary thumb at rest', () => {
+  for (const hz of [60, 90, 120]) for (const gap of [155, 175, 205, 239]) {
+    for (const blocked of [true, false]) {
+      const mon = createSyncMonitor();
+      let next, t = 1000;
+      const watch = scrubRest(() => mon.rest('surface'), cb => {
+        assert.equal(next, undefined);
+        next = cb;
+        return 1;
+      }, () => { next = undefined; });
+      const beat = at => { const cb = next; next = undefined; cb(at); };
+      const draw = () => {
+        const id = mon.frame('surface', t, hz, 1);
+        mon.ended(id, t + 1.5);
+        watch.drawn(t);
+      };
+      for (let i = 0; i < 9; ++i) {
+        t += 1000 / hz;
+        draw();
+        beat(t); // The callback for the same display frame is not an idle frame.
+      }
+      if (blocked) {
+        beat(t + gap); // One late callback cannot excuse a stall.
+      } else {
+        for (let i = 1; i <= 3; i++) beat(t + i * 1000 / hz);
+        assert.equal(next, undefined);
+      }
+      t += gap;
+      draw();
+      assert.equal(mon.stats().skips > 0, blocked, `${hz} Hz after ${gap} ms, blocked=${blocked}`);
+      watch.clear(); // Starting playback or closing the view cancels the observer.
+      assert.equal(next, undefined);
+    }
+  }
+});
+
 const shape = (pts) => pts.map((p) => (p.rest ? `rest ${p.rest}` : `to ${p.j}`)).join(', ');
 
 test('from the surface one press is three legs: to the tile, a rest there, on to the pattern', () => {

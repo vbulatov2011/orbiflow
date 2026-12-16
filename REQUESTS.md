@@ -21454,3 +21454,22 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 The table gives RMS color error against 48 full-size poses composited in linear light at 3,410 × 2,164. Each row uses the same motion and frozen print. Sample every fifth pixel along each axis and compare channels where the reference or an endpoint exceeds 27. The renderer chooses its usual tap count for each width. A separate 82-pixel turn had a median GPU cost of 1.23–1.36 ms at 800, 1.80 ms at 1,120 and 3.25 ms at 1,600 (30 readings per run). All stayed within 25 ms between callbacks. A single-sample target saved storage but showed no consistent time advantage. No torus change shipped. More detail in moving images does not by itself establish fewer duplicate images or skips. Measure the visible stage's own GPU time under sustained use before raising its pixel budget.
 
 **Waiting for his look** · M5, [∗532 Jets during Unfold](https://yaroslavvb.github.io/orbiflow/#k=%2A532&print=jets&v=0.0292309_-0.3243577_0.9454422_0.0087597&eye=-1.817_-0.472_1_-2.1&tab=surface&unf=0.9).
+
+### Wed 16 Dec 2026 · The first glide after a lift and the still part of an Unfold scrub (Hub #267)
+
+His goal, “continue working to reduce skips” and “as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases”.
+
+**Class and evidence.** Single finger and pen releases anywhere the pattern uses the shared gesture handler. Eight of eleven retained ghosting anomalies in four iPad ∗2223 Jets visits came within 1 ms of lift. The hand's last step grew by 1.78–4.19 times in one frame. Episodes 25863–64 (c6aa6b0) and 25873–74 (2051117) had 6 skips, 13 pops and 26 ghost flags over 1,436 frames, or 4.18, 9.05 and 18.11 per thousand. Separate ∗532 marks under rotation still await his choice in #208. On the M5, four 23× Unfold visits on 8845ee4 had 88 skips, no pops and one ghost flag in 997 pictures. 74 were attributed to the clock and 14 to handover. The recordings cannot tell how many clock gaps were pauses. In oo episode 26441 the 16 flags occurred on two wheel strokes before the slider moved.
+
+**Change.** The first glide steps now use the same acceleration bound as the last held step. Only the time advanced through the glide is limited until it catches up. A thumb resting on a paused Unfold slider ends its streak after three unused display callbacks. Playback and a moving camera own their own frames. There is no elapsed-time exemption.
+
+- Principle 0. Swept both inputs and directions, queued and drawn motion at 60, 90 and 120 Hz, and four scrub gaps at each refresh rate.
+- Principle 2. Changed only single-contact translation. The two-finger check now measures at the actual picture centre on an iPad viewport. Four failures also reproduced on clean e9aa5ad5 with the canvas centre 161 px away. No tolerance changed.
+- Principle 3. No shutter or ghost threshold changed. Four M5 Chromium replays of 28 reconstructed iPad actions moved from 16 to 14 flags, peak 0.538 to 0.412. Both runs had one skip and two pops. The one new flag on 25874 did not repeat in two more pairs. These are reconstructed endpoints, not raw strokes.
+- Principle 4. The cap uses screen pixels. A 6.76 px held step followed by 40 px now allows at most 10.14 px.
+- Principle 7. Uninterrupted travel and the single end event checked against the original decay. Sharp accelerations can extend the glide by a few frames.
+- Principle 8. The idle observer stops after three distinct callbacks and does not draw.
+- Principle 10. On the M5 at the recorded size, pausing 175 ms without releasing in 23× and oo went from 10 false skips to zero in each. A blocked scrub still counted 10 and stalled play 11. An active camera coast still counted an injected stall.
+- Principle 11. 241 focused unit tests and 96 browser checks passed across the affected sections. Inspected 80 Chromium stills across five sizes and both themes. No full gate, Safari, physical iPad or phone run. Await comparable post-release visits.
+
+**Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&v=1_0.3590466872_0.1508497305_0.6818022707&dec=0) and M5 [23× Unfold](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&v=0_1.6064244689_0.6074836504_-1.5351681847&eye=1.317_1.342_1_-1.358&tab=surface&dec=0&unf=0.274).
