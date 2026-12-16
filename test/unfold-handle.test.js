@@ -34,14 +34,16 @@ test('the key: a closed surface with handles and cone points has one, by its sig
     assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
     assert.deepEqual(handleParts(key), { handles: g, cones });
   }
-  // no key: a cusp, a mirror; the flat torus is the plane's own
-  for (const s of ['oi', 'oii', 'o*', 'o*i']) assert.equal(keyOf(s), null, s);
+  // the flat torus is the plane's own; handles with mirrors, cusps, funnels, and cross-caps all unfold now
+  for (const [s, key] of [['oi', 'h:oi'], ['oii', 'h:oi.i'], ['o*', 'h:o*'], ['o**', 'h:o**'], ['o*i', 'h:o*i'], ['o*2', 'h:o*2'], ['o*23', 'h:o*2.3'], ['o2*3', 'h:o2*3'], ['oo*', 'h:oo*']]) {
+    assert.equal(keyOf(s), key, s);
+    assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+  }
   assert.equal(handleUnfoldKey({ orders: [], handles: 1, mirrors: [] }), null, 'the torus with no cone point is flat');
   assert.equal(handleUnfoldKey({ orders: [2, 3], handles: 0, mirrors: [] }), null, 'no handle');
-  assert.equal(handleUnfoldKey({ orders: [2], handles: 1, mirrors: [[2]] }), null, 'a mirror');
-  assert.equal(handleUnfoldKey({ orders: [Infinity], handles: 1, mirrors: [] }), null, 'a cusp');
+  assert.equal(handleUnfoldKey({ orders: [2], handles: 1, mirrors: [[2, 3, 4]] }), null, 'asymmetric mirror corners');
   assert.equal(handleUnfoldKey({ orders: [2], handles: HANDLE.handlesMost + 1, mirrors: [] }), null, 'more handles than it draws');
-  for (const k of ['o', 'h:o', 'h:', 'h:o1', 'h:o2.', 'h:o.2', 'h:2o', 'h:O2', 'h:o2 ', 'h:o2*3', 'h:x2', 'h:f', 'h:of2', 'h:o2.f', '', null, undefined, 7, 'toString']) {
+  for (const k of ['o', 'h:o', 'h:', 'h:o1', 'h:o2.', 'h:o.2', 'h:2o', 'h:O2', 'h:o2 ', 'h:x2', 'h:f', 'h:of2', 'h:o2.f', '', null, undefined, 7, 'toString']) {
     assert.equal(canUnfoldHandle(k), false, String(k));
     assert.equal(buildUnfoldHandle(k), null, String(k));
   }
@@ -663,5 +665,37 @@ test('Klein chart (n-1213-144039): handle, funnel, and cross-cap handle scenes f
     mapLead(sk, pl, 0);
     assert.ok(finite(sk.pos), `${s}: finite lead w=0`);
     mapUnfold(sk, 1);
+  }
+});
+
+test('handles with mirrors, cusps, funnels, and cross-caps (n-1214-131309 o∗∗ and peers): tile, disc/Klein fold, tiling, and 3D lead', () => {
+  for (const s of ['o**', 'o*', 'oi', 'oii', 'o*i', 'o*2', 'o*2i', 'o*23', 'o2*3', 'oo*', 'ox*', 'of*']) {
+    const key = keyOf(s);
+    assert.ok(key && canUnfoldHandle(key), `${s} -> ${key}`);
+    const W = handleWorld(key), D = W.D;
+    assert.ok(D.contains(D.centre) && D.area > 0, `${s}: positive area`);
+    for (let e = 0; e < D.edges.length; e++) {
+      const E = D.edges[e];
+      if (E.kind === 'mirror' || E.kind === 'open') assert.equal(E.partner, e, `${s}: mirror/open self-partner`);
+      else assert.ok(E.partner >= 0 && D.edges[E.partner].partner === e, `${s}: cut partner`);
+    }
+    for (const chart of ['disc', 'klein']) {
+      const sc = buildUnfold(key, { chart });
+      assert.ok(sc, `${s} (${chart}): builds`);
+      for (const t of [0, 0.35, 0.6, 0.85, 1]) {
+        mapUnfold(sc, t);
+        assert.equal(sc.nonFinite, 0, `${s} (${chart}) t=${t}: finite`);
+      }
+      const T = tilingOf(sc);
+      assert.ok(T.copies.length >= 40, `${s} (${chart}): copies (${T.copies.length})`);
+      mapTiling(sc, 1);
+      assert.ok(finite(T.pos), `${s} (${chart}): tiling finite`);
+      const pl = placeOnFigure(sc, figureOf(s));
+      assert.ok(pl && pl.sets && pl.sets.length > 0, `${s} (${chart}): handleLeadSets`);
+      for (const u of [0, 0.5, 1]) {
+        mapLead(sc, pl, u);
+        assert.equal(sc.nonFinite, 0, `${s} (${chart}) lead u=${u}: finite`);
+      }
+    }
   }
 });

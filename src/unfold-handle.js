@@ -1,15 +1,20 @@
 // unfold-handle.js — Unfold for orientable surfaces with handles: cut handles open, ball unfolds like a book into a hyperbolic tile and Poincaré disc tiling. Pure: no DOM, no WebGL.
 
-import { form, onSheet, mul, apply, inv, ident, reflection, rotation, boost, toDisc, toKlein, fromKlein, dist, classify, lineThrough, footOn, polygonArea, angleAt } from './vendor/folding/hyperbolic/h2.js';
+import { form, onSheet, mul, apply, inv, det, ident, matEquals, meet, reflection, rotation, boost, toDisc, toKlein, fromKlein, dist, classify, lineThrough, footOn, polygonArea, angleAt } from './vendor/folding/hyperbolic/h2.js';
 import { rotLine } from './vendor/folding/hyperbolic/h3.js';
-import { tangentialPolygon, polygonVertices } from './vendor/folding/hyperbolic/kaleido.js';
+import { tangentialPolygon, rimPoint, towardRim, TIP_DEPTH } from './vendor/folding/hyperbolic/kaleido.js';
+import { axesOf } from './vendor/folding/hyperbolic/orbifolds.js';
 import { bakeDiscs, commaDiscs, printBox } from './vendor/folding/hyperbolic/print.js';
 import { TIMING } from './vendor/folding/hyperbolic/tiling.js';
 import { hingeSchedule } from './vendor/folding/folds/hinge.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
 import { crosscapPoint } from './gl3-mesh.js';
-import { COLLAR, COLLAR_ROWS } from './vendor/folding/hyperbolic/mesh.js';
+import { COLLAR, COLLAR_ROWS, NEEDLE_STEP, NEEDLE_DEEP, NEEDLE_APART } from './vendor/folding/hyperbolic/mesh.js';
 import { ballReach } from './unfold-lead.js';
+import { cupOf } from './rim.js';
+import { HORN_LEN, endHalf } from './open-end.js';
+
+const HORN_LOG = Math.log(20), HORN_TOP = 0.05, HORN_BLEND = 2.2, HORN_MOUTH = 0.35;
 
 const PI = Math.PI;
 export const clamp01 = (v) => { const x = Number(v); return x > 0 ? (x < 1 ? x : 1) : 0; };
@@ -128,40 +133,102 @@ export function evalEyeFrame(E, place, u) {
 }
 
 // ---- the key ---------------------------------------------------------------------------------------------------------
-const KEY = /^h:(o+)(x*)((?:\d+(?:\.\d+)*)?)(f*)$/;
-/** { handles, cones, cross?, funnels? } of a key, or null. */
+const KEY = /^h:(o+)(x*)((?:(?:\d+|i)(?:\.(?:\d+|i))*)?)((?:\*(?:(?:\d+|i)(?:\.(?:\d+|i))*)?)*)(f*)$/;
+const KEY_MIX = /^h:((?:(?:\d+|i)(?:\.(?:\d+|i))*)?)((?:\*(?:(?:\d+|i)(?:\.(?:\d+|i))*)?)*)(f*)(x+)$/;
+const listOrders = (s) => (s ? s.split('.').map((x) => (x === 'i' ? Infinity : Number(x))) : []);
+const lettersOf = (list) => list.map((x) => (x === Infinity ? 'i' : String(x))).join('.');
+
+/** { handles, cones, cross?, mirrors?, funnels? } of a handle key, or null. */
 export function handleParts(key) {
   const m = typeof key === 'string' ? KEY.exec(key) : null;
   if (!m) return null;
-  return { handles: m[1].length, ...(m[2] ? { cross: m[2].length } : {}), cones: m[3] ? m[3].split('.').map(Number) : [], ...(m[4] ? { funnels: m[4].length } : {}) };
+  const mirrors = m[4] ? m[4].slice(1).split('*').map(listOrders) : [];
+  return {
+    handles: m[1].length,
+    ...(m[2] ? { cross: m[2].length } : {}),
+    cones: listOrders(m[3]),
+    ...(mirrors.length ? { mirrors } : {}),
+    ...(m[5] ? { funnels: m[5].length } : {}),
+  };
 }
+
+/** { handles, cones, cross?, mirrors?, funnels? } of any book-fold key (handles >= 1 or cross >= 1), or null. */
+export function bookParts(key) {
+  const h = handleParts(key);
+  if (h) return h;
+  const m = typeof key === 'string' ? KEY_MIX.exec(key) : null;
+  if (!m) return null;
+  const mirrors = m[2] ? m[2].slice(1).split('*').map(listOrders) : [];
+  return {
+    handles: 0,
+    cross: m[4].length,
+    cones: listOrders(m[1]),
+    ...(mirrors.length ? { mirrors } : {}),
+    ...(m[3] ? { funnels: m[3].length } : {}),
+  };
+}
+
+const validOrder = (n) => n === Infinity || (Number.isInteger(n) && n >= 2 && n <= HANDLE.orderMost);
 const worlds = new Map();
-/** The geometry of a key (made once), or null: the cell, the tile, the mouths. */
-export function handleWorld(key) {
+
+function buildCachedBookWorld(key, parts) {
   if (worlds.has(key)) return worlds.get(key);
-  const parts = handleParts(key);
   let W = null;
-  const c = parts ? (parts.cross || 0) : 0, f = parts ? (parts.funnels || 0) : 0;
-  if (parts && parts.handles >= 1 && parts.handles <= HANDLE.handlesMost && c >= 0 && c <= HANDLE.handlesMost && f >= 0 && f <= HANDLE.handlesMost
-    && parts.cones.every((n) => Number.isInteger(n) && n >= 2 && n <= HANDLE.orderMost)
-    && 4 * parts.handles + 2 * c + 2 * f + parts.cones.length <= HANDLE.sidesMost) {
+  const g = parts ? (parts.handles | 0) : 0, c = parts ? (parts.cross || 0) : 0, f = parts ? (parts.funnels || 0) : 0;
+  const cones = parts ? (parts.cones || []) : [], mirrors = parts ? (parts.mirrors || []) : [];
+  const mirrorSides = mirrors.reduce((s, ms) => {
+    const ax = axesOf(ms)[0];
+    return ax ? s + 2 + ax.side.length : Infinity;
+  }, 0);
+  const deficit = 2 * g - 2 + c + f + mirrors.length
+    + cones.reduce((s, n) => s + (n === Infinity ? 1 : 1 - 1 / n), 0)
+    + 0.5 * mirrors.reduce((s, cs) => s + cs.reduce((a, x) => a + (x === Infinity ? 1 : 1 - 1 / x), 0), 0);
+  if (parts && (g >= 1 || c >= 1) && g >= 0 && g <= HANDLE.handlesMost && c >= 0 && c <= HANDLE.handlesMost && f >= 0 && f <= HANDLE.handlesMost
+    && deficit > 1e-9
+    && cones.every(validOrder) && mirrors.every((cs) => cs.every(validOrder))
+    && 4 * g + 2 * c + 2 * f + cones.length + mirrorSides <= HANDLE.sidesMost) {
     try { W = makeWorld(key, parts); } catch { W = null; }
   }
   worlds.set(key, W);
   return W;
 }
+
+/** The geometry of a handle key (made once), or null: the cell, the tile, the mouths. */
+export function handleWorld(key) {
+  const parts = handleParts(key);
+  return parts ? buildCachedBookWorld(key, parts) : null;
+}
+
+/** The geometry of any book-fold key (handles >= 1 or cross >= 1), or null. */
+export function bookWorld(key) {
+  const parts = bookParts(key);
+  return parts ? buildCachedBookWorld(key, parts) : null;
+}
+
 /**
- * The key of the surface with the signature `sig` (model.js, sigOf), or null: no handle; a mirror or a cusp
- * (an order that is not a number); the flat torus. Covers handles with optional cross-caps, funnels, and finite cone points.
+ * The key of a handle surface with signature `sig` (model.js, sigOf), or null: no handle, half-funnels, flat torus,
+ * or non-symmetric mirror corners. Covers handles with optional cross-caps, funnels, symmetric mirrors, cones, and cusps.
  */
 export function handleUnfoldKey(sig) {
   if (!sig || sig.bad || sig.trivial || sig.halfFunnels || sig.frieze || sig.rosette) return null;
-  const g = sig.handles | 0, c = sig.cross | 0, f = sig.funnels | 0, orders = sig.orders || [];
-  if (!(g >= 1) || c < 0 || f < 0 || (sig.mirrors && sig.mirrors.length)) return null;
-  if (!orders.every((x) => Number.isInteger(x) && x >= 2)) return null;
-  const key = 'h:' + 'o'.repeat(g) + 'x'.repeat(c) + orders.join('.') + 'f'.repeat(f);
+  const g = sig.handles | 0, c = sig.cross | 0, f = sig.funnels | 0, orders = sig.orders || [], mirrors = sig.mirrors || [];
+  if (!(g >= 1) || c < 0 || f < 0) return null;
+  if (!orders.every(validOrder) || !mirrors.every((cs) => Array.isArray(cs) && cs.every(validOrder))) return null;
+  const key = 'h:' + 'o'.repeat(g) + 'x'.repeat(c) + lettersOf(orders) + mirrors.map((cs) => '*' + lettersOf(cs)).join('') + 'f'.repeat(f);
   return handleWorld(key) ? key : null;
 }
+
+/** The key of a book-fold surface (handles >= 1, or cross >= 1 with g === 0), or null. */
+export function bookUnfoldKey(sig) {
+  if (sig && (sig.handles | 0) >= 1) return handleUnfoldKey(sig);
+  if (!sig || sig.bad || sig.trivial || sig.halfFunnels || sig.frieze || sig.rosette) return null;
+  const c = sig.cross | 0, f = sig.funnels | 0, orders = sig.orders || [], mirrors = sig.mirrors || [];
+  if (!(c >= 1) || f < 0) return null;
+  if (!orders.every(validOrder) || !mirrors.every((cs) => Array.isArray(cs) && cs.every(validOrder))) return null;
+  const key = 'h:' + lettersOf(orders) + mirrors.map((cs) => '*' + lettersOf(cs)).join('') + 'f'.repeat(f) + 'x'.repeat(c);
+  return bookWorld(key) ? key : null;
+}
+
 export const canUnfoldHandle = (key) => typeof key === 'string' && key.charCodeAt(0) === 104 && key.charCodeAt(2) === 111 && !!handleWorld(key);
 
 // ---- the cell and the tile ---------------------------------------------------------------------------------------------
@@ -171,43 +238,85 @@ const MIRROR_Y = Object.freeze(reflection([1, 0, 0]));       // the reflection i
 
 const isMouth = (sd) => sd.type === 'cuff' || sd.type === 'cross';
 const isOpen = (sd) => sd.type === 'open';
+const isMirror = (sd) => sd.type === 'mirror';
 const CROSSCAP_THB = 0.48, CROSSCAP_DOUBLE_FROM = 0.97;
 
+const parabolicMotion = (g) => {
+  if (!(det(g) > 0) || !(Math.abs(g[0] + g[4] + g[8] - 3) < 1e-9) || matEquals(g, ident(), 1e-9)) return null;
+  const A = g.slice();
+  A[0] -= 1; A[4] -= 1; A[8] -= 1;
+  return { kind: 'parabolic', A, A2: mul(A, A) };
+};
+const motionOf = (g) => parabolicMotion(g) || classify(g);
+
 function makeWorld(key, parts) {
-  const g = parts.handles, c = parts.cross || 0, cones = parts.cones, nc = cones.length, f = parts.funnels || 0;
-  // the rim, counter-clockwise: after each cone point the stretch of rim that leaves it; for each handle a mouth, the
-  // stretch under the handle, a mouth, and the stretch that leaves it; for each funnel an open waist and the stretch
-  // that leaves it; for each cross-cap a mouth and the stretch that leaves it. start: the order at the side's first corner.
+  const g = parts.handles | 0, c = parts.cross || 0, cones = parts.cones || [], nc = cones.length, f = parts.funnels || 0, mirrors = parts.mirrors || [];
+  const legacy = g >= 1 && !mirrors.length && cones.every(Number.isFinite);
+  // the rim, counter-clockwise (matching figure.js): handles (cuff a, inner, cuff b, outer), cones/cusps (outer),
+  // funnels (open, outer), mirrors (mirror sides from Q to P, outer), cross-caps (cross, outer).
+  // Pure handle+cone surfaces keep the legacy cone-before-handle order so their tiles and prints stay identical.
   const sides = [];
-  if (!c && !f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
+  if (legacy && !c && !f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
   for (let u = 0; u < g; u++) {
     sides.push({ type: 'cuff', start: 2, cone: -1, unit: u, role: 'a' });
     sides.push({ type: 'inner', start: 2, cone: -1, unit: u, role: '' });
     sides.push({ type: 'cuff', start: 2, cone: -1, unit: u, role: 'b' });
     sides.push({ type: 'outer', start: 2, cone: -1, unit: u, role: '' });
   }
-  if (c || f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
+  if (!legacy || c || f) cones.forEach((n, i) => sides.push({ type: 'outer', start: n, cone: i, unit: -1, role: '' }));
   for (let j = 0; j < f; j++) {
     sides.push({ type: 'open', start: 2, cone: -1, unit: g + j, role: 'f' });
     sides.push({ type: 'outer', start: 2, cone: -1, unit: g + j, role: '' });
   }
+  const mirrorAxes = [];
+  for (let r = 0; r < mirrors.length; r++) {
+    const ax = axesOf(mirrors[r])[0];
+    if (!ax) return null;
+    mirrorAxes.push(ax);
+    sides.push({ type: 'mirror', start: ax.q, cone: -1, unit: g + f + r, role: 'm', mirror: r, cornerOrder: ax.q > 2 ? (ax.q === Infinity ? Infinity : ax.q / 2) : 0 });
+    for (let ci = 0; ci < ax.side.length; ci++) {
+      sides.push({ type: 'mirror', start: ax.side[ci], cone: -1, unit: g + f + r, role: 'm', mirror: r, cornerOrder: ax.side[ci] });
+    }
+    sides.push({ type: 'outer', start: ax.p, cone: -1, unit: g + f + r, role: '', mirrorEnd: r, cornerOrder: ax.p > 2 ? (ax.p === Infinity ? Infinity : ax.p / 2) : 0 });
+  }
   for (let j = 0; j < c; j++) {
-    sides.push({ type: 'cross', start: 2, cone: -1, unit: g + f + j, role: 'x' });
-    sides.push({ type: 'outer', start: 2, cone: -1, unit: g + f + j, role: '' });
+    sides.push({ type: 'cross', start: 2, cone: -1, unit: g + f + mirrors.length + j, role: 'x' });
+    sides.push({ type: 'outer', start: 2, cone: -1, unit: g + f + mirrors.length + j, role: '' });
   }
   const k = sides.length, poly = tangentialPolygon(sides.map((s) => s.start)), rho = poly.inradius, N = poly.normals;
-  const V = polygonVertices(N), VK = V.map((v) => toKlein(v));
+  const idealCell = sides.map((s) => s.start === Infinity), hasIdeal = idealCell.some(Boolean);
+  const xiCell = N.map((n, i) => (idealCell[i] ? rimPoint(N[(i + k - 1) % k], n) : null));
+  const V = N.map((n, i) => (idealCell[i] ? towardRim([0, 0, 1], xiCell[i], TIP_DEPTH) : meet(N[(i + k - 1) % k], n)));
+  const VK = V.map((v) => toKlein(v));
   const ch = Math.cosh(rho), sh = Math.sinh(rho);
   // where each side touches the circle: its direction from the middle, and the point
   const psi = N.map((n) => Math.atan2(-n[1], -n[0])), touch = psi.map((a) => [sh * Math.cos(a), sh * Math.sin(a), ch]);
-  const hinge = c || f ? 1 : nc + 1;                                // the stretch under the first handle
+  let hinge;
+  if (g >= 1) hinge = legacy ? (c || f ? 1 : nc + 1) : 1;
+  else {
+    const canM = (sd, st) => st === 2 && (sd.type === 'cuff' || sd.type === 'open' || sd.type === 'mirror');
+    let bestH = -1, bestScore = -Infinity;
+    for (let s = 0; s < k; s++) {
+      if (sides[s].type !== 'outer') continue;
+      const sp = sides[(s + k - 1) % k], sn = sides[(s + 1) % k];
+      let sc = (!idealCell[s] ? 50 : 0) + (!idealCell[(s + 1) % k] ? 50 : 0);
+      if (canM(sp, sides[s].start)) sc += 20;
+      if (canM(sn, sn.start)) sc += 20;
+      if (sp.type !== 'cross') sc += 10;
+      if (sn.type !== 'cross') sc += 10;
+      if (sc > bestScore) { bestScore = sc; bestH = s; }
+    }
+    hinge = bestH;
+  }
+  if (hinge < 0) return null;
   // the tile's frame: the hinge on the y axis, where it touches the circle at the origin, the cell to its left
   const A = mul(slideX(-rho), rotation(-psi[hinge])), Rc = rotation(-psi[hinge]);
   const VA = V.map((v) => apply(A, v)), NA = N.map((n) => apply(A, n)), flipX = (p) => [-p[0], p[1], p[2]];
-  const cell = { k, sides, normals: N, verts: V, VK, rho, psi, touch, hinge, depth: 0 };
+  const xiA = xiCell.map((x) => { if (!x) return null; const p = apply(A, x); return [p[0] / p[2], p[1] / p[2], 1]; });
+  const cell = { k, sides, normals: N, verts: V, VK, rho, psi, touch, hinge, depth: 0, ideal: idealCell, hasIdeal, xi: xiCell };
   const at = (i) => ((hinge + i) % k + k) % k;
-  // ---- the mouths & funnels ----
-  const mouths = [], funnels = [], lenOf = (s) => dist(V[s], V[(s + 1) % k]);
+  // ---- the mouths, funnels & mirrors ----
+  const mouths = [], funnels = [], mirrorList = [], lenOf = (s) => dist(V[s], V[(s + 1) % k]);
   for (let s = 0; s < k; s++) {
     if (isOpen(sides[s])) {
       const va = V[s], vb = V[(s + 1) % k], mid = onSheet([va[0] + vb[0], va[1] + vb[1], va[2] + vb[2]]);
@@ -219,14 +328,45 @@ function makeWorld(key, parts) {
     const a = sides[s].role === 'a', Pin = a ? V[(s + 1) % k] : V[s], Pout = a ? V[s] : V[(s + 1) % k];
     mouths.push({ index: mouths.length, side: s, type: sides[s].type, unit: sides[s].unit, role: sides[s].role, n: N[s], Pin, Pout, len: lenOf(s), mid: onSheet([Pin[0] + Pout[0], Pin[1] + Pout[1], Pin[2] + Pout[2]]) });
   }
+  for (let r = 0; r < mirrors.length; r++) {
+    const ms = [];
+    for (let s = 0; s < k; s++) if (sides[s].type === 'mirror' && sides[s].mirror === r) ms.push(s);
+    const firstSide = ms[0], lastSide = ms[ms.length - 1], va = V[firstSide], vb = V[(lastSide + 1) % k];
+    const da = toDisc(apply(Rc, va)), db = toDisc(apply(Rc, vb));
+    const partsM = ms.map((s, idx) => ({ side: s, n: N[s], va: V[s], vb: V[(s + 1) % k], len: lenOf(s), s0: idx / ms.length, s1: (idx + 1) / ms.length }));
+    const mMid = partsM[partsM.length >> 1], mp = onSheet([mMid.va[0] + mMid.vb[0], mMid.va[1] + mMid.vb[1], mMid.va[2] + mMid.vb[2]]);
+    mirrorList.push({
+      index: r, unit: sides[firstSide].unit, sides: ms, firstSide, lastSide, parts: partsM,
+      va, vb, midDisc: toDisc(apply(Rc, mp)), azA: Math.atan2(da[1], da[0]), azB: Math.atan2(db[1], db[0]),
+      ax: mirrorAxes[r], corners: mirrors[r],
+    });
+  }
   const depth = HANDLE.depth * Math.min(...mouths.map((m) => m.len));
   const fDepth = funnels.length ? Math.min(0.35 * rho, 0.35 * Math.min(...funnels.map((fn) => Math.min(lenOf((fn.side + k - 1) % k), lenOf((fn.side + 1) % k))))) : 0;
+  const mDepth = mirrorList.length ? Math.min(0.35 * rho, 0.35 * Math.min(...mirrorList.map((mr) => Math.min(lenOf((mr.firstSide + k - 1) % k), lenOf((mr.lastSide + 1) % k))))) : 0;
   cell.depth = depth;
-  // ---- the tile: the cell's corners off the hinge, and their mirror images ----
-  const Wv = [];
-  for (let i = 2; i <= k - 1; i++) Wv.push(VA[at(i)]);
-  for (let i = k - 1; i >= 2; i--) Wv.push(flipX(VA[at(i)]));
-  const ne = 2 * k - 4, RS = NA.map((n) => reflection(n));
+  // ---- the tile: the cell's corners off the hinge (and unmerged hinge corners), and their mirror images ----
+  const canMerge = (sd, st) => st === 2 && (sd.type === 'cuff' || sd.type === 'open' || sd.type === 'mirror');
+  const mergePrev = canMerge(sides[at(k - 1)], sides[hinge].start);
+  const mergeNext = canMerge(sides[at(1)], sides[at(1)].start);
+  const spec = [];
+  if (!mergeNext) spec.push({ v: VA[at(1)], ideal: idealCell[at(1)], xi: xiA[at(1)], side: at(1), mirrored: false, merged: false });
+  for (let i = 2; i <= k - 2; i++) spec.push({ v: VA[at(i)], ideal: idealCell[at(i)], xi: xiA[at(i)], side: at(i), mirrored: false, merged: false });
+  if (mergePrev) {
+    spec.push({ v: VA[at(k - 1)], ideal: idealCell[at(k - 1)], xi: xiA[at(k - 1)], side: at(k - 1), mirrored: false, merged: true });
+  } else {
+    spec.push({ v: VA[at(k - 1)], ideal: idealCell[at(k - 1)], xi: xiA[at(k - 1)], side: at(k - 1), mirrored: false, merged: false });
+    spec.push({ v: VA[at(0)], ideal: idealCell[at(0)], xi: xiA[at(0)], side: at(k - 1), mirrored: true, merged: false });
+  }
+  for (let i = k - 1; i >= 3; i--) {
+    const x = xiA[at(i)];
+    spec.push({ v: flipX(VA[at(i)]), ideal: idealCell[at(i)], xi: x ? flipX(x) : null, side: at(i - 1), mirrored: true, merged: false });
+  }
+  const x2 = xiA[at(2)];
+  spec.push({ v: flipX(VA[at(2)]), ideal: idealCell[at(2)], xi: x2 ? flipX(x2) : null, side: at(1), mirrored: !mergeNext, merged: mergeNext });
+
+  const ne = spec.length, Wv = spec.map((q) => (q.ideal ? towardRim([0, 0, 1], q.xi, TIP_DEPTH) : q.v));
+  const RS = NA.map((n) => reflection(n));
   // the axis of each handle: the line through the middle of the circle and the middle of the stretch under it
   const axis = [], unitOf = [];
   for (let u = 0; u < g; u++) {
@@ -239,64 +379,74 @@ function makeWorld(key, parts) {
   for (let s = 0; s < k; s++) if (sides[s].type === 'cross') crossBisector.set(s, reflection(apply(A, lineThrough([0, 0, 1], touch[s]))));
   const conj = (m) => mul(MIRROR_Y, mul(m, MIRROR_Y));
   // the colour of a cut, one for each closed curve the surface is cut along: the first handle's cuff 0, the rim 1,
-  // then each handle's cuff and the stretch under it, then each cross-cap. The pattern's first copies are made a
-  // colour at a time (firstCopies, below). (Its class is coarser, the cuffs, the rim, and the cross-caps.)
-  const hueOf = (s) => (sides[s].type === 'outer' ? 1 : sides[s].type === 'cross' ? g + sides[s].unit - f : sides[s].unit === 0 ? 0 : 2 * sides[s].unit + (sides[s].type === 'cuff' ? 0 : 1));
+  // then each handle's cuff and the stretch under it, then each cross-cap.
+  const hueOf = (s) => (sides[s].type === 'outer' ? (g ? 1 : 0) : sides[s].type === 'cross' ? (g ? g + sides[s].unit - f - mirrors.length : 1 + sides[s].unit - f - mirrors.length) : sides[s].unit === 0 ? 0 : 2 * sides[s].unit + (sides[s].type === 'cuff' ? 0 : 1));
   const pairOf = (s) => {                                       // the copy across the cell's own side s
     const sd = sides[s];
+    if (sd.type === 'mirror') return RS[s];
     if (sd.type === 'cross') return mul(mul(RS[s], crossBisector.get(s)), MIRROR_Y);
     if (sd.type !== 'cuff') return mul(RS[s], MIRROR_Y);
     return mul(RS[s], axis[sd.unit]);
   };
   const edges = [];
   for (let e = 0; e < ne; e++) {
-    let s, mirrored = false, merged = false;
-    if (e <= k - 4) s = at(2 + e);
-    else if (e === k - 3) { s = at(k - 1); merged = true; }
-    else if (e <= 2 * k - 6) { s = at(k - 2 - (e - (k - 2))); mirrored = true; }
-    else { s = at(1); merged = true; }
-    const isOp = isOpen(sides[s]), isCross = sides[s].type === 'cross';
+    const { side: s, mirrored, merged } = spec[e];
+    const sd = sides[s], isOp = isOpen(sd), isMir = isMirror(sd), isCross = sd.type === 'cross';
     const gm = isOp ? null : mirrored ? conj(pairOf(s)) : pairOf(s);
     const normal = mirrored ? flipX(NA[s]) : NA[s].slice();
     edges.push({
-      g: gm, cell: null, kind: isOp ? 'open' : 'cut', motion: isOp ? { kind: 'open' } : classify(gm),
-      partner: isOp ? e : -1, cls: isOp ? -1 : sides[s].type === 'cuff' ? 0 : isCross ? 2 : 1,
-      hue: isOp ? -1 : hueOf(s), halfTurn: false, normal, flip: isCross ? 1 : 0, side: s, mirrored, merged, type: sides[s].type, unit: sides[s].unit,
+      g: gm, cell: null, kind: isOp ? 'open' : isMir ? 'mirror' : 'cut', motion: isOp ? { kind: 'open' } : motionOf(gm),
+      partner: isOp || isMir ? e : -1, cls: isOp || isMir ? -1 : sd.type === 'cuff' ? 0 : isCross ? 2 : 1,
+      hue: isOp || isMir ? -1 : hueOf(s), halfTurn: false, normal, flip: isCross || isMir ? 1 : 0,
+      side: s, mirrored, merged, type: sd.type, unit: sd.unit, ...(isMir ? { mirror: sd.mirror } : {}),
     });
   }
   // (the partner: the edge the copy across this one touches us with)
   const mid = (e) => { const a = Wv[e], b = Wv[(e + 1) % ne]; return onSheet([a[0] + b[0], a[1] + b[1], a[2] + b[2]]); };
   for (let e = 0; e < ne; e++) {
-    if (edges[e].kind === 'open') continue;
-    const m = apply(inv(edges[e].g), mid(e));
+    if (edges[e].kind === 'open' || edges[e].kind === 'mirror') continue;
+    const invG = inv(edges[e].g), m = apply(invG, mid(e));
     let best = -1, bd = Infinity;
     for (let f0 = 0; f0 < ne; f0++) {
-      if (edges[f0].kind === 'open') continue;
+      if (edges[f0].kind === 'open' || edges[f0].kind === 'mirror') continue;
+      if (!matEquals(edges[f0].g, invG, 1e-3)) continue;
       const d = dist(m, mid(f0));
       if (d < bd) { bd = d; best = f0; }
     }
-    // (far from the middle of a large tile a distance is known to a thousandth at best: the sides are far longer)
-    edges[e].partner = bd < 2e-2 ? best : -1;
+    if (best < 0) {
+      for (let f0 = 0; f0 < ne; f0++) {
+        if (edges[f0].kind === 'open' || edges[f0].kind === 'mirror') continue;
+        const d = dist(m, mid(f0));
+        if (d < bd) { bd = d; best = f0; }
+      }
+      if (bd >= 2e-2) best = -1;
+    }
+    edges[e].partner = best;
   }
-  const angles = Wv.map((w, i) => angleAt(Wv[(i + ne - 1) % ne], w, Wv[(i + 1) % ne]));
+  const idealD = spec.map((q) => q.ideal), xiD = spec.map((q) => q.xi), cuspedD = idealD.some(Boolean);
+  const angles = (!cuspedD && mergePrev && mergeNext)
+    ? Wv.map((w, i) => angleAt(Wv[(i + ne - 1) % ne], w, Wv[(i + 1) % ne]))
+    : Wv.map((_, i) => (idealD[i] ? 0 : Math.acos(Math.max(-1, Math.min(1, -form(edges[(i + ne - 1) % ne].normal, edges[i].normal))))));
   const centre = [0, 0, 1];
+  const body = cuspedD ? Math.max(rho, ...Wv.filter((_, i) => !idealD[i]).map((w) => dist(centre, w))) : 0;
   const D = {
     O: null, seed: centre, poly: Wv.map((w) => toKlein(w)), verts: Wv, edges, classes: c ? 3 : 2, angles,
     area: polygonArea(angles), centre, radius: Math.max(...Wv.map((w) => dist(centre, w))),
+    ...(cuspedD ? { cusped: true, ideal: idealD, xi: xiD, body } : {}),
     contains(p, eps = 1e-9) { for (const e of edges) if (form(p, e.normal) < -eps) return false; return true; },
   };
-  const O = { id: key, kaleidoscope: false, handle: true, ...(c ? { crosscap: true } : {}), ...(f ? { opened: true } : {}) };
+  const O = { id: key, kaleidoscope: false, handle: g > 0, ...(c ? { crosscap: true } : {}), ...(f ? { opened: true } : {}) };
   D.O = O;
-  // ---- the puff: 0 on the rim's stretches, open at the mouths and funnel waists (fold.js, profile) ----
+  // ---- the puff: 0 on the rim's outer/inner stretches, open at mouths, mirrors, and funnel waists ----
   const seams = [];
-  for (let s = 0; s < k; s++) if (!isMouth(sides[s]) && !isOpen(sides[s])) seams.push({ n: N[s], far: Math.max(...V.map((v) => Math.asinh(Math.max(0, form(v, N[s]))))) });
+  for (let s = 0; s < k; s++) if (!isMouth(sides[s]) && !isOpen(sides[s]) && !isMirror(sides[s])) seams.push({ n: N[s], far: Math.max(...V.map((v) => Math.asinh(Math.max(0, form(v, N[s]))))) });
   const profile = (u) => {
     let h = 1;
     for (const s of seams) { const d = Math.asinh(form(u, s.n)); if (!(d > 0)) return 0; h *= Math.sqrt(d / s.far); }
     return h;
   };
   const crosses = mouths.filter((m) => m.type === 'cross');
-  const W = { key, parts, cell, sides, mouths, crosses, funnels, units: unitOf, depth, fDepth, rho, A, Rc, VA, NA, D, O, profile, H: 0, height: null, shape: shapeOf(g, c, nc, f) };
+  const W = { key, parts, cell, sides, mouths, crosses, funnels, mirrors: mirrorList, units: unitOf, depth, fDepth, mDepth, rho, A, Rc, VA, NA, D, O, profile, H: 0, height: null, shape: shapeOf(g, c, cones, f, mirrors.length) };
   // the puff's top is the ball's: `plump` inradii over the paper (a coarse fan's points find the profile's own top)
   const F = fan(W, 18);
   let top = 0;
@@ -306,11 +456,15 @@ function makeWorld(key, parts) {
   designHandles(W);
   return W;
 }
-const shapeOf = (g, c, nc, f = 0) => {
-  const parts = [g === 1 ? 'a handle' : g + ' handles'];
+const shapeOf = (g, c, cones, f = 0, nm = 0) => {
+  const parts = [];
+  if (g) parts.push(g === 1 ? 'a handle' : g + ' handles');
   if (c) parts.push(c === 1 ? 'a cross-cap' : c + ' cross-caps');
   if (f) parts.push(f === 1 ? 'a funnel' : f + ' funnels');
-  if (nc) parts.push(nc === 1 ? 'a spike' : nc + ' spikes');
+  if (nm) parts.push(nm === 1 ? 'a mirror' : nm + ' mirrors');
+  const fin = cones.filter(Number.isFinite).length, cusp = cones.length - fin;
+  if (fin) parts.push(fin === 1 ? 'a spike' : fin + ' spikes');
+  if (cusp) parts.push(cusp === 1 ? 'a cusp' : cusp + ' cusps');
   return 'ball with ' + (parts.length <= 2 ? parts.join(' and ') : parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1]);
 };
 
@@ -447,10 +601,11 @@ function setHandles(W, e) {
 function recOf(W, u, piece) {
   const x = apply(W.A, u), h = W.height(u), q = apply(W.Rc, u), ch = Math.cosh(h), sh = Math.sinh(h), kk = 1 / (1 + q[2] * ch);
   const rec = {
-    x0: piece ? -x[0] : x[0], x1: x[1], x2: x[2], piece, h,
+    x0: piece ? -x[0] : x[0], x1: x[1], x2: x[2], q0: q[0], q1: q[1], q2: q[2], piece, h,
     X: q[0] * ch * kk, Y: q[1] * ch * kk, Z: (piece ? sh : -sh) * kk,           // on the closed ball
     c: -1, f: 0, sig: 0, dt: 0, dn: 0, dz: 0, rx: 0, ry: 0, ra: 0,
     fIdx: -1, fFar: 0, fBlend: 0, fTau: 0,
+    mIdx: -1, mBlend: 0, mTau: 0,
   };
   const lim = Math.sinh(W.depth);
   for (const M of W.mouths) {
@@ -475,6 +630,20 @@ function recOf(W, u, piece) {
       rec.fTau = da <= bestF.len && db <= bestF.len ? da / bestF.len : da < db ? 0 : 1;
       if (bestV < -1e-7) rec.fFar = clamp01(Math.asinh(-bestV) / COLLAR);
       else rec.fBlend = smooth(1 - Math.asinh(Math.max(0, bestV)) / W.fDepth);
+    }
+  }
+  if (rec.c < 0 && rec.fIdx < 0 && W.mirrors.length) {
+    let bestM = null, bestPart = null, bestV = Infinity;
+    for (const M of W.mirrors) for (const pt of M.parts) {
+      const v = form(u, pt.n);
+      if (v < bestV) { bestV = v; bestM = M; bestPart = pt; }
+    }
+    if (bestM && bestV < Math.sinh(W.mDepth)) {
+      const p = footOn(bestPart.n, u), da = dist(bestPart.va, p), db = dist(bestPart.vb, p);
+      const localTau = da <= bestPart.len && db <= bestPart.len ? da / bestPart.len : da < db ? 0 : 1;
+      rec.mIdx = bestM.index;
+      rec.mTau = bestPart.s0 + (bestPart.s1 - bestPart.s0) * localTau;
+      rec.mBlend = smooth(1 - Math.asinh(Math.max(0, bestV)) / W.mDepth);
     }
   }
   return rec;
@@ -558,13 +727,133 @@ function buildFanMesh(k, N, frac, rimFn, nb = null) {
   return { count: fanCount, P, tri, id, add, N };
 }
 
-function fan(W, N, extraVerts = 0) {
+function fan(W, N, extraVerts = 0, useXi = false) {
   const { cell } = W, k = cell.k, VK = cell.VK, kr = Math.tanh(cell.rho), frac = new Float64Array(N + 1), pc = Math.tanh(cell.rho / 2);
+  const vtx = (i) => (useXi && cell.ideal && cell.ideal[i] ? [cell.xi[i][0], cell.xi[i][1]] : VK[i]);
   for (let j = 0; j <= N; j++) { const p = pc * (j / N); frac[j] = j === N ? 1 : (2 * p) / (1 + p * p) / kr; }
   return buildFanMesh(k, N, frac, (i, s) => {
-    const a = VK[i], b = VK[(i + 1) % k];
+    const a = vtx(i), b = vtx((i + 1) % k);
     return [a[0] + s * (b[0] - a[0]), a[1] + s * (b[1] - a[1])];
   }, extraVerts ? 1 + (k * N * (N + 1)) / 2 + extraVerts : null);
+}
+
+function applyNeedles(W, PIn, triFlat, count, N, onHingeIn, fadeIn) {
+  const { cell } = W;
+  if (!cell.hasIdeal) return { count, P: PIn, tri: triFlat, onHinge: onHingeIn, fade: fadeIn };
+  const P = [];
+  for (let i = 0; i < count; i++) P.push([PIn[2 * i], PIn[2 * i + 1]]);
+  let tri = [];
+  for (let i = 0; i < triFlat.length; i += 3) tri.push([triFlat[i], triFlat[i + 1], triFlat[i + 2]]);
+  const deep = W.rho + NEEDLE_DEEP;
+  const hingeEnd = (cell.hinge + 1) % cell.k;
+  const onHingeIdeal = cell.ideal[cell.hinge] || cell.ideal[hingeEnd];
+  const fewest = 3;
+  for (let c = 0; c < cell.k; c++) {
+    if (!cell.ideal[c]) continue;
+    const xi = cell.xi[c];
+    let q = -1, qd = 1e-6;
+    for (let i = 0; i < P.length; i++) { const d = Math.hypot(P[i][0] - xi[0], P[i][1] - xi[1]); if (d < qd) { qd = d; q = i; } }
+    if (q < 0) continue;
+    const nb = new Map(), link = (a, b) => { if (!nb.has(a)) nb.set(a, []); nb.get(a).push(b); };
+    for (const t of tri) for (let e = 0; e < 3; e++) { link(t[e], t[(e + 1) % 3]); link(t[(e + 1) % 3], t[e]); }
+    const steps = new Map([[q, 0]]);
+    for (let Q = [q], h = 0; h < Q.length; h++) for (const b of nb.get(Q[h]) || []) if (!steps.has(b)) { steps.set(b, steps.get(Q[h]) + 1); Q.push(b); }
+    let m = N >= 20 ? 6 : N >= 8 ? 4 : N >= 5 ? 2 : 1;
+    const onRim = (i) => P[i][0] * P[i][0] + P[i][1] * P[i][1] >= 1 - 1e-12;
+    while (m > 1 && [...steps].some(([v, d]) => d === m && onRim(v))) m--;
+    const keep = [], seen = new Map();
+    for (const t of tri) {
+      if (Math.min(steps.get(t[0]) ?? 999, steps.get(t[1]) ?? 999, steps.get(t[2]) ?? 999) >= m) { keep.push(t); continue; }
+      for (let e = 0; e < 3; e++) {
+        const a = t[e], b = t[(e + 1) % 3];
+        if (steps.get(a) !== m || steps.get(b) !== m) continue;
+        const key = a < b ? a + ',' + b : b + ',' + a;
+        seen.set(key, (seen.get(key) || 0) + 1);
+      }
+    }
+    const next = new Map();
+    for (const [key, n] of seen) {
+      if (n !== 1) continue;
+      const [a, b] = key.split(',').map(Number);
+      if (!next.has(a)) next.set(a, []);
+      if (!next.has(b)) next.set(b, []);
+      next.get(a).push(b); next.get(b).push(a);
+    }
+    const ends = [...next].filter(([, l]) => l.length === 1).map(([v]) => v);
+    if (ends.length !== 2 || [...next].some(([v, l]) => l.length > 2 || onRim(v))) continue;
+    const mouth = [ends[0]];
+    for (let prev = -1, at = ends[0]; ;) {
+      const to = next.get(at).find((v) => v !== prev);
+      if (to === undefined) break;
+      mouth.push(to); prev = at; at = to;
+      if (mouth.length > next.size) break;
+    }
+    if (mouth.length !== next.size) continue;
+    tri = keep;
+    const n0 = mouth.length, all = mouth.map((v) => fromKlein(P[v][0], P[v][1])), height = (x) => -Math.log(-form(x, xi));
+    const top = Math.max(...all.map(height)) + NEEDLE_STEP / 2;
+    const across = (t) => {
+      const u = t * (n0 - 1), i = Math.min(n0 - 2, Math.floor(u)), f = u - i, a = P[mouth[i]], b = P[mouth[i + 1]];
+      return fromKlein(a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]));
+    };
+    const down = (x, level) => towardRim(x, xi, level - height(x));
+    const far = (a, b) => dist(fromKlein(P[a][0], P[a][1]), fromKlein(P[b][0], P[b][1]));
+    const way = (a, b, cp) => Math.sign((P[b][0] - P[a][0]) * (P[cp][1] - P[a][1]) - (P[b][1] - P[a][1]) * (P[cp][0] - P[a][0]));
+    const zip = (U, Z) => {
+      const even = U.length === Z.length, right = way(U[0], U[U.length - 1], Z[0]);
+      let i = 0, j = 0;
+      while (i < U.length - 1 || j < Z.length - 1) {
+        let up;
+        if (j === Z.length - 1) up = true;
+        else if (i === U.length - 1) up = false;
+        else if (!even) up = (i + 1) / (U.length - 1) <= (j + 1) / (Z.length - 1);
+        else if (i !== j) up = i < j;
+        else {
+          const first = way(U[i], U[i + 1], Z[j]) === right && way(U[i + 1], Z[j + 1], Z[j]) === right;
+          const other = way(U[i], Z[j + 1], Z[j]) === right && way(U[i], U[i + 1], Z[j + 1]) === right;
+          up = first !== other ? first : far(U[i + 1], Z[j]) <= far(U[i], Z[j + 1]);
+        }
+        if (up) { tri.push([U[i], U[i + 1], Z[j]]); i++; } else { tri.push([U[i], Z[j + 1], Z[j]]); j++; }
+      }
+    };
+    let last = mouth;
+    for (let r = 0; r < 60; r++) {
+      const level = top + r * NEEDLE_STEP, A = down(all[0], level), B = down(all[n0 - 1], level), wide = dist(A, B);
+      const n = r === 0 ? n0 : Math.max(fewest, Math.min(last.length, 1 + Math.floor(wide / NEEDLE_APART))), row = [];
+      for (let i = 0; i < n; i++) {
+        const kv = toKlein(i === 0 ? A : i === n - 1 ? B : down(n === n0 ? all[i] : across(i / (n - 1)), level));
+        P.push([kv[0], kv[1]]); row.push(P.length - 1);
+      }
+      zip(last, row);
+      last = row;
+      if (Math.min(Math.acosh(Math.max(1, A[2])), Math.acosh(Math.max(1, B[2]))) >= deep) break;
+    }
+  }
+  for (const pt of P) {
+    if (pt[0] * pt[0] + pt[1] * pt[1] < 1 - 1e-12) continue;
+    let at = -1, bd = Infinity;
+    cell.xi.forEach((x, i) => { if (!x) return; const d = Math.hypot(pt[0] - x[0], pt[1] - x[1]); if (d < bd) { bd = d; at = i; } });
+    if (at >= 0) { pt[0] = cell.VK[at][0]; pt[1] = cell.VK[at][1]; }
+  }
+  const newCount = P.length, POut = new Float64Array(2 * newCount), triOut = [];
+  for (let i = 0; i < newCount; i++) { POut[2 * i] = P[i][0]; POut[2 * i + 1] = P[i][1]; }
+  for (const t of tri) {
+    const a = P[t[0]], b = P[t[1]], c = P[t[2]];
+    if ((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]) >= 0) triOut.push(t[0], t[1], t[2]);
+    else triOut.push(t[0], t[2], t[1]);
+  }
+  const onHinge = new Uint8Array(newCount);
+  onHinge.set(onHingeIn.subarray(0, Math.min(count, newCount)));
+  if (onHingeIdeal) {
+    for (let v = 0; v < newCount; v++) {
+      if (onHinge[v]) continue;
+      const u = fromKlein(P[v][0], P[v][1]), x = apply(W.A, u);
+      if (Math.abs(x[0]) < 1e-6) onHinge[v] = 1;
+    }
+  }
+  let fade = null;
+  if (fadeIn) { fade = new Float32Array(newCount); fade.set(fadeIn.subarray(0, Math.min(count, newCount))); }
+  return { count: newCount, P: POut, tri: triOut, onHinge, fade };
 }
 
 /** Add COLLAR_ROWS flared collar rows beyond every open funnel side in T, tracking per-vertex fade (0 on T, 1 at rim). */
@@ -600,9 +889,10 @@ function sidePoints(W, s, steps) {
 
 export function tileMesh(W, rings, steps = 0) {
   const extra = W.funnels.length * COLLAR_ROWS * (rings + 1);
-  const F = fan(W, rings, extra), { count, fade } = addCollars(W, F, rings, F.count), onHinge = new Uint8Array(count);
+  const F = fan(W, rings, extra, W.cell.hasIdeal), { count, fade } = addCollars(W, F, rings, F.count), onHinge = new Uint8Array(count);
   for (let m = 0; m <= rings; m++) onHinge[F.id(rings, W.cell.hinge, m)] = 1;
-  return sheetOf(W, { count, P: F.P, tri: F.tri, onHinge, fade }, rings, steps || Math.max(12, rings));
+  const done = applyNeedles(W, F.P, F.tri, count, rings, onHinge, fade);
+  return sheetOf(W, done, rings, steps || Math.max(12, rings));
 }
 
 function geodesicAt(A, B, L, d) {
@@ -626,8 +916,10 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
   const ends = [];
   for (let s = 0; s < k; s++) {
     if (isMouth(sides[s])) { ends.push(null); continue; }
-    const L = dist(cell.verts[s], cell.verts[(s + 1) % k]);
-    ends.push([toKlein(onSide(W, s, isMouth(sides[(s + k - 1) % k]) ? depth : 0)), toKlein(onSide(W, s, L - (isMouth(sides[(s + 1) % k]) ? depth : 0)))]);
+    const sNext = (s + 1) % k;
+    const pA = cell.ideal && cell.ideal[s] ? [cell.xi[s][0], cell.xi[s][1]] : toKlein(onSide(W, s, isMouth(sides[(s + k - 1) % k]) ? depth : 0));
+    const pB = cell.ideal && cell.ideal[sNext] ? [cell.xi[sNext][0], cell.xi[sNext][1]] : toKlein(onSide(W, s, dist(cell.verts[s], cell.verts[sNext]) - (isMouth(sides[sNext]) ? depth : 0)));
+    ends.push([pA, pB]);
   }
   const rim = (i, t) => {
     const M = mouthOf.get(i);
@@ -641,12 +933,13 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
   const F = buildFanMesh(k, N, frac, rim, nb), { P, tri, id, add } = F;
   const onHinge = new Uint8Array(nb);
   for (let m = 0; m <= N; m++) onHinge[id(N, hinge, m)] = 1;
+  const prevSide = (hinge + k - 1) % k, nextSide = (hinge + 1) % k;
   mouths.forEach((M, mi) => {
     const base = fanCount + mi * rows * per, at = (r, c) => (r === 0 ? id(N, M.side, c) : base + (r - 1) * per + c);
     for (let r = 1; r <= rows; r++) for (let c = 0; c <= N; c++) {
       const t = alongSide(c / N), q = toKlein(stripPoint(M, M.role === 'a' ? 1 - t : t, depth * (1 - r / rows) ** 2)), o = 2 * at(r, c);
       P[o] = q[0]; P[o + 1] = q[1];
-      if (M.unit === 0 && c === (M.role === 'a' ? N : 0)) onHinge[at(r, c)] = 1;
+      if ((M.side === prevSide && c === N) || (M.side === nextSide && c === 0)) onHinge[at(r, c)] = 1;
     }
     for (let r = 0; r < rows; r++) for (let c = 0; c < N; c++) {
       if (c < N / 2) { add(at(r, c), at(r, c + 1), at(r + 1, c)); add(at(r, c + 1), at(r + 1, c + 1), at(r + 1, c)); }
@@ -654,7 +947,8 @@ export function foldMesh(W, rings, rows = RINGS.rows, steps = 0) {
     }
   });
   const { fade } = addCollars(W, F, N, nbMouths);
-  return sheetOf(W, { count: nb, P, tri, onHinge, fade }, N, steps || Math.max(2 * N, 40));
+  const done = applyNeedles(W, P, tri, nb, N, onHinge, fade);
+  return sheetOf(W, done, N, steps || Math.max(2 * N, 40));
 }
 /** A mesh of the cell made the tile's: the cell and its mirror image, one sheet (the hinge's points are both pieces'). */
 function sheetOf(W, F, density, per) {
@@ -784,14 +1078,25 @@ function fromTile(D, q) {
  */
 export const FIRST_ALL = 4.25, FIRST_MANY = 6, FIRST_LEAST = 0.45;
 export function firstCopies(D) {
-  const count = new Map(), cuff = new Map();
-  for (const e of D.edges) { if (e.kind === 'open' || e.hue < 0) continue; count.set(e.hue, (count.get(e.hue) || 0) + 1); if (e.type === 'cuff') cuff.set(e.hue, true); }
-  const hueOf = (g) => D.edges[g.edges[0]].hue;
+  const keyOf = (e) => (e.kind === 'mirror' ? 'm' + e.mirror : 'c' + e.hue);
+  const count = new Map(), cuff = new Map(), mir = new Map(), ord = new Map();
+  for (const e of D.edges) {
+    if (e.kind === 'open' || (e.kind !== 'mirror' && e.hue < 0)) continue;
+    const k = keyOf(e);
+    count.set(k, (count.get(k) || 0) + 1);
+    if (e.type === 'cuff') cuff.set(k, true);
+    if (e.kind === 'mirror') { mir.set(k, true); ord.set(k, e.mirror | 0); }
+    else ord.set(k, e.hue);
+  }
+  const groupKey = (g) => keyOf(D.edges[g.edges[0]]);
   return {
-    firstKey: (e) => 'c' + e.hue,
+    firstKey: (e) => keyOf(e),
     firstOrder: (a, b) => {
-      const ha = hueOf(a), hb = hueOf(b);
-      return (count.get(ha) - count.get(hb)) || ((cuff.get(hb) ? 1 : 0) - (cuff.get(ha) ? 1 : 0)) || (ha - hb);
+      const ka = groupKey(a), kb = groupKey(b);
+      return (count.get(ka) - count.get(kb))
+        || ((mir.get(ka) ? 1 : 0) - (mir.get(kb) ? 1 : 0))
+        || ((cuff.get(kb) ? 1 : 0) - (cuff.get(ka) ? 1 : 0))
+        || (ord.get(ka) - ord.get(kb));
     },
     firstSeconds: (n) => (n < FIRST_MANY ? TIMING.first : Math.max(FIRST_LEAST, FIRST_ALL / n)),
   };
@@ -870,7 +1175,7 @@ function commaIn(at, room, most, turn, e) {
  */
 function bakePrintOf(W, size, hold = null) {
   const { D, rho, depth } = W, box = printBox(D, 0.09, hold);
-  const room = 0.84 * (rho - 0.6 * depth);
+  const room = Math.max(0.05 * rho, 0.84 * (rho - 0.6 * depth));
   const marks = [
     ...commaIn([Math.sinh(rho), 0, Math.cosh(rho)], room, 0.4 * rho, 0.9, 0.75),
     ...commaIn([-Math.sinh(rho), 0, Math.cosh(rho)], 0.62 * room, 0.26 * rho, 3.6, 0.3),
@@ -883,9 +1188,17 @@ function bakePrintOf(W, size, hold = null) {
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export const ringsFor = (k) => Math.max(RINGS.least, Math.min(RINGS.most, Math.round(RINGS.per / Math.sqrt(k))));
 
-export function buildUnfoldHandle(key, { bakePrint = true, chart = 'disc' } = {}) {
+export function buildUnfoldHandle(key, opts = {}) {
   const W = handleWorld(key);
-  if (!W) return null;
+  return W ? buildBookScene(W, key, opts) : null;
+}
+
+export function buildUnfoldBook(key, opts = {}) {
+  const W = bookWorld(key);
+  return W ? buildBookScene(W, key, opts) : null;
+}
+
+function buildBookScene(W, key, { bakePrint = true, chart = 'disc' } = {}) {
   const hypChart = chart === 'klein' ? 'klein' : 'disc';
   const xyOf = (x, y) => { if (hypChart !== 'klein') return [x, y]; const k = 2 / (1 + x * x + y * y); return [x * k, y * k]; };
   const { D, O, cell } = W, k = cell.k;
@@ -894,18 +1207,38 @@ export function buildUnfoldHandle(key, { bakePrint = true, chart = 'disc' } = {}
   for (let v = 0; v < n; v++) recs[v] = recOf(W, [mesh.U[3 * v], mesh.U[3 * v + 1], mesh.U[3 * v + 2]], mesh.piece[v]);
   const seamOf = new Map();
   const edges = mesh.boundary.map((b) => {
-    const m = b.piece.length, rs = new Array(m), open = b.kind === 'open';
-    for (let i = 0; i < m; i++) rs[i] = recOf(W, [b.U[3 * i], b.U[3 * i + 1], b.U[3 * i + 2]], b.piece[i]);
-    seamOf.set(b.edge, open ? -1 : b.hue);
-    return { edge: b.edge, mirror: false, open, waist: open, color: open ? null : hexToRgb(classColor(b.hue)), seam: open ? -1 : b.hue, X: b.X, cells: b.piece, recs: rs, out: new Float32Array(3 * m) };
+    const m = b.piece.length, rs = new Array(m), open = b.kind === 'open', mirror = b.kind === 'mirror', seam = mirror || open ? -1 : b.hue;
+    const E = D.edges[b.edge], onSeamLine = W.cell.hasIdeal && (E.type === 'outer' || E.type === 'inner'), nSide = onSeamLine ? W.cell.normals[E.side] : null;
+    for (let i = 0; i < m; i++) {
+      let u = [b.U[3 * i], b.U[3 * i + 1], b.U[3 * i + 2]];
+      if (nSide) u = footOn(nSide, u);
+      const r = recOf(W, u, b.piece[i]);
+      if (mirror) r.onMirror = true;
+      rs[i] = r;
+    }
+    seamOf.set(b.edge, seam);
+    return { edge: b.edge, mirror, open, waist: open, color: seam >= 0 ? hexToRgb(classColor(seam)) : null, seam, X: b.X, cells: b.piece, recs: rs, out: new Float32Array(3 * m) };
   });
   const hp = sidePoints(W, cell.hinge, 16), creases = [{ X: null, cell: 1, recs: hp.map((u) => recOf(W, u, 1)), out: new Float32Array(3 * hp.length) }];
   const cones = [];
   W.sides.forEach((s, i) => {
-    if (s.cone < 0) return;
-    for (const piece of [0, 1]) {
+    if (s.cone >= 0) {
+      const ideal = s.start === Infinity;
+      const onH = i === cell.hinge || i === (cell.hinge + 1) % k;
+      for (const piece of (onH ? [0] : [0, 1])) {
+        const rec = recOf(W, cell.verts[i], piece);
+        cones.push({ q: [rec.x0, rec.x1, rec.x2], cell: piece, h: 0, rec, order: s.start, onMirror: false, label: ideal ? '∞' : String(s.start), cls: s.cone, p: [0, 0, 0], ideal });
+      }
+    }
+  });
+  let mirCornerCls = W.parts.cones.length;
+  W.sides.forEach((s, i) => {
+    if (!s.cornerOrder) return;
+    const order = s.cornerOrder, ideal = order === Infinity, cls = mirCornerCls++;
+    const onH = i === cell.hinge || i === (cell.hinge + 1) % k;
+    for (const piece of (onH ? [0] : [0, 1])) {
       const rec = recOf(W, cell.verts[i], piece);
-      cones.push({ q: [rec.x0, rec.x1, rec.x2], cell: piece, h: 0, rec, order: s.start, onMirror: false, label: String(s.start), cls: s.cone, p: [0, 0, 0] });
+      cones.push({ q: [rec.x0, rec.x1, rec.x2], cell: piece, h: 0, rec, order, onMirror: true, label: '∗' + (ideal ? '∞' : order), cls, p: [0, 0, 0], ideal });
     }
   });
   let print = null;
@@ -919,10 +1252,10 @@ export function buildUnfoldHandle(key, { bakePrint = true, chart = 'disc' } = {}
     stateAt(W, t, st);
     return doubleLines(W, st, axes);
   } : null;
-  const book = HANDLE.book, stops = [{ t: 0, label: 'flat' }, { t: book, label: c ? 'cuts open' : 'handles cut' }, { t: 1, label: 'closed' }];
+  const book = HANDLE.book, stops = [{ t: 0, label: 'flat' }, { t: book, label: c && !W.units.length ? 'cuts open' : 'handles cut' }, { t: 1, label: 'closed' }];
   const scene = {
     id: key,
-    group: { id: key, fold: 'handle', shape: W.shape, ...(c ? { crosscap: true } : {}) },
+    group: { id: key, fold: W.units.length ? 'handle' : 'crosscap', shape: W.shape, ...(c ? { crosscap: true } : {}) },
     domain: D,
     fold: { still: false, stops, duration: HANDLE.seconds, creaseAlpha: (t) => 1 - smooth((clamp01(t) / book - 0.45) / 0.55), ...(doubleLine ? { doubleLine } : {}) },
     M: { tri: mesh.tri, xy: mesh.uv, cell: mesh.piece, ...(mesh.fade ? { fade: mesh.fade } : {}) }, n, size: 1, print, printU: print, anchor: null, seamOf,
@@ -1004,8 +1337,10 @@ export function handleLeadSets(scene, place, pose) {
   const ball = pose.pieces[0], tubes = pose.tubes || [], { W, recs } = scene.hyp.handle;
   const crossEnds = (ball.ends || []).filter((e) => e.kind === 'cross');
   const funnelEnds = (ball.ends || []).filter((e) => e.kind === 'mirror' && e.flare && e.bell && Array.isArray(e.bell.rings) && e.bell.rings.length >= 2);
-  if (!ball || ball.shape || tubes.length !== W.units.length || crossEnds.length !== W.crosses.length || funnelEnds.length !== W.funnels.length || !(ball.R > 0)) return null;
-  const reach = ballReach({ R: ball.R, ends: (ball.ends || []).filter((e) => e.kind !== 'cross') });
+  const mirrorEnds = (ball.ends || []).filter((e) => (e.kind === 'mirror' && !e.flare) || e.kind === 'crown');
+  if (!ball || ball.shape || tubes.length !== W.units.length || crossEnds.length !== W.crosses.length || funnelEnds.length !== W.funnels.length || mirrorEnds.length !== W.mirrors.length || !(ball.R > 0)) return null;
+  const reachEnds = (ball.ends || []).filter((e) => e.kind !== 'cross').map((e) => (e.kind === 'crown' ? { ...e, kind: 'neck' } : e));
+  const reach = ballReach({ R: ball.R, ends: reachEnds }, HORN_LOG);
   if (!reach) return null;
   const isKlein = scene.hyp.chart === 'klein';
   const toFoldPt = (x, y, z = 0) => (isKlein ? toKleinPt(x, y, z) : [x, y, z]);
@@ -1031,6 +1366,7 @@ export function handleLeadSets(scene, place, pose) {
   const ax = unit3(sub3(place.toWorld([1, 0, 0]), o0));
   const ay = unit3(sub3(place.toWorld([0, 1, 0]), o0));
   const az = unit3(sub3(place.toWorld([0, 0, 1]), o0));
+  const azPlane = unit3(cross3(ax, ay));
   const toWorldDir = (x, y, z) => unit3([
     x * ax[0] + y * ay[0] + z * az[0],
     x * ax[1] + y * ay[1] + z * az[1],
@@ -1154,7 +1490,7 @@ export function handleLeadSets(scene, place, pose) {
     }
     if (best < 0) return null;
     usedF[best] = true;
-    const e = funnelEnds[best], ey = unit3(cross3(az, e.dir)), rings = e.bell.rings, last = rings.length - 1;
+    const e = funnelEnds[best], ey = unit3(cross3(azPlane, e.dir)), rings = e.bell.rings, last = rings.length - 1;
     const azE = worldAz(e.dir), rimAng = Math.atan2(e.rimR, e.rimH);
     azAnchors.push({ src: F.azA, dst: azE - rimAng });
     azAnchors.push({ src: F.azB, dst: azE + rimAng });
@@ -1171,15 +1507,131 @@ export function handleLeadSets(scene, place, pose) {
     };
   }
 
-  // Add cone -> spike azimuthal anchors, and build piecewise-linear azimuthal warp if cyclic order agrees.
+  // Bijectively pair each mirror boundary to its nearest figure mirror/crown end and build rim evaluators.
+  const usedM = new Array(mirrorEnds.length).fill(false);
+  const mirrorEval = new Array(W.mirrors.length);
+  for (let j = 0; j < W.mirrors.length; j++) {
+    const M = W.mirrors[j], mw = place.toWorld(toFoldPt(M.midDisc[0], M.midDisc[1], 0));
+    let best = -1, bd = Infinity;
+    for (let mi = 0; mi < mirrorEnds.length; mi++) {
+      if (usedM[mi]) continue;
+      const e = mirrorEnds[mi];
+      if (!e || !e.dir || !Number.isFinite(e.rimH + e.rimR + e.thB)) return null;
+      const ew = e.rimC || [ball.c[0] + e.dir[0] * e.rimH, ball.c[1] + e.dir[1] * e.rimH, ball.c[2] + e.dir[2] * e.rimH];
+      const d = dist3(mw, ew);
+      if (d < bd) { bd = d; best = mi; }
+    }
+    if (best < 0) return null;
+    usedM[best] = true;
+    const e = mirrorEnds[best], ey = unit3(cross3(azPlane, e.dir));
+    const azE = worldAz(e.dir), rimAng = Math.atan2(e.rimR, e.rimH);
+    azAnchors.push({ src: M.azA, dst: azE - rimAng });
+    azAnchors.push({ src: M.azB, dst: azE + rimAng });
+    if (e.kind === 'crown') {
+      const cup = cupOf(ball, e), rim = cup.rim, nC = rim.k, lLean = Math.hypot(1, cup.lean);
+      const axM = M.ax, corners = M.corners, same = (a, b) => a.length === b.length && a.every((x, idx) => x === b[idx]);
+      let phi0 = 0;
+      if (nC > 0) {
+        let rMatch = 0;
+        for (let r = 0; r < nC; r++) {
+          const B = corners.slice(r).concat(corners.slice(0, r));
+          if (axM.q === 2 && axM.p === 2 && nC % 2 === 0 && same(B.slice(nC / 2), axM.side.slice().reverse())) { rMatch = r; break; }
+          if (axM.q > 2 && axM.p === 2 && nC % 2 === 1 && axM.q === 2 * B[0] && same(B.slice(1, 1 + (nC - 1) / 2), axM.side)) { rMatch = r; break; }
+          if (axM.q > 2 && axM.p > 2 && nC % 2 === 0 && axM.q === 2 * B[0] && axM.p === 2 * B[nC / 2] && same(B.slice(1, nC / 2), axM.side)) { rMatch = r; break; }
+        }
+        phi0 = axM.q === 2 ? rim.mid(rMatch) - PI / nC : rim.mid(rMatch);
+      }
+      const sg = dot3(cup.out(phi0 + PI / 2), az) <= 0 ? 1 : -1;
+      const farEnd0 = nC > 0 && axM.q === Infinity, farEnd1 = nC > 0 && axM.p === Infinity;
+      const kC = W.cell.k;
+      const nMir0 = W.cell.normals[M.firstSide], nSeam0 = W.cell.normals[(M.firstSide + kC - 1) % kC];
+      const nMir1 = W.cell.normals[M.lastSide], nSeam1 = W.cell.normals[(M.lastSide + 1) % kC];
+      const idxOfPhi = (ang) => { const [idx] = rim.off(ang); return idx; };
+      const iEnd0 = farEnd0 ? idxOfPhi(phi0) : -1, iEnd1 = farEnd1 ? idxOfPhi(phi0 + sg * PI) : -1;
+      const cutAlong = (pt, nS, wideAng) => {
+        // Fraction along M where distance to adjacent seam reaches mDepth (keeps entire seam needle inside horn).
+        let lo = 0, hi = pt.len;
+        const limS = Math.sinh(W.mDepth);
+        if (form(pt.vb, nS) > limS) {
+          for (let it = 0; it < 20; it++) {
+            const md = (lo + hi) / 2, p = onSheet(geodesicAt(pt.va, pt.vb, pt.len, md));
+            if (form(p, nS) < limS) lo = md; else hi = md;
+          }
+        }
+        return Math.min(0.82, Math.max(0.22, wideAng / PI, (pt.s1 - pt.s0) * ((lo + hi) / (2 * pt.len)) + 0.03));
+      };
+      let cut0 = farEnd0 ? cutAlong(M.parts[0], nSeam0, rim.wide[iEnd0]) : 0;
+      let cut1 = farEnd1 ? cutAlong({ ...M.parts[M.parts.length - 1], va: M.parts[M.parts.length - 1].vb, vb: M.parts[M.parts.length - 1].va }, nSeam1, rim.wide[iEnd1]) : 0;
+      if (cut0 + cut1 > 0.88) { const sc = 0.88 / (cut0 + cut1); cut0 *= sc; cut1 *= sc; }
+      const rimPhi = (tau, sideDir) => {
+        const a0 = farEnd0 ? rim.wide[iEnd0] : 0, a1 = farEnd1 ? rim.wide[iEnd1] : 0;
+        const u = clamp01((tau - cut0) / Math.max(1e-6, 1 - cut0 - cut1));
+        return phi0 + sideDir * (a0 + (PI - a0 - a1) * u);
+      };
+      mirrorEval[j] = (rec, px, py, pz) => {
+        const tau = rec.mTau, sideDir = sg * (rec.piece ? -1 : 1);
+        const wB = smooth(rec.mBlend / 0.35);
+        let target;
+        if (farEnd0 && tau < cut0) {
+          const tUp = 1 - tau / cut0;
+          const qU = apply(inv(W.Rc), [rec.q0, rec.q1, rec.q2]);
+          const dm = Math.max(0, form(qU, nMir0)), ds = Math.max(0, form(qU, nSeam0));
+          const w = rec.onMirror ? 1 : (ds + dm > 1e-12 ? ds / (ds + dm) : 0);
+          const sgn = sideDir * w * rim.half[iEnd0] * endHalf(tUp);
+          target = cup.past(iEnd0, (tUp * HORN_LEN) / lLean, sgn);
+        } else if (farEnd1 && tau > 1 - cut1) {
+          const tUp = 1 - (1 - tau) / cut1;
+          const qU = apply(inv(W.Rc), [rec.q0, rec.q1, rec.q2]);
+          const dm = Math.max(0, form(qU, nMir1)), ds = Math.max(0, form(qU, nSeam1));
+          const w = rec.onMirror ? 1 : (ds + dm > 1e-12 ? ds / (ds + dm) : 0);
+          const sgn = -sideDir * w * rim.half[iEnd1] * endHalf(tUp);
+          target = cup.past(iEnd1, (tUp * HORN_LEN) / lLean, sgn);
+        } else {
+          const phi = rimPhi(tau, sideDir);
+          if (rec.mBlend <= 0.35) {
+            const cup0 = cup.at(0, phi);
+            return [px + (cup0[0] - px) * wB, py + (cup0[1] - py) * wB, pz + (cup0[2] - pz) * wB];
+          }
+          const uCup = smooth((rec.mBlend - 0.35) / 0.65);
+          return cup.at(uCup, phi);
+        }
+        return rec.mBlend <= 0.35
+          ? [px + (target[0] - px) * wB, py + (target[1] - py) * wB, pz + (target[2] - pz) * wB]
+          : target;
+      };
+    } else {
+      mirrorEval[j] = (rec, px, py, pz) => {
+        const cs = -Math.cos(PI * rec.mTau), sn = Math.sin(PI * rec.mTau) * (rec.piece ? 1 : -1);
+        const rimPt = [
+          ball.c[0] + e.dir[0] * e.rimH + e.rimR * (cs * ey[0] + sn * az[0]),
+          ball.c[1] + e.dir[1] * e.rimH + e.rimR * (cs * ey[1] + sn * az[1]),
+          ball.c[2] + e.dir[2] * e.rimH + e.rimR * (cs * ey[2] + sn * az[2]),
+        ];
+        return [px + (rimPt[0] - px) * rec.mBlend, py + (rimPt[1] - py) * rec.mBlend, pz + (rimPt[2] - pz) * rec.mBlend];
+      };
+    }
+  }
+
+  // Add cone -> spike azimuthal anchors, collect cusp horn definitions, and build piecewise-linear azimuthal warp.
   const spikes = (ball.ends || []).filter((e) => e.kind === 'spike');
   const seenCones = new Set();
+  const cuspHorns = [];
   for (const c of scene.cones) {
-    if (seenCones.has(c.cls)) continue;
+    if (c.onMirror || seenCones.has(c.cls)) continue;
     seenCones.add(c.cls);
     const f = place.match && place.match.get(c.cls);
     const sp = spikes.find((e) => e.f === f);
-    if (sp && sp.dir) azAnchors.push({ src: foldAz(c.rec.X, c.rec.Y), dst: worldAz(sp.dir) });
+    if (sp && sp.dir) {
+      azAnchors.push({ src: foldAz(c.rec.X, c.rec.Y), dst: worldAz(sp.dir) });
+      if (c.ideal && sp.cusp) {
+        const si = W.sides.findIndex((s) => s.cone === c.cls);
+        if (si >= 0) {
+          const n1 = apply(W.Rc, W.cell.normals[(si + W.cell.k - 1) % W.cell.k]), n2 = apply(W.Rc, W.cell.normals[si]);
+          const mouth = HORN_MOUTH * (form([0, 0, 1], n1) + form([0, 0, 1], n2));
+          if (mouth > 1e-12) cuspHorns.push({ n1, n2, mouth, th0: sp.th0, A: sp.dir, B: unit3(cross3(azPlane, sp.dir)), C: az });
+        }
+      }
+    }
   }
   let warpAz = null;
   if (azAnchors.length >= 2) {
@@ -1224,6 +1676,20 @@ export function handleLeadSets(scene, place, pose) {
         dBall = [wx * ax[0] + wy * ay[0] + wz * az[0], wx * ax[1] + wy * ay[1] + wz * az[1], wx * ax[2] + wy * ay[2] + wz * az[2]];
       } else dBall = toWorldDir(rec.X, rec.Y, z);
     } else dBall = toWorldDir(rec.X, rec.Y, rec.Z * zScale);
+    if (cuspHorns.length) {
+      const q = [rec.q0, rec.q1, rec.q2];
+      for (const H of cuspHorns) {
+        const a = Math.max(0, form(q, H.n1)), b = Math.max(0, form(q, H.n2)), t = (a + b) / H.mouth;
+        if (!(t < HORN_BLEND)) continue;
+        const om = smooth((HORN_BLEND - t) / (HORN_BLEND - 1)), w = a + b > 1e-300 ? a / (a + b) : 0.5;
+        const g = H.th0 * Math.max(HORN_TOP, Math.min(1, t)), cg = Math.cos(g), sg = Math.sin(g), cw = -Math.cos(PI * w), sw = Math.sin(PI * w) * (rec.piece ? 1 : -1);
+        dBall = unit3([
+          (1 - om) * dBall[0] + om * (cg * H.A[0] + sg * (cw * H.B[0] + sw * H.C[0])),
+          (1 - om) * dBall[1] + om * (cg * H.A[1] + sg * (cw * H.B[1] + sw * H.C[1])),
+          (1 - om) * dBall[2] + om * (cg * H.A[2] + sg * (cw * H.B[2] + sw * H.C[2])),
+        ]);
+      }
+    }
     const rBall = reach(dBall);
     const px = ball.c[0] + rBall * dBall[0], py = ball.c[1] + rBall * dBall[1], pz = ball.c[2] + rBall * dBall[2];
     if (rec.fIdx >= 0) {
@@ -1233,6 +1699,9 @@ export function handleLeadSets(scene, place, pose) {
         const rim = evalBell(rec.fTau, 0, rec.piece);
         return [px + (rim[0] - px) * rec.fBlend, py + (rim[1] - py) * rec.fBlend, pz + (rim[2] - pz) * rec.fBlend];
       }
+    }
+    if (rec.mIdx >= 0 && rec.mBlend > 0) {
+      return mirrorEval[rec.mIdx](rec, px, py, pz);
     }
     if (rec.c < 0 || !(rec.f > 0)) return [px, py, pz];
     const evalTube = mouthEval[rec.c];

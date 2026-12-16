@@ -350,7 +350,7 @@ section('his ask of Fri 11 Dec 2026 ("try to find add unfolding animations to th
   // there is something to zip that key brings Zip it up, and the gray Unfold is the switch at the end of the zipper's
   // strip; where there is not, the key itself. An address opens the view on neither.
   const gray = [], graySaid = [];
-  for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['22f', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into'], ['oi', 'No unfolding yet'], ['of', 'No unfolding yet']]) {
+  for (const [sig, why] of [['.', 'No symmetry to unfold'], ['1', 'No symmetry to unfold'], ['ff', 'All funnel: no tile to unfold'], ['22f', 'All funnel: no tile to unfold'], ['23', 'No pattern to unfold into'], ['o*234', 'No unfolding yet'], ['2345678', 'No unfolding yet']]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P), st = await P.evaluate(() => ({ why: window.orbiflow.state().unfoldWhy, title: document.getElementById('unf-open').title, hidden: document.getElementById('unf-open').hidden }));

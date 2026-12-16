@@ -72,17 +72,16 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   ok(notes.length === 0, 'the question mark\'s note has a fourth paragraph on such a surface: a point at infinity is not a point of the sheet, which runs toward it as a needle', notes.join('; '));
 
   // -- the class, from the page's own list (DESIGN_PRINCIPLES.md, 1): every entry of the catalogue with a point at
-  // infinity. A hyperbolic one with no handle, funnel or cross-cap has the key and unfolds to its whole pattern
-  // with no bad point; so does one with a funnel, inside its waists, and a frieze, whose points at infinity are the
-  // ends it runs on to (both since Fri 11 Dec 2026: unfold-open.js, a row of copies); the others (a handle beside the
-  // cusp) have no key.
+  // infinity. Every hyperbolic entry and every frieze (whose points at infinity are the ends it runs on to) has the key
+  // and unfolds to its whole pattern with no bad point (one with a funnel: inside its waists; handles with cusps
+  // unfold via unfold-handle.js since n-1214-131309).
   const cat = await P.evaluate(() => window.orbiflow.famous.tree().entries.map((e) => e.ascii).filter((a) => typeof a === 'string' && a.includes('i')));
   const swept = [], off = [], wrong = [];
   for (const sig of [...new Set(cat)]) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=1'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }).catch(() => null);
     const st = await P.evaluate(() => ({ kind: window.orbiflow.state().kind, key: window.orbiflow.state().unfold }));
-    const frieze = st.kind === 'E', due = frieze || (st.kind === 'H' && !/[ox]/.test(sig));
+    const frieze = st.kind === 'E', due = frieze || st.kind === 'H';
     if (!due) { if (st.key) wrong.push(`${sig}: a key (${st.key}) where none was built`); else off.push(sig); continue; }
     if (!st.key) { wrong.push(`${sig}: no key`); continue; }
     const up = await P.waitForFunction(() => window.orbiflow.unfold.state().open && window.orbiflow.unfold.state().drawn, null, { timeout: 40000 }).then(() => true, () => false);
@@ -90,7 +89,7 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
     if (!u || !(u.id === st.key && u.stop === 'pattern' && u.copies >= (frieze ? 3 : 40) && u.shown === u.copies && u.nonFinite === 0)) wrong.push(`${sig}: ${u ? `${u.shown} of ${u.copies} copies at ${u.stop}, ${u.nonFinite} bad` : 'the view did not open'}`);
     else swept.push(`${sig} ${u.copies}`);
   }
-  ok(wrong.length === 0 && swept.length >= 22, 'every entry of the catalogue with a point at infinity, taken from the page\'s own list: each hyperbolic one with no handle or cross-cap unfolds to its whole pattern with no bad point (one with a funnel: inside its waists), and each frieze to its row; the others have no key',
+  ok(wrong.length === 0 && swept.length >= 22, 'every entry of the catalogue with a point at infinity, taken from the page\'s own list: each hyperbolic one unfolds to its whole pattern with no bad point (one with a funnel: inside its waists), and each frieze to its row; the others have no key',
     `(${wrong.length ? 'not: ' + wrong.join('; ') : `${swept.length} unfold: ${swept.join(', ')}; no key: ${off.join(' ')}`})`);
 
   // -- the key itself on 23∞: pressed, the pillow unfolds by itself to its tile; once more, to its pattern; Escape shuts the view
@@ -114,7 +113,7 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
   const plain = await P.evaluate(() => ({ far: document.getElementById('unfview').dataset.far, note: [...document.querySelectorAll('#unf-pop p')].filter((p) => getComputedStyle(p).display !== 'none').map((p) => p.textContent.trim()) }));
   const none = [];
   { const WANT_GONE = new Set();
-  for (const sig of ['oi', 'oii']) {
+  for (const sig of ['o*23i', 'o**23i']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
@@ -123,7 +122,7 @@ section('his words of Fri 11 Dec 2026 ("add the Unfolding animation to surfaces 
     if (!why || gone !== WANT_GONE.has(sig) || !gvNoUnfold(q, why, gone) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? (q.kind === 'zip' ? 'the zipper' : 'there') : 'gone'})`);
   } }
   ok(plain.far !== '1' && plain.note.length === 2 && !plain.note.some((t) => /∞|infinity/.test(t)) && none.length === 0,
-    'the note of 237 is its own, two lines and no word of infinity; and a handle beside the cusp (o∞, o∞∞) has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up)', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
+    'the note of 237 is its own, two lines and no word of infinity; and a surface with asymmetric mirror corners beside a cusp (o∗23∞, o∗∗23∞) has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up)', `(237: far ${plain.far}, ${plain.note.length} paragraphs; not so: ${none.join(' ') || 'none'})`);
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 18);

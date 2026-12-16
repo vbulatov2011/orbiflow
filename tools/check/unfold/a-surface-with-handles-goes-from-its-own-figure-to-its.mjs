@@ -210,6 +210,38 @@ section('his note of Wed 9 Dec 2026 ("Inspired by the unfolding example of "The 
   ok(stagBad.length === 0, 'n-1214-160818: oooo (reported view) and handle peers (ooo, oo, ooooooo, ox, of) stagger unfolding copies cleanly across unf=0.571..0.86',
     stagBad.length ? stagBad.join('; ') : `(${stagSaid.join('; ')})`);
 
+  // -- handles with mirrors/cusps (n-1214-131309 o∗∗) & weird hyperbolic cross-caps (n-1214-215025 ∞f∗×) in disc & Klein
+  const wBad = [], wSaid = [];
+  for (const [label, hash, wantKey] of [
+    ['o** reported', 'k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=jets&eye=-0.288_0.341_1_0.108&tab=surface', 'h:o**'],
+    ['o** klein', 'k=o**&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=jets&eye=-0.288_0.341_1_0.108&tab=surface&chart=klein', 'h:o**'],
+    ['o*', 'k=o*&tab=surface', 'h:o*'],
+    ['oii', 'k=oii&tab=surface', 'h:oi.i'],
+    ['if*x reported', 'k=if*x&p=0ad.dbc&c=2.4_0_1_m0/2.4_0_2_m1/2.4_0_3_x0/3.6_0_0&print=jets&eye=-0.106_-0.076_1&tab=surface&dec=0', 'h:i*fx'],
+    ['if*x klein', 'k=if*x&p=0ad.dbc&c=2.4_0_1_m0/2.4_0_2_m1/2.4_0_3_x0/3.6_0_0&print=jets&eye=-0.106_-0.076_1&tab=surface&dec=0&chart=klein', 'h:i*fx'],
+    ['2*x', 'k=2*x&tab=surface', 'h:2*x'],
+    ['xxx', 'k=xxx&tab=surface', 'h:xxx'],
+  ]) {
+    await P.goto(baseFor() + '#' + hash + '&unf=1'); await P.reload();
+    const up = await P.waitForFunction(() => window.orbiflow?.unfold?.state()?.open && window.orbiflow?.unfold?.state()?.drawn, null, { timeout: 30000 }).then(() => true, () => false);
+    if (!up) { wBad.push(`${label}: did not open`); continue; }
+    await waitFrames(P, 2);
+    const a = await us(), corner = await gvCorner(P), pic = await seen();
+    const rw = await P.evaluate(() => {
+      const U = window.orbiflow.unfold;
+      const at = (j) => { U.to(j); const u = U.state(); return { ...u, bad: u.nonFinite }; };
+      const u0 = U.state(), A = u0.a;
+      const b = at(0), mid = at(A * u0.lam), tile = at(A), end = at(1);
+      return { b, mid, tile, end, lead: u0.lead };
+    });
+    const okW = a.id === wantKey && corner.key === wantKey && !!corner.unf && corner.unf.hit && a.stop === 'pattern' && a.shown === a.copies && a.copies >= 50 && a.nonFinite === 0
+      && pic.share > 0.12 && rw.b.bad === 0 && rw.mid.bad === 0 && rw.tile.bad === 0 && rw.end.bad === 0;
+    if (!okW) wBad.push(`${label}: key=${a.id}/${corner.key} copies=${a.shown}/${a.copies} share=${pic.share.toFixed(2)} bad=${a.nonFinite},${rw.b.bad},${rw.tile.bad},${rw.end.bad}`);
+    wSaid.push(`${label} (${a.copies})`);
+  }
+  ok(wBad.length === 0, 'n-1214-131309 (o∗∗) & n-1214-215025 (∞f∗× and peers) unfold smoothly from reported views and disc/Klein charts to their hyperbolic patterns',
+    wBad.length ? wBad.join('; ') : `(${wSaid.join('; ')})`);
+
   ok(errors.length === err0, 'no error on the page through all of it', errors.slice(err0, err0 + 4).join(' | '));
   await xc.close();
 }, 16);

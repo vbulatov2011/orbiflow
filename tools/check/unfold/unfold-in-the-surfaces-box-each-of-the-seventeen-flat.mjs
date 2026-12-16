@@ -160,9 +160,10 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
   // and 23∞ until Fri 11 Dec 2026: a surface with a cusp unfolds now, the section of that day)
   // (and the friezes and the rosettes until Fri 11 Dec 2026, his ask of that day: they unfold now, the section of that day.
   // Since then a surface with no unfolding has the key all the same, gray, and it says why: principle 6.)
-  // (23f stood in this list too until that day: a surface with a funnel unfolds now, inside its waists)
+  // (23f stood in this list too until that day: a surface with a funnel unfolds now, inside its waists;
+  // o∞, o∗ and of stood here until n-1214-131309/n-1214-215025 unfolded handles with cusps, mirrors and funnels)
   { const WANT_GONE = new Set(['1', 'ff']);
-  for (const sig of ['1', 'oi', 'o*', 'of', 'ff']) {
+  for (const sig of ['1', 'o*234', '2345678', 'ff']) {
     await P.goto(baseFor() + '#k=' + encodeURIComponent(sig) + '&tab=surface&unf=0.5'); await P.reload();
     await P.waitForFunction(() => window.orbiflow && window.orbiflow.state && !window.orbiflow.state().moving, null, { timeout: 30000 }); await waitFrames(P, 2);
     const q = await gvCorner(P);
@@ -170,7 +171,7 @@ section('Unfold in the Surface\'s box: each of the seventeen flat surfaces goes 
     const why = await P.evaluate(() => window.orbiflow.state().unfoldWhy), gone = /^(No symmetry to unfold|All funnel: no tile to unfold|No pattern to unfold into)$/.test(why);
     if (!why || gone !== WANT_GONE.has(sig) || !gvNoUnfold(q, why, gone) || q.key !== null || !q.shut || (await us()).open) none.push(`${sig} ("${why}", the key ${q.unf ? (q.kind === 'zip' ? 'the zipper' : 'there') : 'gone'})`);
   } }
-  ok(none.length === 0, 'the bare sphere and a surface that is all funnel can never be unfolded: no Unfold there, on the key or as a switch; a hyperbolic surface with a handle beside a cusp, a mirror or a funnel has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up); an address cannot open the view on any of them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 and ff no Unfold; o∞, o∗ and o with a funnel a gray one'})`);
+  ok(none.length === 0, 'the bare sphere and a surface that is all funnel can never be unfolded: no Unfold there, on the key or as a switch; a surface with asymmetric mirror corners or 7 cone points (o∗234, 2345678) has no unfolding yet: Unfold is gray there and says so (the last key of the zipper\'s strip, where the one key brings Zip it up); an address cannot open the view on any of them', `(${none.length ? 'wrong: ' + none.join(' ') : '1 and ff no Unfold; o∗234 and 2345678 a gray one'})`);
   // an address read while a view is open: nothing of the page's own goes into the bar until all of it is read (the
   // browser takes each write as it comes: a reload between two of them opens whatever the first one said)
   await P.goto(baseFor() + '#k=' + encodeURIComponent('*2222') + '&tab=surface&unf=1'); await P.reload();

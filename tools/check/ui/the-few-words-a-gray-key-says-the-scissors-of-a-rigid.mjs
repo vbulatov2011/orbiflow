@@ -8,7 +8,7 @@ section('the survey of the live page, Sat 12 Dec 2026, 8: the few words a gray k
   for (const device of pickDevices('all')) {
     // (since his notes of Mon 14 Dec 2026 Unfold and Zip it up have one key, which brings Zip it up on a surface with
     //  no unfolding yet: the gray Unfold there is the switch at the end of Zip it up's strip, reached through that key)
-    for (const [sig, key, words, first] of [['23i', '#dec', /adjustable|parameters|rigid/i, ''], ['oi', '#zip-kind', /unfold/i, '#unf-open']]) {
+    for (const [sig, key, words, first] of [['23i', '#dec', /adjustable|parameters|rigid/i, ''], ['o*234', '#zip-kind', /unfold/i, '#unf-open']]) {
       const { ctx: xc, page: P } = await openBare({ ...contextOf(device), colorScheme: 'dark' }, `k=${sig}&print=jets`);
       if (device.host === 'frame') await addLine(P);
       const press = pressWith(P, device.touch);

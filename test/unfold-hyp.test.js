@@ -69,8 +69,8 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
   // optional funnels and cross-caps have their own: test/unfold-handle.test.js); the frieze 22∞, which is flat
   // (it has its own too: test/unfold-open.test.js).
   // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: the cusps' tests, below)
-  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'xxx', '2xx', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
-  for (const [s, key] of Object.entries({ ox: 'h:ox', oxx: 'h:oxx', o2x: 'h:ox2', of: 'h:of', off: 'h:off', oof: 'h:oof', ooff: 'h:ooff', '2of': 'h:o2f', '3of': 'h:o3f', '3off': 'h:o3ff', '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
+  for (const s of ['22i', 'ff', '22f', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
+  for (const [s, key] of Object.entries({ 'o**': 'h:o**', oi: 'h:oi', 'o*': 'h:o*', 'if*x': 'h:i*fx', xxx: 'h:xxx', '2xx': 'h:2xx', '*2|*|*': 'h:*2|||', '*3|*': 'h:*3||', '234567': 'h:2.3.4.5.6.7', ox: 'h:ox', oxx: 'h:oxx', o2x: 'h:ox2', of: 'h:of', off: 'h:off', oof: 'h:oof', ooff: 'h:ooff', '2of': 'h:o2f', '3of': 'h:o3f', '3off': 'h:o3ff', '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
@@ -542,9 +542,11 @@ test('a surface with funnels: its tile is what is left inside the waists, a wais
     assert.equal(keyOf('23∞'), 'h:2.3.i');
     // a funnel beside the cusp, since Fri 11 Dec 2026 (his ask of that day: test/unfold-hyp.test.js, the funnels)
     assert.equal(keyOf('iif'), 'h:i.if'); assert.equal(keyOf('ffi'), 'h:iff');
-    // no key: a handle beside the cusp, a cusp with one funnel and nothing else (all funnel: no cell), what is flat, a
+    // a handle beside a cusp or mirror, and a cusp with a funnel/crosscap also unfold now
+    assert.equal(keyOf('oi'), 'h:oi'); assert.equal(keyOf('o*i'), 'h:o*i'); assert.equal(keyOf('if*x'), 'h:i*fx');
+    // no key: a cusp with one funnel and nothing else (all funnel: no cell), what is flat, a
     // cone point too far for the search
-    for (const s of ['oi', 'o*i', 'fi', '22i', '*22i', '2,99,i']) assert.equal(keyOf(s), null, s);
+    for (const s of ['fi', '22i', '*22i', '2,99,i']) assert.equal(keyOf(s), null, s);
     for (const k of ['h:2.3.I', 'h:i', 'h:2.i', 'h:2.2.i', 'h:2.3.ii', 'h:2.3.i.', 'h:*2.2.i', 'h:i.i']) {
       assert.equal(canUnfoldHyp(k), false, k);
       assert.equal(buildUnfoldHyp(k), null, k);

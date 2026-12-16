@@ -188,5 +188,6 @@ export const FAMOUS = {
     { id: 'xxx', sig: '×××', ascii: 'xxx', name: 'Dyck’s Non-Orientable Surface N₃', cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: 'xxx', why: '' },
     { id: 'star-22-star', sig: '∗22∗', ascii: '*22*', name: 'Right-Angled Mirror Ring', cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '', why: '', local: true },
     { id: '23-star', sig: '23∗', ascii: '23*', name: 'Two-Cone Mirror Disc', cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '', why: '', local: true },
+    { id: 'o-star-star', sig: 'o∗∗', ascii: 'o**', name: 'Twice-Punched Torus', cat: 'surfaces-moduli', sub: 'conway-nonorientable', tf: '', why: '', local: true },
   ],
 };

@@ -18,7 +18,7 @@ import { commaDiscs, printBox, bakeDiscs } from './vendor/folding/hyperbolic/pri
 import { fanOf } from './vendor/folding/fan.js';
 import { crosscapMap, crosscapTimes, crosscapSchedule, actsTiming, ACTS, DOUBLE_FROM, MIDDLE_LABEL } from './vendor/folding/folds/crosscap.js';
 import { classColor, hexToRgb } from './vendor/folding/palette.js';
-import { clamp01, smooth, frameOf, PRINT_SIZE, bakeDiscSize, initHypScene } from './unfold-handle.js';
+import { clamp01, smooth, frameOf, PRINT_SIZE, bakeDiscSize, initHypScene, bookParts, bookWorld, bookUnfoldKey, handleParts, buildUnfoldBook } from './unfold-handle.js';
 
 const PI = Math.PI;
 const KEY = /^h:(\d+(?:\.\d+)*)x$/;
@@ -77,6 +77,25 @@ export function crosscapHypUnfoldKey(sig) {
 }
 
 export const canUnfoldCrosscapHyp = (key) => typeof key === 'string' && key.endsWith('x') && key.startsWith('h:') && !!crosscapHypWorld(key);
+
+/**
+ * The key of any other hyperbolic non-orientable surface without handles (g === 0, c >= 1: mixed with cusps,
+ * mirrors, funnels, or multiple cross-caps such as ∞f∗×, 2∗×, ∗2×, 2f×, 2∞×, ×××, 2××, ∗××, ff×, ∞∞×).
+ */
+export function crosscapMixUnfoldKey(sig) {
+  if (!sig || sig.handles) return null;
+  if (crosscapHypUnfoldKey(sig)) return null;
+  return bookUnfoldKey(sig);
+}
+
+export const canUnfoldCrosscapMix = (key) => (
+  typeof key === 'string' && key.startsWith('h:') && key.endsWith('x')
+  && !handleParts(key) && !crosscapHypWorld(key) && !!bookWorld(key)
+);
+
+export function buildUnfoldCrosscapMix(key, opts = {}) {
+  return canUnfoldCrosscapMix(key) ? buildUnfoldBook(key, opts) : null;
+}
 
 function makeWorld(key, orders, o2) {
   const kk = orders.length;

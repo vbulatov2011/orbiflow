@@ -2,6 +2,7 @@
 // The surfaces of the sphere come through the same doors (unfold-sph.js: a scene whose scene.hyp.own holds its own pattern).
 
 import { axesOf, defFor, defForMirrors, defForRims, buildOrbifold } from './vendor/folding/hyperbolic/orbifolds.js';
+import { tangentialPolygon, polygonVertices } from './vendor/folding/hyperbolic/kaleido.js';
 import { buildDomain, tilePoints } from './vendor/folding/hyperbolic/domain.js';
 import { buildMesh } from './vendor/folding/hyperbolic/mesh.js';
 import { createFold } from './vendor/folding/hyperbolic/fold.js';
@@ -18,7 +19,7 @@ import { mouthCorners, ontoRims } from './unfold-cell.js';
 import { tubeRims } from './rim.js';
 import { canUnfoldSph, buildUnfoldSph } from './unfold-sph.js';
 import { canUnfoldOpen, buildUnfoldOpen } from './unfold-open.js';
-import { crosscapHypUnfoldKey, canUnfoldCrosscapHyp, buildUnfoldCrosscapHyp } from './unfold-crosscap-hyp.js';
+import { crosscapHypUnfoldKey, canUnfoldCrosscapHyp, buildUnfoldCrosscapHyp, crosscapMixUnfoldKey, canUnfoldCrosscapMix, buildUnfoldCrosscapMix } from './unfold-crosscap-hyp.js';
 
 export { PRINT_SIZE, FUNNEL_FADE };
 
@@ -70,17 +71,60 @@ function walkOnTube({ cones, mirrors, funnels, halves }) {
   return best && best.walk;
 }
 const defs = new Map();
+const hypAngles = (orders) => orders.length >= 3 && orders.reduce((s, m) => s + 1 / m, 0) < orders.length - 2 - 1e-9;
+const maxCornerDist = (orders) => {
+  const N = tangentialPolygon(orders).normals;
+  if (!orders.includes(Infinity)) return Math.max(...polygonVertices(N).map((v) => Math.acosh(Math.max(1, v[2]))));
+  let far = 0;
+  for (let i = 0; i < N.length; i++) if (orders[i] !== Infinity) far = Math.max(far, Math.acosh(Math.max(1, polygonVertices(N)[i][2])));
+  return far;
+};
 function defOf(key) {
   if (defs.has(key)) return defs.get(key);
   const parts = partsOf(key);
   let def = null;
-  try { const all = parts && { ...parts, walk: walkOnTube(parts) }; def = !parts ? null : parts.funnels || parts.halves ? defForRims(all) : parts.mirrors.length > 1 ? defForMirrors(all) : defFor(parts); } catch { def = null; }
+  try {
+    const all = parts && { ...parts, walk: walkOnTube(parts) };
+    def = !parts ? null : parts.funnels || parts.halves ? defForRims(all) : parts.mirrors.length > 1 ? defForMirrors(all) : defFor(parts);
+    if (!def && parts && parts.halves > 0 && parts.mirrors.length === 1 && !parts.cones.length && !parts.funnels) {
+      const cs = parts.mirrors[0];
+      if (cs.every((m) => m === Infinity || (Number.isInteger(m) && m >= 2 && m <= 99))) {
+        const orders = cs.slice(), open = cs.map(() => false);
+        for (let i = 0; i < parts.halves; i++) { orders.push(2, 2); open.push(false, true); }
+        if (hypAngles(orders) && maxCornerDist(orders) <= 2.6) {
+          def = {
+            id: key.slice(2),
+            label: key.slice(2).replace(/\*/g, '∗').replace(/i/g, '∞'),
+            surface: 'disk', shape: 'polygon',
+            topology: `a punched sphere; its rim is a mirror with corners and ${parts.halves} half funnels`,
+            polygon: () => ({ ...tangentialPolygon(orders), open }),
+            glued: orders.map(() => 0), open, turn: 0,
+            presets: [{ name: 'Seams', at: 'centre' }],
+          };
+        }
+      }
+    }
+    if (!def && parts && !parts.mirrors.length && !parts.funnels && !parts.halves && parts.cones.length >= 4) {
+      const orders = parts.cones;
+      if (orders.every((m) => m === Infinity || (Number.isInteger(m) && m >= 2 && m <= 99)) && hypAngles(orders) && maxCornerDist(orders) <= 2.65) {
+        def = {
+          id: key.slice(2),
+          label: key.slice(2).replace(/i/g, '∞'),
+          surface: 'sphere', shape: 'pillow',
+          topology: `a sphere with ${orders.length} cone points`,
+          polygon: () => tangentialPolygon(orders),
+          glued: orders.map(() => 1), turn: 0,
+          presets: [{ name: 'Envelope', at: 'centre' }],
+        };
+      }
+    }
+  } catch { def = null; }
   defs.set(key, def);
   return def;
 }
 export function hypUnfoldKey(sig) {
   if (sig && sig.handles) return handleUnfoldKey(sig);
-  if (sig && sig.cross) return crosscapHypUnfoldKey(sig);
+  if (sig && sig.cross) return crosscapHypUnfoldKey(sig) || crosscapMixUnfoldKey(sig);
   if (!sig || sig.bad || sig.trivial || sig.frieze || sig.rosette) return null;
   const whole = (list) => Array.isArray(list) && list.every((x) => x === Infinity || (Number.isInteger(x) && x >= 2));
   const orders = sig.orders || [], mirrors = sig.mirrors || [], funnels = sig.funnels | 0, halves = sig.halfFunnels | 0;
@@ -90,7 +134,7 @@ export function hypUnfoldKey(sig) {
   return defOf(key) ? key : null;
 }
 // (the surfaces of the sphere, and the flat ones that run on without end, come through the same doors)
-export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key) || canUnfoldCrosscapHyp(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
+export const canUnfoldHyp = (key) => typeof key === 'string' && ((key.charCodeAt(0) === 104 && key.charCodeAt(1) === 58 && (!!defOf(key) || canUnfoldHandle(key) || canUnfoldCrosscapHyp(key) || canUnfoldCrosscapMix(key))) || canUnfoldSph(key) || canUnfoldOpen(key));
 
 // ---- the scene -------------------------------------------------------------------------------------------------------
 export function buildUnfoldHyp(key, { chart = 'disc' } = {}) {
@@ -98,6 +142,7 @@ export function buildUnfoldHyp(key, { chart = 'disc' } = {}) {
   if (canUnfoldOpen(key)) return buildUnfoldOpen(key);
   const hypChart = chart === 'klein' ? 'klein' : 'disc';
   if (canUnfoldHandle(key)) return buildUnfoldHandle(key, { chart: hypChart });
+  if (canUnfoldCrosscapMix(key)) return buildUnfoldCrosscapMix(key, { chart: hypChart });
   if (canUnfoldCrosscapHyp(key)) {
     const sc = buildUnfoldCrosscapHyp(key);
     if (!sc) return null;

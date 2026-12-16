@@ -38,8 +38,9 @@ section('his notes of Mon 7 Dec 2026, 10:46 and 11:40: Unfold\'s key at the lowe
     // From then to Mon 14 Dec the key was there, gray, and said why (principle 6: no dead press; his ask of that day,
     // "try to find add unfolding animations to the missing categories", and the audit beside it). Since the one key
     // carries both views it brings Zip it up there, and Unfold is the gray switch at the end of the zipper's strip,
-    // which says why. A torus with a mirror: o33, which stood here, has an unfolding since Wed 9 Dec 2026)
-    const { ctx: xc, page: P } = await open(GV_PHONE, 'k=o*&tab=surface', true, true);
+    // which says why. A torus with a mirror: o33, which stood here, has an unfolding since Wed 9 Dec 2026;
+    // o∗, which stood here after it, unfolds since n-1214-131309; o∗234 has asymmetric mirror corners)
+    const { ctx: xc, page: P } = await open(GV_PHONE, 'k=o*234&tab=surface', true, true);
     await rest(P);
     const k0 = await P.evaluate(() => { const b = document.getElementById('unf-open'); return { kind: b.dataset.kind, none: b.dataset.none || '', off: b.getAttribute('aria-disabled') || '' }; });
     await P.click('#unf-open'); await P.waitForFunction(() => { const z = window.orbiflow.zip.state(); return z.open && z.drawn && !z.busy; }); await waitFrames(P, 2);

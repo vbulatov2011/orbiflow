@@ -7,6 +7,7 @@ import {
 import {
   crosscapHypParts, crosscapHypUnfoldKey, canUnfoldCrosscapHyp,
   buildUnfoldCrosscapHyp, mapUnfoldCrosscapHyp,
+  crosscapMixUnfoldKey, canUnfoldCrosscapMix, buildUnfoldCrosscapMix,
 } from '../src/unfold-crosscap-hyp.js';
 import { hypUnfoldKey, canUnfoldHyp } from '../src/unfold-hyp.js';
 import { makeModel, parseSignature, sigOf, piecesOf, cutsOf, featuresOf } from '../src/model.js';
@@ -130,5 +131,37 @@ test('23× and siblings place smoothly onto the page figure (first leg, no fade)
     assert.equal(typeof words, 'string');
     const fr = frameOverPattern(scene, pl, 1, 1);
     assert.ok(fr && Number.isFinite(fr.r) && fr.r > 0, `${raw} frameOverPattern finite`);
+  }
+});
+
+test('mixed and multi-crosscap hyperbolic surfaces (n-1214-215025 ∞f∗× and peers) unfold, tile, and morph cleanly in disc and Klein', () => {
+  const WEIRD = ['if*x', '2*x', '*2x', 'i*x', 'f*x', '2fx', '2ix', 'xxx', '2xx', '*xx', 'ffx', 'iix', '*22x', '23ix'];
+  for (const raw of WEIRD) {
+    const m = makeModel(parseSignature(raw));
+    const sig = sigOf(m);
+    const key = hypUnfoldKey(sig);
+    assert.ok(key && canUnfoldHyp(key) && canUnfoldCrosscapMix(key), `${raw} -> ${key}`);
+    assert.equal(crosscapMixUnfoldKey(sig), key);
+    assert.equal(crosscapHypUnfoldKey(sig), null, `${raw} stays distinct from 23× class`);
+    const view = { orders: m.st.orders, pieces: piecesOf(m), cuts: cutsOf(m) };
+    const fig = { pose: pose(build(view), view), feats: featuresOf(m) };
+    const isBall = fig.pose.pieces.length === 1 && !fig.pose.pieces[0].shape;
+    for (const chart of ['disc', 'klein']) {
+      const scene = chart === 'disc' ? buildUnfoldCrosscapMix(key) : buildUnfold(key, { chart });
+      assert.ok(scene, `${raw} (${chart}) builds`);
+      for (const t of [0, 0.35, 0.6, 0.85, 1]) {
+        mapUnfold(scene, t);
+        assert.equal(scene.nonFinite, 0, `${raw} (${chart}) t=${t}: finite`);
+      }
+      mapTiling(scene, 1);
+      assert.ok(scene.tiling && scene.tiling.copies.length >= 20, `${raw} (${chart}) tiling copies`);
+      const pl = placeOnFigure(scene, fig);
+      assert.ok(pl, `${raw} (${chart}) places on figure`);
+      if (isBall) assert.ok(Array.isArray(pl.sets) && pl.sets.length > 0, `${raw} (${chart}) has ball lead sets`);
+      for (const u of [0, 0.5, 1]) {
+        mapLead(scene, pl, u);
+        assert.equal(scene.nonFinite, 0, `${raw} (${chart}) lead u=${u}: finite`);
+      }
+    }
   }
 });

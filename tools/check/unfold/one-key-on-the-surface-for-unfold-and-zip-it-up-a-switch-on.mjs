@@ -151,7 +151,8 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
   await xc.close();
 
   // ---- a surface whose unfolding is not made yet: the key brings Zip it up, and the switch is gray with its reason
-  ({ ctx: xc, page: P } = await open(desk, 'k=o*&tab=surface', true, true, false, { shipped: true }));
+  // (o∗ stood here until n-1214-131309 gave handles with mirrors/cusps an unfolding; o∗234 has asymmetric mirror corners)
+  ({ ctx: xc, page: P } = await open(desk, 'k=o*234&tab=surface', true, true, false, { shipped: true }));
   await rest(P);
   await P.evaluate(() => window.orbiflow.setDecompose(false)); await waitFrames(P, 4);
   const g0 = await keys(P);
@@ -166,7 +167,7 @@ section('his notes of Mon 14 Dec 2026, 10:00 and 15:12 ("it should be merged int
   await P.mouse.click(sw.x + sw.w / 2, sw.y + sw.h / 2); await P.waitForTimeout(350);
   const g2 = await keys(P), note = await P.evaluate(() => { const n = document.getElementById('key-note'); return n ? { text: n.textContent, lit: n.dataset.on } : null; }), heard = await P.evaluate(() => window.__gkGot.slice());
   ok(!g0.guest.can.unf && g0.guest.can.zip && !!g0.guest.why.unf && g0.kind === 'zip' && g0.pics === 'zip' && g0.keyG.none === '0' && g0.guest.kind === 'unf' && up8 && g1.z.open,
-    'o∗ has no unfolding yet and can be zipped: its key is no gray key, it shows the zipper and brings Zip it up, and his choice stays Unfold',
+    'o∗234 has no unfolding yet and can be zipped: its key is no gray key, it shows the zipper and brings Zip it up, and his choice stays Unfold',
     `(the key shows ${g0.pics}, gray ${g0.keyG.none === '1'}; Zip it up up ${g1.z.open}; his choice ${g0.guest.kind}; why no Unfold: "${g0.guest.why.unf}")`);
   ok(!!g1.zsw && g1.zswG.none === '1' && g1.zswG.off === 'true' && g1.zswG.why === g0.guest.why.unf && g1.zswG.title === g0.guest.why.unf && g2.z.open && !g2.u.open && g2.guest.kind === 'unf' && !!note && note.text === g0.guest.why.unf && note.lit === '1' && heard.length === 1 && heard[0] === 'zip-kind:unavailable',
     'the switch to Unfold is on Zip it up\'s strip, gray; a press on it changes nothing, says why in a few words beside the key, and is one dead press to the telemetry with its reason',

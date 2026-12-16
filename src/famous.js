@@ -454,7 +454,7 @@ export const BOARDS = {
     { id: 'pillow3', sign: 'pillow', says: 'Four cones of order 3 on a sphere', lines: [['3333']], at: 'bottom' },
     { id: 'quads', sign: 'quad', says: 'Quadrilaterals and four-cone pillows', lines: [['star-2223', 'star-2225', 'star-2233'], ['2223', '2225', '2233']] },
     { id: 'polygons', sign: 'poly6', says: 'Polygons with five or six right angles', lines: [['star-22222', 'star-222222'], ['22222', '222222']] },
-    { id: 'coned', sign: 'toruscone', says: 'A handle with cone points', lines: [['o2', 'o22', 'o33']], at: 'bottom' },
+    { id: 'coned', sign: 'toruscone', says: 'A handle with mirrors or cone points', lines: [['o-star-star', null, null], ['o2', 'o22', 'o33']] },
     { id: 'crossed', sign: 'crosscap', says: 'Mirrors and crosscaps', lines: [['star-22-star', '23-star'], ['23x', 'xxx']] },
   ],
 };

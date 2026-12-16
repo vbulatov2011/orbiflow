@@ -1451,6 +1451,52 @@
           "u": "https://en.wikipedia.org/wiki/Orbifold"
         }
       ]
+    },
+    "o-star-star": {
+      "name": "Twice-punched torus",
+      "hook": "Conway’s name for a torus with two smooth mirror walls cut into it, one of the compact surfaces in the moduli showcase.",
+      "family": "kind-mirror",
+      "events": [],
+      "links": [
+        {
+          "field": "topology",
+          "head": "A handle with two open rims",
+          "text": "Start with a torus and cut two holes out of it, leaving both rims as smooth mirror walls. Two copies sewn along both walls close into a two-handled surface."
+        },
+        {
+          "field": "craft",
+          "head": "Opening the handle into a tile",
+          "text": "Slicing along the handle’s loop and across the two rims flattens the surface into an eight-sided tile whose opposite sides pair back into the torus."
+        }
+      ],
+      "kin": [
+        {
+          "id": "oo",
+          "why": "two of them sewn along both walls"
+        },
+        {
+          "id": "off",
+          "why": "two funnels in place of the mirrors"
+        },
+        {
+          "id": "oii",
+          "why": "two cusps in place of the mirrors"
+        },
+        {
+          "id": "star-22-star",
+          "why": "the annular mirror band beside it"
+        }
+      ],
+      "sources": [
+        {
+          "t": "Orbifold notation (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Orbifold_notation"
+        },
+        {
+          "t": "Euler characteristic (Wikipedia)",
+          "u": "https://en.wikipedia.org/wiki/Euler_characteristic"
+        }
+      ]
     }
   },
   "people": {
