@@ -1,3 +1,19 @@
+import { regionReadings } from '../../../src/region-ppt.js';
+import { patternPane } from './surface-view.mjs';
+
+// Context for an existing reading only. Each region can reach its
+// peak in a different frame. Never infer a blur from the spacings.
+export function describeDyeRegions(e) {
+  if (!patternPane(e) || !['jets', 'fluid'].includes(e.print)) return '';
+  const values = regionReadings(e);
+  if (!values) return '';
+  const list = r => Object.entries(r).map(([name, n]) => name + ' ' + Number(n.toPrecision(3))).join(', ');
+  const parts = [];
+  if (values.regionPpt) parts.push('last sample ' + list(values.regionPpt));
+  if (values.peakRegionPpt) parts.push('independent peaks ' + list(values.peakRegionPpt));
+  return 'projected dye in backing px/texel · ' + parts.join(' · ');
+}
+
 // The bar describes the picture at flush. Only a retained detector event
 // tells us what the spatial probe measured when the warning fired.
 const percent = n => Math.round(n * 1000) / 10 + '%';

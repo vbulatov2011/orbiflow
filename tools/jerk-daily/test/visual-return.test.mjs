@@ -240,3 +240,16 @@ test('general artifacts use strong image alerts from a matching visit without tu
   assert.equal(seam.label, 'seam or stray-ink detector');
   assert.equal(seam.episodeId, null);
 });
+
+test('regional dye samples survive two reads but cannot decide a blur report', () => {
+  const data = { ...original, chart: 'disc', visiblePanes: 'pattern', fidGrade: 'sharp', fidelity: {
+    regionPpt: { center: 1.001, top: .662, bottom: .416, left: 'oops', right: 0, unknown: 9 },
+    peakRegionPpt: { center: 2.376, bottom: Infinity },
+  } };
+  const e = slim(slim(data, config), config);
+  assert.deepEqual(e.regionPpt, { center: 1.001, top: .662, bottom: .416 });
+  assert.deepEqual(e.peakRegionPpt, { center: 2.376 });
+  const grade = x => check(['blurry'], [{ ...e, id: 1, attended: true, frames: 120, ...x }], undefined, data);
+  assert.match(grade({}).detail, /sharp.*backing px\/texel.*top 0.662, bottom 0.416, center 1.*independent peaks center 2.38/);
+  assert.equal(grade({ fidGrade: '', fid: '' }).episodeId, null);
+});

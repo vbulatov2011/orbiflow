@@ -10,6 +10,7 @@ import { panReading } from './pan-drift.mjs';
 import { backgroundReading, groundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
+import { describeDyeRegions } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -102,6 +103,8 @@ function blurSample(e, original, hits) {
   const spacing = n => Number(n.toPrecision(3));
   if (e.dyeFootprintCssPx > 0) parts.push(`projected dye ${spacing(e.dyeFootprintCssPx)} CSS px/texel`);
   if (e.peakDyeFootprintCssPx > 0) parts.push(`episode peak ${spacing(e.peakDyeFootprintCssPx)} CSS px/texel`);
+  const regions = describeDyeRegions(e);
+  if (regions) parts.push(regions);
   return { detail: parts.join(' · ') + missingEvidence([e], VISUAL_FAMILIES.blur, 'blur'),
     signal: !!hits || grade === 'soft' || grade === 'blurry' };
 }

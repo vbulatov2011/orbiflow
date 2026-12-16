@@ -383,3 +383,16 @@ test('completed counter waits survive a caught-up canvas, separately from pendin
   assert.equal(completed(a.atExit).rows[0].id, 8);
   assert.doesNotMatch(JSON.stringify(a), /private@example/);
 });
+
+test('spatial sampling adds context only to visible blur evidence', () => {
+  const pattern = { visiblePanes: 'pattern', regionPpt: { top: 2.45, bottom: .125 },
+    peakRegionPpt: { top: 5.8 }, anom: [] };
+  const dec = report([pattern, { ...pattern, anom: ['uhp-top-blur'], chart: 'uhp' },
+    { ...pattern, fid: 'soft' }, { ...pattern, visiblePanes: 'surface', fid: 'soft' }]);
+  assert.deepEqual([dec.flagged, dec.measuredOnly], [1, 2]);
+  const rows = dec.groups.flatMap(g => g.rows);
+  assert.equal(rows.length, 3);
+  for (const id of [2, 3]) assert.match(rows.find(r => r.id === id).detail,
+    /backing px.*last sample top 2.45, bottom 0.125.*independent peaks top 5.8/);
+  assert.doesNotMatch(rows.find(r => r.id === 4).detail, /backing px/);
+});

@@ -7,7 +7,7 @@ import { fringeReading, handleAlert, matchingPops, tabReading, visibleReading, V
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
-import { describeImageAlert } from './image-alerts.mjs';
+import { describeDyeRegions, describeImageAlert } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
@@ -193,8 +193,16 @@ function signals(e) {
     if (Number.isFinite(e.ghost) && e.ghost >= 0.4 && e.ghost <= 2)
       add('Ghosting risk', 'peak score ' + e.ghost, 'severe-ghosting', 'moderate-ghosting');
     const grade = ['blurry', 'soft'].find(g => e.fid === g || e.fidGrade === g);
-    if (grade) add('Reduced sharpness', e.fidGrade === grade ? 'final grade ' + grade : 'worst grade ' + grade,
-      'center-pixelated', 'uhp-top-blur');
+    const blurKinds = ['center-pixelated', 'uhp-top-blur'];
+    const hasProbe = blurKinds.some(k => kinds.has(k));
+    if (grade || hasProbe) {
+      const regions = describeDyeRegions(e);
+      if (hasProbe) for (const k of blurKinds) detailOf(k, regions);
+      if (grade) {
+        const label = e.fidGrade === grade ? 'final grade ' + grade : 'worst grade ' + grade;
+        add('Reduced sharpness', !hasProbe && regions ? label + ' · ' + regions : label, ...blurKinds);
+      }
+    }
   }
   return { kinds, readings, details };
 }

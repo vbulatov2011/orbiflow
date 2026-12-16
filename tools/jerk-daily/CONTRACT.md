@@ -152,7 +152,11 @@ annotated.
 - `fidGrade` holds the measured grade at flush. When the export marks the grade unreported,
   both it and the worst grade `fid` stay empty. Optional `dyeFootprintCssPx` and
   `peakDyeFootprintCssPx` record the current and peak projected dye spacing in CSS pixels
-  per texel. Neither samples the actual detail in the fluid.
+  per texel. The optional `regionPpt` and `peakRegionPpt` maps use backing pixels per
+  dye texel in the top, bottom, center, left and right of the picture. Only sampled
+  regions have values. The first map describes the last draw. Peaks can come from
+  different instants and scales. These are context for a Pattern sharpness warning
+  or a matched return. Grid spacing alone cannot establish a visual defect.
 - `verySlowF` keeps the measured very slow frame count, including zero. Missing readings stay
   null. The shared `hasLongDrawGap(ep)` in `lib/interaction.mjs` needs a drawing episode and
   a positive count. Only when the count is missing can a positive slow-frame count and a worst
