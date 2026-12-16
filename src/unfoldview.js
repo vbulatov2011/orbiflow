@@ -4,7 +4,7 @@ import { createRenderer, __test as R3 } from './vendor/zipper/render3d.js';
 import { journeyLayout, journeyStops } from './vendor/folding/journey.js';
 import { createTimeline } from './vendor/folding/timeline.js';
 import { wheelSlide, railTrack } from './wheel-slide.js';
-import { requestFrame, cancelFrame } from './ahead.js';
+import { requestBeat, requestFrame, cancelFrame } from './ahead.js';
 import { pictureDue } from './loop.js';
 import { createHelp, fade, placeGuestMarks } from './guesthelp.js';
 import { defineFlag, flag } from './flags.js';
@@ -53,6 +53,28 @@ export function routeToPattern(lay, j, through = true, cut = true) {
   return pts;
 }
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
+// Scrubbing draws synchronously. A stationary thumb can stay down indefinitely.
+// Require actual unused display callbacks, never a timeout: a stalled frame
+// must still count when the browser finally delivers the next input.
+export function scrubRest(onRest, beat = requestBeat, cancel = cancelFrame) {
+  let pending = null, last = 0, quiet = 0;
+  function observe(t) {
+    pending = null;
+    if (t > last) { last = t; quiet++; }
+    if (quiet >= 3) onRest();
+    else pending = beat(observe);
+  }
+  return {
+    drawn(at) {
+      last = at; quiet = 0;
+      if (pending === null) pending = beat(observe);
+    },
+    clear() {
+      if (pending !== null) cancel(pending);
+      pending = null;
+    },
+  };
+}
 const HAND_WHEEL_MS = 150;           // a wheel turned over the Surface no longer ago than this is a hand on the picture
 const SHUT_MS = 220;
 const RN = { fovY: R3.FOV_Y, margin: R3.FIT_MARGIN, zoomMin: R3.ZOOM_MIN, zoomMax: R3.ZOOM_MAX };
@@ -309,10 +331,15 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     draw();
     syncTransport();
   }
-  let scrubIdleTimer = 0;
-  function clearScrubIdle() {
-    if (scrubIdleTimer) { clearTimeout(scrubIdleTimer); scrubIdleTimer = 0; }
+  function finishFrames() {
+    if (!wasPlaying) return;
+    wasPlaying = false;
+    // The stage shares the surface streak and will end it after its own coast.
+    if (onIdle && !host.stageBusy?.()) onIdle();
   }
+  const scrub = scrubRest(() => {
+    if (open && !timeline.isPlaying()) finishFrames();
+  });
   function onJourney(j) {
     const playing = timeline.isPlaying();
     const tStart = inFrame ? frameT : (typeof performance !== 'undefined' ? performance.now() : Date.now());
@@ -320,25 +347,19 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     // The live stage already reports its actual draws, including stills.
     if (scene.printed) return;
     if (playing) {
-      clearScrubIdle();
+      scrub.clear();
       wasPlaying = true;
       if (onFrame && inFrame) onFrame(frameT);
     } else if (open && onFrame) {
       // Unfold scrub frames also draw heavy WebGL geometry synchronously; feed syncMon/latencyMeter/syncProbe.
       wasPlaying = true;
       onFrame(tStart);
-      clearScrubIdle();
-      scrubIdleTimer = setTimeout(() => {
-        scrubIdleTimer = 0;
-        if (!timeline || !timeline.isPlaying()) {
-          if (wasPlaying) { wasPlaying = false; if (onIdle) onIdle(); }
-        }
-      }, 250);
+      scrub.drawn(tStart);
     }
   }
   function rest() {
-    clearScrubIdle();
-    if (wasPlaying) { wasPlaying = false; if (onIdle) onIdle(); }
+    scrub.clear();
+    finishFrames();
     say();
     onChange();
   }
@@ -350,6 +371,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     timeline.setDuration(Math.max(0.2, segmentSeconds(lay, j, target, gather)) / Math.abs(target - j));
     leg = target;
     plays++;
+    scrub.clear();
     timeline.play(target);
     return true;
   }
@@ -608,7 +630,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     },
     close({ focus = true, now = false } = {}) {
       if (!open) return;
-      clearScrubIdle();
+      scrub.clear();
       cancelHold();
       if (timeline.isPlaying()) pausePlay();
       route = []; going = null; leg = null;

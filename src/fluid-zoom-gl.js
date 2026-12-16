@@ -489,7 +489,8 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
     targetDbl.swap();
   }
 
-  const baseMethods = methods(rt, () => { span = 0; });
+  let suppressedByMotion = false;
+  const baseMethods = methods(rt, () => { span = 0; suppressedByMotion = false; });
   return {
     ...baseMethods,
     isSplatReady: splats.ready,
@@ -565,9 +566,14 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
       return didAny;
     },
 
-    syncWindow(domain, { camX, camY, wantSpan, zoom = 1, dt = 0, parentVelTex, parentDyeTex, parentDyeRes, simTime = 0, forceFadeOut = false }) {
-      if (!domain || domain.kind !== 'E') { baseMethods.invalidate(); return false; }
-      if (!rt.pollReady()) { st.active = false; st.blendAlpha = 0; st.targetBlend = 0; return false; }
+    syncWindow(domain, { camX, camY, wantSpan, zoom = 1, dt = 0, parentVelTex, parentDyeTex, parentDyeRes, simTime = 0, forceFadeOut = false, suppress = false }) {
+      if (!domain || domain.kind !== 'E') { suppressedByMotion = false; baseMethods.invalidate(); return false; }
+      if (!rt.pollReady()) { suppressedByMotion = false; st.active = false; st.blendAlpha = 0; st.targetBlend = 0; return false; }
+      if (suppress && st.valid && st.domainKey === domain.key && st.active && !forceFadeOut) {
+        suppressedByMotion = true;
+        return true;
+      }
+      suppressedByMotion = false;
       const parentDyeDx = Math.max(Math.hypot(domain.e1[0], domain.e1[1]), Math.hypot(domain.e2[0], domain.e2[1])) / Math.max(64, parentDyeRes);
       const sameDomain = st.valid && st.domainKey === domain.key;
       const snapped = snapZoomWindow(camX, camY, wantSpan, SIM_RES, sameDomain ? span : 0);
@@ -618,7 +624,7 @@ export function createFluidZoomGL(gl, { velFmt, dyeFmt, scalarFmt, dev: devGiven
       viscosity = undefined, parentVelTex, parentDyeTex, parentDyeRes = 1024,
       dyeAdvect = 'maccormack', pressureIters = undefined,
     }) {
-      if (!rt.isReady() || !st.active || !st.valid || !(span > 0)) return false;
+      if (!rt.isReady() || !st.active || !st.valid || !(span > 0) || suppressedByMotion) return false;
       const ps = prepareZoomStep(st, {
         dt, clampDt: false, velFade, dyeFade, curlStrength, viscosity,
         simRes: SIM_RES, blendTau: BLEND_TAU, detailTau: DETAIL_TAU, targetThreshold: 0.001,

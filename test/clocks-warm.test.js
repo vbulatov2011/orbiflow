@@ -6,7 +6,8 @@ import { warmClockMesh, CLOCK_DOT_BATCH } from '../src/clocks-mesh-gl.js';
 import { createSphereDrawer, drawSphereDiscRim } from '../src/sphere-draw.js';
 import { createSpherePainter } from '../src/disc-paint-sphere.js';
 import { makeModel } from '../src/model.js';
-import { baseFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
+import { baseFluidDomain, picToDomMatrix, tcPlanOn, tcSigOf } from '../src/fluid-domain.js';
+import { tcClear, tcParse, tcSet } from '../src/tc-store.js';
 import { CHARTS, chartGeom, project, unproject } from '../src/chart.js';
 import { sphereChartGeom } from '../src/sphere-chart.js';
 import { sceneSphere } from '../src/sphere.js';
@@ -40,7 +41,7 @@ function graphics() {
   return gl;
 }
 
-function setup(t, sig, chart, profile = 'ipad-safari') {
+function setup(t, sig, chart, profile = 'ipad-safari', assignment = null) {
   const { viewport, dpr } = pick(profile)[0];
   // The phone's pattern pane is square. Even its full available width is under 1 MP.
   const W = viewport.width, H = profile === 'pixel-9' ? W : viewport.height;
@@ -97,14 +98,29 @@ function setup(t, sig, chart, profile = 'ipad-safari') {
     toScreen: p => m.kind === 'H' ? project(G, p) : [W/2 + 100*p[0], H/2 - 100*p[1]],
     toPoint: (x, y) => m.kind === 'H' ? unproject(G, x, y) : null,
   };
+  if (assignment) {
+    tcSet({ ...tcParse(assignment), sig: tcSigOf(m) });
+    t.after(() => tcClear());
+  }
   const view = createClocksView({
-    canvas, getModel: () => m, getBase: () => base, getPlan: () => null, getDisc: () => disc,
+    canvas, getModel: () => m, getBase: () => base, getPlan: assignment ? tcPlanOn : () => null, getDisc: () => disc,
+    rawToPiece: () => picToDomMatrix(m, base).M,
     foldedToPiece: () => picToDomMatrix(m, base).M,
   });
   view.setOn(true);
   const sync = opts => view.sync({ kind: m.kind, chart, sphereChart: chart, marks: false, rest: true, ...opts });
   return { gl, sphere, ctx, lenses, disc, sg, ready, prepareMeshTarget, view, sync, run, width, height };
 }
+
+test('∗2223 warms the combined dot batch across time and colour classes', t => {
+  const { gl, sync, run, view } = setup(t, '*2223', 'disc', 'laptop', 'g1_p4.1032.0213.2310_t2.1.1.1');
+  sync({ marks: true, orders: [2, 2, 2, 3] });
+  const sharp = view.state();
+  assert.ok(sharp.index > 1 && sharp.dots >= CLOCK_DOT_BATCH, JSON.stringify([sharp.index, sharp.dots]));
+  run(); run();
+  assert.equal(gl.calls.draws, 2);
+  assert.deepEqual(view.state(), sharp);
+});
 
 for (const chart of [...CHARTS, 'plane']) {
   test(`Clocks ${chart} prepares the first drag offscreen without changing the sharp frame`, t => {
@@ -128,8 +144,10 @@ for (const chart of [...CHARTS, 'plane']) {
 for (const chart of CHARTS) {
   test(`Clocks ${chart} also prepares the shutter beneath labels`, t => {
     const { gl, sync, run, view } = setup(t, '222x', chart);
-    sync({ names: ['A'], marks: true }); run(); run();
+    sync({ names: ['A'], marks: true, orders: [2, 12] }); run(); run();
     assert.equal(gl.calls.draws, 0);
+    sync({ names: ['A'], marks: true, orders: [2, 2, 2, 3] }); run(); run();
+    assert.equal(gl.calls.draws, view.state().dots >= CLOCK_DOT_BATCH ? 2 : 1);
     sync({ names: ['A'] }); run(); run();
     assert.equal(gl.calls.draws, view.state().dots >= CLOCK_DOT_BATCH ? 2 : 1);
   });

@@ -1060,9 +1060,10 @@ void main() {` + rimSetupH(true, true) + `
 
 // Keep the radius decision outside the hot pan loop. Both paths use the
 // same inverse camera move, visibility weights and linear-light average.
-const discFlowTap = `vec2 wj = mobiusApplyH(uTapsMat[j], w);
+const discFlowPosition = `vec2 wj = mobiusApplyH(uTapsMat[j], w);
       vec2 pj = uChart == 2 ? ((2.0 * wj) / (1.0 + dot(wj, wj))) : wj;
-      vec2 posj = uRect.xy + pj * uRect.z;
+      vec2 posj = uRect.xy + pj * uRect.z;`;
+const discFlowTap = `${discFlowPosition}
       float weight = cropped ? visibleTap(posj, prev, j, vec2(0.0)) : 1.0;
       if (uShaped > 0.5) weight *= uTapW[j];
       prev = posj;
@@ -1085,6 +1086,8 @@ uniform float uDstLinear;
 uniform int uChart;      // 0: Disc, 1: UHP, 2: Klein, 4: Band
 uniform vec4 uRect;      // (cx, H - cy, Rpx, log radius change) in Y-up CSS px
 uniform vec2 uRadiusStep; // First projected scale and factor per tap in this pass
+uniform int uBandPairs;
+uniform vec2 uBandReads[4]; // signed texel offset, fraction of the exposure
 uniform vec4 uUhp;       // (H - y0, S, cosA, sinA) in Y-up CSS px
 uniform vec2 uCssSize;   // (W, H) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -1142,6 +1145,15 @@ void main() {
       o = uApplyRim > 0.5 ? res * rimCov : res;
       return;
     }
+    if (uBandPairs > 0 && min(uv0.x, 1.0 - uv0.x) > 8.0 * uDstInv.x) {
+      for (int j = 0; j < 4; j++) {
+        if (j >= uBandPairs) break;
+        vec2 tap = uBandReads[j];
+        acc += tap.y * sampleLin(uv0Src + vec2(tap.x / srcSz.x, 0.0));
+      }
+      o = encodeOut(acc) * rimCov;
+      return;
+    }
     vec2 w0 = exp(z.x) * vec2(-sin(z.y), cos(z.y));
     float sum = 0.0;
     for (int j = 0; j < 24; j++) {
@@ -1155,6 +1167,7 @@ void main() {
         posj = uRect.xy + vec2(0.5 * log(max(1e-20, dot(wj, wj))), atan(-wj.x, wj.y)) * uUhp.y;
       }
       float weight = visibleTap(posj, prev, j, vec2(0.0));
+      if (uShaped > 0.5) weight *= uTapW[j];
       prev = posj;
       if (weight > 0.0) {
         acc += weight * sampleLin(clamp((clamp(posj, vec2(0.0), uCssSize) * invCss) * srcScale, halfSrcPx, uvSrcMax));
@@ -1201,9 +1214,21 @@ void main() {
   bool cropped = uRect.z > min(inset.x, inset.y);
   if (uRect.w == 0.0) {
     vec2 w = uChart == 2 ? (q / (1.0 + sqrt(max(0.0, 1.0 - r2)))) : q;
-    for (int j = 0; j < 24; j++) {
-      if (j >= uTaps) break;
-      ${discFlowTap}
+    // With a complete disc and hardware linear filtering, all moments
+    // contribute. Leave visibility and colour conversion out of this loop.
+    if (!cropped && uSrcLinear > 0.5 && uSrcFlipY <= 0.5) {
+      for (int j = 0; j < 24; j++) {
+        if (j >= uTaps) break;
+        ${discFlowPosition}
+        float weight = uShaped > 0.5 ? uTapW[j] : 1.0;
+        acc += weight * texture(uSrc, clamp((posj * invCss) * srcScale, halfSrcPx, uvSrcMax));
+        wSum += weight;
+      }
+    } else {
+      for (int j = 0; j < 24; j++) {
+        if (j >= uTaps) break;
+        ${discFlowTap}
+      }
     }
   } else {
     float gain = uRadiusStep.x;

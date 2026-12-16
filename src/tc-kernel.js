@@ -20,11 +20,15 @@ import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite
 
 /** Default bound on the number of copies of the surface's piece in the fluid's. */
 export const TC_MAX_INDEX = 24;
-// A wallpaper kernel is another torus. Its lattice can take a whole orbit
-// up to the jet budget, e.g. the six permutations of three colours at
-// six times. Above that even one nozzle would lose some of its copies.
+// Bound the index of a wallpaper kernel, e.g. six permutations at six times.
+// jets.js budgets each cone and corner separately within an admitted kernel.
 export const TC_MAX_JETS = 36;
+// A compact hyperbolic piece can carry all 24 permutations of four
+// colours at two independent times. The constructed piece still has
+// to close and fit both the fluid grid and the wall table.
+const COMPACT_H_MAX_INDEX = 48;
 export function tcFluidLimit(base) {
+  if (base.kind === 'H' && !base.hasFunnel && !base.allCusps?.length) return COMPACT_H_MAX_INDEX;
   return base.kind === 'E' && !base.frieze && !base.rosette ? TC_MAX_JETS : TC_MAX_INDEX;
 }
 // Clocks count copies without simulating the fluid on each one. Allow
@@ -664,9 +668,14 @@ function planOf(base, sig, link, clocks) {
   if (!ok) { ok = tcCheck(base, a.set, images, m); checked.set(ck, ok); if (checked.size > 200) checked.delete(checked.keys().next().value); }
   if (!ok.ok) return fail('These offsets do not fit the group: ' + ok.bad + '.');
   const limit = clocks ? CLOCK_MAX_INDEX : tcFluidLimit(base);
-  const Q = imageOf(images, m, limit);
+  // Count only up to the existing Clocks bound even on an untrusted link.
+  // This lets the card distinguish the requested count from the renderer limit.
+  const Q = imageOf(images, m, CLOCK_MAX_INDEX);
   if (!Q && clocks) return fail('More than ' + CLOCK_MAX_INDEX + ' different copies for the Clocks.');
-  if (!Q) return fail('Too many different copies (more than ' + limit + ') for the fluid to keep.');
+  if (!Q || Q.list.length > limit) {
+    const count = Q ? Q.list.length : 'over ' + CLOCK_MAX_INDEX;
+    return fail('Too many different copies for Jets (' + count + ' needed). This surface allows no more than ' + limit + '. Try fewer colors or time steps.');
+  }
   const N = Q.list.length, mulTab = new Int16Array(N * N), invTab = new Int16Array(N);
   for (let x = 0; x < N; x++) {
     invTab[x] = Q.index.get(valKey(valInv(Q.list[x], m)));

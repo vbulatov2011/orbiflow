@@ -1,4 +1,5 @@
 import { section, ok, open, inkTo, rest } from '../harness.mjs';
+import { contextOf, pick } from '../../lib/devices.mjs';
 
 // ---- his note of Sat 5 Dec 2026, 16:45: "When I use two fingers to navigate in the drawing mode in JETS, it should
 // behave identical to, or the inertia should be identical to using one finger in regular mode ... if I use two
@@ -10,7 +11,7 @@ import { section, ok, open, inkTo, rest } from '../harness.mjs';
 section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they slide leave the picture running on, as one finger does (a zoom that was let go stayed, until his note of Sun 6 Dec, 16:09)', async () => {
   const TAU = 500, END = 0.02, V = 0.54;                                  // (pattern-gestures.js: RUN_TAU, RUN_END; the hand's speed here, px a ms)
   const errors = [];
-  const pad = { viewport: { width: 1194, height: 760 }, deviceScaleFactor: 1, hasTouch: true, colorScheme: 'dark' };
+  const pad = contextOf(pick('ipad-chrome')[0], { colorScheme: 'dark' });
   /**
    * In the page: the fingers ({ id, x, y, vx, vy }: px from the middle of the picture, px a ms) come down, move for
    * o.ms (200) in real time, stand still for o.rest, and lift, the last first, o.gap ms apart (o.on: the finger that
@@ -22,7 +23,10 @@ section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they s
    * the zoom as the fingers left it (their last move may not be in it yet: a frame's worth short).
    */
   const hand = (pg, fingers, o = {}) => pg.evaluate(async ([fingers, o]) => {
-    const c = document.getElementById('c2'), r = c.getBoundingClientRect(), cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    // The scale and the stationary pinch anchor below are the picture's
+    // origin. With a sidebar, the middle of the canvas is away from it.
+    const r = document.getElementById('c2').getBoundingClientRect(), pv = window.orbiflow.paintView();
+    const cx = r.left + pv.cx, cy = r.top + pv.cy;
     const el = document.elementFromPoint(cx, cy), fr = () => new Promise((res) => requestAnimationFrame(() => res(0))), wait = (ms) => new Promise((res) => setTimeout(res, ms));
     const ev = (type, f, q) => el.dispatchEvent(new PointerEvent(type, { pointerId: f.id, pointerType: 'touch', isPrimary: f.id === fingers[0].id, clientX: cx + q[0], clientY: cy + q[1], bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1 }));
     const at = (f, t) => [f.x + (f.vx || 0) * t, f.y + (f.vy || 0) * t];
@@ -178,7 +182,10 @@ section('his note of Sat 5 Dec 2026, 16:45: two fingers that let go while they s
   {
     const { ctx, page: R } = await opened('k=3333&print=jets', { ...pad, isMobile: true });
     await inkTo(R, 'draw');
-    const box = await R.locator('#c2').boundingBox(), cx = box.x + box.width / 2, cy = box.y + box.height / 2;
+    const { cx, cy } = await R.evaluate(() => {
+      const r = document.getElementById('c2').getBoundingClientRect(), pv = window.orbiflow.paintView();
+      return { cx: r.left + pv.cx, cy: r.top + pv.cy };
+    });
     const cdp = await R.context().newCDPSession(R);
     const both = (dx) => [{ x: cx - 60 + dx, y: cy + 10, id: 1 }, { x: cx + 60 + dx, y: cy - 10, id: 2 }];
     const before = await R.evaluate(() => ({ trip: window.orbiflow.trip(), scale: window.orbiflow.paintView().originScale, ink: window.orbiflow.disc.painted() }));

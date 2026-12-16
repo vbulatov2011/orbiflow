@@ -546,3 +546,28 @@ test('one scale: the fluid hands the choice to its window, and a tuning that doe
     env.restore();
   }
 });
+
+test('createFluidZoomGL suppress holds window steady during fast Riemann motion and resumes at rest', () => {
+  const env = createMockWebGL2();
+  try {
+    const fmt = { internal: env.gl.RGBA16F, format: env.gl.RGBA, type: env.gl.HALF_FLOAT, filter: env.gl.LINEAR };
+    const zg = createFluidZoomGL(env.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const d632 = buildFluidDomain(makeModel(parseSignature('632')));
+    const vel = { attach: (u) => u, w: 256, h: 256 }, dye = { attach: (u) => u, w: 1024, h: 1024 };
+    assert.equal(zg.syncWindow(d632, { camX: -5.5, camY: -12.5, wantSpan: 2.5, zoom: 1.8, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }), true);
+    const rect0 = zg.rect();
+
+    env.events.drawsByTag.clear();
+    assert.equal(zg.syncWindow(d632, { camX: -8.0, camY: -10.0, wantSpan: 2.5, zoom: 1.8, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, suppress: true }), true);
+    assert.deepEqual(zg.rect(), rect0, 'suppressed syncWindow holds window origin steady');
+    assert.equal(env.events.drawsByTag.get('ZOOM_SHIFT_INIT_FS') || 0, 0, 'suppressed syncWindow skips shiftInit');
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }), false, 'suppressed step skips child PDE');
+
+    assert.equal(zg.syncWindow(d632, { camX: -8.0, camY: -10.0, wantSpan: 2.5, zoom: 1.8, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024, suppress: false }), true);
+    assert.ok(Math.hypot(zg.rect().originX - rect0.originX, zg.rect().originY - rect0.originY) > 1.0, 'unsuppressed syncWindow recenters');
+    assert.equal(zg.step({ dt: 1 / 60, parentVelTex: vel, parentDyeTex: dye, parentDyeRes: 1024 }), true, 'unsuppressed step resumes PDE');
+    zg.dispose();
+  } finally {
+    env.restore();
+  }
+});

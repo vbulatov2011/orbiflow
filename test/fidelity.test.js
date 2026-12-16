@@ -393,6 +393,33 @@ test('attachGL handles missing WebGL2 / PBO gracefully and disposes cleanly', ()
   assert.equal(gl.stats.buffersDeleted, 3);
 });
 
+test('the first picture submits all meter shaders before waiting for a link', () => {
+  for (const useSpatialStats of [false, true]) {
+    const gl = createMockWebGL2(), param = gl.getProgramParameter;
+    const pipe = createFidelityGL({ useSpatialStats });
+    const waits = [];
+    let links = 0;
+    gl.linkProgram = () => { links++; };
+    gl.getProgramParameter = (p, key) => {
+      if (key === gl.LINK_STATUS) waits.push(links);
+      return param(p, key);
+    };
+    assert.equal(pipe.attachGL(gl, {}), true);
+    assert.deepEqual(waits, useSpatialStats ? [3, 3, 3] : [2, 2]);
+    pipe.disposeGL();
+    assert.equal(gl.stats.programsDeleted, links);
+  }
+});
+
+test('an allocation failure midway through meter setup releases earlier programs', () => {
+  const gl = createMockWebGL2(), create = gl.createProgram;
+  gl.createProgram = () => gl.stats.programsCreated === 1 ? null : create();
+  const pipe = createFidelityGL({ useSpatialStats: true });
+  assert.equal(pipe.attachGL(gl, {}), false);
+  assert.equal(gl.stats.programsCreated, 1);
+  assert.equal(gl.stats.programsDeleted, 1);
+});
+
 test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, refractory debounce, and causeHint', () => {
   let now = 1000;
   const t = createFidelityTracker({ nowFn: () => now });
@@ -2145,6 +2172,27 @@ test('zoom/wheel ghosting: 180ms gap reset, unblurred single-step >= 18px jump, 
   assert.doesNotMatch(afterReset.text, /\(page\)/);
   meter.clearFidelityReadbackTimer();
   meter.fidelity.dispose();
+});
+
+test('the ground sample follows the fitted disc and still sees a brightness change inside it', () => {
+  const w = 64, h = 64;
+  for (const [kind, chart] of [['H', 'disc'], ['H', 'klein'], ['E', 'riemann'], ['E', 'proj'], ['S', 'globe']]) {
+    for (const fitW of [1376, 1016]) {
+      const { discMask } = computeCameraFidelityMotion({ kind, chart, W: 1376, H: 894, fitW, Rpx: 420 });
+      assert.equal(discMask[3], fitW / (2 * 1376), chart);
+      const ground = (value, outside) => {
+        const bytes = new Uint8Array(w * h * 4);
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const d = Math.hypot((x + 0.5) * 1376 / w - fitW / 2, (y + 0.5) * 894 / h - 447);
+          const l = d < 420 ? value : outside;
+          bytes.set([l, l, l, 255], (y * w + x) * 4);
+        }
+        return analyzePixelGrid(bytes, w, h, { discMask }).bgLuma;
+      };
+      assert.equal(ground(19, 19), ground(19, 0), chart);
+      assert.ok(ground(65, 0) - ground(19, 0) > 0.17, chart);
+    }
+  }
 });
 
 test('analyzePixelGrid computes motion-invariant descriptors, flipY, discMask, anisotropy, and tightened center-seam', () => {
@@ -4208,6 +4256,22 @@ test('Ripples/waves self-animation drifts suppress steady rim/luma/thickness pop
   now += 300;
   tracker.sampleCanvasPixels(blank, w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
   assert.ok(pops.some((p) => p.kind === 'blank-pop'), 'blank frame on waves must still emit blank-pop');
+});
+
+test('a steady dye pair prepares the optional Time + Color program before the first offset', () => {
+  const gl = createMockWebGL2(), pipe = createFidelityGL({ useSpatialStats: true });
+  gl.uniform4fv = () => {};
+  assert.ok(pipe.attachGL(gl, {}));
+  const before = gl.stats.programsCreated;
+  const patch = { w: 640, h: 960, pitch: 4, receive() {} };
+  assert.ok(pipe.sampleDye({}, 640, 960, patch));
+  assert.ok(pipe.sampleDye({}, 640, 960, patch));
+  pipe.pollReadback(100);
+  assert.equal(gl.stats.programsCreated, before + 1);
+  assert.ok(pipe.sampleDye({}, 640, 960, { tcPoints: new Float32Array(256), receive() {} }));
+  assert.equal(gl.stats.programsCreated, before + 1);
+  pipe.disposeGL();
+  assert.equal(gl.stats.programsDeleted, before + 1);
 });
 
 test('Time + Color sparsely samples after link, uses two slots, and retains independent bytes', () => {

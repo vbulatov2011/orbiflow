@@ -42,7 +42,7 @@ test('expired, out-of-order, changed and hidden views cannot use the previous re
   t.reference(strips(19),r,100);
   t.reference(strips(19,15),r,10);
   assert.equal(t.ready(r,101),true);
-  for (const change of [{generation:3},{radius:402},{rx:.4},{ry:.3},{source:'scrolls'}])
+  for (const change of [{generation:3},{radius:402},{rx:.4},{ry:.3},{cx:.42},{source:'scrolls'}])
     assert.equal(t.ready({...r,...change},110),false);
   for (const at of [50,30101,NaN]) assert.equal(t.ready(r,at),false);
   for (const mask of [null, [0,0,0], [.5,.4,1], [.3,.47,.5], [NaN,.3,1]]) assert.equal(rimRegion(mask,400,1),null);
@@ -50,12 +50,12 @@ test('expired, out-of-order, changed and hidden views cannot use the previous re
 });
 
 test('both crops stay within the backing surface at fractional pixel ratios', () => {
-  for (const scale of [.5,1,1.5,2,2.25]) {
+  for (const scale of [.5,1,1.5,2,2.25]) for (const cx of [.5, 508/1376]) {
     const radius = 420.18;
-    const r = rimRegion([radius/1376,radius/894,1],radius,0,'clocks');
+    const r = rimRegion([radius/1376,radius/894,1,cx],radius,0,'clocks');
     const w = Math.round(1376*scale), h = Math.round(894*scale);
     const a = rimRects(r,w,h);
-    assert.equal(a.x*2 + a.w,w);
+    assert.ok(Math.abs(a.x + a.w/2 - cx*w) <= .5);
     assert.ok(a.y > 0 && 2*(a.y + a.h) < h);
     assert.ok(Math.abs(a.w - scale*32) <= 1 && Math.abs(a.h - scale*16) <= 1);
   }

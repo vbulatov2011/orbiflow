@@ -4,24 +4,28 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pick } from '../tools/lib/devices.mjs';
 import { decode, makeModel, shift, settle } from '../src/model.js';
-import { baseFluidDomain } from '../src/fluid-domain.js';
+import { baseFluidDomain, tcPlanOn, tcSigOf, picToPieceRaw } from '../src/fluid-domain.js';
 import { scrollToPiece } from '../src/scroll-frame.js';
 import { rot, tx, mul } from '../src/hyp.js';
 import { chartGeom, project, unproject } from '../src/chart.js';
 import { createClocksView } from '../src/clocks-view.js';
 import { buildClocks } from '../src/clocks.js';
-import { tcGroup } from '../src/tc-kernel.js';
+import { tcGroup, tcNoteStep } from '../src/tc-kernel.js';
+import { tcClear, tcParse, tcSet } from '../src/tc-store.js';
 import { apply3 } from '../src/tc-group.js';
 
 const poses = ['3_-0.8243916748_0.7416255448_-2.9318342775', '3_-1.3047539181_0.5898369554_-2.5424026897',
   '3_-0.6418010973_0.4873947547_-3.0970483717'].map(v =>
   'k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&v=' + v);
 
-function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', angle = 0, steps = 120, distance = 0.012 } = {}) {
+function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', angle = 0, steps = 120, distance = 0.012, law = '', pane = 0 } = {}) {
   const m = decode(hash), base = baseFluidDomain(m), { viewport } = pick(device)[0];
-  const { width, height } = viewport, G = chartGeom(chart, width, height, 0, zoom);
+  if (law) tcSet({ ...tcParse(law), sig: tcSigOf(m) });
+  const plan = law ? tcPlanOn(m, base) : null;
+  if (law) assert.ok(plan?.tc);
+  const { width, height } = viewport, G = chartGeom(chart, width, height, 0, zoom, width - pane);
   const disc = {
-    chart, zoom, rect: () => viewport, hypGeom: () => G, toScreen: p => project(G, p),
+    chart, zoom, rect: () => viewport, hypGeom: () => G, paintView: () => G, toScreen: p => project(G, p),
     toPoint: (x, y) => unproject(G, x, y), unitAt: p => 1 / project(G, p)[2],
   };
   const ctx = { setTransform() {}, clearRect() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {}, bezierCurveTo() {} };
@@ -29,7 +33,7 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   const events = [];
   let comparisons = 0;
   const view = createClocksView({
-    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => null,
+    canvas: { getContext: () => ctx }, getModel: () => m, getBase: () => base, getPlan: () => plan, rawToPiece: picToPieceRaw,
     getDisc: () => disc, foldedToPiece: scrollToPiece, cameraTravel: () => travel,
     cameraMark: () => { walks++; const M = travel; travel = rot(0); return { M, serial: 1 }; },
     pop: event => events.push(event),
@@ -38,7 +42,7 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   const step = mul(mul(rot(angle), tx(distance / zoom)), rot(-angle));
   view.setOn(true, true);
   for (let i = 0; i <= steps; i++) {
-    if (i) { shift(m, step); settle(m); travel = mul(step, travel); }
+    if (i) { shift(m, step); settle(m); if (plan) tcNoteStep(step); travel = mul(step, travel); }
     view.sync();
     if (walks === checked) continue;
     checked = walks;
@@ -60,7 +64,38 @@ function checkWalk(hash, { chart = 'disc', zoom = 1, device = 'ipad-chrome', ang
   // At 32× a valid view between two scrolls may show only the ground.
   if (walks > 1) assert.ok(comparisons > 0, hash);
   if (zoom === 1) assert.ok(view.state(0).copies > 0, hash);
+  return walks;
 }
+
+test('a pane beside the disc does not spend the walk margin on every small step', () => {
+  for (const chart of ['disc', 'klein']) for (const hash of ['k=*642', 'k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0']) {
+    const walks = checkWalk(hash, { chart, pane: 360, steps: 40, distance: 0.012 });
+    assert.ok(walks < 10, `${hash} ${chart}: ${walks} walks for 40 small steps`);
+  }
+});
+
+test('a fast step brings dots up from below the previous disc cutoff without a copy pop', () => {
+  const hash = 'k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&v=1_1.0889610794_0.2619244696_-2.4075768014';
+  for (const law of ['', 'g1_p3.021.102.021_t2.0.1.0']) {
+    for (const device of ['laptop', 'ipad-chrome', 'pixel-10']) {
+      for (const chart of ['disc', 'klein']) for (const angle of [Math.PI / 3, Math.PI, 5 * Math.PI / 3]) {
+        try { checkWalk(hash, { device, chart, angle, steps: 1, distance: 1.7, law }); }
+        finally { tcClear(); }
+      }
+    }
+  }
+});
+
+test('a capped disc refreshes as soon as a small pan spends the size margin', () => {
+  const hash = 'k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&v=1_1.0889610794_0.2619244696_-2.4075768014';
+  for (const angle of [Math.PI / 3, Math.PI]) {
+    const step = distance => checkWalk(hash, { device: 'pixel-10', distance, angle, steps: 2, law: 'g1_p3.021.102.021_t2.0.1.0' });
+    try {
+      assert.equal(step(0.27), 2, 'reuse one frame inside the margin');
+      assert.equal(step(0.36), 3, 'refresh both frames beyond log(1.4)');
+    } finally { tcClear(); }
+  }
+});
 
 test('a walk with no visible centres is unmeasured, but losing the last visible copy still counts', () => {
   const { viewport } = pick('ipad-chrome')[0], { width, height } = viewport;

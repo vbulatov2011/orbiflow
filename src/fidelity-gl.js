@@ -1,7 +1,7 @@
 // fidelity-gl.js — WebGL2 downsample/reduce with ordered, asynchronous readback.
 
 import { QUAD_VS, DOWNSAMPLE_FS, REDUCE_FS, STATS_FS, TC_INK_FS } from './fidelity-math.js';
-import { linkProgram, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
+import { compileProgramBatch, stageProgramSpec, finalizeStagedProgram, cleanupStagedPrograms } from './gl-utils.js';
 import { LOOK_BYTES, PICTURE_COUNT, PICTURE_BYTES } from './jet-motion.js';
 import { BAND_MAX, bandBytes } from './jet-bands.js';
 
@@ -163,9 +163,17 @@ export function createFidelityGL({
     else if (typeof gl.createVertexArray === 'function') { vao = gl.createVertexArray(); ownsVao = true; }
 
     try {
-      dsProg = linkProgram(gl, QUAD_VS, DOWNSAMPLE_FS, 'fidelity-ds');
-      redProg = linkProgram(gl, QUAD_VS, REDUCE_FS, 'fidelity-red');
-      if (useSpatialStats) statsProg = linkProgram(gl, QUAD_VS, STATS_FS, 'fidelity-stats');
+      // Submit all first-frame probes before asking the driver to wait
+      // for any one of them. Keep measuring from the first picture.
+      const specs = [
+        [QUAD_VS, DOWNSAMPLE_FS, { label: 'fidelity-ds' }],
+        [QUAD_VS, REDUCE_FS, { label: 'fidelity-red' }],
+      ];
+      if (useSpatialStats) specs.push([QUAD_VS, STATS_FS, { label: 'fidelity-stats' }]);
+      const [ds, red, stats] = compileProgramBatch(gl, specs);
+      dsProg = ds.prog;
+      redProg = red.prog;
+      statsProg = stats?.prog || null;
       if (!dsProg || !redProg || (useSpatialStats && !statsProg) || !vao) { failedGl = gl; disposeGL(); return false; }
     } catch { failedGl = gl; disposeGL(); return false; }
 
@@ -344,11 +352,12 @@ export function createFidelityGL({
       g.uniform2f(redLocShift, sx, sy); g.uniform1f(redLocZoom, warpZoom);
       if (redLocRot !== null) g.uniform1f(redLocRot, Number.isFinite(opts.rotRad) ? opts.rotRad : 0);
       if (redLocAspect !== null) g.uniform1f(redLocAspect, curAspect);
-      if (redLocDiscMask !== null && typeof g.uniform3f === 'function') {
-        g.uniform3f(redLocDiscMask,
+      if (redLocDiscMask !== null && typeof g.uniform4f === 'function') {
+        g.uniform4f(redLocDiscMask,
           curDiscMask && Number.isFinite(curDiscMask[0]) ? curDiscMask[0] : 0,
           curDiscMask && Number.isFinite(curDiscMask[1]) ? curDiscMask[1] : 0,
-          curDiscMask && Number.isFinite(curDiscMask[2]) ? curDiscMask[2] : 0);
+          curDiscMask && Number.isFinite(curDiscMask[2]) ? curDiscMask[2] : 0,
+          curDiscMask && Number.isFinite(curDiscMask[3]) ? curDiscMask[3] : 0.5);
       }
       g.drawArrays(g.TRIANGLES, 0, 3);
 
@@ -413,6 +422,11 @@ export function createFidelityGL({
         || typeof request.receive !== 'function' || !(wPx > 0 && hPx > 0)) return false;
       if (tcInk === undefined) tcInk = makeTcInk(g);
       if (!tcInk) return false;
+    } else if (!sequence && request.pitch > 0 && tcInk === undefined && !tcPending) {
+      // A fixed Jets view already measures a pair of patches. Start the
+      // optional Time + Color link here so changing an offset needs no
+      // new shader. Only the first actual sparse sample queries the link.
+      tcInk = makeTcInk(g);
     }
     const read = !sequence || index + 1 === PICTURE_COUNT;
     if (sequence) {

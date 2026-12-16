@@ -26,6 +26,7 @@ import { TUNE, buildJets, jetPackets } from '../src/jets.js';
 import { CHARTS } from '../src/chart.js';
 import { TIP_INK, veilAt, veilMap } from '../src/fluid-veil.js';
 import { createMockGl, mountCanvas } from './_gl-mock.js';
+import { pick } from '../tools/lib/devices.mjs';
 
 function checkBalanced(src, name) {
   let p = 0, b = 0, s = 0;
@@ -147,6 +148,39 @@ function createMockWebGL2() {
   });
   return { events, ...mountCanvas(gl) };
 }
+
+test('band Play spreads the cusp pressure solves across four ticks without losing dye updates', () => {
+  const [{ viewport: { width: W, height: H }, dpr }] = pick('laptop');
+  for (const sig of ['24i', 'iif', 'iii', '*iii', 'iiii']) {
+    const env = createMockWebGL2();
+    try {
+      const f = createFluidGL(env.overlayCanvas);
+      f.setVisible(true);
+      const m = makeModel(parseSignature(sig)), domain = buildFluidDomain(m);
+      f.setDomain(domain, { preserve: false, burst: false });
+      const view = { W, H, dpr, chart: 'band', playing: true, picToDom: picToDomMatrix(m, domain), dark: true };
+      const step = () => {
+        env.events.drawsByTag.clear();
+        f.render(view);
+        f.step(1 / 60, { playing: true, gpuClass: 'desktop_high', tier: 0 });
+      };
+      for (let i = 0; i < 14; i++) step();
+      for (let cycle = 0; cycle < 2; cycle++) {
+        let vel = 0, dye = 0;
+        for (let i = 0; i < 4; i++) {
+          step();
+          const v = env.events.drawsByTag.get('CUSP_COUPLE_VEL_FS') || 0;
+          const d = env.events.drawsByTag.get('CUSP_COUPLE_DYE_FS') || 0;
+          assert.ok(v <= 1 && v <= d && d <= Math.ceil(domain.cusps.length / 2), sig);
+          vel += v;
+          dye += d;
+        }
+        assert.equal(vel, domain.cusps.length, sig);
+        assert.equal(dye, domain.cusps.length * 2, sig);
+      }
+    } finally { env.restore(); }
+  }
+});
 
 test('createFluidGL lazily initializes cusp solver on cusped domains and handles preserve, multi-cusp, ideal corners, and context loss', () => {
   const env = createMockWebGL2();

@@ -194,9 +194,9 @@ export function cleanupStagedPrograms(gl, staged) {
  * so drivers with parallel shader compile can process all shaders concurrently.
  */
 export function compileProgramBatch(gl, specs) {
-  const staged = specs.map((spec) => stageProgramSpec(gl, spec));
-  const out = [];
+  const staged = [], out = [];
   try {
+    for (const spec of specs) staged.push(stageProgramSpec(gl, spec));
     for (let s = 0; s < staged.length; s++) out.push(finalizeStagedProgram(gl, staged[s]));
   } catch (err) {
     cleanupStagedPrograms(gl, staged);

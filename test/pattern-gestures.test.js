@@ -1902,6 +1902,59 @@ test('the last step of a flick vanishes on the plane, a frieze, the disc, the ha
   }
 });
 
+// A pen or finger speeds up over its last few samples. The unsmoothed
+// velocity belongs to the whole glide, not the first picture after release.
+test('one-pointer glide continues the held acceleration bound and spends the whole throw', t => {
+  let now = 1000;
+  t.mock.method(globalThis.performance, 'now', () => now);
+  for (const pointerType of ['touch', 'pen']) for (const hz of [60, 90, 120]) {
+    for (const sign of [1, -1]) for (const queued of [true, false]) {
+      const rig = makeGestureRig(), { D, canvas, pans } = rig;
+      const dt = 1000 / hz, tag = [pointerType, hz, sign, queued].join('/');
+      let x = 210;
+      const send = type => canvas.emit(type, { type, pointerType, pointerId: 7, button: 0,
+        clientX: x, clientY: 220, timeStamp: now, target: canvas });
+      const step = () => {
+        const start = pans.length;
+        D.step(now, dt);
+        return pans.slice(start).reduce((sum, p) => sum + sign * (p.to[0] - p.from[0]) * 100, 0);
+      };
+      send('pointerdown');
+      // Fill the final 35 ms velocity window at a constant speed.
+      const burst = Math.floor(35 / dt);
+      const moves = [6, 6, 6, 6, ...Array(burst).fill(40)];
+      let prev = 0, distance = 0;
+      for (const [i, dx] of moves.entries()) {
+        now += dt;
+        x += sign * dx;
+        send('pointermove');
+        if (!queued || i !== moves.length - 1) {
+          prev = step();
+          distance += prev;
+        }
+      }
+      assert.ok(prev > 0 && prev < 25, tag + ' lift during acceleration ' + prev);
+      send('pointerup');
+      assert.equal(D.panPhase()?.source, pointerType);
+      const speed = 40 / dt;
+      const lead = Math.min(80 * speed, 24 + 40 * burst - distance);
+      const expected = distance + lead + 500 * (speed - 0.02);
+      let frames = 0, peak = 0;
+      while (D.moving() && frames++ < 600) {
+        now += dt;
+        const dx = step();
+        assert.ok(dx >= 0 && dx <= Math.max(4, prev * 1.5) + 1e-6, tag + ' jumped from ' + prev + ' to ' + dx);
+        peak = Math.max(peak, dx);
+        prev = dx;
+        distance += dx;
+      }
+      assert.ok(peak > 35, tag + ' reaches release speed');
+      assert.ok(!D.moving() && rig.panEnds === 1, tag + ' finished once');
+      assert.ok(Math.abs(distance - expected) < 1e-5, tag + ' moved ' + distance + ' of ' + expected);
+    }
+  }
+});
+
 test('mouse release reaches the endpoint without adding a whole coast step to the final drag', t => {
   let now = 1000;
   t.mock.method(globalThis.performance, 'now', () => now);

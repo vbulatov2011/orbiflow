@@ -27,6 +27,8 @@ import { softEnd, exposureWeights } from './exposure.js';
 import {
   toColMajor3,
   invO21Mul,
+  bandInnerSpan,
+  bandOuterPairs,
   fillFlowTapMatsH,
   hypFlowTravelPx,
 } from './fluid-gl-programs.js';
@@ -530,6 +532,11 @@ function zoomReach(d, cx, cy, radius, w, h, kx, ky, out) {
 }
 const sheetLayoutOut = { ox: 0, oy: 0, x0: 0, y0: 0, w: 0, h: 0, ax0: 0, ay0: 0, aw: 0, ah: 0, cu: 0, cv: 0, ku: 0, kv: 0, ulo: 0, vlo: 0, uhi: 0, vhi: 0, aulo: 0, avlo: 0, auhi: 0, avhi: 0 };
 
+const RIEM_UPSAMPLE_FS = GLSL_HDR + `uniform sampler2D uSrc;
+uniform vec2 uDstInv;
+out vec4 o;
+void main() { o = texture(uSrc, gl_FragCoord.xy * uDstInv); }`;
+
 // A restored context gets a new display program even if the WebGL object
 // survives. All projected Euclidean charts share one shutter per display.
 const euclidChartShutCache = new WeakMap();
@@ -548,6 +555,7 @@ function ensureEuclidChartShutP(gl, display, exposing) {
     }
     if (item.ready != null && !gl.getProgramParameter(item.stage.prog, item.ready)) return null;
     const program = finalizeStagedProgram(gl, item.stage);
+    program.fastFbo = null;
     euclidChartShutCache.set(display, program);
     return program;
   } catch {
@@ -555,6 +563,35 @@ function ensureEuclidChartShutP(gl, display, exposing) {
     euclidChartShutCache.set(display, null);
     return null;
   }
+}
+
+// Only fast Riemann moves need the upsampler. While it links, the
+// projected shutter can already expose the full-resolution picture.
+function warmRiemUpsampler(gl, program) {
+  if (program.up !== undefined) return;
+  try {
+    if (!program.upStage) {
+      program.upReady = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+      program.upStage = stageProgramSpec(gl, [DISPLAY_VS, RIEM_UPSAMPLE_FS, false]);
+      return;
+    }
+    if (program.upReady != null && !gl.getProgramParameter(program.upStage.prog, program.upReady)) return;
+    program.up = finalizeStagedProgram(gl, program.upStage);
+  } catch {
+    cleanupStagedPrograms(gl, [program.upStage]);
+    program.up = null;
+  }
+  program.upStage = null;
+}
+
+function ensureRiemFastFbo(ctx, shutChartP, sw, sh) {
+  const gl = ctx.gl;
+  const have = shutChartP.fastFbo;
+  if (have && have.w === sw && have.h === sh) return have;
+  if (have) deleteFbo(gl, have);
+  const f = ctx.createFbo(sw, sh, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, gl.LINEAR);
+  shutChartP.fastFbo = f;
+  return f;
 }
 
 function radialTravelPx(delta, radius, cx, cy, W, H) {
@@ -728,6 +765,13 @@ function startParallelBgChild(ctx, existing, ensureFn) {
   }
 }
 
+// The larger batch shortens the wait for the first globe or projected
+// Euclidean zoom on tablets. It cost a six-program burst on the first
+// frame of a hyperbolic surface switched into during Play.
+function childWarmBudget(ctx) {
+  return ctx.hasParallelCompile && !ctx.dev.isPhone && ctx.currentDomain.kind !== 'H' ? 6 : 1;
+}
+
 const childStaggeredBuildS = { hasParallelCompile: false };
 const childWarmPollS = { hasParallelCompile: false };
 function ensureAndWarmChild(ctx, existing, ensureFn) {
@@ -736,7 +780,7 @@ function ensureAndWarmChild(ctx, existing, ensureFn) {
   if (z && !z.isReady()) {
     childWarmPollS.hasParallelCompile = ctx.hasParallelCompile;
     if (plan.childWarmPoll(ctx.dev, childWarmPollS)) z.pollReady();
-    else z.warmStep(1);
+    else z.warmStep(childWarmBudget(ctx));
   }
   return z;
 }
@@ -779,7 +823,7 @@ function warmIdleChild(ctx, existing, ensureFn, canWarm, allowShut, zooming, act
     if (z && (!z.isReady() || (typeof z.isSplatReady === 'function' && !z.isSplatReady()))) {
       idleWarmPollS.hasParallelCompile = hasParallelCompile;
       if (plan.idleWarmPoll(ctx.dev, idleWarmPollS)) z.pollReady();
-      else z.warmStep(1);
+      else z.warmStep(childWarmBudget(ctx));
     }
   }
 }
@@ -1043,7 +1087,7 @@ export function renderSphericalBranch(ctx, frame) {
   const sWarm = warmAfterFramesS;
   sWarm.zooming = zooming; sWarm.shut = shut; sWarm.activePlayOrPaint = activePlayOrPaint; sWarm.activeMovingTouch = activeMovingTouch; sWarm.renderCount = renderCount; sWarm.hasParallelCompile = ctx.hasParallelCompile;
   if (plan.warmAfterFrames(ctx.dev, sWarm) && typeof sg.warmStep === 'function') {
-    sg.warmStep(1);
+    sg.warmStep(ctx.hasParallelCompile && !ctx.dev.isPhone ? 2 : 1);
   }
 
   const bp = (bloomLevels > 0 && flag('fluid.bloom')) ? ctx.ensureBloomPass() : null;
@@ -1126,7 +1170,7 @@ export function renderSphericalBranch(ctx, frame) {
     ctx.lastSceneTex = bp.sceneTex();
   }
   if (ok && !shut && !zooming && !activeMovingTouch && renderCount >= 2 && typeof sg.warmStep === 'function' && typeof sg.isTentReady === 'function' && !sg.isTentReady()) {
-    sg.warmStep(1);
+    sg.warmStep(ctx.hasParallelCompile && !ctx.dev.isPhone ? 2 : 1);
   }
   const sChildBlendRaw = (ok && sphereChildOn && sphereComposited && sphereZoomGL && sphereZoomGL.isActive())
     ? (typeof sphereZoomGL.effectiveBlendWeight === 'function' ? sphereZoomGL.effectiveBlendWeight() : sphereZoomGL.blendWeight())
@@ -1177,6 +1221,33 @@ export function renderSphericalBranch(ctx, frame) {
   return ok;
 }
 
+// A plane step moves a point p by the velocity b + 2 k J p, where J is
+// a quarter turn. Average the dot product across the viewport in CSS
+// pixels. About its centre the cross terms vanish and the mean squared
+// radius is (W² + H²)/12. This also covers a ring rotating in the plane.
+function trackPlaneTravel(ctx, frame, X) {
+  const { W, H, cx, cy, scaleE, euclidChartId, stepBeforePx } = frame;
+  const omega = 2 * X.k;
+  const x = scaleE * X.br - omega * (cy - H / 2);
+  const y = scaleE * X.bi + omega * (W / 2 - cx);
+  const spin = omega * Math.sqrt((W * W + H * H) / 12);
+  const p = ctx.lastPlaneFlow;
+  let along = 0;
+  if (stepBeforePx > 0 && p.at === ctx.renderCount - 1 && p.domain === ctx.domainSeq && p.chart === euclidChartId) {
+    const dot = x * p.x + y * p.y + spin * p.spin;
+    if (dot > 0) {
+      const scale = Math.sqrt((x * x + y * y + spin * spin) * (p.x * p.x + p.y * p.y + p.spin * p.spin));
+      const alignment = dot / scale;
+      if (alignment > 1e-12) along = alignment >= 1 - 1e-12 ? stepBeforePx : alignment * stepBeforePx;
+    }
+  }
+  p.at = ctx.renderCount;
+  p.domain = ctx.domainSeq;
+  p.chart = euclidChartId;
+  p.x = x; p.y = y; p.spin = spin;
+  return along;
+}
+
 // (what the flat picture's levers read, filled before each call)
 const flatLowTierS = { stepRateKnob: undefined, perfGovernor: undefined, useBilinear: 0 };
 const euclidChildEnterS = {
@@ -1220,18 +1291,46 @@ export function renderEuclideanBranch(ctx, frame, out) {
     camX = camY = 0;
     wantSpan = 1.25 * eMax;
   } else if (euclidChartId === 2 && Ge) {
-    const uc = unprojectEuclid(Ge, cx, cy);
-    if (uc && uc.z) {
-      let wx = Vi[0] * uc.z[0] + Vi[1] * uc.z[1] + Vi[2];
-      let wy = Vi[3] * uc.z[0] + Vi[4] * uc.z[1] + Vi[5];
-      const wMax = 1.5 * (Ge.stereoR || 2.1);
-      const wl = Math.hypot(wx, wy);
-      if (wl > wMax && wl > 1e-6) { wx *= wMax / wl; wy *= wMax / wl; }
-      camX = wx;
-      camY = wy;
+    const wMax = 1.5 * (Ge.stereoR || 2.1);
+    const parentDx = eMax / Math.max(64, DYE_RES);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, maxSc = 0, cnt = 0;
+    for (let iy = 0; iy < 5; iy++) {
+      const sy = ((iy + 0.5) / 5) * H;
+      for (let ix = 0; ix < 5; ix++) {
+        const sx = ((ix + 0.5) / 5) * W;
+        const unp = unprojectEuclid(Ge, sx, sy);
+        if (!unp || !unp.p) continue;
+        const sc = euclidScaleAt(Ge, unp.p);
+        if (parentDx * sc * curDpr <= 1.15) continue;
+        let px = unp.p[0], py = unp.p[1];
+        const pl = Math.hypot(px, py);
+        if (pl > wMax && pl > 1e-6) { px *= wMax / pl; py *= wMax / pl; }
+        const xmX = Vi[0] * px + Vi[1] * py + Vi[2];
+        const xmY = Vi[3] * px + Vi[4] * py + Vi[5];
+        if (xmX < minX) minX = xmX; if (xmX > maxX) maxX = xmX;
+        if (xmY < minY) minY = xmY; if (xmY > maxY) maxY = xmY;
+        if (sc > maxSc) maxSc = sc;
+        cnt++;
+      }
     }
-    const cScale = (uc && uc.z && euclidScaleAt(Ge, uc.z)) || ((2 * Rpx) / Math.max(1e-4, Ge.stereoR || 2.1));
-    wantSpan = Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, cScale)));
+    if (cnt > 0) {
+      camX = 0.5 * (minX + maxX);
+      camY = 0.5 * (minY + maxY);
+      const boxSpan = Math.max(maxX - minX, maxY - minY);
+      const minBoxSpan = 0.35 * (Math.hypot(W, H) / Math.max(1e-4, maxSc));
+      wantSpan = Math.max(0.25, Math.max(boxSpan, minBoxSpan) * 1.06);
+    } else {
+      const uc = unprojectEuclid(Ge, cx, cy);
+      if (uc && uc.z) {
+        let px = uc.z[0], py = uc.z[1];
+        const pl = Math.hypot(px, py);
+        if (pl > wMax && pl > 1e-6) { px *= wMax / pl; py *= wMax / pl; }
+        camX = Vi[0] * px + Vi[1] * py + Vi[2];
+        camY = Vi[3] * px + Vi[4] * py + Vi[5];
+      }
+      const cScale = (uc && uc.z && euclidScaleAt(Ge, uc.z)) || ((2 * Rpx) / Math.max(1e-4, Ge.stereoR || 2.1));
+      wantSpan = Math.max(0.25, Math.min(eMax * 0.92, (0.75 * Math.hypot(W, H)) / Math.max(1e-4, cScale)));
+    }
   } else {
     const rotT = currentDomain.rosette ? 1 : Math.min(1, Math.max(0, (Math.abs(Vi[1]) - 0.02) / 0.12));
     const spanCoef = 1.12 * Math.max(W, H) * (1 - rotT) + 1.06 * Math.hypot(W, H) * rotT;
@@ -1273,10 +1372,12 @@ export function renderEuclideanBranch(ctx, frame, out) {
         && Math.abs(camY - (rc.originY + halfS)) + 0.5 * wantSpan <= halfS;
     }
   } else if (eStep) {
+    const isFadeE = eStep === 'fade';
+    const eSuppress = !isFadeE && euclidChartId === 2 && !activePlayOrPaintE && shut && frame.stepBeforePx >= 120;
     zoomChildOn = applyChildStep(
       ctx, 'lastViewE', existingZoomGL, eStep, currentDomain,
-      { camX, camY, wantSpan, zoom, forceFadeOut: false },
-      { camX, camY, wantSpan, zoom, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.shownDye(), parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt },
+      { camX, camY, wantSpan, zoom, forceFadeOut: false, ...(isFadeE ? null : { suppress: eSuppress }) },
+      { camX, camY, wantSpan, zoom, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.shownDye(), parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFadeE ? null : { suppress: eSuppress }) },
       shut, activePlayOrPaintE, activeMovingTouch,
     );
   }
@@ -1465,15 +1566,21 @@ export function renderEuclideanBranch(ctx, frame, out) {
       //  and this one, chain-gl-geom.js)
       const T = Math.min(planE.tentT || stepE, stepE);
       const tentTravelE = flowTravelE * (T / Math.max(1e-6, shutOpenE));
+      const prevTravel = trackPlaneTravel(ctx, frame, flowXE);
       const sTaps = flatFlowTapsS;
       sTaps.tentTravelE = tentTravelE; sTaps.fastTouchShut = frame.fastTouchShut; sTaps.rosetteTouchSpin = rosetteTouchSpin; sTaps.planE = planE;
       sTaps.currentDomain = currentDomain; sTaps.flowTravelE = flowTravelE;
       const fTaps = plan.flatFlowTaps(ctx.dev, sTaps, flatFlowTapsOut);
       let n0 = 1, n1 = fTaps.n1, n2 = fTaps.n2;
-      // A fast frame's exposure gets a soft end behind the step (softEndOf), as long as a turn's cap leaves room for it.
+      // Do not extend beyond a reversal. When the end disappears, keep
+      // enough samples for the step itself, as on the hyperbolic shutter.
+      const couldExtend = frame.shutFrames > 1 && frame.stepBeforePx > 0;
+      frame.stepBeforePx = prevTravel;
       const soft = Math.max(0, Math.min(softEndOf(ctx, frame, tentTravelE), sweepStepsE / Math.max(1e-6, T) - 1));
       const reachE = T * (1 + soft);
-      if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravelE * (1 + soft), fTaps.few));
+      if (soft > 0 || (couldExtend && tentTravelE > n1 * n2 * TAP_PITCH_PX)) {
+        ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravelE * (1 + soft), fTaps.few));
+      }
       const passesE = n0 > 1 ? 3 : 2, momentsE = n0 * n1 * n2;
       // (the plan's jitter is of its n1 * n2 moments; where the soft end changed them, the same rule of the moments taken)
       const useJitE = soft > 0 ? !!(currentDomain.rosette && flowTravelE > momentsE * 0.9) : fTaps.useJitE;
@@ -1481,7 +1588,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       //  over the whole of `open`. `steps`: the whole exposure in those steps; `effective`: the moments in one of them)
       ctx.lastFlowTaps = {
         n0, n1, n2, total: (n0 > 1 ? n0 : 0) + n1 + n2, effective: Math.floor(momentsE / (1 + soft) + 1e-9), passes: passesE, jitter: useJitE,
-        tentTravel: tentTravelE, steps: 1 + soft,
+        tentTravel: tentTravelE, prevTravel, steps: 1 + soft,
       };
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
@@ -1568,6 +1675,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const shutChartP = euclidChartId !== 0 && frame.useFastShutter && frame.tapCap > 1
         ? ensureEuclidChartShutP(gl, displayEP, needsExposure) : null;
       // (the sheet's four programs, compiled as the chart opens; null until all are linked, and with its flag off)
+      if (shutChartP && euclidChartId === 2) warmRiemUpsampler(gl, shutChartP);
       const sheetOn = euclidChartId === 2 && !frame.overlay && flag('fluid.riemannSheet');
       const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;
       if (!sheetOn) releaseRiemannSheet(gl, displayEP);
@@ -1583,16 +1691,47 @@ export function renderEuclideanBranch(ctx, frame, out) {
         sChart.tapCap = frame.tapCap; sChart.tierR = frame.tierR; sChart.displayFilterKnob = ctx.readKnob('fluid.displayFilter'); sChart.lowTierE = lowTierE;
         sChart.warm = warm; sChart.nTaps = nTaps; sChart.chartTravelPx = cReachPx; sChart.stepPx = chartTravelPx;
         const { cTaps, cNoJit } = plan.chartShutterTaps(ctx.dev, sChart, chartShutterTapsOut);
-        // (one binding for the one pass and for the sheet's two: the chart, the dye, the piece and the exposure)
+        const fastRiem = euclidChartId === 2 && !warm && expose && chartTravelPx >= 100 && wPx * hPx > 1.5e6 && !!shutChartP.up;
+        let outW = wPx, outH = hPx, shutOutFbo = mainOutFbo, fastTarget = null;
+        const beginScaledOut = (s) => {
+          outW = Math.max(2, Math.round(wPx * s));
+          outH = Math.max(2, Math.round(hPx * s));
+          fastTarget = ensureRiemFastFbo(ctx, shutChartP, outW, outH);
+          shutOutFbo = fastTarget ? fastTarget.fbo : mainOutFbo;
+          if (fastTarget) {
+            gl.bindFramebuffer(gl.FRAMEBUFFER, fastTarget.fbo);
+            ctx.syncViewport(outW, outH);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          } else {
+            outW = wPx; outH = hPx;
+          }
+        };
+        const finishScaledOut = () => {
+          if (!fastTarget || !shutChartP.up) return;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo);
+          ctx.setVp(0, 0);
+          ctx.syncViewport(wPx, hPx);
+          const up = shutChartP.up;
+          gl.useProgram(up.prog);
+          setMeshUniforms(gl, up.u, cx, cy, W, H, 0, 0, H);
+          gl.uniform1i(up.u.uSrc, fastTarget.attach(0));
+          gl.uniform2f(up.u.uDstInv, 1 / wPx, 1 / hPx);
+          gl.bindVertexArray(ctx.emptyVao);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+        };
+        // (the one binding for the one pass and for the sheet's two: the chart, the dye, the piece and the exposure)
         const bindShut = (P, taps, open, soft, noJit) => {
+          if (P === shutChartP && fastRiem && !fastTarget) beginScaledOut(chartTravelPx >= 220 ? 0.35 : 0.5);
           const su = P.u;
           gl.useProgram(P.prog);
           setMeshUniforms(gl, su, cx, cy, W, H, 0, 0, H);
           bindEuclidChartUniforms(ctx, frame, su);
+          if (su.uDpr != null && outW !== wPx) gl.uniform1f(su.uDpr, curDpr * (outW / wPx));
           if (su.uDye != null) gl.uniform1i(su.uDye, shownDyeObjE.attach(0));
           ctx.setDomainModeUniforms(su, skipSymFold);
           if (su.uDyeRes != null) gl.uniform1i(su.uDyeRes, DYE_RES);
-          if (su.uInvPxScale != null) gl.uniform2f(su.uInvPxScale, invPxX, invPxY);
+          if (su.uInvPxScale != null) gl.uniform2f(su.uInvPxScale, W / outW, H / outH);
           if (su.uDark != null) gl.uniform1f(su.uDark, dark ? 1.0 : 0.0);
           if (su.uOverlay != null) gl.uniform1f(su.uOverlay, frame.overlay ? 1.0 : 0.0);
           if (su.uDyeOnly != null) gl.uniform1i(su.uDyeOnly, ctx.dyeOnly ? 1 : 0);
@@ -1636,7 +1775,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
         let sheetDrew = false;
         const Rnow = Ge && Ge.riemannView, Rwas = before && before.riemannView;
         const turned = !warm && Array.isArray(Rwas) && Rwas.length === 9 && planeStood(Vi, before.Vi);
-        const backToFrame = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo); ctx.setVp(0, 0); ctx.syncViewport(wPx, hPx); };
+        const backToFrame = () => { gl.bindFramebuffer(gl.FRAMEBUFFER, shutOutFbo); ctx.setVp(0, 0); ctx.syncViewport(outW, outH); };
         if (sheetP && Rnow && (warm ? !sheetP.drawn : turned)) {
           const th = warm ? 0 : sheetTurn(Rnow, Rwas, sheetTurnOut);
           const radial = warm ? 0 : before.zoomLogDelta || 0;
@@ -1659,11 +1798,22 @@ export function renderEuclideanBranch(ctx, frame, out) {
           const halfSpan = (sN1 - 1) * Math.abs(stepAngle);
           const grow = !two ? 0 : 1 + (radial ? rCss * Math.max(kx, ky) * Math.expm1(halfSpan)
             : Math.max(...sheetReach(axis, halfSpan, rCss * kx, rCss * ky, sheetGrowOut)));
-          const L = sheet ? sheetLayout(wPx, hPx, Ge.cx * kx, (H - Ge.cy) * ky, rCss * kx, rCss * ky, reach, grow, sheet.w, sheet.h, sheetLayoutOut) : null;
+          let L = sheet ? sheetLayout(wPx, hPx, Ge.cx * kx, (H - Ge.cy) * ky, rCss * kx, rCss * ky, reach, grow, sheet.w, sheet.h, sheetLayoutOut) : null;
           // (making a target leaves the frame's own unbound: it is bound again here, and below once the sheets are painted)
           if (!L && sheetP.fbo !== had) backToFrame();
           if (L) {
-            const rMin = rCss * Math.min(kx, ky), zMin = sheetZMin(rMin);
+            let rMin = rCss * Math.min(kx, ky);
+            if (fastRiem) {
+              beginScaledOut(0.5);
+              const fkx = outW / W, fky = outH / H;
+              const fReach = radial ? zoomReach(whole, Ge.cx, Ge.cy, rCss, W, H, fkx, fky, sheetReachOut)
+                : sheetReach(axis, whole, rCss * fkx, rCss * fky, sheetReachOut);
+              const fGrow = !two ? 0 : 1 + (radial ? rCss * Math.max(fkx, fky) * Math.expm1(halfSpan)
+                : Math.max(...sheetReach(axis, halfSpan, rCss * fkx, rCss * fky, sheetGrowOut)));
+              L = sheetLayout(outW, outH, Ge.cx * fkx, (H - Ge.cy) * fky, rCss * fkx, rCss * fky, fReach, fGrow, sheet.w, sheet.h, sheetLayoutOut);
+              rMin = rCss * Math.min(fkx, fky);
+            }
+            const zMin = sheetZMin(rMin);
             // (what every one of the four is told of the sheet and of the turn)
             const bindSheet = (P, taps, noJit) => {
               const u = bindShut(P, taps, openAll, cSoft, noJit);
@@ -1697,8 +1847,8 @@ export function renderEuclideanBranch(ctx, frame, out) {
               if (warm) drawClipped(); else drawBox(L.ax0, L.ay0, L.aw, L.ah);
             }
             if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', two ? 2 : 1);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, mainOutFbo);
-            ctx.syncViewport(wPx, hPx);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, shutOutFbo);
+            ctx.syncViewport(outW, outH);
             // the frame
             if (warm || two) {
               const mu = bindSheet(sheetP.sum, Math.max(1, sNodes), sNoJit);
@@ -1713,6 +1863,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
               bindSheet(sheetP.read, sTaps, sNoJit);
               if (warm) drawClipped(); else gl.drawArrays(gl.TRIANGLES, 0, 3);
             }
+            if (fastRiem) finishScaledOut();
             if (!warm) {
               // (what the meter is told: the moments of one step, and the exposure's length in steps, which is the
               //  rule's in two passes too: the soft end's last stride takes the part of a stride that is left of it.
@@ -1731,6 +1882,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           if (warm) drawClipped();
           else {
             gl.drawArrays(gl.TRIANGLES, 0, 3);
+            if (fastRiem) finishScaledOut();
             ctx.lastFlowTaps = { n1: cTaps, n2: 0, total: cTaps, effective: Math.floor(cTaps / (1 + cSoft) + 1e-9), passes: 1, jitter: !cNoJit, tentTravel: chartTravelPx, steps: 1 + cSoft };
           }
           shutChartP.drawn = true;
@@ -1896,8 +2048,8 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     const zH = isFade ? 1.0 : zoom, pPptH = isFade ? 0 : parentPhysPptH;
     hypChildOn = applyChildStep(
       ctx, 'lastViewH', existingHypZoom, hStep, currentDomain,
-      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH },
-      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, isBand: G.chartId === BAND_ID },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, isBand: G.chartId === BAND_ID, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
       shut, activePlayOrPaintH, activeMovingTouch,
     );
   }
@@ -2112,6 +2264,7 @@ const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false };
 const hypFlowLowBlurS = { tapCap: 0, tierR: 0, gpuHot: false, G: null, wPx: 0, hPx: 0, displayFilterKnob: undefined, stepRateKnob: undefined };
 const flowPassesS = { fastTouchShut: false, tabletUhpFlow: false, lowBlur: false, tentTravel: 0, FLOW_MAX_TAPS, shortPasses: false };
 const flowPassesOut = { n0: 1, n1: 0, n2: 0, passes: 2 };
+const bandReads = new Float32Array(8);
 function renderHyperbolicShutterComposite(
   ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
   mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
@@ -2214,6 +2367,17 @@ function renderHyperbolicShutterComposite(
     gl.uniform1f(fu.uSrcFlipY, 0.0);
 
     const runFlowPass = (outFbo, w, h, srcFbo, srcLin, dstLin, rim, tapsCount, tau0, tau1, softNow = 0) => {
+      if (G.chartId === BAND_ID && !rim && !softNow && tau0 === -tau1) {
+        const span = bandInnerSpan(flowX, tau1 - tau0, tapsCount, G.S * shutW / W);
+        if (span) {
+          // Report actual texture reads, keeping the equivalent exposure
+          // density and the outer pass's interval spacing unchanged.
+          ctx.lastFlowTaps.total -= tapsCount - 2;
+          tapsCount = 2;
+          tau0 = -span / 2;
+          tau1 = span / 2;
+        }
+      }
       gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
       if (outFbo === mainOutFbo) ctx.syncViewport(w, h);
       else if (boundDisc) gl.clear(gl.COLOR_BUFFER_BIT); // No stale corners on reused targets.
@@ -2224,6 +2388,15 @@ function renderHyperbolicShutterComposite(
       gl.uniform1f(fu.uApplyRim, rim);
       gl.uniform1i(fu.uTaps, tapsCount);
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
+      if (G.chartId === BAND_ID) {
+        // Combining samples requires bilinear filtering in linear light,
+        // equal weights and matching source and destination texel centres.
+        const pairs = rim && !softNow && srcLin && w === shutW && h === shutH &&
+          Math.abs(flowX.bi) + Math.abs(flowX.k) <= 1e-12
+          ? bandOuterPairs(bandReads, 2 * flowX.br * G.sinA * tau1 * G.S * w / W, tapsCount) : 0;
+        gl.uniform1i(fu.uBandPairs, pairs);
+        if (pairs) gl.uniform2fv(fu.uBandReads, bandReads);
+      }
       if (radial) {
         // Same midpoints as the camera matrices. Centre the inner passes
         // on zero so their scales multiply to the full exposure's scale.

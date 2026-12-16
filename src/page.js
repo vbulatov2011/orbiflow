@@ -414,7 +414,12 @@ disc = createDisc($('c2'), {
     const moved = movePattern(from, to, batch, anew, sample);
     if (sample) meter.finish(sample, m, disc, from, to, moved !== false);
   },
-  onTurn: (p, a) => { const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('turn'); glide = null; handOnPlay(); unslide(); turnPattern(p, a); },
+  onTurn: (p, a) => {
+    const sl = pageFidelity.getSkipLog(); if (sl) sl.recordAction('turn');
+    glide = null; handOnPlay(); unslide();
+    if (!inTick) pageLoop.beforePan();
+    turnPattern(p, a);
+  },
   onPanEnd: () => {
     settleAll();
     if (!inTick) panePush(false);
@@ -1150,6 +1155,10 @@ function unfoldUp(at = null, quiet = false) {
         gather: () => (m && L ? gatherOf(m, L) : null),
         figureAt: (g) => { if (g === guestFigure) return; guestFigure = g; dirty3 = true; request(); },
         camera: () => (stage.camera ? stage.camera() : null),
+        stageBusy: () => {
+          const s = stage.loopState(performance.now());
+          return s.animating || s.wantTick || s.smeared;
+        },
         // (the sheet is seen through the stage's camera, so the camera is given the frame at every place: drawn
         // at once where the page's figure shows, and only held where the sheet stands over it, opaque. There the
         // stage is veiled: its eye goes on under a hand, and the figure, which is not seen, is not drawn.)
@@ -1460,6 +1469,9 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   const prevZoomForLog = patZoom;
   const nextZoom = Math.max(patZoomMin(), clampPatZoom(rawNextZoom));
   if (Math.abs(nextZoom - patZoom) < 1e-9) return false;
+  // A final two-finger sample can arrive on release, before the next
+  // animation tick. Include its pivot correction even for a fixed midpoint.
+  if (!inTick) pageLoop.beforePan();
   patZoom = nextZoom;
   governor.suppressMotionAdaptation(1500);
   if (screenZoom && disc.setZoomAbout) {
@@ -1490,8 +1502,8 @@ function zoomPattern(factor, x = NaN, y = NaN) {
       else if (afterPt && beforePt.p && afterPt.p) movePattern(beforePt.p, afterPt.p, true, true, null, true);
     }
   }
-  if (inTick) pageLoop.noteZoomStep(Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)));
-  else { if (paneBridge.on) panePush(false); touch(); }
+  pageLoop.camAcc.addZoom(Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)));
+  if (!inTick) { if (paneBridge.on) panePush(false); touch(); }
   if ((pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) || (m && m.kind === 'E' && activeEuclidChart() === 'riemann')) {
     if (pageLoop.isFluidBare()) fluid.setNeedsRender(true);
     else fluid.markDirty();

@@ -56,7 +56,7 @@ uniform sampler2D uCurr;
 uniform sampler2D uPrev;
 uniform vec2 uShiftUv;
 uniform float uZoomRatio;
-uniform vec3 uDiscMask;
+uniform vec4 uDiscMask; // radii, flow exponent, horizontal centre in canvas UV
 uniform float uRotRad;
 uniform float uAspect;
 out vec4 o;
@@ -88,25 +88,26 @@ void main() {
     o = max(vec4(0.0), vec4(score.x, -score.x, score.y, -score.y));
     return;
   }
+  vec2 centre = vec2(uDiscMask.w, 0.5);
   float sumL2 = 0.0, sumHF2 = 0.0, sumFine2 = 0.0, count = 0.0;
   for (int iy = 0; iy < 16; iy++) {
     for (int ix = 0; ix < 16; ix++) {
       vec2 uv = (vec2(base) + vec2(float(ix), float(iy)) + 0.5) / 64.0;
       vec2 shift = uShiftUv;
       if (uDiscMask.x > 0.0 && uDiscMask.y > 0.0) {
-        vec2 q = (uv - 0.5) / uDiscMask.xy;
+        vec2 q = (uv - centre) / uDiscMask.xy;
         float q2 = dot(q, q);
         if (q2 > 0.88) continue;
         float wFlow = max(0.0, 1.0 - q2);
         shift *= (uDiscMask.z < 0.75 ? sqrt(wFlow) : wFlow);
       }
-      vec2 dp = uv - 0.5;
+      vec2 dp = uv - centre;
       if (abs(uRotRad) > 1e-5) {
         dp.x *= asp;
         dp = vec2(cRot * dp.x + sRot * dp.y, -sRot * dp.x + cRot * dp.y);
         dp.x /= asp;
       }
-      vec2 prevUv = 0.5 + (dp - shift) * invZoom;
+      vec2 prevUv = centre + (dp - shift) * invZoom;
       if (prevUv.x < 0.015 || prevUv.x > 0.985 || prevUv.y < 0.015 || prevUv.y > 0.985) continue;
       vec4 c = texelFetch(uCurr, base + ivec2(ix, iy), 0);
       vec4 p = textureLod(uPrev, prevUv, 0.0);
@@ -282,6 +283,7 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
   const height = Math.max(4, Math.floor(Number(h) || 0));
   if (!rgbaBytes || rgbaBytes.length < width * height * 4) return null;
   const dm = Array.isArray(opts?.discMask) && Number.isFinite(opts.discMask[0]) && Number.isFinite(opts.discMask[1]) && opts.discMask[0] > 0 && opts.discMask[1] > 0 ? opts.discMask : null;
+  const centreX = dm?.[3] ?? 0.5;
   const flipY = Boolean(opts?.flipY), n = width * height;
   const lumas = new Float32Array(n), sats = new Float32Array(n);
   const validMask = dm ? new Uint8Array(n) : null, validLumaBuf = new Float32Array(n);
@@ -307,7 +309,7 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
       if (l < 0.03) allBlackCnt += 1;
       if (l > 0.94) allWhiteCnt += 1;
 
-      const inMask = !dm || Math.hypot(((x + 0.5) / width - 0.5) / dm[0], (v - 0.5) / dm[1]) <= 0.98;
+      const inMask = !dm || Math.hypot(((x + 0.5) / width - centreX) / dm[0], (v - 0.5) / dm[1]) <= 0.98;
       if (inMask) {
         if (dm) validMask[idx] = 1;
         validLumaBuf[validCnt++] = l;
@@ -363,7 +365,7 @@ export function analyzePixelGrid(rgbaBytes, w, h, opts = {}) {
         if (inBot) { botBandCnt += 1; if (l < 0.03) botBlackCnt += 1; }
       }
       const u = (x + 0.5) / width;
-      const q = dm ? Math.hypot((u - 0.5) / dm[0], (v - 0.5) / dm[1]) : Math.hypot((u - 0.5) * 2, (v - 0.5) * 2);
+      const q = dm ? Math.hypot((u - centreX) / dm[0], (v - 0.5) / dm[1]) : Math.hypot((u - 0.5) * 2, (v - 0.5) * 2);
       if ((isBorderY || x === 0 || x === width - 1) && (!dm || q > 1.02)) { borderLumas.push(l); borderSats.push(sat); }
       if (q < 0.65) {
         coreL += l; coreS += sat; if (isFg) coreFg += 1; coreCnt += 1;
@@ -510,9 +512,15 @@ function so3StepCenter(A, B) {
   };
 }
 
+// The canvas continues behind the controls. Circular charts are centred
+// in the available width, while the samples span the full canvas.
+export function discMaskFor(radius, width, height, exponent, fitW = width) {
+  return [radius / width, radius / height, exponent, fitW > 0 ? fitW / (2 * width) : 0.5];
+}
+
 /** Compute screen-space UV shift and visual flow speedPx across H, E, S charts. */
 export function computeCameraFidelityMotion({
-  kind = 'H', chart = 'disc', W = 1, H = 1, Rpx = 0, scaleE = 1, zoom = 1, prevZoom = 1, dtSec = 1 / 60,
+  kind = 'H', chart = 'disc', W = 1, H = 1, fitW = W, Rpx = 0, scaleE = 1, zoom = 1, prevZoom = 1, dtSec = 1 / 60,
   uhpAngle = 0, frameAccH = null, frameAccE = null, sphereView = null, prevSphereView = null,
   peircePan = null, prevPeircePan = null, riemannView = null, prevRiemannView = null,
   ringY = 0, euclidSubtype = 'wallpaper', cellScale = 1, hadSlide = false, slideDelta = 0,
@@ -524,7 +532,7 @@ export function computeCameraFidelityMotion({
 
   if (kind === 'H') {
     if (frameAccH && (Math.abs(frameAccH[1]) + Math.abs(frameAccH[2]) + Math.abs(frameAccH[3]) > 1e-12)) {
-      const G = chartGeom(chart, safeW, safeH, uhpAngle, safeZoom), S = psuToSO21Mat(frameAccH);
+      const G = chartGeom(chart, safeW, safeH, uhpAngle, safeZoom, fitW), S = psuToSO21Mat(frameAccH);
       let p0 = [0, 0, 1];
       if (G.chartId === 1) { const u0 = unproject(G, G.cx, G.cy); if (u0?.p) p0 = u0.p; }
       const out = projectInto(G, apply(S, p0), [0, 0, 0]);
@@ -549,7 +557,7 @@ export function computeCameraFidelityMotion({
       flowPx = Math.max(Math.hypot(dx, dy), hypTravelPx, Math.abs(rotRad) * effRpx);
     }
   } else if (kind === 'E') {
-    const Ge = euclidChartGeom(chart, safeW, safeH, { subtype: euclidSubtype, zoom: safeZoom, scaleE, cellScale, riemannView });
+    const Ge = euclidChartGeom(chart, safeW, safeH, { subtype: euclidSubtype, zoom: safeZoom, scaleE, cellScale, riemannView, fitW });
     if (chart === 'riemann') {
       if (riemannView && prevRiemannView) {
         const step = so3StepCenter(riemannView, prevRiemannView);
@@ -574,7 +582,7 @@ export function computeCameraFidelityMotion({
       flowPx = Math.max(Math.hypot(dx, dy), travelPx, Math.abs(aSigned) * effRpx);
     }
   } else if (kind === 'S') {
-    const Gs = sphereChartGeom(chart, safeW, safeH, peircePan, safeZoom);
+    const Gs = sphereChartGeom(chart, safeW, safeH, peircePan, safeZoom, fitW);
     let panDx = 0, panDy = 0, rotPx = 0;
     if (chart === 'peirce' && peircePan && prevPeircePan) {
       const dux = wrapPeirceDelta(peircePan[0] - prevPeircePan[0]), duy = wrapPeirceDelta(peircePan[1] - prevPeircePan[1]);
@@ -609,7 +617,7 @@ export function computeCameraFidelityMotion({
     shiftUv: [Number.isFinite(dx) ? dx / safeW : 0, Number.isFinite(dy) ? -dy / safeH : 0],
     turnPx: Number.isFinite(turnPx) ? turnPx : 0,
     rotRad: Number.isFinite(rotRad) ? rotRad : 0,
-    discMask: isCircular ? [effRpx / safeW, effRpx / safeH, (kind === 'S' || chart === 'riemann') ? 0.5 : 1.0] : [0, 0, 0],
+    discMask: isCircular ? discMaskFor(effRpx, safeW, safeH, (kind === 'S' || chart === 'riemann') ? 0.5 : 1.0, fitW) : [0, 0, 0],
     zoomRatio, warpZoom,
     zoomPx: Number.isFinite(zoomPx) ? zoomPx : 0,
     speedPx: Number.isFinite(speedPx) ? speedPx : 0,

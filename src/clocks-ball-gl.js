@@ -47,8 +47,8 @@ const WORK = [16e6, 9.6e6, 5.6e6], SMALLER = 0.82;
 const POSES = 64;                 // poses to a row of their texture
 
 /** The part of the screen's own resolution that a moving picture of w by h pixels in n moments is drawn at: 1, or SMALLER and less. */
-export function scaleOf(w, h, n, dpr = 1, tier = 0) {
-  const part = Math.sqrt(WORK[Math.max(0, Math.min(2, tier | 0))] / (n * w * h));
+export function scaleOf(w, h, n, dpr = 1, tier = 0, cost = 1) {
+  const part = Math.sqrt(WORK[Math.max(0, Math.min(2, tier | 0))] / (n * Math.max(1, cost) * w * h));
   return part >= 1 ? 1 : Math.min(1, Math.max(1 / Math.max(1, dpr), Math.min(SMALLER, part)));
 }
 
@@ -386,7 +386,7 @@ void main() {
         vec2 b = sqrt(l2) * vec2(-a.y, a.x);
         a *= sqrt(l1);
         vec3 t = textureGrad(uCell, uv, vec2(dot(uLi.xy, a), dot(uLi.zw, a)), vec2(dot(uLi.xy, b), dot(uLi.zw, b))).rgb;
-        c = uSrgb > 0.5 ? linToSrgb(t) : t; light = lightIn(c);
+        if (uSrgb > 0.5) { light = t; c = (uTaps == 0 || large > 0.0) ? linToSrgb(t) : t; } else { c = t; light = lightIn(c); }
       }
       if (large > 0.0) {
         vec3 l; float go;
@@ -401,17 +401,23 @@ void main() {
   o = vec4(uTaps == 0 ? one : lightOut(sum), 1.0);
 }`;
 
+const TMP_D9 = new Float64Array(9);
+const TMP_T9 = new Float64Array(9);
+
 /** The way from one turn of the ball to the next, as a turn: [axis x, y, z, angle] with B = turn(axis, angle) · A (rows first, as disc.js has them). */
-function turnBetween(A, B) {
-  const D = new Array(9);
+function turnBetween(A, B, out) {
+  const D = TMP_D9;
   for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) D[3 * i + j] = B[3 * i] * A[3 * j] + B[3 * i + 1] * A[3 * j + 1] + B[3 * i + 2] * A[3 * j + 2];
-  const v = [D[7] - D[5], D[2] - D[6], D[3] - D[1]], s = 0.5 * Math.hypot(v[0], v[1], v[2]), c = 0.5 * (D[0] + D[4] + D[8] - 1), w = Math.atan2(s, c);
-  return s > 1e-9 ? [v[0] / (2 * s), v[1] / (2 * s), v[2] / (2 * s), w] : [0, 0, 1, 0];
-}
-function turned(R, [x, y, z], w) {
-  const c = Math.cos(w), s = Math.sin(w), t = 1 - c, T = [c + x * x * t, x * y * t - z * s, x * z * t + y * s, y * x * t + z * s, c + y * y * t, y * z * t - x * s, z * x * t - y * s, z * y * t + x * s, c + z * z * t], out = new Array(9);
-  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[3 * i + j] = T[3 * i] * R[j] + T[3 * i + 1] * R[3 + j] + T[3 * i + 2] * R[6 + j];
+  const vx = D[7] - D[5], vy = D[2] - D[6], vz = D[3] - D[1], s = 0.5 * Math.hypot(vx, vy, vz), c = 0.5 * (D[0] + D[4] + D[8] - 1), w = Math.atan2(s, c);
+  if (s > 1e-9) { out[0] = vx / (2 * s); out[1] = vy / (2 * s); out[2] = vz / (2 * s); out[3] = w; } else { out[0] = 0; out[1] = 0; out[2] = 1; out[3] = 0; }
   return out;
+}
+function turned(R, axis, w, out, off = 0) {
+  const x = axis[0], y = axis[1], z = axis[2], c = Math.cos(w), s = Math.sin(w), t = 1 - c, T = TMP_T9;
+  T[0] = c + x * x * t; T[1] = x * y * t - z * s; T[2] = x * z * t + y * s;
+  T[3] = y * x * t + z * s; T[4] = c + y * y * t; T[5] = y * z * t - x * s;
+  T[6] = z * x * t - y * s; T[7] = z * y * t + x * s; T[8] = c + z * z * t;
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) out[off + 3 * i + j] = T[3 * i] * R[j] + T[3 * i + 1] * R[3 + j] + T[3 * i + 2] * R[6 + j];
 }
 
 /**
@@ -425,7 +431,11 @@ function turned(R, [x, y, z], w) {
  */
 export function createBallPainter(under) {
   let cv = null, gl = null, dead = false, shown = false, P = null, T = null, cellOf = null, cell = null, cellStamp = null, was = null, taps = 0, steps = 0, side = 0, srgb = true;
-  let fence = null, frameSeq = 0, lastPasses = 1, kBuf = null;
+  let fence = null, frameSeq = 0, lastPasses = 1, kBuf = null, cellKindBuf = null, cellKindLen = 0;
+  const Rbuf = new Float32Array(27), VsBuf = new Float32Array(12), TsBuf = new Float32Array(6), pRawBuf = new Float64Array(6);
+  const lightBuf = new Float32Array(TAPS), atBuf = new Float32Array(TAPS + 1), rimBuf = new Float32Array(TAPS + 1);
+  const tintBuf = new Float32Array(3), groundLBuf = new Float32Array(3), emptyLBuf = new Float32Array(3);
+  const turnAxisBuf = new Float64Array(4), nowCutDefault = { at: [0, 0], light: [1] };
   const stats = { frames: 0, cells: 0, cellDraws: 0, programs: 0, moments: 0, scale: 1 };
   const MAX = (g) => { const e = g.getExtension('EXT_texture_filter_anisotropic'); return e ? { e, n: Math.min(8, g.getParameter(e.MAX_TEXTURE_MAX_ANISOTROPY_EXT) || 1) } : null; };
   function init() {
@@ -469,7 +479,7 @@ export function createBallPainter(under) {
     gl.bindTexture(gl.TEXTURE_2D, T.grid); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16UI, cell.n, cell.n, 0, gl.RGBA_INTEGER, gl.UNSIGNED_SHORT, cell.grid);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
     // the cell's picture: forty of its points to a scroll's reach, and never more than a thousand a side
-    let s = 128; const want = (40 * Math.max(Math.hypot(...cell.a), Math.hypot(...cell.b))) / cell.r;
+    let s = 128; const want = (40 * Math.max(Math.hypot(cell.a[0], cell.a[1]), Math.hypot(cell.b[0], cell.b[1]))) / cell.r;
     while (s < want && s < 1024) s *= 2;
     if (s !== side || !T.cell || T.periodic !== cell.periodic) {
       if (T.cell) gl.deleteTexture(T.cell);
@@ -487,14 +497,22 @@ export function createBallPainter(under) {
   /** What both programs are told of the scrolls. */
   function tell(p, o) {
     gl.useProgram(p.p);
-    const at = p.at, set1 = (n, v) => gl.uniform1i(at[n], v);
-    [['uScroll', T.scroll], ['uPose', T.pose], ['uKind', T.kind], ['uGrid', T.grid]].forEach(([n, t], i) => { gl.activeTexture(gl.TEXTURE0 + i); gl.bindTexture(gl.TEXTURE_2D, t); set1(n, i); });
+    const at = p.at;
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, T.scroll); gl.uniform1i(at.uScroll, 0);
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, T.pose); gl.uniform1i(at.uPose, 1);
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, T.kind); gl.uniform1i(at.uKind, 2);
+    gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D, T.grid); gl.uniform1i(at.uGrid, 3);
     gl.uniform2f(at.uO, cell.o[0], cell.o[1]); gl.uniform2f(at.uA, cell.a[0], cell.a[1]); gl.uniform2f(at.uB, cell.b[0], cell.b[1]);
     gl.uniform1f(at.uN, cell.n); gl.uniform1f(at.uTotal, SCROLL.total);
-    gl.uniform3f(at.uGround, o.ground[0] / 255, o.ground[1] / 255, o.ground[2] / 255);
+    const gr = o.ground[0] / 255, gg = o.ground[1] / 255, gb = o.ground[2] / 255;
+    gl.uniform3f(at.uGround, gr, gg, gb);
     // (the strengths as a canvas keeps them, in 255ths: the same tint to the last bit as in the other charts)
-    const tint = o.dark ? [1, 1, 1] : [20 / 255, 30 / 255, 45 / 255], empty = (o.dark ? 26 : 23) / 255, g = o.ground.map((c) => c / 255);
-    gl.uniform3fv(at.uTint, tint); gl.uniform3fv(at.uGroundL, g.map(lightIn)); gl.uniform3fv(at.uEmptyL, g.map((c, i) => lightIn(c + empty * (tint[i] - c))));
+    const empty = (o.dark ? 26 : 23) / 255;
+    const t0 = o.dark ? 1 : 20 / 255, t1 = o.dark ? 1 : 30 / 255, t2 = o.dark ? 1 : 45 / 255;
+    tintBuf[0] = t0; tintBuf[1] = t1; tintBuf[2] = t2;
+    groundLBuf[0] = lightIn(gr); groundLBuf[1] = lightIn(gg); groundLBuf[2] = lightIn(gb);
+    emptyLBuf[0] = lightIn(gr + empty * (t0 - gr)); emptyLBuf[1] = lightIn(gg + empty * (t1 - gg)); emptyLBuf[2] = lightIn(gb + empty * (t2 - gb));
+    gl.uniform3fv(at.uTint, tintBuf); gl.uniform3fv(at.uGroundL, groundLBuf); gl.uniform3fv(at.uEmptyL, emptyLBuf);
     gl.uniform1f(at.uEmpty, empty); gl.uniform1f(at.uLineA, (o.dark ? 107 : 128) / 255); gl.uniform1f(at.uSrgb, srgb ? 1 : 0);
   }
   const hide = () => { if (cv && shown) { cv.hidden = true; shown = false; } was = null; taps = steps = 0; };
@@ -530,8 +548,8 @@ export function createBallPainter(under) {
       k[b + 8] = q0[0]; k[b + 9] = q0[1]; k[b + 10] = q0[2]; k[b + 11] = q0[3];
       k[b + 12] = q1[0]; k[b + 13] = q1[1]; k[b + 14] = q1[2]; k[b + 15] = q1[3];
     }
-    let sameCell = !!cellStamp && cellStamp.dark === o.dark && cellStamp.r === o.ground[0] && cellStamp.g === o.ground[1] && cellStamp.b === o.ground[2] && cellStamp.k.length === k.length;
-    if (sameCell) for (let i = 0; i < k.length; i++) if (cellStamp.k[i] !== k[i]) { sameCell = false; break; }
+    let sameCell = !!cellStamp && cellStamp.dark === o.dark && cellStamp.r === o.ground[0] && cellStamp.g === o.ground[1] && cellStamp.b === o.ground[2] && cellKindLen === k.length;
+    if (sameCell) for (let i = 0; i < k.length; i++) if (cellKindBuf[i] !== k[i]) { sameCell = false; break; }
     if (!sameCell) {
       gl.bindTexture(gl.TEXTURE_2D, T.kind); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, 4, N, 0, gl.RGBA, gl.FLOAT, k);
       // -- the cell at this moment, and its halves down to one point
@@ -539,7 +557,10 @@ export function createBallPainter(under) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, T.fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.cell, 0);
       gl.viewport(0, 0, side, side); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.cell); gl.generateMipmap(gl.TEXTURE_2D);
-      cellStamp = { dark: o.dark, r: o.ground[0], g: o.ground[1], b: o.ground[2], k: k.slice() };
+      if (!cellKindBuf || cellKindBuf.length < k.length) cellKindBuf = new Float32Array(k.length);
+      cellKindBuf.set(k); cellKindLen = k.length;
+      if (!cellStamp) cellStamp = { dark: o.dark, r: o.ground[0], g: o.ground[1], b: o.ground[2] };
+      else { cellStamp.dark = o.dark; cellStamp.r = o.ground[0]; cellStamp.g = o.ground[1]; cellStamp.b = o.ground[2]; }
       stats.cellDraws++;
     } else {
       gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, T.cell);
@@ -549,7 +570,7 @@ export function createBallPainter(under) {
     const now = { chart: chartId, R: G.riemannView, Rpx: G.Rpx, c: V[0], s: V[3], flip: V[0] * V[4] - V[1] * V[3] < 0 ? -1 : 1, x: V[2], y: V[5], sr, w, h };
     // (the way from the picture before: how far a place of the disc goes in it, css px. The blur comes on by degrees, as the
     // sphere's does: none at a pixel and a half of it, all of it from three on)
-    let turn = null, spin = 0, dx = 0, dy = 0, far = 0, open = 0, soft = 0, cut = { at: [0, 0], light: [1] };
+    let turn = null, spin = 0, dx = 0, dy = 0, far = 0, open = 0, soft = 0, cut = nowCutDefault;
     if (o.shutter > 0 && was && was.chart === now.chart && was.flip === now.flip && was.sr === now.sr && was.w === w && was.h === h) {
       spin = Math.atan2(now.s * was.c - now.c * was.s, now.c * was.c + now.s * was.s);
       const cs = Math.cos(spin), sn = Math.sin(spin);
@@ -561,7 +582,7 @@ export function createBallPainter(under) {
         // (a leap is no motion: a new view, a reset)
         if (!(far > 1.5 && Math.abs(spin) < 0.7 && Math.abs(Math.log(now.Rpx / was.Rpx)) < 0.4 && far < 0.8 * Math.hypot(W, H))) far = 0;
       } else {
-        turn = turnBetween(was.R, now.R);
+        turn = turnBetween(was.R, now.R, turnAxisBuf);
         const slide = Math.hypot(dx, dy) + Math.abs(spin) * now.sr;
         far = turn[3] * now.Rpx + (2 * slide * now.Rpx) / now.sr + Math.abs(now.Rpx - was.Rpx) * seen;
         if (!(far > 1.5 && turn[3] < 0.7 && Math.abs(spin) < 0.7 && Math.abs(Math.log(now.Rpx / was.Rpx)) < 0.4)) far = 0;
@@ -572,15 +593,18 @@ export function createBallPainter(under) {
       open = Math.min(1, o.shutter, (far - 1.5) / 1.5); soft = softEnd(far, o.shutter, o.at - was.at <= 60 ? was.far : 0, Math.min(W, H));
       cut = momentsOf(far, open, soft);
     }
-    const n = cut.light.length, R = new Float32Array(27), Vs = new Float32Array(12), Ts = new Float32Array(6);
-    const pRaw = new Float64Array(6);
+    const n = cut.light.length, R = Rbuf, Vs = VsBuf, Ts = TsBuf, pRaw = pRawBuf;
     // (where it begins, its middle and its end; a picture that stands has all three here)
     const from = cut.at[0], to = cut.at[n], radius = (back) => (back ? now.Rpx * Math.pow(was.Rpx / now.Rpx, back) : now.Rpx);
     const baseAng = Math.atan2(now.s, now.c);
-    [from, 0.5 * (from + to), to].forEach((back, j) => {
+    for (let j = 0; j < 3; j++) {
+      const back = j === 0 ? from : j === 1 ? 0.5 * (from + to) : to;
       const a = baseAng - back * spin, cb = Math.cos(a), sb = Math.sin(a);
-      if (!isProj) R.set(back ? turned(now.R, turn, -back * turn[3]) : now.R, 9 * j);
-      Vs.set([cb, sb, now.flip, radius(back)], 4 * j);
+      if (!isProj) {
+        if (back) turned(now.R, turn, -back * turn[3], R, 9 * j);
+        else { const r0 = now.R, o9 = 9 * j; for (let u = 0; u < 9; u++) R[o9 + u] = r0[u]; }
+      }
+      Vs[4 * j] = cb; Vs[4 * j + 1] = sb; Vs[4 * j + 2] = now.flip; Vs[4 * j + 3] = radius(back);
       let tx = now.x, ty = now.y;
       if (back) {
         const csb = Math.cos(back * spin), snb = Math.sin(back * spin);
@@ -590,7 +614,7 @@ export function createBallPainter(under) {
       }
       pRaw[2 * j] = -(cb * tx + sb * ty);
       pRaw[2 * j + 1] = -now.flip * (cb * ty - sb * tx);
-    });
+    }
     // Fold periodic lattice translation in Float64 so long Play/drag runs keep full Float32 precision in the shader.
     let fx = 0, fy = 0;
     if (cell.periodic) {
@@ -602,11 +626,17 @@ export function createBallPainter(under) {
     }
     for (let j = 0; j < 3; j++) { Ts[2 * j] = pRaw[2 * j] - fx; Ts[2 * j + 1] = pRaw[2 * j + 1] - fy; }
     tell(P.ball, o);
-    const at = P.ball.at, part = far && T.smallW === sw && T.smallH === sh ? scaleOf(w, h, n, dpr, o.tier) : 1, pw = part < 1 ? Math.min(sw, Math.round(part * w)) : w, ph = part < 1 ? Math.min(sh, Math.round(part * h)) : h;
+    const at = P.ball.at;
+    const part = far && T.smallW === sw && T.smallH === sh ? scaleOf(w, h, n, dpr, o.tier) : 1;
+    const pw = part < 1 ? Math.min(sw, Math.round(part * w)) : w, ph = part < 1 ? Math.min(sh, Math.round(part * h)) : h;
     gl.uniform1i(at.uCell, 4); gl.uniform4f(at.uLi, cell.Li[0], cell.Li[1], cell.Li[2], cell.Li[3]); gl.uniform2f(at.uMid, G.cx, H - G.cy);
     gl.uniform1f(at.uDpr, (dpr * pw) / w); gl.uniform1f(at.uStereo, sr); gl.uniform1f(at.uReach, cell.r); gl.uniform1f(at.uPeriodic, cell.periodic ? 1 : 0);
     gl.uniform1i(at.uChart, chartId);
-    gl.uniform1i(at.uTaps, far ? n : 0); gl.uniform1fv(at.uLight, new Float32Array(cut.light)); gl.uniform1fv(at.uAt, new Float32Array(cut.at.map((v) => (from > to ? 1 - (2 * (v - to)) / (from - to) : 0)))); gl.uniform1fv(at.uRim, new Float32Array(cut.at.map(radius))); gl.uniformMatrix3fv(at.uR, false, R); gl.uniform4fv(at.uV, Vs); gl.uniform2fv(at.uT, Ts);
+    gl.uniform1i(at.uTaps, far ? n : 0);
+    const span = from > to ? from - to : 0;
+    for (let i = 0; i < n; i++) lightBuf[i] = cut.light[i];
+    for (let i = 0; i <= n; i++) { const v = cut.at[i]; atBuf[i] = span > 0 ? 1 - (2 * (v - to)) / span : 0; rimBuf[i] = radius(v); }
+    gl.uniform1fv(at.uLight, lightBuf); gl.uniform1fv(at.uAt, atBuf); gl.uniform1fv(at.uRim, rimBuf); gl.uniformMatrix3fv(at.uR, false, R); gl.uniform4fv(at.uV, Vs); gl.uniform2fv(at.uT, Ts);
     if (part < 1) gl.bindFramebuffer(gl.FRAMEBUFFER, T.smallFbo);
     gl.viewport(0, 0, pw, ph); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.activeTexture(gl.TEXTURE0);
     if (part < 1) {

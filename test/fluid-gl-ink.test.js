@@ -51,6 +51,7 @@ function readDraws(gl, ink) {
       const [x, y, z, of] = at(4 * c);
       copies.push({ x, y, z, of, color: at(4 * (INK_COPIES + of)), radius: f[4 * (INK_COPIES + INK_INKS + of)] });
     }
+    assert.equal(f[4 * (INK_COPIES + INK_INKS) + 1], Math.max(...copies.map((c) => c.radius)), 'widest radius of this draw');
     draws.push(copies);
   }
   return draws;
@@ -180,6 +181,17 @@ test('the ink of one spot is in one draw, and a draw holds no more than the card
   }
   assert.ok(INK_COPIES <= 255, 'a tile names a copy with one byte, and 255 is no copy');
   assert.equal(INK_LIST, 16, 'four numbers of four bytes');
+});
+
+test('distant ink rejection uses each draw’s widest radius, including the last spot and after reuse', () => {
+  const gl = fakeCard(), ink = createFluidInk(gl);
+  for (const radii of [[...Array(INK_INKS - 1).fill(0.01), 0.23, 0.04, 0.02], [0.003], [0.02, 0.08, 0.07]]) {
+    const queue = radii.map((dyeRadius, i) => ({
+      kind: 'H', copies: [{ q: [0, 0, 1] }], dyeRadius, inkOnly: i % 2 === 1,
+    }));
+    ink.pack(queue, { kind: 'H', walls: [] });
+    assert.deepEqual(readDraws(gl, ink).flat().map((c) => c.radius), radii.map(Math.fround));
+  }
 });
 
 test('under a colour symmetry a spot lies in the colours of its own places, one colour after another', () => {

@@ -162,6 +162,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
     stepZoomDelta: 0,
     stepNowAt: -Infinity,
     lastHypFlow: { at: -1, domain: -1, chart: -1, angle: 0, X: null, radial: 0 },
+    lastPlaneFlow: { at: -1, domain: -1, chart: -1, x: 0, y: 0, spin: 0 },
     lastStepDt: 1 / 60,
     jetGrid: null, jetRadius: 0,
     dyeOnly: false,
@@ -583,19 +584,24 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function warmCorePendingStep() {
     if (!gl || !ready || lost || !hasParallelCompile) return false;
-    if (stageCorePending()) return true;
+    // Resting Jets still draws every frame. Give the current plane's
+    // shutter priority, and spread the other geometry over idle frames
+    // just as during Play. A switch still requests its own set at once.
     let linkedKey = null;
-    for (let i = corePending.length - 1; i >= 0; i--) {
-      const item = corePending[i];
-      if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
-      corePending.splice(i, 1);
-      if (takeStagedItem(item.st, item.assign)) linkedKey = item.key;
-      break;
-    }
-    if (!linkedKey && lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+    if (lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
       const st = lazyFlowPlanePending;
       lazyFlowPlanePending = null;
       if (takeStagedItem(st, (p) => { flowPlaneFastP = p; })) linkedKey = 'flowPlaneFastP';
+    }
+    if (!linkedKey && stageOnePending()) return true;
+    if (!linkedKey) {
+      for (let i = corePending.length - 1; i >= 0; i--) {
+        const item = corePending[i];
+        if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
+        corePending.splice(i, 1);
+        if (takeStagedItem(item.st, item.assign)) linkedKey = item.key;
+        break;
+      }
     }
     if (bloomPass && typeof bloomPass.pollReady === 'function') {
       bloomPass.pollReady();
@@ -1393,7 +1399,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // notes of Fri 11 Dec 2026, 16:38 and 18:24, that is 1705 CSS px on the laptop, where it was 798: with the 1280 texels
   // of before, the ink zoomed in four times was half as fine, and on a frieze twice as coarse.)
   function ensureZoomGL({ staggered = false } = {}) {
-    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, 2048, staggered, null, devHead);
+    const wantDeskZoomRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 3584) ? glMaxTextureSize : 3584;
+    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, wantDeskZoomRes, staggered, null, devHead);
   }
 
   function ensureSphereGL() {
@@ -1925,11 +1932,15 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
     queueSplat(packet) {
       if (!packet) return;
-      // Timed brush splats arrive first. Do not silently evict them when the
-      // same step also lays all 36 jets and 48 wells. At most 50 returning
-      // splats (6000 per six-second period, 50 ms step) plus the hand.
-      if (splatQueue.length >= 64 && (splatQueue.length >= 160 ||
-          !splatQueue[0].isBrush || !(currentDomain?.tc?.m > 1))) splatQueue.shift();
+      // A deferred swipe step can share the queue with the next one. Reserve
+      // both complete source sets, including wells and up to 50 timed brush
+      // returns per step plus the hand. The GPU consumes them in small batches.
+      if (splatQueue.length >= 64) {
+        const tc = currentDomain?.tc;
+        const limit = tc?.jetPacketsPerStep ? 2 * (tc.jetPacketsPerStep + 64)
+          : splatQueue[0].isBrush && tc?.m > 1 ? 160 : 64;
+        if (splatQueue.length >= limit) splatQueue.shift();
+      }
       splatQueue.push(packet);
       wake(18);
     },

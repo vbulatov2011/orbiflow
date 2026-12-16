@@ -106,6 +106,57 @@ test('the plane: ∗632, 333, 632, ∗442 and a torus under colours and times', 
   tcClear();
 });
 
+test('the placement meter counts every requested nozzle before applying the copy budget', () => {
+  try {
+    const { js } = lay('*632', 'g1_p6.103254.120453_t2.1.0');
+    assert.deepEqual(js.tc.coverage, { sources: 3, copies: 24, expected: 72, placed: js.jets.length });
+  } finally { tcClear(); }
+});
+
+test('large colour groups keep every corner, with and without the time shift', () => {
+  try {
+    for (const [sig, law, offset, orders] of [
+      ['*632', 'g1_p6.103254.120453', '_t2.1.0', [6, 3, 2]],
+      ['*2223', 'g1_p4.0123.0132.1230', '_t2.0.1.1', [2, 2, 2, 3]],
+    ]) for (const text of [law, law + offset]) {
+      const L = lay(sig, text), { js, d } = L, label = sig + ' ' + text;
+      assertCarried(L, label);
+      assert.equal(d.tc.N, 24);
+      assert.equal(js.jets.length, orders.length * 24);
+      assert.equal(js.tc.coverage.placed, js.tc.coverage.expected);
+      assert.equal(d.tc.jetPacketsPerStep, js.jets.length + js.wells.length);
+      for (const [src, order] of orders.entries()) {
+        const orbit = js.jets.filter(j => j.src === src && j.order === order);
+        assert.equal(new Set(orbit.map(j => j.tcv)).size, 24, label);
+        assert.ok(js.wells.some(w => w.src === src), label);
+      }
+      const a = jetPackets(js, 1.234), b = jetPackets(js, 1.234 + js.tc.period);
+      for (const { index: i } of js.jets) {
+        assert.ok(!a[i].inkOnly && a[i].color.every((c, k) => near(c, b[i].color[k], 1e-9)), label);
+        assert.ok(a[i].v || a[i].copies.length, label);
+      }
+    }
+  } finally { tcClear(); }
+});
+
+test('∗2223 keeps every corner for all half-period shifts of the four-colour permutation group', () => {
+  try {
+    const law = 'g1_p4.1032.0213.2310';
+    for (const bits of ['000', '001', '010', '011', '100', '101', '110', '111']) {
+      const text = law + '_t2.' + [...bits].join('.');
+      const L = lay('*2223', text), { d, js } = L;
+      const copies = bits === '000' || bits === '011' ? 24 : 48;
+      assertCarried(L, text);
+      assert.equal(d.tc.N, copies);
+      assert.deepEqual(js.tc.coverage, { sources: 4, copies, expected: 4 * copies, placed: 4 * copies });
+      for (const src of [0, 1, 2, 3]) {
+        assert.equal(new Set(js.jets.filter(j => j.src === src).map(j => j.tcv)).size, copies);
+      }
+      assert.equal(jetPackets(js, 1.234).length, d.tc.jetPacketsPerStep);
+    }
+  } finally { tcClear(); }
+});
+
 test('Clocks to Jets on ** keeps a complete orbit of six permutations at six times', () => {
   try {
     for (const parts of [6, 7]) {

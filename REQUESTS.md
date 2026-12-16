@@ -21454,3 +21454,269 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 The table gives RMS color error against 48 full-size poses composited in linear light at 3,410 × 2,164. Each row uses the same motion and frozen print. Sample every fifth pixel along each axis and compare channels where the reference or an endpoint exceeds 27. The renderer chooses its usual tap count for each width. A separate 82-pixel turn had a median GPU cost of 1.23–1.36 ms at 800, 1.80 ms at 1,120 and 3.25 ms at 1,600 (30 readings per run). All stayed within 25 ms between callbacks. A single-sample target saved storage but showed no consistent time advantage. No torus change shipped. More detail in moving images does not by itself establish fewer duplicate images or skips. Measure the visible stage's own GPU time under sustained use before raising its pixel budget.
 
 **Waiting for his look** · M5, [∗532 Jets during Unfold](https://yaroslavvb.github.io/orbiflow/#k=%2A532&print=jets&v=0.0292309_-0.3243577_0.9454422_0.0087597&eye=-1.817_-0.472_1_-2.1&tab=surface&unf=0.9).
+
+### Wed 16 Dec 2026 · The first glide after a lift and the still part of an Unfold scrub (Hub #267)
+
+His goal, “continue working to reduce skips” and “as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases”.
+
+**Class and evidence.** Single finger and pen releases anywhere the pattern uses the shared gesture handler. Eight of eleven retained ghosting anomalies in four iPad ∗2223 Jets visits came within 1 ms of lift. The hand's last step grew by 1.78–4.19 times in one frame. Episodes 25863–64 (c6aa6b0) and 25873–74 (2051117) had 6 skips, 13 pops and 26 ghost flags over 1,436 frames, or 4.18, 9.05 and 18.11 per thousand. Separate ∗532 marks under rotation still await his choice in #208. On the M5, four 23× Unfold visits on 8845ee4 had 88 skips, no pops and one ghost flag in 997 pictures. 74 were attributed to the clock and 14 to handover. The recordings cannot tell how many clock gaps were pauses. In oo episode 26441 the 16 flags occurred on two wheel strokes before the slider moved.
+
+**Change.** The first glide steps now use the same acceleration bound as the last held step. Only the time advanced through the glide is limited until it catches up. A thumb resting on a paused Unfold slider ends its streak after three unused display callbacks. Playback and a moving camera own their own frames. There is no elapsed-time exemption.
+
+- Principle 0. Swept both inputs and directions, queued and drawn motion at 60, 90 and 120 Hz, and four scrub gaps at each refresh rate.
+- Principle 2. Changed only single-contact translation. The two-finger check now measures at the actual picture centre on an iPad viewport. Four failures also reproduced on clean e9aa5ad5 with the canvas centre 161 px away. No tolerance changed.
+- Principle 3. No shutter or ghost threshold changed. Four M5 Chromium replays of 28 reconstructed iPad actions moved from 16 to 14 flags, peak 0.538 to 0.412. Both runs had one skip and two pops. The one new flag on 25874 did not repeat in two more pairs. These are reconstructed endpoints, not raw strokes.
+- Principle 4. The cap uses screen pixels. A 6.76 px held step followed by 40 px now allows at most 10.14 px.
+- Principle 7. Uninterrupted travel and the single end event checked against the original decay. Sharp accelerations can extend the glide by a few frames.
+- Principle 8. The idle observer stops after three distinct callbacks and does not draw.
+- Principle 10. On the M5 at the recorded size, pausing 175 ms without releasing in 23× and oo went from 10 false skips to zero in each. A blocked scrub still counted 10 and stalled play 11. An active camera coast still counted an injected stall.
+- Principle 11. 241 focused unit tests and 96 browser checks passed across the affected sections. Inspected 80 Chromium stills across five sizes and both themes. No full gate, Safari, physical iPad or phone run. Await comparable post-release visits.
+
+**Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&v=1_0.3590466872_0.1508497305_0.6818022707&dec=0) and M5 [23× Unfold](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&v=0_1.6064244689_0.6074836504_-1.5351681847&eye=1.317_1.342_1_-1.358&tab=surface&dec=0&unf=0.274).
+
+## Wed 16 Dec 2026 · n-1216-111743-1 · Missing ∗632 jets on the plane (Hub #327)
+
+<!-- orbiflow-report visual 2026-12-16T11:17:43-08:00 26480 8845ee4 -->
+> I'm confused why https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p6.103254.120453_t2.1.0&v=-2.4520094_-1.756086_0 the rendering is so sparse. Most of the area is black space. It feels like some jets are missing.
+
+The supplied M5 view matches episode 26480 on 8845ee4, with 1 skip and 0 pops in 1,734 frames (0.58 and 0 per thousand). The six-colour assignment has 24 copies per corner even with the time shift removed. The 36-jet cap stopped after the sixfold corner. The nearest jet at the threefold corner was just 0.056 plane units from the camera centre and was absent. The remaining nearest active jet was 2.47 units away. The fourth comparison, keeping just time, had all three sources.
+
+**Waiting for his look** · M5 [∗632 with the same timing and centre](https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p6.103254.120453_t2.1.0&v=-2.4520094_-1.756086_0).
+
+## Wed 16 Dec 2026 · n-1216-112208-1 · The same gaps in ∗2223 Jets (Hub #327)
+
+<!-- orbiflow-report visual 2026-12-16T11:22:08-08:00 -->
+> I also noticed this problem in https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.0123.0132.1230_t2.0.1.1
+
+Two M5 visits had the exact hash before the report. A later one also had the cuts hidden, so there is no unique recording pinned here. Only one of four corner sources survived, 24 jets in all. The disappearing groups were lost before the solver took its first step.
+
+**Class and change for both reports.** Time + Color copies of cone and corner sources. Diagnostic commit 6dd5954f adds the requested and placed counts to `orbiflow.jets().coverage`. Budget sources and their wells on the original piece, then replicate complete sets. Keep enough queue space for the jets, merged wells and brush echoes on the current and deferred steps. Existing small GPU batches process them. The separate fixed spark pool takes only whole jet orbits. Free flows without a cone or corner retain their existing source limits. No increase to the number of admissible symmetry states, no extra solver iterations and no change to the time law.
+
+- Principle 0. Checked the reported plane and disc with and without time shifts. Existing tests cover sphere, wallpaper, funnel and cusp assignments and the 36-state ∗∗ boundary.
+- Principle 1. For every generator, verified the position, colour and phase of every copy in all four cases. 72 of 72 jets with 14 wells on ∗632 and 96 of 96 with 34 wells on ∗2223. The GL test counts every submitted dye packet across three ticks including a deferred swipe.
+- Principle 4. Reopened both supplied cameras at the recorded viewport and Pixel 10 dimensions. In the same crop (15–72% across, 20–80% down) at frame 270 the fraction of pixels with any RGB channel above 55 went from 7.3% to 32.5% on ∗632 and 13.2% to 39.2% on ∗2223. This is a single-frame comparison, not a target for the art.
+- Principle 7. The links, controls and palettes stayed intact. Visual checks use fresh contexts with identical inputs and a stepped clock.
+- Principle 8. In a guarded M5 Chromium run, median JS plus GPU wait across 180 warm frames rose from 1.6 to 2.8 ms on ∗632 and 2.2 to 3.5 ms on ∗2223. The 90th percentiles were 3.5 and 4.1 ms after the change. These are synchronized replay costs, not live cadence.
+- Principle 10. The placement readout first reproduced 24 of 72. It now reports complete sets in both browser views. No automated episode reached the collector.
+- Principle 11. 175 focused unit tests and 42 browser checks passed. Inspected both links at desktop and mobile width. Full gate, hardware phones, iPads and Safari not tried. Await matched live use.
+
+**Waiting for his look** · M5 [∗2223 with the four-colour assignment](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.0123.0132.1230_t2.0.1.1).
+
+## Wed 16 Dec 2026 · Skips and ghosting on a fast disc pan and in band Play (Hub #267)
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Why here.** Four M5 ∗2223 Scrolls disc wheel episodes (26554, 26571–26573 on 8845ee4) had 14 skips, 51 pops and 28 ghost flags in 3,069 frames, or 4.6, 16.6 and 9.1 per thousand. Of 36 retained pop events, 26 reported new copies. On 09faf03 nine M5 ∞∞f Jets band Play episodes had 148 skips and no pops in 2,629 frames (56.3 and 0 per thousand). In 26664 the GPU accounted for 36 of 36 skips, median 17.69 ms against a 16.67 ms frame. No shader compiles or buffer allocations were recorded. These rates describe separate views.
+
+**Class and change.** Conformal disc and Klein copies now start at the fitted centre, and renew a capped walk once the omitted dots can reach the drawing threshold. The audit projects newly visible copies back to the last displayed pose before an expensive search. It still checks losses and previously drawable gains. Circular brightness and rim probes use the same fitted centre. Band Jets use the supplied soft end of a fast exposure. A horizontal inner pass spanning at most one source texel averages each side of the centre with one bilinear read. The outer exposure and the solver keep their full samples.
+
+- Principle 0. Tested both disc projections, panes, three screen sizes, both time laws, multiple directions and walks on both sides of the cap. Band checks included all fourteen prints on 3333 and of.
+- Principle 3. Verified all 3–24 sample counts with both signs and clamped edges. The fast outer pass consumes the planned weights. Five and two ghost flags remained in the two Scrolls replays. No change to ghost thresholds.
+- Principle 4. Tested the fitted centre on H, E and S and the rim strips from half to 2.25 backing pixels per CSS pixel. On the 1376 × 894 iPad layout, sampling at x = 688 instead of 508 had included transparent pixels beside the disc.
+- Principle 7. On the 3322 × 2372 M5 replay a readback of the band inner pass differed by at most one 8-bit level. The final pass kept all eight taps.
+- Principle 8. The inner pass used two reads down from seven. In two alternating draw probes its median fell from about 0.18 to 0.13 ms and 0.22 to 0.17 ms. Whole-frame timings varied. At the recorded size the median synchronized Scrolls frame fell from 6.9 to 5.6 ms on 26572 and 5.7 to 4.6 on 26573. The first view's 90th percentile rose from 14.3 to 14.6 ms.
+- Principle 10. At 60 stepped frames per second on the M5, 26572 went from 941 unmatched copies in 12 bursts to zero, and total pop events from 13 to 6. In 26573 both had zero unmatched copies. Brightness and rim events went from 1 to 4 there with the corrected sample area. The ∗642 Clocks ground probe on disc and Klein went from one false event each to zero. An injected ground change still registers.
+- Principle 11. 199 focused unit checks passed. Mini Chromium passed 32 of 33 final checks and seven additional band checks. The existing 3333 UHP ×16 budget misses on clean 121a60f2 too (31 rebuilds in 90 frames, zero copy losses or pops). A single 10-cut iPad-size ghost warning did not repeat alone or on the final build. Inspected 80 Chromium stills at five sizes in two themes and ten targeted stills. Chain, Pebbles and Weave were empty in the mini captures. At 190 stepped frames in M5 Chromium at phone size they had the same nonzero ink counts before and after. No full gate, Safari, physical iPad or Pixel runs. Matched live use remains to be measured. Riemann Scrolls wheel and pinch flags are separate.
+
+**Waiting for his look** · M5 [∗2223 Scrolls with Play](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=scrolls&marks=0&tc=g1_p3.021.102.021_t2.0.1.0&v=1_1.0889610794_0.2619244696_-2.4075768014&dec=0&play=1) and [∞∞f Jets band Play](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&chart=band&print=jets&v=0_-2.026785443_2.1944809341_2.2045969891&dir=0&play=1).
+
+## Wed 16 Dec 2026 · Hub #326 · `n-1212-194413` · Smooth ∗532's Jets under Play in Safari on MacBook
+
+> "Smooth ∗532's Jets under Play in Safari on his MacBook; they skip a lot" (Sat 12 Dec 2026, 19:44, `n-1212-194413`, Hub `#326`).
+
+**Class.** Cold program/FBO warmup for spherical Jets (`*532` and all spherical orbifolds) across `globe` and `peirce`, desktop/laptop and iPad/phone, before and during Play ×8. `4f0b17c1` (`src/rhythm.js` `SAME = 1.01`, `src/vendor/motion/motion-60hz.js` `hz > 120 && near >= 100`) was already on `main` (`00f70846`); `46a5dba6` + `c3fde5ef` (`queueSplatEarly: !isPhone`) in `src/fluid-sphere-zoom-gl.js` was still unlanded (`queueSplatEarly: false`), leaving Peirce/globe splat shaders and child FBO steps to compile/allocate mid-Play or first drag.
+
+**Change.**
+- `src/fluid-sphere-zoom-gl.js`: ported `46a5dba6` + `c3fde5ef` (`queueSplatEarly: !dev.isPhone`) so tablets and desktops stage splat shaders alongside core shaders at rest while phones warm them one at a time via `warmStep`.
+- `src/fluid-gl-render.js` + `src/fluid-sphere-gl.js`: stepped `warmAfterFrames` and post-render warmup (`sg.warmStep`), plus `ensureAndWarmChild` / `warmIdleChild` (`z.warmStep`), cleanly when `hasParallelCompile && !dev.isPhone` (`2` for sphere tent/FBO warmup, `6` for `sphereZoomGL`), keeping `1` per frame on phones and drivers without `KHR_parallel_shader_compile` (Safari/WebKit); and in `warmTentStep`, allocated `tentTmpFbo` while `TENT_BATCH_SPEC` compiles in parallel (`tentWarmDone` preserves one-program-per-call pacing on `budget=1`) so late parallel shader completion never leaves an unallocated `8 MB` `tentTmpFbo` on the first turn.
+
+**Principles & Checks (`n-1212-194413`).**
+- Principle 0. Swept `*532` Jets across `globe` and `peirce`, with and without `tc=c5.1.2_t5.1.2`, in `dark` and `light` themes, across `laptop` (`1705x1082@2`), `ipad-chrome` (`1024x1366@2`), and `pixel-10` (`412x915@3`).
+- Principle 1 & 2. Added unit tests in `test/fluid-sphere-zoom-gl.test.js` (`queueSplatEarly` non-phone parallel vs phone deferred), `test/fluid-sphere-gl.test.js` (`tentTmpFbo` pre-allocated during pending parallel compile so first turn allocates `0` textures), and modular browser checks in `tools/check/fluid/safari-532-and-riemann-632-smooth.mjs` registered in `tools/check/sections.mjs`.
+- Principle 3, 4 & 8. Verified in stepped Chromium Metal (`0` shader links, `0` FBO/texture allocations, `0` pops during Play ×8 across all 6 `laptop` and `ipad-chrome` `globe`/`peirce` dark/light sweeps; `*532 jets globe` absent from `star 532` texture/program failures in both passes).
+- Principle 11. Post-final-edit unit tests: `168/169` pass (`0` fail, `1` skipped — Playwright WebKit binary not installed here); post-final-edit Chromium ratchets: `n-1212-194413` `6/6` pass, `star 532` `2/4` pass (`2` pre-existing `known` baseline failures in `test/check-baseline.json`, `0` `*532 jets globe` failures), `Peirce` `53/54` pass (`1` pre-existing `known` baseline failure). Physical Safari on M5 MacBook and WebKit not run here.
+
+**Waiting for his look** on [∗532 Jets Globe Play ×8](https://yaroslavvb.github.io/orbiflow/#k=*532&print=jets&chart=globe&rate=8) and [∗532 Jets Peirce Play ×8](https://yaroslavvb.github.io/orbiflow/#k=*532&print=jets&chart=peirce&rate=8) (also at `https://spacesheep.dev/@yaroslavvb/orbiflow#k=*532&print=jets&chart=peirce&rate=8`) · Safari on M5 MacBook / iPad.
+
+## Wed 16 Dec 2026 · Hub #325 · `n-1213-160748` · Stutter & blur on zoomed Riemann's sphere (`632`, ep 15013)
+
+> "Stutter on the M5: Riemann's sphere zoomed (632)" (Sat 13 Dec 2026, 16:07, `n-1213-160748`, Hub `#325`, ep `15013`, `k=632&chart=riemann&print=jets&tc=c6.1.2_t6.1.2&v=-5.9910369_-12.4696199_0&ball=-0.7756839_0.2659672_0.2174515_0.529425&z=1.663`, `1735x1340@2`: `132` skips / `607` frames, `gpuMsMax: 159.98 ms`, `gpuQueueMsMax: 322.6 ms`, `shutTaps: 72`, `14` pops, `95` popReadbacks, `fidGrade: blurry`, `fidPpt: 2.46`, `fidWorstPpt: 4.19`).
+
+**Class.** Zoomed Euclidean Riemann child placement, child resolution on `desktop_high` 2× Retina displays, and high-travel Riemann shutter / child reprojection cost (`632` and peers `442`, `*2222`, `333`, `z = 1.66..8.0`). Two separate faults caused ep `15013`:
+1. `renderEuclideanBranch` (`src/fluid-gl-render.js`) clamped `Vi * uc.z + translation` to `wMax = 1.5 * stereoR`, pinning `zoomGL` near `(0,0)` completely off-screen whenever the plane was translated (`v=-5.99_-12.47`), and used a single center probe + `2048` child cap (`3470 / 2048 = 1.69..2.01` ppt blurry at `2x` laptop sizes).
+2. Fast wheel pans (`chartTravelPx >= 120..580 px`) either ran full-resolution (`3922x2676`, `8.8M` texels) 2-pass `riemannSheet` + `3584²` `zoomGL` reprojection every frame or fell off `SHEET_MAX_TURN` (`Math.PI / 3`) into 1-pass `E_CHART_SHUT_FS` (`72 × symFold` per pixel at `3470x2680`).
+
+**Change.**
+- `src/fluid-gl-render.js`: clamped unprojected sphere coords `unp.p` to `wMax` **before** applying `Vi`; probed the visible 5×5 viewport where `parentPpt > 1.15` to center `(camX, camY)` on the translated plane and size `wantSpan` cleanly.
+- `src/fluid-gl.js`: raised `ensureZoomGL` desktop child dye cap to `3584` (matching `glMaxTextureSize` guard like `ensureHypZoomGL`) so `1705x1082@2` / `1735x1340@2` stay `<= 1.50` ppt across `632`, `442`, `*2222`, `333`.
+- `src/fluid-gl-render.js` + `src/fluid-zoom-gl.js`: for fast high-DPI Riemann turns (`chartTravelPx >= 100 px`, preserving `<= 80 px` sheet accuracy tests verbatim), renders `sheet` (`0.5x`) and direct `E_CHART_SHUT_FS` (`0.35x`–`0.5x`) into a pooled linear FBO and upsamples via `RIEM_UPSAMPLE_FS`; and suppresses redundant `zoomGL` `shiftInit` + PDE steps during `shut && stepBeforePx >= 120` until motion slows.
+
+**Principles & Checks (`n-1213-160748`).**
+- Principle 0. Swept `632` (`tc=c6.1.2_t6.1.2`, `z=1.663` & `z=3.0`, `dark` & `light`), `442` (`z=1.823`, `dark` & `light`), `*2222` (`z=2.0`), and `333` (`z=2.0` & `z=8.0`) at `1705x1082@2`.
+- Principle 1 & 2. Added unit tests in `test/euclid-gl.test.js` (translated `v=-5.99_-12.47` child centering + `ppt <= 1.5`), `test/fluid-zoom-gl.test.js` (`suppress` holds window and resumes cleanly), and modular browser checks (Play ×8 warmup + settled Riemann sharpness + `632` `ep-15013` moderate/fast stepped wheel pan + live laptop wheel pan bounded skips & `0` pops) in `tools/check/fluid/safari-532-and-riemann-632-smooth.mjs`.
+- Principle 3, 4 & 7. Preserved `1e335d30` Riemann zoom exposure (`Riemann Jets zoom`: `4/4` pass), `while-riemanns-sphere-turns` (`24/24` pass, exact `0.5/255` agreement up to `80 px`), and `c6aa6b05` hyperbolic trail reversal fixes. Settled Chromium fidelity after `fidelity.reset()`: `632-tc-1.66` `0.90` sharp (was `1.97` blurry), `632-tc-3.0` `1.27` sharp (was `2.85` blurry), `442-1.82` `1.06` sharp, `*2222-2.0` `1.04` sharp, `333-2.0` `1.44` sharp (was `2.69` blurry), `333-8.0` `0.99` sharp (was `14.98` blurry).
+- Principle 8 & 10. Chromium wheel pan on `632-tc` (`1705x1082@2`): `dy=300` dropped `13 -> 3` skips (`0` pops, `sharp` `0.91`), `dy=600` dropped `35 -> 4` skips (`0` pops, `sharp` `0.88`), `dy=120` `5` skips (`sharp` `0.90`); section live wheel pan `skips: 3`, `work-overrun: 0`, `pops: 0`. Visually inspected Chromium before/after screenshots (`632-tc` dark/light + motion, `442` dark/light, `*532` globe/peirce).
+- Principle 11. Post-final-edit checks: `168/169` unit tests pass (`1` expected WebKit skip), `n-1212-194413` ratchet `6/6` pass, `Riemann Jets zoom` `4/4` pass, `Mon 14 Dec 2026, 09:36` `24/24` pass, `star 532` `2/4` pass (`2` pre-existing `known` baseline failures, `0` `*532 jets globe` allocs), `Peirce` `53/54` pass (`1` pre-existing `known` baseline failure); `docs/` and `src/geo-worker-data.js` restored clean. Not run: physical M5 Max hardware (`ep 15013` live build comparison awaits publish), Safari/WebKit, full `npm run gate`.
+
+**Waiting for his look** on [632 Riemann Jets (ep 15013)](https://yaroslavvb.github.io/orbiflow/#k=632&chart=riemann&print=jets&tc=c6.1.2_t6.1.2&v=-5.9910369_-12.4696199_0&ball=-0.7756839_0.2659672_0.2174515_0.529425&z=1.663) and [333 Riemann Jets zoomed](https://yaroslavvb.github.io/orbiflow/#k=333&chart=riemann&print=jets&z=2.0) (also at `https://spacesheep.dev/@yaroslavvb/orbiflow#k=632&chart=riemann&print=jets&tc=c6.1.2_t6.1.2&v=-5.9910369_-12.4696199_0&ball=-0.7756839_0.2659672_0.2174515_0.529425&z=1.663`) · M5 Max MacBook.
+
+## Wed 16 Dec 2026 · Hub #324 · n-1213-113603 · Smooth 2222 Kagome, ∗2222 Clocks Riemann, and × Clocks projective disc on iPad
+
+> "Jerks and skips on the iPad at build b4da6ea, which the telemetry catches" — Sun 13 Dec 2026, 11:36 (`n-1213-113603`, Hub `#324`), across `2222` Kagome/plane (11:36), `∗2222` Clocks/riemann (episode `14559`, 11:39: 12 skips in 502 frames, `56.1 fps @ 120 Hz`, `handover 2.3/6.04 ms`), and `×` Clocks/projdisc under Play + drag (episode `14568`, 11:41: 13 skips in 650 frames, `handover 0.52/8.14 ms`, 6 anomaly records).
+
+**Class.** Eliminated per-frame CPU allocations, redundant shader conversions, and lazy WebGL pipeline compiles across Euclidean/spherical Kagome and Clocks ball/shutter/mesh paths:
+1. **`src/kagome-geom.js` (`createKagomeCells`).** Pooled `OV`, `upsPool`, `ups3Pool`, `ls3Pool`, `hitsPool`, `hitF`, `candPool`, `candF`, `byKey`, `after`, `indeg`, `setPool`, `free`, `ord2`, and `tmpFrame` scratch inside `createKagomeCells()`, cutting `332` Kagome Riemann per-frame `scriptMax` (`5.7 -> 2.3 ms`) and `2222` Kagome plane script work (`top=6.0 ms` in browser turn check) with deterministic output verified against unpooled fresh instances.
+2. **`src/clocks-ball-gl.js` (`createBallPainter`).** Removed per-frame typed-array/object allocations (`Rbuf`, `VsBuf`, `TsBuf`, `pRawBuf`, `lightBuf`, `atBuf`, `rimBuf`, `tintBuf`, `groundLBuf`, `emptyLBuf`, `turnAxisBuf`, `cellKindBuf`, in-place `turnBetween` & `turned` with `TMP_D9`/`TMP_T9`) and skipped redundant `linToSrgb(t)` in `BALL_FS` when `uSrgb > 0.5 && uTaps > 0 && large <= 0.0` (while keeping `(uTaps == 0 || large > 0.0)` exact for still frames and projective-disc rim light). Restored `WORK = [16e6, 9.6e6, 5.6e6]` and `side <= 1024` after ratchet verification showed smaller scales regressed `60 px/frame` ghosting and `z=1.976` scrolls transitions.
+3. **`src/clocks-shutter-gl.js` (`rehearse`).** Added a 1×1 scissored `prog` (`FRAG`) draw on the default framebuffer during idle turn 3 (guarded by `gl.scissor`) so Metal/ANGLE compiles `FRAG`'s PSO before the user's first sphere turn or `projdisc` drag (`0` programs compiled on first turn across `∗2222`, `442`, and `×`).
+
+**Checks & Principles (`n-1213-113603`).**
+- Principle 0. Swept `2222` Kagome/plane alongside peer spherical/Euclidean Kagome views (`442`, `332`, `632` Riemann), `∗2222` & `442` Clocks Riemann, and `×` Clocks `projdisc` across `ipad-chrome` (`1376×894@2`), `laptop` (`1705×1082@2`), and `pixel-10` in dark and light themes.
+- Principle 1. Added `test/clocks-smooth-perf.test.js` (6 unit tests covering `clocks-ball-gl`, `clocks-shutter-gl`, `clocks-view`, `domain-gl`, `chain-gl`, and `kagome-geom`) and registered `tools/check/scrolls/clocks-kagome-smooth-and-disc-zoom.mjs` in `tools/check/sections.mjs`.
+- Principle 2. Pointer drags and wheel turns preserve identical gesture paths (`ball` `turnBetween`/`turned`, `shutter.blur`) with zero added smoothing.
+- Principle 3. Kept `(uTaps == 0 || large > 0.0)` sRGB output and full `WORK`/`side` resolution on `clocks-ball-gl.js`, holding `projective` rim light (`8/9` pass, 1 known baseline) and `the same two notes, in motion` shutter integration.
+- Principle 4. Preserved `projdisc` rim arrows and `riemann` zoom scaling across `1376×894@2` and `1705×1082@2`.
+- Principle 5 & 6. No URL state or control UI semantics changed.
+- Principle 7. Visually inspected before/after Chromium screenshots via `read_file` across `2222` Kagome plane, `∗2222` Clocks Riemann, `×` Clocks `projdisc`, and `442` Clocks Riemann in dark + light themes.
+- Principle 8. Eliminated lazy `FRAG` PSO compile on `rehearse` (`0` programs / `0` textures on first turn) and removed per-frame JS heap churn on `ball` and `kagome-geom`.
+- Principle 9. Preserved all Time+Color phase colors, dark/light grounds, and `projdisc` clipping.
+- Principle 10. Post-final-edit episode `#14559` (`∗2222` Clocks Riemann) replay dropped from 12 skips in 502 frames to **2 skips in 1143 frames** (`59.9 fps @ 60 Hz`, `disc.draw mean=0.42 ms max=1.00 ms`; `0 skips` on uncontested prior run); Episode `#14568` (`×` Clocks `projdisc`) replay dropped from 13 skips in 650 frames to **3 skips in 927 frames** (`59.8 fps @ 60 Hz`, `0 pops`, `disc.draw mean=0.53 ms max=1.20 ms`; `1 skip` on uncontested prior run).
+- Principle 11. Unit tests (`node --test test/clocks*.test.js test/domain-gl.test.js test/chain-gl.test.js test/kagome.test.js test/pebble-rims.test.js test/collector-guard.test.js`): **182/183 pass, 0 fail, 1 expected WebKit skip**. Browser ratchets (`--jobs 2`): `n-1213-113603` **5/5 pass**; `Kagome` **26/28 pass** (`2` known baseline, `0` fresh); `projective` **8/9 pass** (`1` known baseline, `0` fresh); `multi-cut` **5/5 pass**. (Earlier run before final `clocks-ball-gl` restore / `chain-gl` cleanup: `the same two notes, in motion` hit 1 pre-existing `00f70846` `60 px a frame` ghost fail; `black level` hit 1 pre-existing `00f70846` `∗642` pop fail.) Physical iPad M4, real WebKit/Safari fps, full `npm run gate`, and post-publish collector `agent.md` check not run.
+
+**Waiting for his look** · iPad (M4): [2222 Kagome plane](https://yaroslavvb.github.io/orbiflow/#k=2222&e=01.32_2_0_0&print=kagome&marks=0&v=-7.5396684_-3.1754312_0), [∗2222 Clocks Riemann](https://yaroslavvb.github.io/orbiflow/#k=*2222&e=1.41421&chart=riemann&print=clocks&marks=0&tc=c4.0.0.0.2_t2.0.0.0.1&v=-24.6415046_-9.4159957_-0.0121723&ball=0.9993759_-0.02646_-0.0231773_0.0032358&z=1.281&eye=0.007_0.179_0.864_-1.59&dec=0), and [× Clocks projdisc](https://yaroslavvb.github.io/orbiflow/#k=x&chart=projdisc&print=clocks&marks=0&v=-0.2557706_-0.099679_-0.1145569_0.9547367&eye=0.686_1.41_0.864_-0.572) (mirrored on `https://spacesheep.dev/@yaroslavvb/orbiflow`).
+
+## Wed 16 Dec 2026 · Hub #325 · n-1213-160748 · Smooth 442 Clocks Riemann and ∗732 Poincaré disc zoom on M5
+
+> "Stutter on the M5: Riemann's sphere turned (442's Clocks); ∗732 zoomed in the disc" — Sun 13 Dec 2026, 16:07 (`n-1213-160748`, Hub `#325`, Clocks & disc-zoom side).
+
+**Class.** Eliminated lazy Metal PSO compiles, redundant sRGB conversion passes, per-frame 2400-tile disc rewalks, and oversized MSAA allocations across `442` Clocks Riemann and `∗732` Poincaré disc zoom (`clocks`, `chain`, `kagome`):
+1. **`src/domain-gl.js` (`warm` / `warmScreenPso`).** Fixed `warm()` passing `{ entry, cacheHit }` directly instead of `baked.entry` to `warmScreenPso()` (which previously caused `warmScreenPso` to return early every time!), and extended `warmScreenPso()` to warm both default `RGBA8` (`dstLinear: 0.0`, skipped whenever `chainGL.isActive()` so it never clears a live frame) and `SRGB8_ALPHA8` `blurTarget.sharpFbo` (`dstLinear: 1.0`). Cut `∗732` disc `chain` zoom `fr 0` GPU stall from `64.6 ms` to **`15.0 ms` (`fr 1..4`: `7.8..9.7 ms`)**.
+2. **`src/chain-gl.js` (`chartSlots` / `meshSlot`).** Allocated `chartSlots` with `SRGB8_ALPHA8` when `isSrgbFboSupported()` (setting `sharpLinear: true` in `drawFrame` and `srcLinear: sharpSrgb ? 1 : 0` across `useCaptureSharp`, `reproject`, and `prewarmPrograms`), skipping per-frame `3410×2164` `linearizeTex` passes during blur; kept `meshSlots[0]` at `RGBA8` (`sharpSrgb: false`).
+3. **`src/clocks-view.js` (disc zoom walk cache & layout pools).** Reused `walked` in `H` `disc` across zoom thresholds (`zoom / zPrev < 1.35`, zoom-out within `REWALK_PX`, `zoom < 4` vs `>= 4`, `midX`/`midY` within `REWALK_PX`) and seeded `places[0] = [midX, midY]` when `disc.paintView()` shifts the pattern center left of the floating pane on desktop (without which `s0 - midX` exceeded `REWALK_PX` and forced a rewalk on every wheel tick!); scaled `leastPx` smoothly by `zoom / walked.zoom`, added `slidPool`/`itemPool` reuse in `giveBack`, deferred `take(2 * n)` past `slid`, and avoided `Math.sqrt` in the 7-node bounds test. Cut `∗732` disc `clocks` zoom walk time `parts[0]` to **`0.0–0.1 ms`** (`walks=8` across `z=1 -> 17.25`) with `gpuMax = 11.4 ms` (`gpuMean = 8.51 ms`, `clMs = 0.2..2.3 ms`).
+4. **`src/clocks-mesh-gl.js` & `src/clocks-shutter-gl.js`.** Used `2x` MSAA above 5 MP (`w * h > 5_000_000`, preserving `4x` at iPad `2752×1800`) on `clocks-mesh-gl.js`, and warmed `clocks-shutter-gl.js` `FRAG` PSO in `rehearse()` (`442` Clocks Riemann `M5` drag `< 3 ms` GPU/frame).
+
+**Checks & Principles (`n-1213-160748`).**
+- Principle 0. Swept `442` Clocks Riemann (with `∗2222`, `332`, `632`) and `∗732` Poincaré disc zoom across `clocks`, `chain`, and `kagome` at `laptop` (`1705×1082@2`), `ipad-chrome`, and `pixel-10`, dark and light.
+- Principle 1. Added targeted unit assertions in `test/clocks-smooth-perf.test.js` (disc zoom walk caching across `z=1..32`, `domain-gl` dual-FBO `warmScreenPso`, `chain-gl` `SRGB8_ALPHA8` blur targets) and browser checks in `tools/check/scrolls/clocks-kagome-smooth-and-disc-zoom.mjs`.
+- Principle 2. Mouse drag and `Ctrl+wheel` zoom steps/trajectories are untouched; `∗732` zoom reuses `walked` only within strict zoom/pan margins.
+- Principle 3. Confirmed `zoomed by hundredths` across `disc`, `klein`, `uhp`, `band`, `plane`, and `globe` (**9/9 pass**, `0` cells > 5% light step) and `the first turn is warm` (**3/4 pass**, `1` known baseline fail).
+- Principle 4 & 7. Visually inspected before/after Chromium screenshots via `read_file` for `442` Clocks Riemann and `∗732` disc zoom (`clocks`, `chain`) in dark + light (`1705×1082@2`); verified `warmScreenPso` never wipes an active canvas (`chainGL.isActive()`).
+- Principle 5, 6 & 9. Preserved URL state, card layout (`pv.cx` center offset handling), dark/light palettes, and Wave 1–10 / `2051117c` (`band` chart) behavior.
+- Principle 8. Eliminated `50–64 ms` lazy `domain-gl` Metal PSO compile on `fr 0`, eliminated per-frame `3410×2164` `linearizeTex` on `chain-gl`, and eliminated per-tick 2400-tile `clockCopies` rewalks on `∗732` Clocks zoom.
+- Principle 10 & 11. Unit suite: **182/183 pass, 0 fail, 1 expected WebKit skip**. Post-final-edit Chromium ratchets (`--jobs 2`): `n-1213-113603` **5/5 pass**, `Kagome` **26/28 pass** (`2` known baseline), `projective` **8/9 pass** (`1` known baseline), `the first turn is warm` **3/4 pass** (`1` known baseline), `multi-cut` **5/5 pass**, `zoomed by hundredths` **9/9 pass**. Headless GPU probe on `∗732` disc zoom (`1705×1082@2`, prior to removing `discScissorBox` in `chain-gl.js`): `clocks` `gpuMean=8.51 ms`, `gpuMax=11.4 ms`, `walks=8`; `chain` `fr0=15.0 ms` (was `64.6 ms`), `gpuMean=11.3 ms`. Physical M5 MacBook Pro, real Safari/WebKit, full `npm run gate`, and post-publish collector `agent.md` comparison not run.
+
+**Waiting for his look** · M5 MacBook: [442 Clocks Riemann](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0), [∗732 Clocks disc](https://yaroslavvb.github.io/orbiflow/#k=*732&chart=disc&print=clocks&marks=0), and [∗732 Chain disc](https://yaroslavvb.github.io/orbiflow/#k=*732&chart=disc&print=chain&marks=0) (mirrored on `https://spacesheep.dev/@yaroslavvb/orbiflow`).
+
+## Wed 16 Dec 2026 · Jets and Fluid on the band during Play (Hub #267)
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Observed.** In 24 M5 ∞∞f Jets band Play episodes on 09faf03 the page attributed all 398 skips in 7,474 frames to GPU work. One pop, zero ghost flags. That is 53.25 skips and 0.13 pops per thousand. Episode 26664 had 36 skips in 329 frames. Both cusps did the expensive work on the same frame, and the detail window resampled a 1536-square dye field every frame.
+
+**Scope.** Distribute the existing deferred cusp solves across four frames. Let the band use the half-plane's grid retention rule while updating the camera transform each frame. In the final exposure pass, combine adjacent texel weights only on short horizontal slides with matching pixels and linear filtering. Keep the original integration at either edge, on turns and for weighted exposures.
+
+- Principle 0. Swept one to four cusps and both band directions across walls on ∞∞f, ∞∞∞ and 3333. The browser checked every band print, chart changes and Play.
+- Principle 3. Checked the weights of every source texel for 5 to 24 moments in both directions. The recorded slide went from eight outer reads to three in the interior. The largest channel difference on a full frame with only this grouping toggled was 1/255. No shutter interval or ghost threshold changed.
+- Principle 4. The 24∞ check sampled 173 CSS px right of the camera on a wide screen. Its three image assertions failed on clean 5b74d1b0 too. Measuring at the fitted disc centre passed on both revisions with unchanged thresholds.
+- Principle 7. Checked the lookup at every step through two wall crossings and a reversal. Inspected before and after at the recorded size and the new band at Pixel 10 size.
+- Principle 8. On 144 steady M5 Chromium frames, peak draws fell from 62 to 50, with 1,080 cusp draws in both runs. Dye grid shifts fell from 144 to 29. Across eight paired measurements the outer pass median fell from 0.69 to 0.235 ms.
+- Principle 10. Alternating 160-frame replays at 3322 × 2372 against 5b74d1b0 gave synchronized frame p95 of 6.7 and 6.3 ms before, 5.7 and 5.9 ms after. Neither version exceeded 16.67 ms in this replay or flagged ghosts or pops. The original load was not reproduced. No matched live result yet.
+- Principle 11. Mini passed 243 focused unit tests and all affected browser checks after the centre correction. Inspected 80 Chromium layout stills across five sizes and both themes. Some simulations were dim at capture, so also checked the moving band after 216 stepped frames on M5. No full suite, physical phone, iPad or Safari run.
+
+**Waiting for his look** · M5 [∞∞f Jets band Play](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&chart=band&print=jets&v=0_-2.026785443_2.1944809341_2.2045969891&dir=0&play=1).
+
+## Wed 16 Dec 2026 · The last pinch step on release (Hub #267)
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Observation.** The iPad ∗2223 disc Jets pinch on a77ba4c (26759) had 0 skips and 2 pops in 383 frames, or 0 and 5.22 per thousand. Five frames flagged. At 2166 ms the meter reported 107.77 CSS px with no exposure, peak 1.2. The second pair's first finger lifted at 2165 ms. Two nearby drags (26741, 26756) had moderate warnings during covered steps.
+
+**Cause.** A lift finishes two-finger motion immediately. Zoom applied between frames was absent from the next shutter request. Replaying this case showed a log-radius change of 0.270 with no corresponding input delta. The renderer correctly declined to blur an unexplained change. Keep the actual gesture alongside the pan and turn until the next frame consumes them together. The guard against unrelated view changes stays in place.
+
+- Principle 0. Checked disc, Klein and Riemann with simulated touch on iPad and Pixel 10 sizes. Included a fixed midpoint, an off-centre pivot and both zoom directions.
+- Principle 2. Final positions were the same. Release and coast factors multiply, and Centre clears the pending move.
+- Principle 3. Each test pinch exposed the final movement once, with a sharp frame while the remaining finger held still. Kept existing shutter length and weights.
+- Principle 4. On the M5 the replayed 107.94 px step now covered the change of radius. No camera fitting or coordinate change.
+- Principle 7. Only gesture-driven moves enter the accumulator. An address and a reset stay outside it.
+- Principle 8. No additional animation tick requested. Skip counts were 1 and 0 on each side of two alternating replay pairs.
+- Principle 10. Against 5b74d1b0 in M5 Chromium at the recorded size, coverage went from 110/111 and 111/112 to 111/111 and 112/112. Each run went from five warnings to four. Peak scores fell from 1.2 to 0.533 and 0.537. This measures exposure risk. The four lesser warnings on covered frames remain, with no change to scoring.
+- Principle 11. Mini passed 171 units and 19 browser checks across four sections. No full suite, physical iPad, Pixel or Safari run. Awaiting comparable live visits.
+
+**Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_c2.0.0.1&v=1_2.6373845543_0.4965670981_0.8282368727&dec=0&rate=2.46&dir=orbit.2).
+
+## Wed 16 Dec 2026 · Hub #267 · Waiting on the GPU, switching surfaces and reversing a pan
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Where to look.** On M5, ∗442 Jets opening on dcb2282 (26814) lost 7 of 113 frames, 61.95 per thousand. Six had a GPU backlog and one a late handover. The ∗632 opening on a77ba4c (26761) lost 10 of 104, 96.15 per thousand. Neither had a pop. A ∗2223 drag on dcb2282 (26829) spent 7.8 ms between arrival and handover. The old reports cannot tell how much of that time went to a queued job.
+
+**What ran twice.** A reading of the GPU fence returned true when the meter had checked it. The frame loop took true to mean that the job needed another turn. It could run it again and again immediately. With time held still for a test, the page could not advance to the next frame. The timer now owns the retry and the loop takes a bounded batch. A queued job and an overdue meter update both yield to a draw already waiting for its turn.
+
+- Principle 0. Covered continuous drawing, an idle beat, coming to rest, a stalled clock, switches in both directions between plane and disc, all 17 wallpaper groups, a rosette and a frieze ring.
+- Principle 2. Held the same camera input through a bend, a reversal, resuming travel and a pause. The change is downstream of the gesture.
+- Principle 3. The multi-pass plane and ring shutters measure the preceding motion along this step, including the spin about the viewport. A 66.75 px reversal had sampled 133.5 px. It now covers just 66.75 px. A same-direction step can still use the full tail.
+- Principle 4. Checked the actual offsets and number of samples on 561 mock frames at laptop, iPad Chrome and Pixel 10 dimensions, including 150 px diagonal returns. The spacing stayed within 1.35 CSS px. Checked the turn on 6• and the ∗22i ring too.
+- Principle 7. Original addresses still place all 72 ∗632 and 96 ∗2223 jets. No changes to camera state, simulation rate or ghost warning thresholds. The Riemann shutter can expose at full resolution until its optional upsampler links.
+- Principle 8. In a 3.1 second instrumented mini Chromium comparison on 442 Riemann, the old timer and drain repeated the readback job in 119 of 145 turns containing it, up to 1,855 calls in one turn. The new code repeated in 0 of 32, maximum one call. The 60 Hz test with an 8 ms job went from an 8.5 to a 0.5 ms handover. All 72 pacer traces matched. In the M5 ∗442 and ∗632 startup probes, spreading background programs cut the following frame's submissions from 11 to 5. The opening still submitted 55, with no clear gain in total load time.
+- Principle 10. Meter commit fd54945a reports the usable previous travel before changing the exposure. M5 ∗632 wheel 26775 on a77ba4c had 1 skip and 0 pops in 2,214 frames, 0.45 and 0 per thousand. In a guarded M5 replay against 287296e0 all 117 moving frames had exposure both ways and the four acceleration warnings remained. Episodes 26797 and 26801 had zero warnings both ways. Skips in these three single replays were 2, 1, 2 before and 3, 1, 3 after. No measured wheel improvement from this sample.
+- Principle 11. Mini passed 301 focused units. Eight browser sections across the batch left one known failure, a first-turn shader link on five non-Jets Riemann prints. The surface-switch check now measured one program each way under Play. The first time offset uses the ink probe prepared during a fixed-view sample. Its previously failing check passed, ready to retire in the next full gate. Inspected 80 layout stills in both themes, with three non-Jets prints blank at capture on both revisions. No full gate, physical phones, iPads or Safari in this pass. Await matching visits on the new build. The next separate hotspot is the ∗2223 Clocks wheel with Time + Color.
+
+**Waiting for his look** · M5 [∗442 Jets](https://yaroslavvb.github.io/orbiflow/#k=*442&print=jets&tc=p4.1032.2301.0321_t2.1.1.1) and [∗632 Jets](https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p4.1032.2301_t2.0.1).
+
+## Wed 16 Dec 2026 · Fast Clocks and Scrolls on the disc (Hub #267)
+
+> /goal continue working to reduce skips
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Fast motion of the scroll layouts when the page is already busy. Nine M5 ∗2223 Clocks wheel episodes on dcb2282 recorded 129 skips, 124 pops and 147 ghost warnings in 2,749 frames (46.93, 45.11 and 53.47 per thousand). In episode 26857 the shutter stayed on across all 285 moving frames, yet only twelve moments covered a 936 px step. The busy-frame fallback asked for one pass, but thin outlines always got two, with just three samples times four.
+
+- Principle 0. Kept the travel-based plan on hyperbolic Clocks, Scrolls and Draw. Checked three speeds at three quality settings, plus other geometries and prints.
+- Principle 1. Shared calculations for equal colours and phases. The mesh omits only whole intervals covered by opaque ink. Verified identical visible triangles at all five detail levels and retained the fractional front, fading copies, clipped bands and globe pieces.
+- Principle 3. The two passes still cover the motion. The planner can now choose sample counts by travel. No threshold changed.
+- Principle 7. Switching from the globe could leave its clipping mask in pooled records. Reproduced on 3370099e and fixed by reusing only plain records. The comparison of full Clocks with Scrolls now passes across 27 views at both iPad Chrome and Pixel 10 sizes.
+- Principle 8. Warm ordinary hyperbolic marks and the combined dot batch at rest. Median large uploads in the M5 replay fell from about 1.62 to 1.43 MB. In three guarded Chromium replay pairs of 26857 and 26862, skip counts changed from 34, 25 and 59 to 35, 11 and 26. Wheel events coalesce, so those are directional results only.
+- Principle 10. All ten retained severe ghost events used twelve samples. Replay warnings fell from 47, 30 and 62 to 2, 8 and 7. None were severe after the change. Await matched real use.
+- Principle 11. 141 focused unit checks passed. The four browser sections passed 60 of 61 checks after the chart fix. The known 3333 upper half-plane Play ×16 rewalk check still missed its budget (31/90, no lost copies or pops). Inspected 80 Chromium stills. Unrelated Chain, Pebbles and Weave stills had just the rim as on the previous build. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [∗2223 Clocks](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=clocks&tc=g1_p4.1032.0213.2310_t2.1.1.1&v=1_-0.0556039433_0.162545766_-0.3788285957&dec=0) during rapid scrolling.
+
+## Wed 16 Dec 2026 · n-1216-124048-1 · ∗2223 Jets with four colours and independent timing (Hub #340)
+
+<!-- orbiflow-report visual 2026-12-16T12:40:48-08:00 -->
+> this one says "too many different copies, more than 24" https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1, check if this is a reasonable error message, and if yes, fix it.
+
+**Class.** Colour permutations and time shifts can be independent. Nine M5 episodes on 2c725a2 opened this exact link, including 27142 on the Time + Color tab. No single episode pinned. They had 4 skips and 0 pops in 6,629 frames (0.60 and 0 per thousand) while the page fell back to four jets without the assignment. That workload differs from the corrected picture.
+
+- Principle 0. Compact hyperbolic pieces can attempt up to 48 copies, with the existing closure, wall and radius checks. The reported piece uses 30 of 72 walls and reaches 0.899 of the disc radius, below 0.93. Open pieces and other geometries retain their limits.
+- Principle 1. All eight half-period combinations of these three generators pass. Two use 24 copies, six use 48. Checked that every generator preserves each jet's location, colour and offset, and that the subgroup list offers the reported case.
+- Principle 5. The supplied time, colour and Orbit 3 Play link stays in effect. The four sources each have all 48 copies, plus 44 wells in total. Reserved room for a whole orbit on flows without centres too. Decorative sparks still have a separate finite budget.
+- Principle 8. The 236 packets reached the mock WebGL dye batches on each timed step. An M5 Chromium run showed skips on startup. After warming up it presented 218 animation callbacks in 3.6 seconds with no interval over 25 ms. This is a short local check only.
+- Principle 9. The card reports the required count up to 192, the current limit and how to simplify. Checked a 120-copy refusal at both laptop and phone widths.
+- Principle 10. The existing placement readout reports 192 of 192 and the simulation clock advances. No automation reached the collector.
+- Principle 11. 80 focused unit checks and 11 browser checks passed. Inspected the exact animation at laptop and Pixel 10 sizes in Chromium. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [∗2223 Jets with Orbit 3](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1).
+
+## Wed 16 Dec 2026 · Jets during a wheel stroke and a 48-copy orbit (Hub #267)
+
+> /goal continue working to reduce skips
+>
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Where the time went.** Nine M5 2225 Jets disc wheel episodes on 2c725a2 had 131 skips, 2 pops and 11 ghost warnings in 2,657 frames (49.3, 0.75 and 4.14 per thousand). Two passes averaging the moving picture dominated the replay at the recorded size. A capped replay of 27169 had no skips and nine warnings in 279 frames. The recorded visit had 32 skips in 302 frames. In ∗2223 on 9557cf5 at 3048 × 2144, even a stationary camera spent much of the frame adding dye. Ten subsequent Play episodes with the reported 48 copies had 235 skips, no pops and no ghost warnings in 1,991 frames (118, 0 and 0 per thousand). The page attributed 217 skips to GPU work. Seven episodes still recorded at least 59.9 draws per second in their slowest second. GPU estimates alone do not establish that the screen lost those frames.
+
+- Principle 0. Checked whole and cropped discs, Klein, zoom, the other chart families and both dye grids. The changes apply across hyperbolic surfaces.
+- Principle 1. The ink comparison covered eleven views with and without time and colour offsets. The orbit placed all 192 jets and 44 wells at laptop and Pixel 10 sizes.
+- Principle 3. For the complete disc with hardware filtering in linear light, skip per-sample visibility and conversion work. Preserved both exposure passes, tap positions, weights and soft ends. The other paths keep their existing checks. Compared motion with the mean of sharp pictures.
+- Principle 4. Matched the recorded 2171 × 1472 viewport at 2× and the drawing buffer at 4207 × 2852. Both passes on both disc charts gave identical RGBA bytes with the shortcut on and off.
+- Principle 7. Before looking up a spot's ink, reject only distances beyond the widest spot of the draw, including the grid radius floor. The 1024 and 1280 grids matched the old half-float checksums after each of three draws for two steps. Rejected a larger batch that changed rounding. No reduction in sources, resolution or simulation rate.
+- Principle 8. Alternating M5 Chromium runs timed script plus a GPU wait for 138 frames per build per comparison. Wheel median / p90 went from 5.4 / 6.9 to 4.6 / 6.2 ms. Orbit 3 went from 6.9 / 8.3 to 5.9 / 7.2 ms. At rest the median fell from 4.1 to 3.6 ms but p90 was about flat (5.5 to 5.6 ms).
+- Principle 10. Both versions covered all 160 moving wheel frames and 193 Orbit frames with no ghost warnings in the controlled runs. This leaves separate Unfold and Zip ghost warnings open with #335. No threshold changed. Await matched field use after release.
+- Principle 11. The two focused unit runs passed 131 and 135 checks, with overlap. All 19 checks in three browser sections passed. Inspected 80 Chromium stills at the five screen sizes in both themes. Chain, Pebbles and Weave showed only their rims in this sweep as in the prior build. Tracked separately from Jets. No full gate, Safari, physical phones or iPads.
+
+**Waiting for his look** · M5 [2225 Jets wheel](https://yaroslavvb.github.io/orbiflow/#k=2225&p=01a.a23&c=1.61692_0_0&print=jets&tc=g1_p4.1032.2301_t2.1.1&v=1_-1.1841871042_0.8622131822_1.59625261&dir=orbit.5) and [∗2223 Jets Orbit 3](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_p4.1032.0213.2310_t2.1.1.0&v=1_1.698585733_1.1531954316_-2.7243886367&dec=0&dir=orbit.3&play=1).

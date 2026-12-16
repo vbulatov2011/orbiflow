@@ -40,6 +40,14 @@ const EMPTY_COMMAS = { polys: [], frames: [], size: [], usesRims: [] };
 const ID = [1, 0, 0, 0, 1, 0, 0, 0, 1];
 const TILER_SYNC_COSH = Math.cosh(0.12);
 
+// Scroll layouts already keep two passes for thin edges. Forcing one on the
+// hyperbolic pane still runs both, but freezes the exposure at 3 × 4 moments
+// even across hundreds of pixels. Let its planner use the measured travel.
+export function limitBusyMotion(motion, print) {
+  if (motion.kind !== 'H' || !usesScrollLayout(print)) motion.passes = 1;
+  motion.taps = 8;
+}
+
 /**
  * Unified per-frame and per-fidelity-window camera-delta accumulator.
  * Keeps `inTick` frame deltas and continuous fidelity deltas in sync from a single mutation point.
@@ -52,6 +60,7 @@ export function createCameraAccumulator() {
     prevPeircePan: null,
     prevRiemannView: null,
     slideDelta: 0,
+    zoomLogDelta: 0,
   });
   const frame = mkSlot();
   const fid = mkSlot();
@@ -64,13 +73,14 @@ export function createCameraAccumulator() {
     slot.prevPeircePan = snap && snap.peircePan ? [snap.peircePan[0], snap.peircePan[1]] : null;
     slot.prevRiemannView = snap && snap.riemannView ? snap.riemannView.slice() : null;
     slot.slideDelta = 0;
+    slot.zoomLogDelta = 0;
   };
 
   return {
     frame,
     fid,
-    // A mouse lift finishes the drag immediately, between two draws. Start the next exposure here, before the
-    // camera changes, so the first coast frame also covers that last piece of the drag.
+    // A pointer lift finishes a drag or pinch between draws. Save the
+    // pose once, before any part of the final pan, zoom or turn.
     beforePan(snap) {
       if (!pendingPan) resetSlot(frame, snap);
       pendingPan = true;
@@ -82,6 +92,10 @@ export function createCameraAccumulator() {
     addE(mat, inTick) {
       if (inTick || pendingPan) frame.E = eMul(mat, frame.E);
       fid.E = eMul(mat, fid.E);
+    },
+    addZoom(logDelta) {
+      // The meter measures zoom independently from the displayed radii.
+      frame.zoomLogDelta += logDelta;
     },
     addSlide(sd) {
       pendingSlideDelta += sd;
@@ -1369,14 +1383,14 @@ export function createPageLoop(deps) {
     if (getMoves() === movesAtFrameEnd) camAcc.atRest(cam0);
     const hadPan = camAcc.beginFrame(cam0);
     fstate.moved0 = getMoves();
-    fstate.zoomChanged = false;
-    fstate.zoomLogDelta = 0;
     setInTick(true);
     const swiping = disc.step(t, dtMs), gliding = stepGlide(t, dtMs), playing = stepPlay(t, dtMs);
     setInTick(false);
 
     const m = getModel();
     const fr = camAcc.frame;
+    fstate.zoomLogDelta = fr.zoomLogDelta;
+    fstate.zoomChanged = fr.zoomLogDelta !== 0;
     const sphereMoved = !!(
       (fr.prevSphereView && m.kind === 'S' && m.st && m.st.view && (
         Math.abs(m.st.view[0] - fr.prevSphereView[0]) +
@@ -1428,8 +1442,7 @@ export function createPageLoop(deps) {
       const jsLod = lodGov.jsEma > 10.5 ? Math.min(1, (lodGov.jsEma - 10.5) / 5.0) : 0;
       lodGov.lod = Math.max(0, Math.min(1, Math.max(lodGov.velEma, jsLod)));
       if (motion && lodGov.jsEma > (lockDrs ? 15.0 : 13.5)) {
-        motion.passes = 1;
-        motion.taps = 8;
+        limitBusyMotion(motion, getPrint().kind);
       }
       const chartKind = getChartKind();
       const workloadKey = `${sigText(m)}|${activeChart()}|${getPrint().kind}`;
@@ -1639,7 +1652,6 @@ export function createPageLoop(deps) {
     getLastFrameBlurred: () => lastFrameBlurred,
     isInLodStill: () => inLodStill,
     setInLodStill: (v) => { inLodStill = !!v; fstate.inLodStill = inLodStill; },
-    noteZoomStep: (logDelta) => { fstate.zoomChanged = true; fstate.zoomLogDelta += logDelta; },
     resetRestOnCentre: () => { camAcc.resetAll(); slideSettleFrames = 0; },
   };
 }

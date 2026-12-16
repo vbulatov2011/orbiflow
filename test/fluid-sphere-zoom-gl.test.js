@@ -442,3 +442,30 @@ test('sphereZoomGL sphereShutFade smoothly suppresses unshuttered child during P
   sz.dispose();
   resetFlags();
 });
+
+test('createFluidSphereZoomGL queues splat shaders alongside core on tablets/desktop and defers on phones', () => {
+  const fmt = { internal: 0x881a, format: 0x1908, type: 0x140b, filter: 0x2601 };
+
+  const envTab = createMockWebGL2({ parallel: true });
+  const szTab = createFluidSphereZoomGL(envTab.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: false, staggered: true });
+  for (let i = 0; i < 6; i++) szTab.warmStep(2);
+  // 11 core shaders + 2 early-queued splat shaders = 13 compiled programs while parallel compile runs
+  assert.equal(envTab.events.programsCompiled, 13, 'non-phone stages splat shaders with core at rest');
+  envTab.finishCompile();
+  for (let i = 0; i < 5; i++) szTab.warmStep(2);
+  assert.equal(szTab.isReady(), true);
+  assert.equal(szTab.isSplatReady(), true, 'non-phone finishes splat programs at rest');
+  szTab.dispose();
+
+  const envPhone = createMockWebGL2({ parallel: true });
+  const szPhone = createFluidSphereZoomGL(envPhone.gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt, isPhone: true, staggered: true });
+  for (let i = 0; i < 6; i++) szPhone.warmStep(2);
+  assert.equal(envPhone.events.programsCompiled, 11, 'phone defers splat staging until core is ready');
+  envPhone.finishCompile();
+  for (let i = 0; i < 5; i++) szPhone.warmStep(2);
+  assert.equal(szPhone.isReady(), true);
+  assert.equal(szPhone.isSplatReady(), false, 'phone does not bundle splat links before core readiness');
+  szPhone.warmStep(1);
+  assert.equal(envPhone.events.programsCompiled, 13, 'phone stages splats via warmStep once core is ready');
+  szPhone.dispose();
+});

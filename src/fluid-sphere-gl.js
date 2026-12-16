@@ -776,6 +776,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
   let tentTmpFbo = null;
   let tentPending = null;
   let tentFailed = false;
+  let tentWarmDone = false;
 
   const tentFboPool = new Map();
 
@@ -835,6 +836,8 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         tentPending = stageProgramBatch(TENT_BATCH_SPEC);
         return false;
       }
+      // Allocate the temporary shutter target while shaders compile in parallel so the last rest frame never links both programs without tentTmpFbo.
+      if (!tentTmpFbo) ensureTentFbo(warmShutterMapSide(dev));
       if (tentPending && tentPending.length > 0) {
         const limit = Math.max(1, budget | 0);
         let linked = 0;
@@ -857,7 +860,10 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
 
   /** The idle step: the two passes of a turning globe's shutter, and then the hand's program, so that an offset put on a generator finds it made. */
   function warmIdleStep(budget = 1) {
-    if (!tentFailed && !(tentPass1P && tentPass2P && tentTmpFbo)) return warmTentStep(budget);
+    if (!tentFailed && !tentWarmDone) {
+      tentWarmDone = warmTentStep(budget);
+      return tentWarmDone;
+    }
     return handOf().warm(currentMrtWidth());
   }
 

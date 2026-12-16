@@ -257,9 +257,10 @@ test('SC7 skipCoveredEmpty omits occluded empty bands on opaque full scrolls whi
   assert.equal(skipTris.filter(t => t.rgba === 0x222222ff).length, 0, 'no redundant empty triangles on opaque full scrolls');
   assert.ok(skipTris.filter(t => t.rgba === 0x336699ff).length > 0, 'full fill triangles stay intact');
 
-  // Partial Clocks phase still keeps empty band underneath
+  // A partial phase keeps the uncovered band and the ground under its fractional front.
   const skipPartial = mesh.build(fullScene, partialCls, true, -1, optsSkip).slice();
-  assert.equal(skipPartial.byteLength, mesh.build(fullScene, partialCls, true, -1, optsBase).byteLength, 'partial phase keeps empty band');
+  assert.ok(skipPartial.byteLength < mesh.build(fullScene, partialCls, true, -1, optsBase).byteLength, 'partial phase omits covered rungs');
+  assert.ok(triangles(vertices(skipPartial)).some(t => t.rgba === 0x222222ff), 'uncovered band remains');
 
   // Sub-CLOCK_WHOLE fading scroll (body < 1) still keeps empty band even at full phase
   const fadeScene = layout([{ lod, px: 4.5, pts }]);

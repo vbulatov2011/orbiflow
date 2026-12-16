@@ -12,7 +12,10 @@ section('his note of Tue 8 Dec 2026, with a still of 24 with a cusp ("something 
   const read = (pg) => pg.evaluate(() => {
     const s = window.orbiflow.shot(), w = s.w, h = s.data.length / 4 / w, d = s.data;
     const L = (x, y) => { const i = 4 * (y * w + x); return 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]; };
-    const cx = Math.round(w / 2), cy = Math.round(h / 2), r = Math.round(0.1 * Math.min(w, h));
+    // The disc is fitted beside the controls. The canvas midpoint can
+    // land outside the cusp even when the camera points right at it.
+    const pv = window.orbiflow.paintView();
+    const cx = Math.round(w * pv.cx / pv.W), cy = Math.round(h * pv.cy / pv.H), r = Math.round(0.1 * Math.min(w, h));
     let flat = 0, n = 0, lum = 0;
     for (let y = cy - r; y < cy + r; y++) for (let x = cx - r; x < cx + r; x++) {
       const a = L(x, y);

@@ -76,6 +76,12 @@ test('the Jets subgroup list offers a wallpaper orbit at 36 copies and skips it 
   assert.ok(offers(7, false));
 });
 
+test('the ∗2223 Jets menu offers four colours at two independent times', () => {
+  const base = baseFluidDomain(makeModel('*2223'));
+  const { perms, time, m } = tcParse('g1_p4.1032.0213.2310_t2.1.1.0');
+  assert.ok(all(base, 1, { time, m }).list.some(a => a.n === 4 && cosetOrder(a.perms, perms)));
+});
+
 test('Clocks can act on cosets of a proper subgroup even when the fluid cannot hold its kernel', () => {
   try {
     for (const [sig, n, size] of [['532',5,60],['237',7,168]]) {
@@ -87,7 +93,9 @@ test('Clocks can act on cosets of a proper subgroup even when the fluid cannot h
       const plan = tcPlanOn(model,base);
       assert.equal(plan?.tc.N, size, tcInfo().problem);
       assert.equal(tcPlan(base,tcSigOf(model)),null);
-      assert.match(tcInfo().problem,/24/);
+      const problem = tcInfo().problem;
+      assert.ok(problem.includes(size + ' needed'), problem);
+      assert.ok(problem.includes('no more than ' + (sig === '532' ? 24 : 48)), problem);
     }
   } finally { tcClear(); }
 });

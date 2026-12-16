@@ -12,7 +12,8 @@ import { createFluidGL } from '../src/fluid-gl.js';
 import { createSphereFluidGL, softSphereTentPlan, SPHERE_FLUID_MAX_TAPS } from '../src/fluid-sphere-gl.js';
 import { shutterMoments } from '../src/plan-fluid-sphere.js';
 import { deviceView } from '../src/device-profile.js';
-import { invO21Mul, fillFlowTapMatsH } from '../src/fluid-gl-programs.js';
+import { bandInnerSpan, bandOuterPairs, invO21Mul, fillFlowTapMatsH } from '../src/fluid-gl-programs.js';
+import { FLOW_FLUID_H_FS } from '../src/fluid-shaders-display.js';
 import { FLOW_MAX_TAPS } from '../src/chain-gl-shaders.js';
 import { TAP_PITCH_PX } from '../src/chain-gl-geom.js';
 import { SOFT_LIGHT_GLSL } from '../src/fluid-shaders-common.js';
@@ -273,6 +274,84 @@ function assertExposure(passes, part, soft, label) {
 
 /** A pass's weights as the shader uses them (uShaped, uTapW, divided by the count). */
 const weightsOf = (u, n) => Array.from({ length: n }, (_, j) => (u.uShaped > 0.5 ? u.uTapW[j] : 1) / n);
+
+test('band inner slides keep the same bilinear light across both edges and the centre', () => {
+  const row = [0.8, 0, 1, 0.2, 0.7];
+  function average(x, width, n) {
+    let sum = 0;
+    for (let i = 0; i < n; i++) {
+      const u = Math.max(0, Math.min(row.length - 1, x + ((i + 0.5) / n - 0.5) * width));
+      sum += row[Math.floor(u)] + (u % 1) * (row[Math.ceil(u)] - row[Math.floor(u)]);
+    }
+    return sum / n;
+  }
+  const X = { br: 1 / 16, bi: 0, k: 0 };
+  for (let n = 3; n <= 24; n++) for (const width of [-1, -0.46, 0.1, 0.5, 1]) {
+    const span = bandInnerSpan({ ...X, br: width / 16 }, 0.25, n, 32);
+    assert.ok(span > 0);
+    for (let x = 0; x < row.length; x++) {
+      assert.ok(Math.abs(average(x, width, n) - average(x, width * span / 0.25, 2)) < 1e-12);
+    }
+  }
+  assert.equal(bandInnerSpan(X, 0.251, 7, 32), 0);
+  for (const other of [{ k: 0.01 }, { bi: -0.005 }]) assert.equal(bandInnerSpan({ ...X, ...other }, 0.2, 7, 32), 0);
+});
+
+test('band outer reads preserve every source texel weight in both directions', () => {
+  const reads = new Float32Array(8);
+  function contribute(row, x, weight) {
+    const i = Math.floor(x);
+    row[7 + i] += weight * (1 - (x - i));
+    row[8 + i] += weight * (x - i);
+  }
+  for (let n = 5; n <= 24; n++) for (const dx of [-7, -6.8, -3.33, -1, 0, 0.01, 1, 2.5, 5.2, 7]) {
+    const actual = new Float64Array(16), expected = new Float64Array(16);
+    const pairs = bandOuterPairs(reads, dx, n);
+    assert.ok(pairs >= 1 && pairs <= 4);
+    for (let i = 0; i < pairs; i++) contribute(actual, reads[2 * i], reads[2 * i + 1]);
+    for (let j = 0; j < n; j++) contribute(expected, dx * (j + 0.5) / n, 1 / n);
+    assert.ok(actual.every((x, i) => Math.abs(x - expected[i]) < 2e-7), n + ' across ' + dx);
+  }
+  assert.equal(bandOuterPairs(reads, -7.01, 8), 0);
+  assert.equal(bandOuterPairs(reads, 2, 4), 0);
+});
+
+test('band Play combines short horizontal reads only and uses soft weights on a fast last pass', () => {
+  const band = FLOW_FLUID_H_FS.split('if (uChart == 4) {')[1].split('if (uChart == 1) {')[0];
+  assert.match(band, /if \(uShaped > 0\.5\) weight \*= uTapW\[j\]/);
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
+      const draw = (px, angle = 0) => {
+        draws.length = 0;
+        const M = boost(px * Math.PI / H, angle);
+        assert.ok(f.render({ W, H, dpr: 2, chart: 'band', picToDom: { kind: 'H', M: I3, flip: false },
+          before: { kind: 'H', M, flip: false }, open: 2, exposed: 1, taps: 8, shutter: 2 }));
+        const ft = f.stats().flowTaps;
+        const passes = draws.filter(d => d.u.uTapsMat).map(d => d.u);
+        assert.equal(ft.total, passes.reduce((sum, u) => sum + u.uTaps, 0));
+        assert.equal(passes.at(-1).uTaps, ft.n2);
+        return { ft, passes };
+      };
+      const slow = draw(1);
+      assert.ok(slow.ft.n1 > 2);
+      assert.equal(slow.passes[0].uTaps, 2);
+      assert.equal(slow.passes[0].uBandPairs, 0);
+      const last = slow.passes.at(-1);
+      if (device === 'desktop') assert.ok(last.uBandPairs > 0 && last.uBandPairs < last.uTaps);
+      const diagonal = draw(1, 0.3);
+      assert.equal(diagonal.passes.at(-2).uTaps, diagonal.ft.n1);
+      assert.equal(diagonal.passes.at(-1).uBandPairs, 0);
+      draw(50);
+      const fast = draw(50);
+      assert.equal(fast.passes.at(-2).uTaps, fast.ft.n1);
+      assert.equal(fast.passes.at(-1).uShaped, 1);
+      assert.equal(fast.passes.at(-1).uBandPairs, 0);
+    } finally { restore(); }
+  }
+});
 
 // Measure the fraction of light from beyond the previous pose. Decode the
 // uploaded matrices independently of flowTaps.steps. A pure boost or spin

@@ -1,9 +1,33 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createPageLoop } from '../src/page-loop.js';
+import { createPageLoop, limitBusyMotion } from '../src/page-loop.js';
+import { resolveBlurPlan, TAP_PITCH_PX } from '../src/chain-gl-geom.js';
 import { decode } from '../src/model.js';
 import { loop } from '../src/loop.js';
 import { pick } from '../tools/lib/devices.mjs';
+
+test('busy hyperbolic scroll layouts retain a travel-dependent shutter', () => {
+  const frameT = 1 / 60;
+  const { viewport } = pick('laptop')[0];
+  for (const print of ['clocks', 'scrolls', 'draw']) {
+    const motion = { kind: 'H', frameT, open: 2 * frameT, step: frameT, shutter: 2, tent: true, taps: 12 };
+    limitBusyMotion(motion, print);
+    // The pane attaches keepTent in draw2. Test the resulting sample spacing
+    // at the recorded speeds, including the worst ∗2223 Clocks wheel frame.
+    for (const kTaps of [6, 8, 12]) for (const step of [105, 213, 936.23]) {
+      const plan = resolveBlurPlan({ ...motion, keepTent: true }, 2 * step, {
+        kTaps, adaptive: true, prevStepPx: step, spanPx: Math.min(viewport.width, viewport.height),
+      });
+      assert.equal(plan.passes, 2);
+      assert.ok(step / (plan.effective ?? plan.taps1 * plan.taps2) <= TAP_PITCH_PX);
+    }
+  }
+  for (const [kind, print] of [['E', 'clocks'], ['S', 'scrolls'], ['H', 'jets'], ['H', 'chain']]) {
+    const motion = { kind, taps: 12 };
+    limitBusyMotion(motion, print);
+    assert.deepEqual(motion, { kind, passes: 1, taps: 8 });
+  }
+});
 
 for (const kind of ['clocks', 'scrolls']) test(`moving ${kind} skips the second walk only for bare and settled unmarked overlays`, (t) => {
   const noop = () => {}, no = () => false, nil = () => null, zero = () => 0, empty = () => [];

@@ -9,7 +9,7 @@ import { GAP_SEEN_PX } from './ghost-model.js';
 import { readRegionPpt } from './region-ppt.js';
 import { readUhpFold } from './uhp-fold.js';
 
-export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
+export { discMaskFor, FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
 const SHARP_MAX = 1.65;
 const COARSE_FLOW_PX = 9.5;
@@ -465,7 +465,7 @@ export function createFidelityTracker({
     else seamStreak = 0;
 
     const circularOrRosette = Boolean(meta?.isCircularOrRosette || hasDiscMaskNow);
-    const discFitsInside = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
+    const discFitsInside = !(Array.isArray(meta?.discMask) && (meta.discMask[0] + Math.abs((meta.discMask[3] ?? 0.5) - 0.5) >= 0.49 || meta.discMask[1] >= 0.49));
     if (circularOrRosette && discFitsInside && nowT >= suppressUntil && Number.isFinite(st.borderFgFrac) && st.borderFgFrac > 0.08 && st.flatFrac > 0.65) {
       recordAnomaly('border-stray-ink', { t: nowT, borderFgFrac: +st.borderFgFrac.toFixed(3), flatFrac: +st.flatFrac.toFixed(3), source: srcOut });
     }
@@ -637,7 +637,7 @@ export function createFidelityTracker({
         else if (hasSat) consider('chroma-pop', rSat * minRelSat, minRelSat, dSat >= 0 ? 1 : -1, dSat, prevDelta('satMean'));
       }
 
-      const rimVisible = !(Array.isArray(meta?.discMask) && (meta.discMask[0] >= 0.49 || meta.discMask[1] >= 0.49));
+      const rimVisible = !(Array.isArray(meta?.discMask) && (meta.discMask[0] + Math.abs((meta.discMask[3] ?? 0.5) - 0.5) >= 0.49 || meta.discMask[1] >= 0.49));
       if (hasDiscMask && rimVisible && hasRim && !meta?.zooming && (st.rimContrast >= 0.03 || prevApp.rimContrast >= 0.03 || (hasOuterRim && (st.outerRimContrast >= 0.03 || prevApp.outerRimContrast >= 0.03)))) {
         const flMov = drifts && meta?.moving;
         const minRSat = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.20), minRC = pathOrSnap ? 0.15 : (flMov ? 0.45 : 0.18), minROut = pathOrSnap ? 0.14 : (flMov ? 0.45 : 0.18);
@@ -760,7 +760,7 @@ export function createFidelityTracker({
         const bx = i & 3, by = i >> 2;
         let w = 1;
         if (useMask && dm) {
-          const q = Math.hypot(((bx + 0.5) / 4 - 0.5) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]);
+          const q = Math.hypot(((bx + 0.5) / 4 - (dm[3] ?? 0.5)) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]);
           if (q >= 1.04) continue;
           if (q > 0.72) { const t = (1.04 - q) / 0.32; w = t * t * (3 - 2 * t); }
         }
@@ -781,7 +781,7 @@ export function createFidelityTracker({
     const blkLumas = [];
     for (let i = 0; i < 16; i++) {
       const bx = i & 3, by = i >> 2, o = i * 4, l = buf[o] / 255, e = buf[o + 1] / 255, f = buf[o + 2] / 255;
-      const q = dm ? Math.hypot(((bx + 0.5) / 4 - 0.5) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]) : 0;
+      const q = dm ? Math.hypot(((bx + 0.5) / 4 - (dm[3] ?? 0.5)) / dm[0], ((by + 0.5) / 4 - 0.5) / dm[1]) : 0;
       const inRim = dm ? (q >= 0.68 && q <= 1.04) : (bx === 0 || bx === 3 || by === 0 || by === 3);
       const inCore = dm ? (q < 0.68) : !inRim;
       if (inRim) { rimLumaSum += l; rimEdgeSum += e; rimFineSum += f; rimCnt += 1; }
