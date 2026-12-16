@@ -19922,3 +19922,12 @@ His typed asks, “Now figure out how to make a similar unfolding thing visualiz
 Report time approximate, no screenshot. Nearby iPad Chrome recordings on 79b71dc alternate between Pattern and the same donut at zoom 2.294. The visible Surface was hard-coded to one backing pixel per texel and reported no simulation size. The corresponding Pattern used a 1024 dye grid.
 
 First measure the actual UV stretch. Project the torus grid through the drawing camera. Weight by visible area, track both axes and keep peak magnification separate. Bound effective texture detail by the native source samples. Preserve the simulation and filter readings even though the source pane is hidden. On the reported eye the old 1024 texture measured 3.54 backing pixels per texel, 4.98 peak, in guarded Chromium at iPad Chrome dimensions. The meter now flags the problem. This first change leaves the picture alone.
+
+## Tue 15 Dec 2026 · n-1215-171951-1 · Hub #250 · Repeated contours on zoom
+
+<!-- orbiflow-report visual 2026-12-15T17:19:51-08:00 22903 79b71dc -->
+> When I zoom in on this one [six-phase Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-1.680952_0.1167876_0&z=2.124), There are initially fringing artifacts. Figure out the root cause and solve it.
+
+Recording 22903 in macOS Chrome, build 79b71dc, pinch from 0.388 through 0.455 and 1.432 to 2.124. Zoom patch active, 448 velocity and 1024 dye, 5.42 screen pixels per texel at peak. The existing two-pixel fringe probe found 0 of 4608. It misses these much wider bands.
+
+10. Measure first. Run `node tools/lib/jet-bands.mjs before.png after.png` on like frames. The supplied image has 84 of 494 profiles with repeated ridges and a longest coherent run of 120 px. Count RGB channels and both axes with smooth, noisy and broken contours as controls. Real vortices can also give ridges, so keep the measurement as evidence, never infer a fault from the count alone.
