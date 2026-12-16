@@ -378,20 +378,20 @@ test('the sheet\'s moments: one read each, twice the one pass\'s at the most, un
   assert.equal(sheetShutterTaps(61.8, 60, 8, 46, out).nodes, 0, 'a soft end too short for a stride: one read a moment');
 });
 
-test('the engine: the sheet has the frame only where the sphere turned and the plane stood, and the one pass keeps its text', () => {
+test('the sheet follows a turn or zoom over a stationary plane and leaves mixed transforms to the direct pass', () => {
   const src = readFileSync(new URL('../src/fluid-gl-render.js', import.meta.url), 'utf8');
   assert.ok(src.includes('const E_CHART_SHUT_FS = E_CHART_SHUT_HEAD + `void main() {'), 'the one pass: its head, then its main');
   assert.ok(src.includes('const E_RIEM_SHEET_HEAD = E_CHART_SHUT_HEAD + `'), 'the sheet\'s four on the same head');
   for (const fs of ['E_RIEM_SHEET_FS = E_RIEM_SHEET_HEAD + `', 'E_RIEM_READ_FS = E_RIEM_SHEET_HEAD + `', 'E_RIEM_SPAN_FS = E_RIEM_SHEET_HEAD + E_RIEM_SPAN_GLSL + `', 'E_RIEM_SUM_FS = E_RIEM_SHEET_HEAD + E_RIEM_SPAN_GLSL + `']) assert.ok(src.includes('const ' + fs), fs);
   assert.ok(src.includes("[['bake', E_RIEM_SHEET_FS], ['read', E_RIEM_READ_FS], ['span', E_RIEM_SPAN_FS], ['sum', E_RIEM_SUM_FS]]"), 'and handed over together');
   assert.ok(src.includes('planeStood(Vi, before.Vi)'), 'the plane stood');
-  assert.ok(src.includes("const sheetOn = euclidChartId === 2 && flag('fluid.riemannSheet');") && src.includes('const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;'), 'Riemann\'s sphere alone, and only with its flag on');
+  assert.ok(src.includes("const sheetOn = euclidChartId === 2 && !frame.overlay && flag('fluid.riemannSheet');") && src.includes('const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;'), 'Riemann\'s sphere alone, and only with its flag on');
   assert.ok(src.includes('sheetShutterTaps(cReachPx, chartTravelPx, nTaps, cTaps, sheetShutterTapsOut)'), 'its count is set beside the one pass\'s for the frame');
   assert.ok(src.includes('if (warm && sheetP) sheetP.drawn = true;') && src.includes('if (item.noW === needW && item.noH === needH) return null;'), 'a picture no sheet can be made for is not asked again at every frame');
-  assert.ok(src.includes('const stepAngle = two ? (th * fbOpenE) / (sN * sN1) : (th * openAll) / sTaps;') && src.includes('const whole = two ? stepAngle * sN1 * (sNodes + 1) : th * openAll;'), 'a moment\'s turn: by the step in two passes, by the whole exposure in one');
-  assert.ok(src.includes('whole <= SHEET_MAX_TURN && rCss * kx >= SHEET_MIN_RADIUS_PX ? ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, warm) : null'), 'a turn the sheet is used for, of a sphere that is not a speck');
+  assert.ok(src.includes('const stepAngle = (radial || th) * (two ? fbOpenE / (sN * sN1) : openAll / sTaps);') && src.includes('const whole = two ? stepAngle * sN1 * (sNodes + 1) : (radial || th) * openAll;'), 'a moment\'s turn: by the step in two passes, by the whole exposure in one');
+  assert.ok(src.includes('(!radial || th < 1e-8) && Math.abs(whole) <= SHEET_MAX_TURN && rCss * kx >= SHEET_MIN_RADIUS_PX') && src.includes('canSheet ? ensureRiemannSheetFbo(ctx, sheetP, wPx, hPx, warm) : null'), 'a turn the sheet is used for, of a sphere that is not a speck');
   assert.ok(src.includes('if (have && item.fbo2 && have.w >= needW && have.h >= needH && !(atRest && have.w * have.h > 1.5 * needW * needH)) return have;'), 'sheets large enough are kept, and only a frame at rest makes smaller ones');
-  assert.ok(src.includes('sheetReach(axis, whole, rCss * kx, rCss * ky, sheetReachOut)') && src.includes('sheetReach(axis, (sN1 - 1) * stepAngle, rCss * kx, rCss * ky, sheetGrowOut)')
+  assert.ok(src.includes('sheetReach(axis, whole, rCss * kx, rCss * ky, sheetReachOut)') && src.includes('sheetReach(axis, halfSpan, rCss * kx, rCss * ky, sheetGrowOut)')
     && src.includes('sheetLayout(wPx, hPx, Ge.cx * kx, (H - Ge.cy) * ky, rCss * kx, rCss * ky, reach, grow, sheet.w, sheet.h, sheetLayoutOut)'), 'the frame paints what it reaches, by side');
   assert.ok(src.includes('drawBox(L.x0, L.y0, L.w, L.h)') && src.includes('drawBox(L.ax0, L.ay0, L.aw, L.ah)') && src.includes('gl.uniform2f(u.uSheetOff, L.ox, L.oy)'), 'those boxes, where the frame laid the picture');
   assert.ok(src.includes('gl.uniform4f(u.uSheetMap, L.cu, L.cv, L.ku, L.kv)') && src.includes('gl.uniform4f(u.uSheetBox, L.ulo, L.vlo, L.uhi, L.vhi)') && src.includes('gl.uniform4f(mu.uSpanBox, L.aulo, L.avlo, L.auhi, L.avhi)')
@@ -404,7 +404,7 @@ test('the engine: the sheet has the frame only where the sphere turned and the p
   // the two shaders' weights are the module's: a tent over two strides, and a step's worth of ones over the soft end
   assert.ok(src.includes('float wI = float(n1 - abs(i - (n1 - 1)));') && src.includes('vec3 q = turnBy(mid, -float(n1 - 1) * uSheetStepAngle);') && src.includes('if (i >= 2 * n1 - 1) break;'));
   assert.ok(src.includes('float wJ = min(fj, uSpanSteps.y) - min(max(0.0, fj - uSpanSteps.x), uSpanSteps.y);') && src.includes('gl.uniform2f(mu.uSpanSteps, Math.max(1, sN), sSoft * Math.max(1, sN))'));
-  assert.ok(src.includes('vec3 pj = turnBy(pScreen, (float(clamp(uSpanN, 1, 16)) + ph) * uSheetStepAngle);') && src.includes('turnAbout(axis, Math.max(1, sN1) * stepAngle, sheetStrideMat)'), 'the strides begin one stride from the pose');
+  assert.ok(src.includes('vec3 pj = turnBy(pScreen, (float(clamp(uSpanN, 1, 16)) + ph) * uSheetStepAngle);') && src.includes('sheetStep(axis, Math.max(1, sN1) * stepAngle, radial, sheetStrideMat)'), 'the strides begin one stride from the pose');
   assert.ok(src.includes('for (int j = 1; j < 32; j++) {') && src.includes('int nodes = clamp(uTaps, 1, 31);') && src.includes('for (int i = 0; i < 31; i++) {') && src.includes('int n1 = clamp(uSpanN, 1, 16);'), 'the loops take the plan\'s most');
   assert.equal(SHEET_STRIDE_MAX, 16);
   assert.equal(SHEET_NODES_MAX, 31);

@@ -1170,16 +1170,38 @@ uniform vec4 uVi0;
 uniform vec4 uVi1;
 uniform vec4 uVi0p;
 uniform vec4 uVi1p;
+uniform float uZoomLogDelta; // Riemann only, log(current radius / previous radius)
 ` + E_SYM_UNIFORMS_GLSL.replace('uniform vec4 uSymA[12];\n', '') + `uniform int uFrieze;
 uniform float uStripHalf;
 `;
 export const E_CHART_SCREEN_GLSL = RIEMANN_GLSL + `
+// Reconstruct the visible hemisphere at the earlier radius. Negative z
+// marks a pixel the disc did not yet cover. Never sample its far side.
+vec3 radialPoint(vec2 xy) {
+  float z2 = 1.0 - dot(xy, xy);
+  return vec3(xy, z2 < 0.0 ? -1.0 : sqrt(max(0.0, z2)));
+}
 // One planar unit spans sqrt(|det(inv)|) periods in area-equivalent
 // length. Use the actual draw buffer pixel, even in a reduced motion pass.
 // The factor is common to every moment of an exposure at this pixel.
 float riemannDyeScale(float z) {
   float density = sqrt(abs(uInv.x * uInv.w - uInv.y * uInv.z));
   return float(uDyeRes) * density * riemannPixel(uRpx, uInvPxScale, z, uEuclidParam.x);
+}
+// In a mixed gesture, change the radius before applying either rotation.
+// A pixel first exposed at this frame's rim always gets its present ink.
+bool zoomTap(vec3 screen, int j, inout float t, out vec3 q, out float scale) {
+  float gain = exp(uZoomLogDelta * t);
+  vec3 p = radialPoint(screen.xy * gain);
+  if (p.z < 0.0) {
+    if (j > 0) return false;
+    p = screen;
+    t = 0.0;
+    gain = 1.0;
+  }
+  q = normalize(mix(uRiemannT * p, uRiemannTPrev * p, t));
+  scale = uUseMip > 0.5 ? riemannDyeScale(p.z) * gain : 0.0;
+  return true;
 }
 float riemannLod(float tpp) {
   // Let the sampler reach its last level (the mean of one dye period).
@@ -1402,16 +1424,23 @@ void main() {
     if (taps > 1) {
       if (uEuclidChart == 2) {
         vec3 qPrev = uRiemannTPrev * pScreen;
+        int used = 0;
         for (int j = 0; j < 8; j++) {
           if (j >= taps) break;
           float tFrac = uOpen * (float(j) + ph) / float(taps);
-          vec3 qJ = normalize(mix(qRiem, qPrev, tFrac));
+          vec3 qJ;
+          float scaleJ = dyeScale;
+          if (uZoomLogDelta != 0.0) {
+            if (!zoomTap(pScreen, j, tFrac, qJ, scaleJ)) break;
+          } else qJ = normalize(mix(qRiem, qPrev, tFrac));
           float denomJ = riemannDenom(qJ);
           vec2 wpJ = uEuclidParam.x * riemannPlane(qJ, denomJ);
-          float pptJ = uUseMip > 0.5 ? denomJ / dyeScale : 0.0;
+          float pptJ = uUseMip > 0.5 ? denomJ / scaleJ : 0.0;
           vec2 xmJ = mix(xmOf(uVi0, uVi1, wpJ), xmOf(uVi0p, uVi1p, wpJ), tFrac);
           dye += evalDyeAtXm(xmJ, uFrieze, uFilter, 0.0, pptJ, 0.0, true);
+          used++;
         }
+        taps = max(1, used);
       } else {
         vec2 xp = xmOf(uVi0p, uVi1p, wp);
         for (int j = 0; j < 8; j++) {

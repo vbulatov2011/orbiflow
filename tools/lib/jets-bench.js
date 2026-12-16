@@ -46,8 +46,9 @@ function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu, flags = null }
   // the middle of the picture as it stands, over the page's ground where it is clear: its light, 0 to 1, three numbers a pixel.
   // `spot` moves the square off the middle, by so many of the chart's radii across and up (the rim of a sphere is at 1)
   const gl = () => { const c = [...document.querySelectorAll('canvas')].filter((x) => x !== over && x.width > 8).find((x) => x.getContext('webgl2')); return c && c.getContext('webgl2'); };
-  const read = (spot = null) => {
-    const g = gl(), FW = g.drawingBufferWidth, FH = g.drawingBufferHeight, M = Math.min(640, Math.floor(0.8 * Math.min(FW, FH))), px = new Uint8Array(4 * M * M), o = new Float32Array(3 * M * M);
+  const read = (spot = null, maxCss = Infinity) => {
+    const g = gl(), FW = g.drawingBufferWidth, FH = g.drawingBufferHeight;
+    const M = Math.floor(Math.min(640, 0.8 * Math.min(FW, FH), maxCss * Math.min(FW / W, FH / H))), px = new Uint8Array(4 * M * M), o = new Float32Array(3 * M * M);
     const far = spot ? 0.47 * Math.min(W, H) * zoom : 0, at = (n, k) => Math.max(0, Math.min(n - M, ((n - M) >> 1) + Math.round(spot ? spot[k] * far * (n / (k ? H : W)) : 0)));
     g.bindFramebuffer(g.FRAMEBUFFER, null); g.readPixels(at(FW, 0), at(FH, 1), M, M, g.RGBA, g.UNSIGNED_BYTE, px);
     for (let i = 0, j = 0; i < px.length; i += 4) { const a = 1 - px[i + 3] / 255; for (let c = 0; c < 3; c++) o[j++] = LIN[Math.min(255, Math.round(px[i + c] + a * ground[c]))]; }
@@ -58,7 +59,8 @@ function jetsOn(sig, chart, zoom, { size: [W, H], dpr, dark, gpu, flags = null }
 }
 
 /**
- * `views`: [signature, chart, 'drag' or 'turn', [css px a frame, …], zoom, spot]. One row for each pace: the passes the shutter took, its length
+ * `views`: [signature, chart, 'drag' or 'turn', [css px a frame, …], zoom, spot]. For 'zoom' on Riemann's sphere use signed
+ * percentages per frame instead (+15 moves from zoom / 1.15 to zoom). One row for each pace: the passes the shutter took, its length
  * in steps beside the rule's, how much more light than the mean of 72 sharp pictures, and how far from that mean it is,
  * beside how far one sharp picture is (as parts of white, and as bytes as they are shown). A row whose sharp pictures are bare
  * ground has nothing to be measured against, and says so. `spot` reads a square off the middle (jetsOn, read): [1, 0] is a sphere's rim.
@@ -69,49 +71,66 @@ export async function movingAgainstSharp(o) {
   const { size: [W, H], touch } = o, R = 0.47 * Math.min(W, H), out = [], kept = [];
   for (const [sig, chart, way, paces, zoom = 1, spot = null] of o.views) {
     const J = jetsOn(sig, chart, zoom, o), K = J.domain.kind, flat = K === 'E' && chart !== 'riemann', V0 = chart === 'riemann' ? defaultRiemannView(J.subtype) : null;
-    // the view `u` steps of `px` css px on from now (a rosette's point stands in the middle of its square)
+    const zooming = way === 'zoom', warmPace = zooming ? paces[0] : 60;
+    // At ±20% a step the smallest radius through two steps is R·zoom / 1.2². With the spot at most
+    // 0.35 radii off axis the whole half-radius square stays inside it, clear of the moving rim.
+    const read = () => J.read(spot, zooming ? 0.5 * R * zoom : Infinity);
+    // The view u steps back from now. A zoom leaves both the plane and sphere cameras alone.
     const pose = (u, px) => {
       if (K === 'H') return { picToDom: { kind: 'H', M: way === 'turn' ? turnZ((u * px) / (0.7 * R * zoom)) : slide(u * (chart === 'uhp' ? px / (0.5 * Math.min(W, H) * zoom) : 2 * Math.atanh(px / (R * zoom)))), flip: false } };
       if (K === 'S') return { picToDom: { kind: 'S', view: mul(turnY((-u * px) / (R * zoom)), ASLANT), peircePan: [0, 0] } };
       const mid = J.domain.rosette ? J.domain.rosette.cell / 2 : 0;
+      if (zooming) {
+        const factor = Math.exp(-u * Math.log1p(px / 100));
+        return { picToDom: { kind: 'E', Vi: [1, 0, mid, 0, 1, mid] }, riemannView: V0, zooming: true, zoom: zoom * factor, scaleE: J.scaleE * factor };
+      }
       if (!flat) return { picToDom: { kind: 'E', Vi: [1, 0, mid, 0, 1, mid] }, riemannView: mul(turnY((-u * px) / (R * zoom)), V0) };
       const a = way === 'turn' ? (u * px) / (0.35 * Math.min(W, H)) : 0;
       return { picToDom: { kind: 'E', Vi: [Math.cos(a), Math.sin(a), mid + (way === 'turn' ? 0 : (u * px) / J.scaleE), -Math.sin(a), Math.cos(a), mid] } };
     };
-    const moving = (u, px) => { const was = pose(u + 1, px); return J.draw(pose(u, px), { before: { ...was.picToDom, riemannView: was.riemannView, travel: 0.05 }, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: touch, motionAlpha: 1 }); };
+    const moving = (u, px) => {
+      const now = pose(u, px), was = pose(u + 1, px);
+      const before = { ...was.picToDom, riemannView: was.riemannView, travel: 0.05 };
+      if (zooming) before.zoomLogDelta = Math.log(now.zoom / was.zoom);
+      return J.draw(now, { before, zooming, open: 2, exposed: 1, taps: 8, shutter: 2, movingTouch: touch, motionAlpha: 1 });
+    };
     // the jets run for a second and more, and the shutter's programs are linked over as many frames as that takes
-    for (let i = 0; i < 80; i++) { J.flow(); J.draw(pose(0, 30)); if (i % 4 === 3) await beat(); }
+    for (let i = 0; i < 80; i++) { J.flow(); J.draw(pose(0, 30), zooming ? { zooming: false } : null); if (i % 4 === 3) await beat(); }
     let st = null;
-    for (let i = 0; i < 300; i++) { moving(0, 60); st = J.fluid.stats().flowTaps; if (i > 12 && st && (st.passes >= 2 || st.n1 > 8)) break; await beat(); }
+    for (let i = 0; i < 300; i++) { moving(0, warmPace); st = J.fluid.stats().flowTaps; if (i > 12 && st && (st.passes >= 2 || st.n1 > 8 || (zooming && i > 40))) break; await beat(); }
     for (const px of paces) {
-      const name = `${sig} ${chart}${zoom === 1 ? '' : ' at ' + zoom}${spot ? ' off the middle by ' + spot.join(' ') : ''}, ${way} ${px} px`;
+      const name = `${sig} ${chart}${zoom === 1 ? '' : ' at ' + zoom}${spot ? ' off the middle by ' + spot.join(' ') : ''}, ${way} ${px}${zooming ? '%' : ' px'}`;
       if (!st) { out.push({ name, why: 'no shutter' }); continue; }
       // (on a busy machine the first sharp picture can be late: a card that is still making its program draws none)
-      for (let i = 0; i < 120; i++) { J.draw(pose(0, px)); const here = J.read(spot); J.draw(pose(1, px)); if (apart(here, J.read(spot)) > BARE) break; await beat(); }
+      for (let i = 0; i < 120; i++) { J.draw(pose(0, px)); const here = read(); J.draw(pose(1, px)); if (apart(here, read()) > BARE) break; await beat(); }
       moving(2, px); moving(1, px); moving(0, px); st = J.fluid.stats().flowTaps;
-      const got = J.read(spot), soft = Math.max(0, (st.steps || 1) - 1), N = 72, sum = new Float32Array(got.length);
+      if (!st) { out.push({ name, why: 'no shutter' }); continue; }
+      const got = read(), soft = Math.max(0, (st.steps || 1) - 1), N = 72, sum = new Float32Array(got.length);
       // (the sphere's fine window leaves in a fast drag, by a fade: the sharp pictures are taken without it too)
       const still = K === 'S' ? { motionAlpha: 1 } : null; let all = 0;
       for (let i = 0; i < N; i++) {
         const u = ((i + 0.5) / N) * (1 + soft), w = soft > 0 ? Math.max(0, Math.min(1, u / soft, (1 + soft - u) / soft)) : 1;
-        J.draw(pose(u, px), still); const l = J.read(spot); all += w; for (let j = 0; j < sum.length; j++) sum[j] += w * l[j];
+        J.draw(pose(u, px), still); const l = read(); all += w; for (let j = 0; j < sum.length; j++) sum[j] += w * l[j];
       }
-      J.draw(pose(0, px), still); const sharp = J.read(spot); let a = 0, t = 0, e = 0, e0 = 0, s = 0, s0 = 0;
+      J.draw(pose(0, px), still); const sharp = read(); let a = 0, t = 0, e = 0, e0 = 0, s = 0, s0 = 0;
       for (let j = 0; j < sum.length; j++) {
         const want = sum[j] / all, v = byte(want); a += got[j]; t += want; e += (got[j] - want) ** 2; e0 += (sharp[j] - want) ** 2; s += (byte(got[j]) - v) ** 2; s0 += (byte(sharp[j]) - v) ** 2;
       }
       const n = sum.length, err = J.gl().getError(), bare = !(Math.sqrt(e0 / n) > BARE);
-      const row = { name, plan: [st.n0, st.n1, st.n2].filter((x) => x > 1).join(' x '), moments: st.total || 0, reads: st.reads || st.total || 0, passes: st.passes || 1, sheet: st.sheet || 0, steps: st.steps || 1, rule: 1 + softEnd(st.stepPx || st.tentTravel || px, 2, Infinity, Math.min(W, H)),
+      // Equal zoom ratios can cover different distances in successive frames. The soft end is limited by the last step.
+      const zoomStep = (u) => Math.abs(Math.log1p(px / 100)) * Math.min(R * pose(u, px).zoom, Math.hypot(W, H) / 2);
+      const stepPx = zooming ? zoomStep(0) : st.stepPx || st.tentTravel || px;
+      const row = { name, plan: [st.n0, st.n1, st.n2].filter((x) => x > 1).join(' x '), moments: st.total || 0, reads: st.reads || st.total || 0, passes: st.passes || 1, sheet: st.sheet || 0, steps: st.steps || 1, rule: 1 + softEnd(stepPx, 2, zooming ? zoomStep(1) : Infinity, Math.min(W, H)),
         light: a / t - 1, off: Math.sqrt(e / n), sharp: Math.sqrt(e0 / n), seen: Math.sqrt(s / n), seenSharp: Math.sqrt(s0 / n), ...(err ? { why: 'WebGL error ' + err } : bare ? { why: 'the sharp pictures came out bare' } : null) };
       out.push(row); if (o.beside && !row.why) kept.push({ row, px, sum, all });
     }
     if (kept.length) {
       setFlags(o.beside);
       // (the other way's programs are made over as many frames as that takes)
-      for (let i = 0; i < 24; i++) { moving(0, 60); await beat(); }
+      for (let i = 0; i < 24; i++) { moving(0, warmPace); await beat(); }
       for (const { row, px, sum, all } of kept) {
         moving(2, px); moving(1, px); moving(0, px);
-        const sb = J.fluid.stats().flowTaps || {}, gb = J.read(spot); let a = 0, t = 0, e = 0;
+        const sb = J.fluid.stats().flowTaps || {}, gb = read(); let a = 0, t = 0, e = 0;
         for (let j = 0; j < sum.length; j++) { const want = sum[j] / all; a += gb[j]; t += want; e += (gb[j] - want) ** 2; }
         row.beside = { moments: sb.total || 0, reads: sb.reads || sb.total || 0, passes: sb.passes || 1, sheet: sb.sheet || 0, steps: sb.steps || 1, light: a / t - 1, off: Math.sqrt(e / sum.length) };
       }

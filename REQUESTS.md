@@ -20450,6 +20450,8 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 10. Timing was isolated and the real-device counter is unchanged. No simulated traffic reached the collector.
 - Principle 11. Post-release rates await comparable hand-driven use. No physical phone, iPad or Safari run for this change.
 
+**First real follow-up on 30cca27.** Four M5 Chrome wheel episodes on the same 1× ∗642 Jets view and time offsets (25524–25527) had 16 skips and one pop in 2,938 frames, or 5.45 and 0.34 per thousand, compared with 7.87 and 1.54 on 2a82ca8. This small sample has different hand motions and predates the GPU changes in dadeb56.
+
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
 
 ### Wed 16 Dec 2026 · Four-copy cusp fit found during the scrolling checks · Hub #321
@@ -21254,3 +21256,22 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. 315 focused unit passes with one WebKit skip. 55 checks passed in seven browser sections. Contact sheet in Chromium at all five sizes and both themes. No physical mobile, Safari or full gate. Comparable real gestures on this build are still needed.
 
 **Waiting for his look** · M5 Chrome, turn [the torus](https://yaroslavvb.github.io/orbiflow/#k=o&e=1.41421_0&print=jets&eye=0.962_-1.174_1_2.701&sv=torus&tab=surface&unf=0) or [the double torus](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=jets&eye=2.592_-0.557_1_2.757&sv=double&tab=surface) quickly.
+
+## Wed 16 Dec 2026 · Hub #267 · Ghosting while zooming the Riemann sphere
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Continuous camera zoom on Euclidean Jets in the Riemann chart. In the same 381 episodes as the Surface entry, six affected M5 episodes on 442 Jets in 5a11ae8 logged 236 flagged frames in 423 moving frames. The three pinch episodes alone had 117 in 169. In 25281, 66 of 74 moving frames were flagged and none had motion exposure. The disc radius moved while the camera orientation and plane stayed put. The exposure calculation knew only about the latter two.
+
+**Change.** Pass the signed change in log radius from this input frame. Reconstruct the visible hemisphere at each earlier radius. Skip times when a point lay outside the sphere and normalize the remaining weights. Pure zoom reuses the cached image and existing one- and two-pass sampling. Combined turns or moving plane coordinates use the direct sampler. A hold, discontinuous jump or stale input cannot carry a previous zoom into a new frame.
+
+- Principle 0. Tested inward and outward zoom, shifted centres, flat wallpaper, frieze and pillowcase cases, a simultaneous turn, and the unchanged rotation path. This covers Euclidean Riemann Jets. Other charts and the Waves renderer retain their existing paths.
+- Principle 2. Replayed a trackpad pinch through the wheel event handler in both directions. Kept the same camera endpoints.
+- Principle 3. Compared eight zooms against 72 sharp frames each with the same stationary ink. Linear-light RMS error was 0.07–0.40% with the sheet enabled and 0.09–0.44% on the direct path, versus 3.97–21.58% using a single sharp frame. The comparison measures the common visible interior, excluding the sweeping silhouette.
+- Principle 4. The travel estimate uses the visible radius in CSS pixels and the texture margins use drawing-buffer pixels. Inspected 80 Chromium stills at five sizes in both themes and six Riemann stills at laptop and Pixel 10 sizes.
+- Principle 7. Kept the simulation, exposure setting and camera speed. Check the signed step against the measured change of radius before using it.
+- Principle 8. Reused the existing textures and shader programs. Real pinch GPU cost remains unmeasured.
+- Principle 10. The existing ghost meter caught the missing exposure. The same scripted pinch at laptop size went from 0 to 24 of 24 moving frames exposed and 24 to 2 flagged. Those are estimates from the replay, separate from the pixel comparison.
+- Principle 11. 179 unit checks and 29 focused browser checks passed on the mini. No physical mobile devices, Safari or full gate. Comparable real M5 gestures on the released build are still needed.
+
+**Waiting for his look** · M5 Chrome, pinch in and out on [442 Jets](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=jets&ball=0.9585849_0.2845909_-0.0013655_0.0110099&z=1.823).

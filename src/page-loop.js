@@ -1497,6 +1497,7 @@ export function createPageLoop(deps) {
       const stepOpts = {
         deltaH: camAcc.frame.H,
         deltaE: camAcc.frame.E,
+        ...(fstate.zoomChanged && { zoomLogDelta: fstate.zoomLogDelta }),
         prevView: camAcc.frame.prevSphereView,
         prevPeircePan: camAcc.frame.prevPeircePan,
         movingTouch: movingTouchNow,
@@ -1528,6 +1529,7 @@ export function createPageLoop(deps) {
       fluid.stepAndRender(ctx.dtSec, ctx.pace, {
         deltaH: camAcc.frame.H,
         deltaE: camAcc.frame.E,
+        ...(fstate.zoomChanged && { zoomLogDelta: fstate.zoomLogDelta }),
         prevView: camAcc.frame.prevSphereView,
         prevPeircePan: camAcc.frame.prevPeircePan,
         movingTouch: movingTouchNow,

@@ -653,6 +653,42 @@ test('the one-pass charts on a touch screen: from half a step of soft end on, as
   assert.ok((seen.desktop || []).length > 0 && seen.desktop.every((r) => r === 1), `desktop: ${JSON.stringify(seen.desktop)}`);
 });
 
+test('Riemann zoom strides compose to the previous radius and mixed turns leave the sheet', () => {
+  const Vi = [1, 0, 0, 0, 1, 0], V = defaultRiemannView('wallpaper');
+  for (const device of ['phone', 'tablet', 'desktop']) {
+    const { f, draws, size: [W, H], restore } = flatEngine(device);
+    try {
+      resetFlags();
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('442'))), { preserve: false, burst: false });
+      function draw(delta, view = V) {
+        draws.length = 0;
+        assert.ok(f.render({ W, H, dpr: 2, chart: 'riemann', subtype: 'wallpaper', zoom: 1.823,
+          riemannView: view, picToDom: { kind: 'E', Vi },
+          before: { kind: 'E', Vi, riemannView: V, zoomLogDelta: delta },
+          open: 2, exposed: 1, taps: 8, shutter: 2 }));
+        return f.stats().flowTaps;
+      }
+      for (const delta of [0.013, -0.013, 0.17, -0.17]) {
+        draw(delta);
+        const taps = draw(delta);
+        const read = draws.find(d => !d.clip && d.u.uSheetStep);
+        assert.ok(taps.sheet > 0 && read);
+        assert.equal(read.u.uZoomLogDelta, delta);
+        const repeat = taps.passes === 2 ? taps.effective : taps.total / taps.steps;
+        const M = read.u.uSheetStep;
+        assert.equal(M[0], M[4]);
+        assert.ok(Math.abs(Math.log(M[0]) * repeat - delta) < 1e-4);
+        if (taps.passes === 2) assert.ok(Math.abs(read.u.uSpanStride[0] - M[0] ** taps.n1) < 1e-5);
+      }
+      const turned = mul(V, yaw(0.05));
+      assert.ok(!draw(0.08, turned).sheet, 'rotation with zoom is evaluated directly');
+      assert.ok(draws.some(d => !d.clip && d.u.uZoomLogDelta === 0.08 && d.u.uTaps > 1));
+      assert.ok(draw(0, turned).sheet > 0);
+      assert.ok(draws.every(d => !d.u.uZoomLogDelta), 'no radius leaks into the next turn');
+    } finally { resetFlags(); restore(); }
+  }
+});
+
 test('Riemann\'s sphere turned over a standing plane: the sheet is painted once, and its readers are handed the step, the strides and the soft end the rule asks', () => {
   // His note of Mon 14 Dec 2026, 09:36, from the iPad ("the scrolling is quite slow"): such a frame is read from one
   // sharp sheet of the sphere (src/riemann-sheet.js), a long exposure in two passes. What the card is handed must make

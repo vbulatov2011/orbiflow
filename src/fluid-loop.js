@@ -978,17 +978,23 @@ export function createFluidLoop(deps) {
     if (!pic || !p || !(p.openSec > 0) || !(p.stepSec > 1e-6) || shutterCfg <= 0) { lastShutHold = null; return null; }
     const exactStep = exactStepForPic(pic, frameMotion);
     if (!was && exactStep === null) { lastShutHold = null; return null; }
-    const zoomDrift = was ? Math.abs(Math.log(zoom / Math.max(1e-6, was.zoom))) : 0;
-    // Keep discrete un-interpolated zoom steps unblurred, while letting continuous pinch+pan run pan/rotation blur.
-    const allowSimulZoomPan = exactStep !== null && zoomDrift < 0.12;
+    const dZoom = was ? Math.log(zoom / Math.max(1e-6, was.zoom)) : 0;
+    // A Riemann pinch or wheel changes the sphere's radius even when the plane stands still.
+    // Only expose the step the gesture actually made. A reset, a new address or a missed frame
+    // can put the previous picture at a different zoom. Ripples has its own fixed-radius shader.
+    const zoomStep = dZoom !== 0 && pic.kind === 'E' && chartKind === 'riemann' && !isWaves()
+      && Number.isFinite(frameMotion?.zoomLogDelta) && frameMotion.zoomLogDelta !== 0
+      && Math.abs(frameMotion.zoomLogDelta - dZoom) < 1e-8;
+    const allowZoomChange = zoomStep || (exactStep !== null && Math.abs(dZoom) < 0.12);
     const sameShutState = (obj, allowZoom = false) => !!obj
       && obj.key === fluidDomainKey && obj.chart === chartKind && obj.uhp === uhpAngle
       && obj.W === W && obj.H === H && (obj.zoom === zoom || allowZoom);
-    if (was && (!sameShutState(was, allowSimulZoomPan) || (was.zoom !== zoom && !allowSimulZoomPan))) { lastShutHold = null; return null; }
+    if (was && !sameShutState(was, allowZoomChange)) { lastShutHold = null; return null; }
     const gapMs = was ? (at - was.at) : 0;
     // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
     // When exactStep is provided, before comes from this frame's exact step delta so startup/shader-warmup gaps stay blurred.
-    if (was && exactStep === null && gapMs > 400) return null;
+    const exactMotion = exactStep !== null || zoomStep;
+    if (was && !exactMotion && gapMs > 400) return null;
     let before = exactStep !== null
       ? picToDomBeforeExact(pic, was ? was.pic : null, exactStep, fluidDomain)
       : picToDomBefore(pic, was.pic, fluidDomain);
@@ -1006,13 +1012,21 @@ export function createFluidLoop(deps) {
       if (!before && camPx > 0 && (!was.pic || !was.pic.Vi || (pic.Vi && Math.hypot(pic.Vi[2] - was.pic.Vi[2], pic.Vi[5] - was.pic.Vi[5]) < 1e-6))) {
         before = { kind: 'E', Vi: pic.Vi, travel: 0 };
       }
+      if (zoomStep) {
+        const Ge = disc.euclidGeom?.();
+        const radius = Ge?.Rpx || disc.Rpx?.() || 0.47 * Math.min(W, H) * zoom;
+        const farthest = Number.isFinite(Ge?.cx) && Number.isFinite(Ge?.cy)
+          ? Math.hypot(Math.max(Ge.cx, W - Ge.cx), Math.max(Ge.cy, H - Ge.cy)) : radius;
+        camPx += Math.abs(dZoom) * Math.min(radius, farthest);
+      }
     }
     if (!before) { fluidShutLog.apart++; lastShutHold = null; return null; }
     if (pic.kind === 'E') {
       before = { ...before, riemannView: was ? was.riemannView : null };
+      if (zoomStep) before.zoomLogDelta = dZoom;
     }
     const gapLimitMs = Math.max(70, 3000 * p.stepSec);
-    const gapScale = (exactStep === null && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
+    const gapScale = (!exactMotion && gapMs > gapLimitMs) ? gapLimitMs / Math.max(1, gapMs) : 1;
     const open = Math.min(2.5, (p.openSec / p.stepSec) * gapScale);
     // The part of the way back to `before` this frame is exposed over: the whole of the step the picture made, and
     // never beyond it; less under a shutter set shorter than a frame, or where a very late frame's exposure is cut
@@ -1054,7 +1068,8 @@ export function createFluidLoop(deps) {
     const taps = shutterTaps(devLoop, tapsIn);
     fluidShutLog.shut++;
     fluidWas.shut = true;
-    if (holding) {
+    // A stationary pinch must not replay the last change of radius during the hold.
+    if (holding && !zoomStep) {
       lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, picKind: pic.kind, at, before, open, exposed, taps, px, beats: 0 };
     } else {
       lastShutHold = null;
