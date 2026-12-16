@@ -1,5 +1,6 @@
+import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { MENU_IDS } from '../helpers/print-menu.mjs';
-import { section, errors, ok, waitFrames, settled, open } from '../harness.mjs';
+import { section, errors, ok, waitFrames, settled, open, openBare, snap, diff } from '../harness.mjs';
 
 // ---- his ask of Thu 10 Dec 2026: "I want a new selector for Jets called Time ... add a new controlled to select
 // colors for the colorings for their color groups. I want you to replace multiscale checkbox ... by new control which
@@ -234,6 +235,27 @@ section('his ask of Thu 10 Dec 2026: "Time + Color" of the Jets opens a card wit
       'and there the flow is held to the law too: a table is baked for each generator that costs something, the hand pulls at every step, and for the surface reshaped by the sliders the tables are baked anew',
       `(${hHold.kind}, ${hHold.rate} a second; ${hHold.tables} baking, ${hHold.pulls} pulls, the generators held ${hHold.weights.join(' ')}; after the sliders ${hHold2.tables} bakings, ${hHold2.pulls} pulls)`);
     await c3.close();
+  }
+
+  // The two mirror swaps generate all six permutations. A slide advances time by one sixth.
+  {
+    const text = 'p3.021.102.012_t6.0.0.1';
+    const { ctx, page: P } = await openBare(contextOf(pickDevices('pixel-10')[0]), 'k=**&e=2&print=clocks&tc=' + text);
+    await P.waitForFunction(() => window.orbiflow.clocks().index === 36);
+    const before = await look(P);
+    await P.tap('#print-pick');
+    await P.tap('#print-menu .print-opt[data-print="jets"]');
+    await P.waitForFunction(() => window.orbiflow.jets()?.clock > 0.5);
+    const first = await snap(P, 'orbitStart'), step = await P.evaluate(() => window.orbiflow.fluid().stepCount);
+    await P.waitForFunction(n => window.orbiflow.fluid().stepCount >= n + 20, step);
+    const last = await snap(P, 'orbitEnd'), moved = await diff(P, 'orbitStart', 'orbitEnd');
+    const after = await look(P), parts = await P.evaluate(() => new Set(window.orbiflow.jets().jets.map(j => j.part)).size);
+    ok(before.print === 'clocks' && before.text === text && after.print === 'jets' && after.text === text && hasTc(after, text)
+        && !after.problem && after.index === 36 && after.jets === 36 && Object.keys(after.hues).length === 3 && parts === 6
+        && first > 0 && first === last && moved > 0.001,
+      'switching from Clocks to Jets on ** keeps all 36 copies streaming in three colours at six times',
+      `(${after.text}, ${after.problem || after.index + ' copies'}, ${after.jets} jets, ${JSON.stringify(after.hues)}, ${parts} phases, ${(100 * moved).toFixed(2)}% changed)`);
+    await ctx.close();
   }
 
   // -- a phone: the key as large as the bar's others; the card is a sheet at the foot; a tap on a generator's name keeps its drawing

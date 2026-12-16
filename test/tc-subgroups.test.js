@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel } from '../src/model.js';
 import { baseFluidDomain, tcSigOf, tcPlanOn } from '../src/fluid-domain.js';
-import { tcCheck, tcGenSets, tcPlan, TC_MAX_INDEX } from '../src/tc-kernel.js';
+import { tcCheck, tcGenSets, tcPlan, tcFluidLimit } from '../src/tc-kernel.js';
 import { tcSet, tcClear, tcParse, tcText, tcInfo } from '../src/tc-store.js';
 import { permId, imageOf } from '../src/tc-group.js';
 import { subgroupSearch, recolor, cosetOrder, subgroupWords, paletteOrders } from '../src/tc-subgroups.js';
@@ -61,10 +61,19 @@ test('a timing survives the search and the fluid never receives an oversized per
   for (const {perms} of list) {
     const images = perms.map((p,i) => ({p,t:time[i]}));
     assert.ok(tcCheck(base, 0, images, m).ok);
-    assert.ok(imageOf(images, m, TC_MAX_INDEX));
+    assert.ok(imageOf(images, m, tcFluidLimit(base)));
   }
   assert.deepEqual(time,[1,0,1]);
   assert.equal(all(base, 0, {time:[1,0,0], m}).list.length,0);
+});
+
+test('the Jets subgroup list offers a wallpaper orbit at 36 copies and skips it at 42', () => {
+  const base = baseFluidDomain(makeModel('**')), { perms } = tcParse('p3.021.102.012');
+  const offers = (m, fluid) => all(base, 0, { m, time: [0,0,1], fluid }).list
+    .some(item => item.n === 3 && cosetOrder(item.perms, perms));
+  assert.ok(offers(6, true));
+  assert.ok(!offers(7, true));
+  assert.ok(offers(7, false));
 });
 
 test('Clocks can act on cosets of a proper subgroup even when the fluid cannot hold its kernel', () => {

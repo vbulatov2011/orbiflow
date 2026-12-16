@@ -13,7 +13,7 @@ import { JETS_VISCOSITY } from './viscosity.js';
 import { ROSETTE_CELL } from './euclidean.js';
 import { picToDomMatrix, foldPoint, foldSpherePoint, nearbySplatCopies, nearbySplatCopiesS, nearbySplatCopies2, nearbySplatCopiesS2, tangentBasis, MAX_SPLAT_COPIES } from './fluid-domain.js';
 import { slotsFor, permCode } from './color-sym.js';
-import { tcMoves, tcLocate, tcDepth, tcMirrorBeside, tcColorOf } from './tc-kernel.js';
+import { tcMoves, tcLocate, tcDepth, tcMirrorBeside, tcColorOf, TC_MAX_JETS } from './tc-kernel.js';
 
 /** At most this many jets on one surface (each costs the engine two passes a frame). */
 export const MAX_JETS = 12;
@@ -23,7 +23,8 @@ export const MAX_WELLS = 24;
  * Under a colouring or a timing ("Time + Color": tc-kernel.js) the fluid's piece is several copies of the surface's
  * own, and every jet and every well is laid once in each: at most this many then, whole sets of copies only.
  */
-export const TC_MAX_JETS = 36, TC_MAX_WELLS = 48;
+export { TC_MAX_JETS };
+export const TC_MAX_WELLS = 48;
 
 /** The look, in one place. */
 export const TUNE = {

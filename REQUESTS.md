@@ -19881,3 +19881,14 @@ His typed ask, “make sure the telemetry includes all the information necessary
 - Separate another tab’s visual evidence and machine load from the verdict on this gesture. Preserve RGB pulse evidence and the actual pane while unfolding a live print. These are clues, never an automatic verdict about the cause.
 - Principles 0 and 10. Exercised missing, late, reversed and mixed-rate callbacks, inactive tails, replay isolation, onset, multiple prints and pane transitions. Mini passed 369 focused tests and two collector cases. No physical device, Safari, daily device run or performance comparison. The changed daily code needs renewed device approval.
 - Principle 11. **Waiting for his look** at the [daily tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) after fresh recordings.
+
+### Tue 15 Dec 2026 · the six-phase ∗∗ Clocks assignment in Jets (Hub #248)
+
+His typed ask, “Figure out what's needed to make the following symmetry ... Also available in jets.” His [Clocks link](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=clocks&tc=p3.021.102.012_t6.0.0.1) has two mirror swaps generating all six permutations of three colours, plus an independent translation by a sixth of a period. Together they give 36 states. The fluid planner stopped at 24 before the simulation ran.
+
+The wallpaper planner and the subgroup picker now share the existing 36-jet capacity. The rectangular kernel in this example covers 18 lattice cells, with one full orbit of 36 jets and three generators. The budgets for curved surfaces, strips and rosettes stay as they were. Above the limit Jets still declines the assignment as a whole.
+
+- Principles 0 and 1. Checked the 30, 36 and 42 state boundaries, both the picker and planner, the neighbouring torus and the unchanged Clocks limit.
+- Principles 5, 6 and 7. In Chromium at Pixel 10 dimensions, changed the exact Clocks link to Jets via the menu. Verified the address, all six phases, twelve jets in each of three colours and changing pixels.
+- Principles 8 and 10. No increase in shader capacity. This was a feature request. No physical GPU timing, Safari or full gate.
+- Principle 11. **Waiting for his look** at [the same symmetry in Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&tc=p3.021.102.012_t6.0.0.1).

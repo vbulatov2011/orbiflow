@@ -17,8 +17,15 @@ import {
 } from './tc-group.js';
 import { tcGet, tcImages, tcIsPlain, tcText, tcSetInfo, tcLive, tcUid, tcRewrite, tcEffective, TC_PERIOD } from './tc-store.js';
 
-/** At most this many values of φ (copies of the surface's piece in the fluid's). */
+/** Default bound on the number of copies of the surface's piece in the fluid's. */
 export const TC_MAX_INDEX = 24;
+// A wallpaper kernel is another torus. Its lattice can take a whole orbit
+// up to the jet budget, e.g. the six permutations of three colours at
+// six times. Above that even one nozzle would lose some of its copies.
+export const TC_MAX_JETS = 36;
+export function tcFluidLimit(base) {
+  return base.kind === 'E' && !base.frieze && !base.rosette ? TC_MAX_JETS : TC_MAX_INDEX;
+}
 // Clocks count copies without simulating the fluid on each one. Allow
 // the 60 rotations of 532 and the order-168 action of 237 on seven
 // colours, while bounding the square multiplication table.
@@ -655,9 +662,10 @@ function planOf(base, sig, link, clocks) {
   let ok = checked.get(ck);
   if (!ok) { ok = tcCheck(base, a.set, images, m); checked.set(ck, ok); if (checked.size > 200) checked.delete(checked.keys().next().value); }
   if (!ok.ok) return fail('These offsets do not fit the group: ' + ok.bad + '.');
-  const Q = imageOf(images, m, clocks ? CLOCK_MAX_INDEX : TC_MAX_INDEX);
+  const limit = clocks ? CLOCK_MAX_INDEX : tcFluidLimit(base);
+  const Q = imageOf(images, m, limit);
   if (!Q && clocks) return fail('More than ' + CLOCK_MAX_INDEX + ' different copies for the Clocks.');
-  if (!Q) return fail('Too many different copies (more than ' + TC_MAX_INDEX + ') for the fluid to keep.');
+  if (!Q) return fail('Too many different copies (more than ' + limit + ') for the fluid to keep.');
   const N = Q.list.length, mulTab = new Int16Array(N * N), invTab = new Int16Array(N);
   for (let x = 0; x < N; x++) {
     invTab[x] = Q.index.get(valKey(valInv(Q.list[x], m)));

@@ -2,8 +2,8 @@
 // are carried into themselves by every generator, with the colour and the time that the generator was given.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel } from '../src/model.js';
-import { buildFluidDomain, tcSigOf, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint, tcLatticeRemap } from '../src/fluid-domain.js';
+import { makeModel, decode } from '../src/model.js';
+import { buildFluidDomain, tcSigOf, tcPlanOn, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint, tcLatticeRemap } from '../src/fluid-domain.js';
 import { tcSet, tcClear, tcInfo, tcParse, tcText, tcImages } from '../src/tc-store.js';
 import { tcGens, tcGenSets, tcRows, tcLocate } from '../src/tc-kernel.js';
 import { buildJets, jetPackets, TC_MAX_JETS } from '../src/jets.js';
@@ -89,6 +89,7 @@ test('the plane: ∗632, 333, 632, ∗442 and a torus under colours and times', 
     ['333', 'c3.1.1', 3], ['333', 't3.1.2', 3], ['632', 'c6.1.2', 6], ['632', 'c3.2.1', 3],
     ['*442', 'c2.1.0.1', 2], ['*442', 'c2.1.1.0_t2.0.0.1', 4], ['o', 't3.1.0', 3], ['o', 'c2.1.1_t3.0.1', 6],
     ['**', 'c2.1.0.0', 2], ['*x', 't2.0.1', 2], ['2222', 'c2.1.1.0', 2],
+    ['**', 'p3.021.102.012_t5.0.0.1', 30], ['o', 'c6.1.0_t6.0.1', 36],
   ]) {
     const L = lay(sig, text);
     assert.ok(L.d.tc, `${sig} ${text}: ${tcInfo().problem}`);
@@ -102,6 +103,32 @@ test('the plane: ∗632, 333, 632, ∗442 and a torus under colours and times', 
     assert.ok(pk.length >= L.js.jets.length && pk.every((p) => p.color.every(Number.isFinite)), `${sig} ${text}: the packets are whole`);
   }
   tcClear();
+});
+
+test('Clocks to Jets on ** keeps a complete orbit of six permutations at six times', () => {
+  try {
+    for (const parts of [6, 7]) {
+      tcClear();
+      const text = 'p3.021.102.012_t' + parts + '.0.0.1', m = decode('k=**&e=2&print=clocks&tc=' + text);
+      const base = buildFluidDomain(m), a = tcParse(text);
+      tcSet({ ...a, sig: tcSigOf(m) });
+      assert.equal(tcPlanOn(m, base)?.index, 6 * parts);
+      const d = buildFluidDomain(m);
+      if (parts === 7) {
+        assert.ok(!d.tc, '42 would leave an incomplete orbit');
+        assert.match(tcInfo().problem, /more than 36/);
+        continue;
+      }
+      assert.equal(d.tc?.text, text, tcInfo().problem);
+      assert.equal(d.tcCells, 18);
+      const js = buildJets(m, d), gens = tcGens(base, a.set);
+      assert.equal(js.jets.length, 36);
+      assert.equal(new Set(js.jets.map(j => j.tcv)).size, 36);
+      assert.equal(d.tc.hold.list.length, 3);
+      assertCarried({ d, js, gens, images: tcImages(a, gens.length), a }, text);
+      assert.equal(jetPackets(js, 1.234, 1 / 60).length, 36);
+    }
+  } finally { tcClear(); }
 });
 
 test('hyperbolic surfaces: ∗237, ∗238, 2223 and 237 under colours and times', () => {

@@ -3,7 +3,7 @@
 // each H one table, including conjugate subgroups with different stabilizers.
 // A different numbering fixing 0 changes the colouring and preserves H.
 import { cayleyBall, wordOf, wordText, reduceWord, permInv, permMul, permId, imageOf } from './tc-group.js';
-import { tcGroup, tcGens, tcChecker, TC_MAX_INDEX, CLOCK_MAX_INDEX, orderWords } from './tc-kernel.js';
+import { tcGroup, tcGens, tcChecker, tcFluidLimit, CLOCK_MAX_INDEX, orderWords } from './tc-kernel.js';
 
 // Short relations prune the search. The same check used for a hand-entered
 // permutation validates each result against the larger ball before we offer it.
@@ -102,6 +102,7 @@ export function paletteOrders(n, current) {
 export function* subgroupSearch(base, set, { time = [], m = 1, fluid = true, maxPerIndex = 16, budget = 2400 } = {}) {
   const group = tcGroup(base), gens = tcGens(base, set), list = [];
   if (!group || !gens?.length) return { list, limited: false };
+  const limit = fluid ? tcFluidLimit(base) : CLOCK_MAX_INDEX;
   const width = gens.length * 2, words = relations(group, gens), check = tcChecker(base, set);
   let limited = false;
   for (let n = 2; n <= 8; n++) {
@@ -128,7 +129,7 @@ export function* subgroupSearch(base, set, { time = [], m = 1, fluid = true, max
       if (count !== n) return;
       const perms = gens.map((_, g) => Array.from({ length: n }, (_, c) => table[c * width + 2 * g]));
       const images = perms.map((p, g) => ({ p, t: time[g] || 0 }));
-      if (!imageOf(images, m, fluid ? TC_MAX_INDEX : CLOCK_MAX_INDEX)) return;
+      if (!imageOf(images, m, limit)) return;
       yield;
       if (!check(images, m).ok) return;
       list.push({ n, perms });
