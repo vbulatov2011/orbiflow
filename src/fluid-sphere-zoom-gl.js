@@ -452,7 +452,9 @@ export function createFluidSphereZoomGL(
     ],
     getSplatFsList: () => [SPHERE_ZOOM_SPLAT_VEL_FS, SPHERE_ZOOM_SPLAT_DYE_FS],
     simRes: SIM_RES, dyeRes: DYE_RES, velFmt, dyeFmt, scalarFmt, emptyVao, perf, staggered,
-    splatBudget: 2, queueSplatEarly: false, requireReadyForSplat: false,
+    // Pre-warm splat shaders alongside core shaders at rest on tablets/desktop so the first Play or drag
+    // frame never blocks on lazy compilation; phones still step them one at a time via warmStep.
+    splatBudget: 2, queueSplatEarly: !dev.isPhone, requireReadyForSplat: false,
     onAssignCore: (c) => {
       [
         bakeFoldP, progs.shiftInitP, progs.curlP, progs.vorticityP, progs.divP, progs.pressureP,

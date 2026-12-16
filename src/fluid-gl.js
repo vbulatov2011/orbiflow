@@ -1238,7 +1238,8 @@ export function createFluidGL(overlayCanvas, opts = {}) {
   // notes of Fri 11 Dec 2026, 16:38 and 18:24, that is 1705 CSS px on the laptop, where it was 798: with the 1280 texels
   // of before, the ink zoomed in four times was half as fine, and on a frieze twice as coarse.)
   function ensureZoomGL({ staggered = false } = {}) {
-    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, 2048, staggered, null, devHead);
+    const wantDeskZoomRes = (glMaxTextureSize >= 256 && glMaxTextureSize < 3584) ? glMaxTextureSize : 3584;
+    return ensureChildZoom(zoomGL, (z) => { zoomGL = z; }, createFluidZoomGL, wantDeskZoomRes, staggered, null, devHead);
   }
 
   function ensureSphereGL() {

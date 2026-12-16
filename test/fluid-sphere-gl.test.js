@@ -828,7 +828,7 @@ test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingl
   assert.equal(solver.warmStep(1), false);
   assert.equal(linkQueries, linksBeforeWarm, 'must not block on LINK_STATUS while compiling');
 
-  // Once parallel compile finishes, warmStep(1) links 1 program per call, then allocates tentTmpFbo
+  // Once parallel compile finishes, warmStep(1) links 1 program per call, then is ready without allocating tentTmpFbo late
   compileDone = true;
   assert.equal(solver.warmStep(1), false);
   assert.equal(solver.warmStep(1), false);
@@ -867,6 +867,44 @@ test('sphere fluid warmStep compiles TENT_PASS1_FS + TENT_PASS2_FS non-blockingl
   assert.equal(solver.warmStep(1), true);
   assert.equal(solver.warmStep(1), true);
   assert.equal(stats.programsCompiled, progsBeforeRender + 1);
+
+  solver.destroy();
+  assert.equal(stats.deletedPrograms, stats.programsCompiled);
+});
+
+test('warmTentStep allocates tentTmpFbo while parallel compile is pending so first turn creates 0 textures even when shaders link late', () => {
+  const { gl, stats } = createMockSphereGL({ maxDrawBuffers: 0, maxColorAttachments: 0 });
+  let compileDone = false;
+  let texAllocs = 0;
+  const origTex2D = gl.texImage2D.bind(gl);
+  const origGetProgParam = gl.getProgramParameter.bind(gl);
+  gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91B1 } : null);
+  gl.getProgramParameter = (p, pname) => (pname === 0x91B1 ? compileDone : origGetProgParam(p, pname));
+  gl.texImage2D = (...a) => { texAllocs++; return origTex2D(...a); };
+
+  const solver = createSphereFluidGL(gl, { isPhone: false });
+  solver.setDomain(buildFluidDomain(makeModel(parseSignature('*532'))), { preserve: false });
+  assert.equal(solver.warmStep(1), false);
+  const texBeforePending = texAllocs;
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(texAllocs, texBeforePending + 1, 'tentTmpFbo is allocated during pending parallel compile');
+
+  compileDone = true;
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.warmStep(1), false);
+  assert.equal(solver.isTentReady(), true);
+
+  const texBeforeTurn = texAllocs;
+  const progsBeforeTurn = stats.programsCompiled;
+  const ang = 0.08, c = Math.cos(ang), s = Math.sin(ang);
+  assert.equal(solver.render({
+    wPx: 800, hPx: 600, W: 800, H: 600, cx: 400, cy: 300, Rpx: 260, chart: 'globe',
+    picToDom: { view: [c, 0, s, 0, 1, 0, -s, 0, c], peircePan: [0, 0] },
+    before: { view: [1, 0, 0, 0, 1, 0, 0, 0, 1], peircePan: [0, 0] },
+    nTaps: 8, open: 1.0, tier: 0,
+  }), true);
+  assert.equal(texAllocs, texBeforeTurn, 'first tent turn allocates 0 textures');
+  assert.equal(stats.programsCompiled, progsBeforeTurn, 'first tent turn compiles 0 programs');
 
   solver.destroy();
   assert.equal(stats.deletedPrograms, stats.programsCompiled);

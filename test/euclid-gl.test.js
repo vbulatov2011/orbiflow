@@ -509,3 +509,39 @@ test('viewSplatRadius and strokeSplats handle curved Euclidean charts and ring 6
   assert.ok(splatsSeam.length >= 1 && splatsSeam.length <= 5, `seam wrap should take 1..5 steps, got ${splatsSeam.length}`);
   assert.ok(splatsSeam[0].v[0] > 0, `wrapped velocity across +8 -> -8 should be positive, got ${splatsSeam[0].v[0]}`);
 });
+
+test('Riemann zoomed child window centers on translated plane coordinates (n-1213-160748 ep 15013)', () => {
+  resetFlags();
+  const gl = createTrackingGL();
+  const origExt = gl.getExtension, origParam = gl.getParameter;
+  gl.getExtension = (n) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 0x9246 } : origExt(n));
+  gl.getParameter = (p) => (p === 0x9246 ? 'ANGLE (Apple, ANGLE Metal Renderer: Apple M5 Max, Unspecified Version)' : origParam(p));
+  const { overlayCanvas, createdCanvas } = createMockCanvasEnv(gl);
+  const swap = swapGlobals({ document: { createElement: () => createdCanvas } });
+  try {
+    setFlags({ 'fluid.bloom': false });
+    const fluid = createFluidGL(overlayCanvas, { fast: true, gpuClass: 'desktop_high', isPhone: false, isTouch: false });
+    fluid.setVisible(true);
+    const m632 = makeModel(parseSignature('632'));
+    const d632 = buildFluidDomain(m632);
+    fluid.setDomain(d632, { preserve: false, burst: false });
+    // Episode 15013 plane translation v = (-5.99, -12.47) far beyond wMax = 1.5 * stereoR
+    const Vi = [1, 0, -5.9910369, 0, 1, -12.4696199, 0, 0, 1];
+    const ball = spinRiemannView(defaultRiemannView('wallpaper'), 0.35);
+    const view = { W: 1705, H: 1082, dpr: 2, chart: 'riemann', zoom: 1.663, cellScale: m632.cellScale || 1, picToDom: { kind: 'E', Vi }, riemannView: ball, dark: true, gpuClass: 'desktop_high' };
+    for (let i = 0; i < 30; i++) { fluid.render(view); fluid.step(1 / 30); }
+    fluid.render(view);
+    const st = fluid.stats();
+    assert.equal(st.zoomActive, true, 'zoomGL activates on zoomed 632 Riemann');
+    const uChildRect = gl._lastUniform('uChildRect');
+    assert.ok(uChildRect && uChildRect[2] > 0, 'uChildRect carries active inverse span');
+    const originX = uChildRect[0], originY = uChildRect[1], span = 1 / uChildRect[2];
+    const cx = originX + 0.5 * span, cy = originY + 0.5 * span;
+    assert.ok(cx < -3 && cy < -9, `child center (${cx.toFixed(2)}, ${cy.toFixed(2)}) follows translated plane (-5.99, -12.47) instead of clamping near origin`);
+    const fm = fluid.getFidelityMetrics();
+    assert.ok(fm && fm.ppt <= 1.5, `ep-15013 zoomed 632 ppt=${fm?.ppt} is sharp`);
+  } finally {
+    swap.restore();
+    resetFlags();
+  }
+});
