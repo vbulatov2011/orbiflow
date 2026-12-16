@@ -4,6 +4,7 @@
 let on = true;                    // false: a callback runs inside requestAnimationFrame, as the browser calls it
 let port = null, posted = false, postSeq = 0, queue = [], nextId = 1;
 const waiting = new Map();        // our id -> { id, cb, raf, t }
+let continuation = null;          // reserved refresh offered only to the callback currently running
 let handover = null;              // (told of every frame the browser asked for: its time, and how long after it the page answered)
 let lastT = -1;
 let clock = null, clockT = -1;    // (told of every frame in which the browser called a loop of the page, drawn in or not: its time, once)
@@ -55,7 +56,13 @@ function flush() {
     if (!cb) continue;
     e.cb = null;
     waiting.delete(e.id);
+    const saved = continuation;
+    continuation = e.next;
     try { cb(e.t); } catch (err) { report(err); }
+    finally {
+      if (continuation) cancelAnimationFrame(continuation.raf);
+      continuation = saved;
+    }
   }
   noteRest();
 }
@@ -73,11 +80,11 @@ function post() {
   // (made at the first use, and never in a test under node: an open port keeps a process alive)
   if (!port) {
     const ch = new MessageChannel();
-    ch.port1.onmessage = flush;
+    ch.port1.onmessage = ({ data }) => { if (posted && data === postSeq) flush(); };
     if (typeof ch.port1.unref === 'function') ch.port1.unref();
     port = ch.port2;
   }
-  port.postMessage(0);
+  port.postMessage(gen);
 }
 
 /** True when a draw-ahead task is posted after rAF commit and waiting to flush. */
@@ -85,21 +92,40 @@ export function isFrameHandoverPending() {
   return posted && queue.length > 0;
 }
 
-/** As requestAnimationFrame(cb), for a loop that draws: cb(t) runs straight after the frame of time t, not inside it. */
-export function requestFrame(cb) {
+function arrive(e, t) {
+  e.raf = 0;
+  // A delayed post for the intervening beat must not swallow the draw
+  // beat. Finish only older work, retaining its actual handover delay.
+  if (posted && queue.length && queue[0].t < t) flush();
+  if (!e.cb) return;
+  beat(t);
+  e.t = t;
+  if (e.reserve) {
+    const slot = e.next = { cb: e.cb, raf: 0, entry: null };
+    slot.raf = requestAnimationFrame((nextT) => {
+      if (e.cb) flush();
+      if (slot.entry) arrive(slot.entry, nextT);
+    });
+  }
+  queue.push(e);
+  post();
+}
+
+/** Draw after commit. A paced loop can book the next refresh before the
+ * intervening beat's task. Only its own synchronous re-request can use it. */
+export function requestFrame(cb, reserve = false) {
   if (restFrom > 0) { restedMs = performance.now() - restFrom; restFrom = 0; }
   if (!on || !canDefer()) return requestBeat(cb);
   bindInputRescue();
-  const e = { id: nextId++, cb, raf: 0, t: 0 };
+  const e = { id: nextId++, cb, raf: 0, t: 0, reserve, next: null };
   waiting.set(e.id, e);
-  e.raf = requestAnimationFrame((t) => {
-    e.raf = 0;
-    beat(t);
-    if (!e.cb) return;
-    e.t = t;
-    queue.push(e);
-    post();
-  });
+  if (continuation && continuation.cb === cb) {
+    e.raf = continuation.raf;
+    continuation.entry = e;
+    continuation = null;
+  } else {
+    e.raf = requestAnimationFrame((t) => arrive(e, t));
+  }
   return -e.id;
 }
 /**
@@ -113,6 +139,7 @@ export function cancelFrame(id) {
   const e = waiting.get(-id);
   if (!e) return;
   if (e.raf) cancelAnimationFrame(e.raf);
+  if (e.next) cancelAnimationFrame(e.next.raf);
   e.cb = null;
   waiting.delete(e.id);
   noteRest();

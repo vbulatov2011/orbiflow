@@ -305,7 +305,9 @@ export function createFrameLoop(initialOpts = {}) {
     }
     requested = true;
     if (!raf && !inTick) {
-      raf = reqFrame(tick);
+      // At 120 Hz the beat after a picture normally only advances the
+      // pacer. Don't depend on its post-commit task to book the draw beat.
+      raf = reqFrame(tick, reason === 'continue' && isMultiBeatPacing());
     }
   }
 

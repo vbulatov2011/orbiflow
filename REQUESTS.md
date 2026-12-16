@@ -20363,3 +20363,20 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 11. Checked simulated overload on the mini. Did not induce a production overload or run on a physical phone.
 
 **Waiting for his look** · [Telemetry dashboard](https://fn-telemetry.mathornament.workers.dev/)
+
+## Tue 15 Dec 2026 · n-1215-224949 · Quick scrolling on the M5 · Hub #267
+
+<!-- orbiflow-report visual 2026-12-15T22:49:49-08:00 24849 1cb36b9 -->
+> on my M5, I'm getting skips, significant skips when scrolling quickly, this needs to be fixed
+
+[His *642 Jets disc at 1.053×](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053) · M5 Chrome at 120 Hz · `node tools/repro-episode.mjs 24849`. On 1cb36b9 the closest wheel episode has 3 skips and one pop in 260 frames, with a 19.6 ms handover. Across 11 wheel episodes on that view there were 39 skips and 7 pops in 3,588 frames (10.9 and 2.0 per thousand). The meter attributed 35 skips to handover and 4 to the clock. Of 34 detailed skip records, 29 clustered within 4–6 ms of a half-second boundary. No long task in the matched episode establishes an overloaded machine. The source of the periodic delay remains unknown.
+
+- Principle 0. The coordinated loop covers high-refresh playback and gestures across prints, including wheel, drag and coast. Checked 72 clock scenarios against the old tree.
+- Principle 2. The fast wheel browser section kept trackpad and mouse input distinct.
+- Principle 3. After a picture at multi-beat pacing, the intervening refresh books the next browser callback before its deferred task. Only the same loop can take that reservation. The existing pacer still decides every drawing and exposure.
+- Principle 7. No change to resolution, zoom, shutter or 60 Hz lock. Checked the late WebKit clock section in Chromium.
+- Principle 8. No spare requests at 60 Hz or after cancellation. Simulated delayed tasks every 500 ms on a 120 Hz clock. Worst gap across three seconds fell from 25 to 16.7 ms. With a missed browser refresh as well, gaps over 30 ms fell from six to three, with 177 of 180 pictures drawn.
+- Principle 10. Delayed handovers remain counted. The same synthetic clock with no reservations reproduces the gaps. The mini replay ran at 60 Hz with 98% CPU busy after the change and cannot validate M5 timing.
+- Principle 11. Awaiting comparable real M5 use for the after rates. No M5, Safari, Pixel or iPad runs.
+
+**Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)

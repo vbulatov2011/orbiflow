@@ -321,6 +321,7 @@ test('whoever asks the browser for frames is known: it draws in the pacer\'s fra
   const NEED_NOT = {
     'surface-alias.js': 'polls an existing GPU readback without drawing or advancing the camera',
     'edge-color-band.js': 'polls a GPU fence for the edge and interior strips of a frame the page already drew',
+    'unfold-probe.js': 'polls a GPU fence for seam samples from an already drawn Unfold frame',
     'ahead.js': 'gives the frames out', 'gl3.js': 'the figure, a stage of the page\'s own loop',
     'famous.js': 'moves boards that are drawn', 'slide.js': 'moves pictures that are drawn', 'guesthelp.js': 'fades a line of words',
     'vendor/folding/timeline.js': 'the frames that unfoldview.js gives it', 'vendor/zipper/render3d.js': 'setTurn: the stage is told whose turn it is',
@@ -332,6 +333,7 @@ test('whoever asks the browser for frames is known: it draws in the pacer\'s fra
   const files = fs.readdirSync(src, { recursive: true }).map(String).filter((f) => f.endsWith('.js') && !/-data\.js$/.test(f));
   const asking = files.filter((f) => /\b(?:requestAnimationFrame|requestFrame|requestBeat)\s*\(/.test(code(f)));
   assert.deepEqual(asking.filter((f) => !ASKS.includes(f) && !NEED_NOT[f]), [], 'these ask for frames and have no place in the list');
+  assert.doesNotMatch(code('unfold-probe.js'), /\b(?:drawArrays\w*|drawElements\w*|drawImage|blitFramebuffer|clear)\s*\(/);
   assert.doesNotMatch(code('surface-alias.js'), /\b(?:drawArrays\w*|drawElements\w*|drawImage|blitFramebuffer|clear)\s*\(/,
     'the Surface probe may read a completed image but must never render its own frame');
   assert.deepEqual(ASKS.filter((f) => !/\bpictureDue\(/.test(code(f))), [], 'these draw by a rule of their own');

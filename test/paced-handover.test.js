@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { requestFrame, cancelFrame, onClock, onHandover } from '../src/ahead.js';
+import { createFrameLoop, attachFastStepUpPacer } from '../src/loop.js';
+import { createMotionPacer } from '../src/vendor/motion/motion-60hz.js';
+
+// Control browser refreshes and post-commit tasks independently. A task may
+// still be waiting when the browser takes the next list of rAF callbacks.
+function browser(t) {
+  let now = 0, id = 0;
+  const frames = new Map(), tasks = [];
+  const set = (name, value) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
+    Object.defineProperty(globalThis, name, { value, configurable: true });
+    t.after(() => descriptor ? Object.defineProperty(globalThis, name, descriptor) : delete globalThis[name]);
+  };
+  set('requestAnimationFrame', cb => { frames.set(++id, cb); return id; });
+  set('cancelAnimationFrame', id => frames.delete(id));
+  set('scheduler', { postTask(fn) { tasks.push(fn); return Promise.resolve(); } });
+  set('performance', { now: () => now });
+  t.after(() => { onClock(null); onHandover(null); });
+  return {
+    beat(ts) {
+      now = ts;
+      for (const [id, cb] of [...frames]) if (frames.delete(id)) cb(ts);
+    },
+    drain() { while (tasks.length) tasks.shift()(); },
+    frames, tasks,
+  };
+}
+
+test('fast wheel on a 120 Hz screen keeps its 60 draw beats when a paced task stalls every half second', t => {
+  const b = browser(t);
+  function play(reserve, hz, blocked = false) {
+    const draws = [], handed = [], ticks = [];
+    const pacer = attachFastStepUpPacer(createMotionPacer({ rate: '60hz', late: false }), { maxClockHz: hz });
+    const step = 1000 / hz;
+    for (let i = 1; i <= 120; i++) pacer.observeTs(i * step);
+    const loop = createFrameLoop({
+      pacer, requestFrame: reserve ? requestFrame : cb => requestFrame(cb),
+      beforeFrame(ts) {
+        ticks.push(ts);
+        const pace = pacer.step(ts);
+        if (pace.draw) draws.push(performance.now());
+        return { run: pace.draw, pace, keepGoing: true };
+      },
+    });
+    onHandover((ts, ms) => handed.push([ts, ms]));
+    loop.request('wheel');
+    for (let i = 0; i < hz * 3; i++) {
+      if (blocked && i % 60 === 32) continue; // browser itself also missed a refresh
+      b.beat((121 + i) * step);
+      if (hz === 120 && i % 60 === 31) continue;
+      b.drain();
+    }
+    loop.close();
+    assert.equal(b.frames.size, 0);
+    return { draws, ticks, handed };
+  }
+  const unarmed = play(false, 120), armed = play(true, 120);
+  const worst = run => Math.round(Math.max(...run.draws.slice(1).map((v,i) => v - run.draws[i])) * 10) / 10;
+  const normal = [worst(unarmed), worst(armed)];
+  // Losing a browser refresh changes the pacer's phase. Delaying an
+  // actual drawing is still costly. Count those gaps, not just the worst.
+  const blocked = [false, true].map(reserve => {
+    const { draws } = play(reserve, 120, true);
+    return [draws.length, draws.filter((d, i) => d - draws[i - 1] > 30).length];
+  });
+  t.diagnostic(JSON.stringify({ normal, blocked }));
+  assert.deepEqual(normal, [25, 16.7]);
+  assert.deepEqual(blocked, [[174, 6], [177, 3]]);
+  assert.equal(armed.draws.length, 180);
+  assert.equal(armed.ticks.length, 360);
+  assert.equal(armed.handed.filter(([, ms]) => ms > 8).length, 6, 'late handovers still measured');
+  assert.deepEqual(play(false, 60), play(true, 60));
+});
+
+test('cancellation, stopping, and stale posted tasks leave no extra ticks or handovers', t => {
+  const b = browser(t), ticks = [], beats = [];
+  onClock(ts => beats.push(ts));
+  const cb = ts => { ticks.push(ts); if (ts === 20) requestFrame(cb); };
+  const id = requestFrame(cb, true);
+  b.beat(10);
+  cancelFrame(id);
+  assert.equal(b.frames.size, 0);
+  b.drain();
+  requestFrame(cb, true);
+  b.beat(20);
+  b.beat(30);
+  assert.deepEqual(ticks, [20]);
+  b.tasks.shift()();
+  assert.deepEqual(ticks, [20], 'old post cannot flush a newer frame');
+  b.drain();
+  requestFrame(cb, true);
+  b.beat(40);
+  b.drain();
+  assert.equal(b.frames.size, 0);
+  assert.deepEqual(beats, [10, 20, 30, 40]);
+  assert.deepEqual(ticks, [20, 30, 40]);
+});
