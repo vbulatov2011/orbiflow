@@ -10,6 +10,7 @@ import {
   cancelFrame as defaultCancelFrame,
   onHandover as defaultOnHandover,
   onClock as defaultOnClock,
+  isFrameHandoverPending,
 } from './ahead.js';
 import { createFrameEndClock as defaultCreateFrameEndClock, defaultMaxClockHz } from './vsync.js';
 import { perf as defaultPerf, readRealNow } from './perf.js';
@@ -84,6 +85,12 @@ export function createFrameLoop(initialOpts = {}) {
   const slackByKey = new Map();
   let slackScheduled = false;
   let slackWaitingNextFrame = false;
+  let slackDeadline = Infinity;
+  let expiredSlots = 0;
+  // Only time work we ran. Neither waiting for a posted task nor a GPU
+  // result arriving later establishes that JavaScript was busy.
+  let drawStart = 0, drawEnd = 0, drainStart = 0, drainEnd = 0;
+  const overlap = (start, end, t, until) => Math.max(0, Math.min(end, until) - Math.max(start, t));
   let idleSlackTimer = 0;
   let anonSlackSeq = 0;
   let slackRuns = 0;
@@ -119,7 +126,14 @@ export function createFrameLoop(initialOpts = {}) {
       hookHandover((t, lateMs, rafLagMs) => {
         lastHandoverT = t;
         lastHandoverMs = lateMs;
-        if (onHandoverEvent) onHandoverEvent(t, lateMs, rafLagMs);
+        if (!onHandoverEvent) return;
+        if (rafLagMs >= 1.5 && rafLagMs <= lateMs) {
+          // End at native entry even when the old callback is rescued
+          // before the new one runs. Keep the later post-commit wait separate.
+          const until = t + rafLagMs;
+          onHandoverEvent(t, lateMs, rafLagMs,
+            overlap(drawStart, drawEnd, t, until), overlap(drainStart, drainEnd, t, until));
+        } else onHandoverEvent(t, lateMs, rafLagMs);
       });
     }
     if (typeof hookClock === 'function' && onClockEvent) {
@@ -190,17 +204,28 @@ export function createFrameLoop(initialOpts = {}) {
   function drainSlack() {
     slackScheduled = false;
     slackWaitingNextFrame = false;
+    const deadline = raf ? slackDeadline : Infinity;
+    const allowOne = raf && expiredSlots >= 2;
+    slackDeadline = Infinity;
     if (!slackQueue.length) return;
     const tStart = now();
     let ran = 0;
     while (slackQueue.length > 0) {
       const item = slackQueue[0];
       const limit = Number.isFinite(item.budgetMs) && item.budgetMs > 0 ? item.budgetMs : defaultSlackBudgetMs;
-      const elapsed = now() - tStart;
+      const at = now(), elapsed = at - tStart;
       if (ran > 0 && elapsed >= limit) break;
+      // An old spare beat can be rescued *inside* the next rAF. Its task
+      // then runs ahead of the draw. Leave a millisecond for dispatch,
+      // including jobs that do not consult their remaining slice.
+      if (at >= deadline || ((deadline !== Infinity || allowOne) && isFrameHandoverPending())) {
+        if (!ran && deadline !== Infinity) expiredSlots++;
+        break;
+      }
+      expiredSlots = 0;
       slackQueue.shift();
       slackByKey.delete(item.key);
-      const remaining = Math.max(0, limit - elapsed);
+      const remaining = Math.max(0, Math.min(limit - elapsed, deadline - at));
       let more = false;
       try {
         more = item.fn(remaining) === true;
@@ -214,7 +239,9 @@ export function createFrameLoop(initialOpts = {}) {
         slackByKey.set(item.key, nextItem);
         slackQueue.push(nextItem);
       }
-      if (now() - tStart >= limit) break;
+      drainStart = tStart;
+      drainEnd = now();
+      if (allowOne || drainEnd - tStart >= limit) break;
     }
     if (slackQueue.length > 0) {
       slackDefers++;
@@ -233,8 +260,10 @@ export function createFrameLoop(initialOpts = {}) {
 
   const isMultiBeatPacing = () => !!(pacer && typeof pacer.div === 'function' && pacer.div() >= 2);
 
-  function scheduleSlack() {
+  function scheduleSlack(spareBeat) {
     if (slackScheduled || !slackQueue.length) return;
+    const period = Number.isFinite(spareBeat) && typeof pacer?.nominalMs === 'function' ? pacer.nominalMs() : 0;
+    slackDeadline = period > 0 ? spareBeat + period - 1 : Infinity;
     slackScheduled = true;
     slackWaitingNextFrame = false;
     ensureFrameEnd().after(drainSlack);
@@ -285,7 +314,10 @@ export function createFrameLoop(initialOpts = {}) {
     slackByKey.delete(k);
     const idx = slackQueue.indexOf(existing);
     if (idx >= 0) slackQueue.splice(idx, 1);
-    if (!slackQueue.length) slackWaitingNextFrame = false;
+    if (!slackQueue.length) {
+      slackWaitingNextFrame = false;
+      expiredSlots = 0;
+    }
     return true;
   }
 
@@ -319,6 +351,7 @@ export function createFrameLoop(initialOpts = {}) {
       return;
     }
     inTick = true;
+    const startedAt = now();
 
     let plan = null;
     try {
@@ -346,7 +379,7 @@ export function createFrameLoop(initialOpts = {}) {
       }
       if (slackQueue.length > 0 && (slackWaitingNextFrame || isMultiBeatPacing())) {
         if (!raf || (plan && plan.keepGoing && isMultiBeatPacing())) {
-          scheduleSlack();
+          scheduleSlack(raf ? t : undefined);
         }
       }
       return;
@@ -403,6 +436,8 @@ export function createFrameLoop(initialOpts = {}) {
         }
       }
       frameCount++;
+      drawStart = startedAt;
+      drawEnd = now();
     }
 
     if (ctx.keepGoing || requested) {
@@ -411,7 +446,10 @@ export function createFrameLoop(initialOpts = {}) {
       pacer.resetCadence();
     }
 
-    if (slackWaitingNextFrame && slackQueue.length > 0 && (!isMultiBeatPacing() || !raf)) {
+    // If we turned away two spare slots, make progress on a pending rebuild
+    // after the draw. Never force work onto continuous drawing with no
+    // spare callbacks (slow Play has its own meter-only fallback).
+    if (slackWaitingNextFrame && slackQueue.length > 0 && (!isMultiBeatPacing() || !raf || expiredSlots >= 2)) {
       scheduleSlack();
     }
   }
@@ -526,6 +564,9 @@ export function createFrameLoop(initialOpts = {}) {
     if (idleSlackTimer) { clearTimeout(idleSlackTimer); idleSlackTimer = 0; }
     slackQueue.length = 0;
     slackByKey.clear();
+    expiredSlots = 0;
+    slackDeadline = Infinity;
+    drawStart = drawEnd = drainStart = drainEnd = 0;
     slackScheduled = false;
     slackWaitingNextFrame = false;
     if (unbindVisibilityFn) { unbindVisibilityFn(); unbindVisibilityFn = null; }

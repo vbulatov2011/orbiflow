@@ -16,7 +16,7 @@ import {
   createSlowNotesCollector, formatSkipEventsBatch, formatSkipAccount, formatPopAndNearMissBatch, gpuTimerMs,
   formatAnomaliesBatch, resolutionWindow, formatFidelityAndDiagnostics, summarizeSkipReports, limitWheelPaths,
 } from './skip-log-format.js';
-import { createTelemetryTransport, createGestureCaptureController } from './skip-log-capture.js';
+import { createTelemetryTransport, createGestureCaptureController, quietTimer } from './skip-log-capture.js';
 import { limitTouchPaths } from '../collector/src/touch-path.js';
 import { createGpuEpisode } from './episode-fields.js';
 import { createLoadContext } from './load-context.js';
@@ -152,7 +152,8 @@ export function createSkipLogger(deps = {}) {
     (document.hidden || document.visibilityState === 'hidden');
   let foregroundSince = isHidden() || paused ? Infinity : episodeStartPerfMs;
   let hiddenHere = null;
-  let currentView = null, currentUiState = null, flushTimer = null, idleTimer = null, visitTimer = null, periodicTimer = null;
+  let currentView = null, currentUiState = null, flushTimer = null, visitTimer = null, periodicTimer = null;
+  const idleTimer = quietTimer(idleFlushDelayMs, () => flush('idle'));
   // A final motion callback can already see the incoming controls. Keep
   // the identity at the last boundary independent of these live samples.
   let boundView = null, pendingAddress = false;
@@ -190,7 +191,9 @@ export function createSkipLogger(deps = {}) {
   let lastCapturedEventFirst = -1, lastCapturedEventId = 0, lastCapturedEventIdx = 0, viewSwitchedSinceInit = false;
   const skipContextMap = new Map();
 
-  let zoomBatch = null, zoomBatchTimer = null, viscBatch = null, viscBatchTimer = null;
+  let zoomBatch = null, viscBatch = null;
+  const zoomBatchTimer = quietTimer(280, flushZoomBatch, { unref: true });
+  const viscBatchTimer = quietTimer(360, flushViscBatch, { unref: true });
   let prevTracked = null;
   let inputSeq = 0, totalDrawSerial = 0;
   const paneDrawSerial = Object.create(null);
@@ -515,7 +518,7 @@ export function createSkipLogger(deps = {}) {
   };
 
   function flushZoomBatch() {
-    if (zoomBatchTimer !== null) { clearTimeout(zoomBatchTimer); zoomBatchTimer = null; }
+    zoomBatchTimer.cancel();
     if (!zoomBatch) return;
     const b = zoomBatch; zoomBatch = null;
     if (!Number.isFinite(b.from) || !Number.isFinite(b.to) || Math.abs(b.to - b.from) < 1e-3) return;
@@ -527,7 +530,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   function flushViscBatch() {
-    if (viscBatchTimer !== null) { clearTimeout(viscBatchTimer); viscBatchTimer = null; }
+    viscBatchTimer.cancel();
     if (!viscBatch) return;
     const b = viscBatch; viscBatch = null;
     pushTrace(formatUiEventStep('visc', { from: round3(b.from), to: round3(b.to), dt: Math.max(0, Math.round(b.lastAt - b.t0)) }, b.t0, episodeStartMs));
@@ -911,6 +914,15 @@ export function createSkipLogger(deps = {}) {
     noteGrade(fid.grade || 'sharp', fid.worstPpt ?? fid.ppt);
   }
 
+  // Input events, applied camera steps and ticks only need two scalars.
+  // Keep the full snapshot for gesture boundaries and episode reports.
+  function sampleGrade() {
+    if (deps.readFidelityGrade) {
+      try { deps.readFidelityGrade(noteGrade); return; } catch { /* fall back to the snapshot */ }
+    }
+    updateEpisodeFidelityExtremes(snapshotFidelity());
+  }
+
   function syncCursors(st, fid = null) {
     if (st) {
       if (Number.isFinite(st.generation)) lastReportedSyncGen = st.generation;
@@ -991,7 +1003,7 @@ export function createSkipLogger(deps = {}) {
 
   function clearTimers() {
     if (flushTimer !== null) { clearTimeout(flushTimer); flushTimer = null; }
-    if (idleTimer !== null) { clearTimeout(idleTimer); idleTimer = null; }
+    idleTimer.cancel();
     if (visitTimer !== null) { clearTimeout(visitTimer); visitTimer = null; }
   }
 
@@ -1652,9 +1664,7 @@ export function createSkipLogger(deps = {}) {
     if (!paused) scheduleFlush();
   }
   function scheduleIdleFlush() {
-    if (idleFlushDelayMs <= 0) return;
-    if (idleTimer !== null) clearTimeout(idleTimer);
-    idleTimer = setTimeout(() => { idleTimer = null; flush('idle'); }, idleFlushDelayMs);
+    if (idleFlushDelayMs > 0) idleTimer.reset();
   }
 
   function recordAction(tag) {
@@ -1662,7 +1672,7 @@ export function createSkipLogger(deps = {}) {
     if (tag !== 'dead-click') eventSeq++;
     const tNow = now();
     noteActivity(tNow); consecutiveSmoothPeriodic = 0;
-    updateEpisodeFidelityExtremes(snapshotFidelity());
+    sampleGrade();
     const last = recentActions[recentActions.length - 1];
     if (last && last.tag === tag && tNow - last.at < 350) last.at = tNow;
     else { recentActions.push({ tag, at: tNow }); if (recentActions.length > MAX_ACTIONS_PER_EPISODE) recentActions.shift(); }
@@ -1671,7 +1681,7 @@ export function createSkipLogger(deps = {}) {
 
   function recordGhosting() {
     currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
+    sampleGrade();
     scheduleBurstFlush(sameViewGhostOnlyBursts); armPeriodic();
   }
 
@@ -1724,7 +1734,7 @@ export function createSkipLogger(deps = {}) {
   function onPopsChanged() {
     currentView = snapshotView(); noteActivity(); sampleGpuMetrics();
     noteVisiblePanes();
-    updateEpisodeFidelityExtremes(snapshotFidelity());
+    sampleGrade();
     scheduleFlush(); armPeriodic();
   }
   function onAnomalyChanged() {
@@ -1792,7 +1802,7 @@ export function createSkipLogger(deps = {}) {
   // action window. Add it after choosing the primary action, outside replay.
   function recordPlayControl() {
     hasUiEventInEpisode = hasPlayControl = true;
-    if (idleTimer === null) scheduleIdleFlush();
+    if (!idleTimer.pending()) scheduleIdleFlush();
   }
 
   function skipsBeforePlay(events, skips, start, duration) {
@@ -1863,9 +1873,7 @@ export function createSkipLogger(deps = {}) {
       zoomBatch = { t0: tNow, lastAt: tNow, from: prevZ ?? z, to: z, touchPair,
         x: Number.isFinite(x) ? round3(x) : undefined, y: Number.isFinite(y) ? round3(y) : undefined };
     } else { zoomBatch.to = z; zoomBatch.lastAt = tNow; }
-    if (zoomBatchTimer !== null) clearTimeout(zoomBatchTimer);
-    zoomBatchTimer = setTimeout(flushZoomBatch, 280);
-    if (zoomBatchTimer && typeof zoomBatchTimer.unref === 'function') zoomBatchTimer.unref();
+    zoomBatchTimer.reset();
     hasUiEventInEpisode = true; recordAction('zoom-pinch'); onMotionEnd();
   }
   function recordViscosity(fromVal, toVal) {
@@ -1876,9 +1884,7 @@ export function createSkipLogger(deps = {}) {
       if (viscBatch) flushViscBatch();
       viscBatch = { t0: tNow, lastAt: tNow, from: Number.isFinite(f) ? f : t, to: t };
     } else { viscBatch.to = t; viscBatch.lastAt = tNow; }
-    if (viscBatchTimer !== null) clearTimeout(viscBatchTimer);
-    viscBatchTimer = setTimeout(flushViscBatch, 360);
-    if (viscBatchTimer && typeof viscBatchTimer.unref === 'function') viscBatchTimer.unref();
+    viscBatchTimer.reset();
     hasUiEventInEpisode = true; recordAction('visc'); onMotionEnd();
   }
   function onMotionEnd(opts = null) {
@@ -2113,7 +2119,7 @@ export function createSkipLogger(deps = {}) {
   }
 
   const refreshDevice = () => (cachedDevice = collectDeviceInfo(deps, uaHints));
-  const tick = () => { samplePendingLatencies(); sampleGpuMetrics(); updateEpisodeFidelityExtremes(snapshotFidelity()); syncTrackedUiChanges(); };
+  const tick = () => { samplePendingLatencies(); sampleGpuMetrics(); sampleGrade(); syncTrackedUiChanges(); };
   const clear = () => { reports = []; episodeSwipes.length = 0; openSwipe = null; transport.persistNow(reports); };
   const listFn = () => reports.slice();
   const swipesFn = () => {
@@ -2237,8 +2243,8 @@ export function createSkipLogger(deps = {}) {
       transport.close(); clearTimers();
       if (periodicTimer !== null) { clearTimeout(periodicTimer); periodicTimer = null; }
       gestureCapture.close();
-      if (zoomBatchTimer !== null) { clearTimeout(zoomBatchTimer); zoomBatchTimer = null; }
-      if (viscBatchTimer !== null) { clearTimeout(viscBatchTimer); viscBatchTimer = null; }
+      zoomBatchTimer.cancel();
+      viscBatchTimer.cancel();
       while (cleanupFns.length) try { cleanupFns.pop()(); } catch {}
       if (deps.attachLifecycle !== false && typeof document !== 'undefined' && typeof document.removeEventListener === 'function') document.removeEventListener('visibilitychange', onVisibility);
       if (deps.attachLifecycle !== false && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {

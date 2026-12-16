@@ -11,7 +11,7 @@
 // fluid-domain.js what it needs to build the kernel's piece, and jets.js what it needs to lay the copies.
 // Pure: no DOM, no WebGL.
 
-import { det, turnOf } from './hyp.js';
+import { det, mulInto, turnOf } from './hyp.js';
 import {
   I3, mul3, apply3, invIso, flipsIso, moveOf, fixOf, gapOf, cayleyBall, wordOf, mapBall, relationLattice, latticeAdd, dirichletFaces,
   standardGens, smallerSets, rankBound, describeIso, imageOf, valKey, valMul, valInv, valIsId, permId, permShift, permCycles, offsetsWith, wordText, reduceWord, gcd,
@@ -1013,14 +1013,12 @@ function carriedStepSince(sinceSeq) {
   return S;
 }
 
-/**
- * Pick the discrete deck transformation `gamma` in `T = gamma * tr.T * inv(S_uncarried)` matching `det(D)`
- * and minimizing the residual uncarried camera motion `S_cand = inv(tr.T) * inv(D) * gamma * tr.T`
- * (hyperbolic displacement plus rotation angle), preventing single-frame rim steps across walls from swapping cosets.
- */
-function pickViewSymmetry(tc, tr, D) {
-  const N = tc.N, detD = det(D) < 0 ? -1 : 1;
-  const q = tc.deep || [0, 0, 1], loc = tcLocate(tc, apply3(D, q));
+// Each plan owns fixed walls, values and home point. Keep at most two lists per live plan
+// (one per orientation). A slider or assignment change builds a new plan, even with the same uid.
+const viewTables = new WeakMap();
+
+function viewCandidates(tc, loc, detD) {
+  const N = tc.N;
   const cands = [];
   const push = (g, vi) => {
     if ((det(g) < 0 ? -1 : 1) !== detD) return;
@@ -1044,16 +1042,35 @@ function pickViewSymmetry(tc, tr, D) {
       push(mul3(g1, w2.g), tc.mul[v1 * N + w2.vi]);
     }
   }
+  return cands;
+}
+
+/**
+ * Pick the discrete deck transformation `gamma` in `T = gamma * tr.T * inv(S_uncarried)` matching `det(D)`
+ * and minimizing the residual uncarried camera motion `S_cand = inv(tr.T) * inv(D) * gamma * tr.T`
+ * (hyperbolic displacement plus rotation angle), preventing single-frame rim steps across walls from swapping cosets.
+ */
+function pickViewSymmetry(tc, tr, D, table) {
+  const detD = det(D) < 0 ? -1 : 1, loc = tcLocate(tc, apply3(D, table.q));
+  // tcLocate leaves f at the original I3 only if it crossed no wall. The same colour/time
+  // value alone cannot tell us that. Rebuild in the original tie order after any crossing.
+  const side = detD < 0 ? 'negative' : 'positive';
+  const cands = loc.f === I3
+    ? (table[side] ??= viewCandidates(tc, loc, detD))
+    : viewCandidates(tc, loc, detD);
   if (!cands.length) return loc.vi;
   let best = cands[0], bestScore = Infinity;
   const trTi = invIso('H', tr.T), Di = invIso('H', D);
-  const trTiDi = mul3(trTi, Di);
+  const trTiDi = mul3(trTi, Di), Sc = new Array(9);
   for (let i = 0; i < cands.length; i++) {
     const c = cands[i];
-    const Sc = mul3(trTiDi, mul3(c.g, tr.T));
+    mulInto(Sc, trTiDi, mulInto(Sc, c.g, tr.T));
     const dS = Math.acosh(Math.max(1, Sc[8]));
+    // Turning can only add to the score. The first candidate wins a tie.
+    if (dS >= bestScore) continue;
     const ang = Math.abs(turnOf(Sc));
     const score = dS + 2.0 * ang;
+    if (score === 0) return c.vi;
     if (score < bestScore) { bestScore = score; best = c; }
   }
   return best.vi;
@@ -1081,9 +1098,14 @@ export function tcViewInto(tc, T) {
     const S = carriedStepSince(tr.stepSeq);
     const Tadj = S ? mul3(T, S) : T;
     const D = mul3(Tadj, invIso('H', tr.T));
-    const q = tc.deep || [0, 0, 1], home = tcLocate(tc, q);
-    const symVi = pickViewSymmetry(tc, tr, D);
-    vi = tc.mul[tr.vi * N + tc.mul[home.vi * N + tc.inv[symVi]]];
+    let table = viewTables.get(tc);
+    if (!table) {
+      const q = tc.deep || [0, 0, 1];
+      table = { q, home: tcLocate(tc, q).vi, positive: null, negative: null };
+      viewTables.set(tc, table);
+    }
+    const symVi = pickViewSymmetry(tc, tr, D, table);
+    vi = tc.mul[tr.vi * N + tc.mul[table.home * N + tc.inv[symVi]]];
   }
   tc.track = { T: Array.from(T), vi, stepSeq };
   return mul3(tc.reps[vi], T);

@@ -1143,6 +1143,7 @@ export function createPageFidelity(deps) {
       },
       getPerfStages: () => perf.summary(180).stages,
       getFidelity: () => fidelity.get({ episode: true }),
+      readFidelityGrade: fidelity.readFidelityGrade,
       resetImageWindow: fidelity.resetImageWindow,
       resetFidelityWindow() { fidelity.resetReportWindow(); viewportWatch?.check(); },
       getGhostWindowMax: (since, opts) => fidelity.ghostWindowMax(since, opts),

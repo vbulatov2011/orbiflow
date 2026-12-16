@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { makeModel, decode, shift, settle, refreshView } from '../src/model.js';
-import { straightStep, fromDisc, ORIGIN, apply, dist, inv } from '../src/hyp.js';
+import { straightStep, fromDisc, ORIGIN, apply, dist, inv, tx, ty, reflect } from '../src/hyp.js';
 import { buildFluidDomain, tcSigOf, tcPlanOn, domainShapeKey, picToDomMatrix, foldPoint, foldSpherePoint, tcLatticeRemap } from '../src/fluid-domain.js';
 import { tcSet, tcClear, tcInfo, tcParse, tcText, tcImages } from '../src/tc-store.js';
 import { tcGens, tcGenSets, tcRows, tcLocate, tcViewInto, tcNoteStep } from '../src/tc-kernel.js';
@@ -319,6 +319,48 @@ test('a change of the offsets lays the fluid\'s fields over the new torus as the
   assert.equal(tcLatticeRemap(dom('o', ''), dom('ii', 't2.1')), null);
   assert.equal(tcLatticeRemap(dom('o', ''), dom('o', '')), null);
   tcClear();
+});
+
+test('a carried pan reuses wall products and keeps the same copy as a fresh search after each rebase', () => {
+  // The reported *642 view, independent colour and time, a cusp and turns of order three.
+  try {
+    for (const [hash, text] of [
+      ['k=*642&p=k0-k1-k2&c=&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053', 'c2.0.0.1_t2.0.0.1'],
+      ['k=2223', 'c2.0.1.0_t2.0.0.1'], ['k=23∞', 'c2.0.1'], ['k=3333', 'c3.0.1.2'],
+    ]) {
+      tcClear();
+      const m = decode(hash);
+      tcSet({ ...tcParse(text), sig: tcSigOf(m) });
+      const dom = buildFluidDomain(m), tc = dom.tc;
+      assert.ok(tc, hash);
+      picToDomMatrix(m, dom);
+      let T = tc.track.T, reads = 0;
+      // tcLocate walks with w and gInv. Reads of g here are for candidate construction.
+      const warm = { ...tc, walls: tc.walls.map(w => ({ ...w, get g() { reads++; return w.g; } })) };
+      function step(S, rebase) {
+        tcNoteStep(S);
+        T = mul3(T, inv(S));
+        if (rebase) T = mul3(rebase, T);
+        const fresh = { ...tc, track: { ...warm.track } };
+        reads = 0;
+        assert.deepEqual(tcViewInto(warm, T), tcViewInto(fresh, T), hash);
+        assert.equal(warm.track.vi, fresh.track.vi, hash);
+        return reads;
+      }
+      assert.ok(step(tx(0.08)) > 0, hash + ' first search');
+      assert.equal(step(ty(0.12)), 0, hash + ' carried step');
+      // Change orientation without moving the deep point across a wall.
+      const a = Math.atan2(tc.deep[1], tc.deep[0]), flip = reflect([-Math.sin(a), Math.cos(a), 0]);
+      step(ty(-0.12), flip);
+      assert.equal(step(tx(-0.08), flip), 0, hash + ' reversed orientation');
+      for (const w of tc.walls) {
+        step(tx(0.09), w.g);
+        assert.equal(step(ty(0.07)), 0, hash + ' after crossing');
+        step(ty(-0.07), w.gInv);
+        assert.equal(step(tx(-0.09)), 0, hash + ' after return');
+      }
+    }
+  } finally { tcClear(); }
 });
 
 test('n-1214-152434: tcViewInto preserves fountain coset across rim drags and reroots on *642, 23∞, and 3333', () => {

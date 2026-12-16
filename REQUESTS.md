@@ -20428,6 +20428,18 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 
 **Follow-up.** The new camera gaps still clustered around half-second intervals. Full skip details now separate time to the browser callback from the wait for the post-commit task. Keep both readings with the longest handover. The source of the recurring stall still needs a return with this split.
 
+**Wed 16 Dec 2026 · “continue working to reduce skips” and “feel free to use M5 for teests”.** In 31 M5 Chrome wheel episodes on the same *642 Jets disc at 1× on 2a82ca8, 102 skips and 20 pops in 12,956 frames (7.87 and 1.54 per thousand). In episode 25396 at 07:28 PT, five skips, no pops in 463 frames. Browser callback entry was already 22.1–36.1 ms late. Another 0–0.2 ms elapsed before handover. CPU pressure was nominal with no long tasks reported. The half-second clustering also occurs on 3D turns. Its cause remains open.
+
+- Principle 0. Checked 72 clock scenarios, 60/120/144 Hz scheduling, time and colour assignments on *642, 2223, 23∞ and 3333, and replay settings for all device profiles.
+- Principle 2. The mouse case keeps the reported pointer. At 0.432× it started outside the recentered picture on both the old and new builds. Check margin and in-picture pinch separately on disc, Klein and globe.
+- Principle 3. A deferred job could add 4 ms ahead of a rescued draw. Spare beats now expire a millisecond before the next refresh. Two refused slots permit one job after drawing. A continuous run with no spare callback keeps its meter-only fallback. A controlled rescue now adds 0 ms.
+- Principle 4. The replay tool used 1× even when it printed 2×. Use the recorded pixel ratio, bound fixture sizes, and print the browser's actual CSS viewport and scale.
+- Principle 5. Only fixed symmetry candidates on a plan that crossed no wall are reused. A new plan or a crossing cannot inherit an old choice.
+- Principle 7. All 24,576 carried camera results matched the old code exactly. Kept resolution, exposure, the pacer's draw decisions and skip thresholds.
+- Principle 8. Median carried *642 step on the mini fell from 2.66 to 1.25 µs. Reuse quiet timers and read grade and pitch without copying the full histories on every input or tick. A 120-event burst retained its transient worst grade.
+- Principle 10. The slow-frame note records how much of the native callback delay overlapped the last draw and the last queue drain. Zero overlap alone cannot identify what else was running.
+- Principle 11. M5 Chrome for Testing at 120 Hz, six partly coalesced bursts from 25396. In one browser at the recorded 1419×963 and 2×, two warmed runs per build, 0 skips in 928 frames on both 2727288 and the first candidate. An earlier cold 1× run on 2727288 had a 392 ms gap that did not recur. No demonstrated reduction in live skip rate yet. Combined checks on ae1ca2d7 ran on the mini. No Safari, iPads, Pixels or full gate. The independent oi four-copy rejection on both main revisions is tracked in Hub #321.
+
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
 
 ## Sun 13 to Tue 15 Dec 2026 · Riemann sphere at infinity · Hub #265

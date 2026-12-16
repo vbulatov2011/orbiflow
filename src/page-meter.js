@@ -255,6 +255,7 @@ export function createPageMeter(deps) {
   }
 
   let syncSerial = -1, syncSerialT = 0, syncDrew2 = -1, syncDrew3 = -1, syncDrew3T = 0, syncRebuildsSeen = 0, syncFade = 0, syncSkipsSeen = 0, syncLostSeen = -Infinity, perfSkipsSeen = 0, syncLag = 0, syncLagT = 0;
+  let overlapTime = -1, priorDraw, priorDrain, frameDrawOverlap, frameDrainOverlap;
   let pendingLatencyForce = false;
   let hzPaint = 0;
 
@@ -840,6 +841,9 @@ export function createPageMeter(deps) {
   /** What the page was doing in the frame just drawn, for a frame that took long (vsync.js keeps it with the frame). */
   function frameNote() {
     const parts = [];
+    if (frameDrawOverlap !== undefined) {
+      parts.push(`overlap with prior draw ${frameDrawOverlap.toFixed(1)} ms, queue ${frameDrainOverlap.toFixed(1)} ms`);
+    }
     if (syncLagT === syncSerialT && syncLag >= 1.5) parts.push(`its script began ${syncLag.toFixed(1)} ms late`);
     if (sceneStats.fullRebuilds > syncRebuildsSeen) parts.push(`the tiles were walked afresh${sceneStats.lastRebuildWhy ? ` (${sceneStats.lastRebuildWhy})` : ''}`);
     // Attribute top-2 perf.js stages for this frame (works for Fluid/Jets, sliders, both(), and steady crawls).
@@ -867,7 +871,10 @@ export function createPageMeter(deps) {
   // (frames drawn ahead, frame clock, and post-frame end clock are owned by loop.js)
   loop.configure({
     perf,
-    onHandoverEvent: (t, late, rafLagMs) => {
+    onHandoverEvent: (t, late, rafLagMs, drawMs, drainMs) => {
+      overlapTime = t;
+      priorDraw = drawMs;
+      priorDrain = drainMs;
       // ahead.js reports the next beat before running its draws. An older
       // beat cannot belong to the current serial, even if its callback is late.
       if (t > syncSerialT && late >= 0) noteFrameStage(syncSerial, t + late, HANDED);
@@ -1121,6 +1128,9 @@ export function createPageMeter(deps) {
     if (sn !== syncSerial) {            // (the first of the page's streams to draw in this animation frame)
       syncSerial = sn;
       syncSerialT = t;
+      // A paced callback may arrive before this draw's end is reported.
+      frameDrawOverlap = t === overlapTime ? priorDraw : undefined;
+      frameDrainOverlap = t === overlapTime ? priorDrain : undefined;
       syncDrawSerial[i] = sn;
       patternDrawPerf[i] = surfaceDrawPerf[i] = NaN;
       receipts[i] = 0;

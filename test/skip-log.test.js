@@ -18,7 +18,7 @@ import {
   SKIP_LOG_DEVICE_ID_KEY,
   SKIP_LOG_DEVICE_NAME_KEY,
 } from '../src/skip-log.js';
-import { createTelemetryTransport } from '../src/skip-log-capture.js';
+import { createTelemetryTransport, quietTimer } from '../src/skip-log-capture.js';
 import { RELEASE_SOURCES } from '../src/release-turn.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 import { normalizeCause, compactReportForStorage } from '../src/skip-log-format.js';
@@ -442,6 +442,83 @@ test('skip-log: mouse, touch and pen share the pattern and Surface bounds after 
       }
       logger.close();
     }
+  }
+});
+
+test('gesture timers move the quiet deadline without replacing a timer on every input', t => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'Date'], now: 1000 });
+  const timeouts = t.mock.method(globalThis, 'setTimeout');
+  for (const delay of [260, 280, 360, 3500, 4000]) {
+    const before = timeouts.mock.callCount();
+    let calls = 0;
+    const timer = quietTimer(delay, () => calls++, { unref: true, clock: Date.now });
+    // At 125 events/s the 260 ms wheel timer wakes during the stream.
+    for (let i = 0; i < 120; i++) {
+      if (i) t.mock.timers.tick(8);
+      timer.reset();
+    }
+    assert.ok(timer.pending());
+    t.mock.timers.tick(delay - 1);
+    assert.equal(calls, 0);
+    t.mock.timers.tick(1);
+    assert.equal(calls, 1);
+    assert.ok(!timer.pending());
+    assert.ok(timeouts.mock.callCount() - before <= 5);
+    timer.reset();
+    timer.reset();
+    timer.cancel();
+    timer.reset();
+    t.mock.timers.tick(delay);
+    assert.equal(calls, 2);
+    timer.reset();
+    timer.cancel();
+    t.mock.timers.tick(delay);
+    assert.equal(calls, 2);
+  }
+});
+
+test('wheel and camera updates retain transient grade extremes without copying frame histories', async () => {
+  const { createFidelityTracker } = await import('../src/fidelity.js');
+  let clock = 1000, copies = 0, samples = 0;
+  const tracker = createFidelityTracker({ nowFn: () => clock });
+  const report = () => tracker.get({ episode: true });
+  const patternEl = makeFakeElement({ left: 100, top: 50, width: 400, height: 400 });
+  const logger = createSkipLogger({
+    storage: makeMemoryStorage(), now: () => clock, perfNow: () => clock,
+    flushDelayMs: 0, idleFlushDelayMs: 0, attachLifecycle: false, send: () => {},
+    getSync: () => ({ skips: 0, frames: 30, clockHz: 120, events: [] }),
+    getView: () => ({ sig: '*642', kind: 'H', print: 'jets', chart: 'disc', zoom: 1 }),
+    getFidelity: () => { copies++; return report(); },
+    readFidelityGrade(note) { samples++; tracker.readFidelityGrade(note); },
+  });
+  try {
+    logger.attachGestureCapture({ patternEl });
+    logger.onViewChange('init');
+    const wheel = () => patternEl.dispatch('wheel', { deltaX: 10, deltaY: 5, clientX: 300, clientY: 250 });
+    wheel();
+    const first = copies;
+    for (let i = 0; i < 120; i++) {
+      clock += 8;
+      if (i === 60) tracker.resetReportWindow();
+      tracker.sampleMetrics({ ppt: i === 40 ? 3.5 : 1, source: 'fluid' });
+      const fid = report();
+      tracker.readFidelityGrade((grade, pitch) => {
+        assert.equal(grade, fid.grade);
+        assert.equal(pitch, fid.worstPpt ?? fid.ppt);
+      });
+      wheel();
+      logger.recordAction('pan');
+      logger.tick();
+    }
+    assert.ok(samples >= 360);
+    assert.equal(copies, first);
+    const ep = logger.flush('manual');
+    assert.ok(copies > first);
+    assert.equal(ep.fidWorstGrade, 'blurry');
+    assert.equal(ep.fidWorstPpt, 3.5);
+    assert.equal(ep.trace.filter(s => s.op === 'wheel').length, 1);
+  } finally {
+    logger.close();
   }
 });
 

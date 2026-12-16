@@ -1402,12 +1402,14 @@ export function createFidelityTracker({
     resetGhostState();
   }
 
+  const episodeWorstPpt = () => reportWorstPpt ?? curWorstPpt;
+
   function get(options) {
     const reportRegions = options?.episode && Object.keys(peakRegionPpt).length > 0;
     return {
       generation, ghostGeneration, ghostSerial,
       pops, grade: effectiveGrade(), ppt, pptEma,
-      worstPpt: options?.episode ? reportWorstPpt ?? curWorstPpt : worstPpt, simPpt, exposurePx, motionSoft,
+      worstPpt: options?.episode ? episodeWorstPpt() : worstPpt, simPpt, exposurePx, motionSoft,
       ...(dyeFootprintCssPx !== null && { dyeFootprintCssPx }),
       ...(options?.episode && peakDyeFootprintCssPx !== null && { peakDyeFootprintCssPx }),
       ...(regionPpt && (!options?.episode || reportRegions) && { regionPpt: { ...regionPpt } }),
@@ -1452,6 +1454,7 @@ export function createFidelityTracker({
       hasPendingReadback: () => glPipe.hasPendingReadback(), hasPendingPbo: () => glPipe.hasPendingPbo(),
       pboKicks: () => glPipe.getKickCount(),
       // Per-frame queries read the live values. Only a full report needs copies of the histories and spatial metrics.
+      readFidelityGrade: note => note(effectiveGrade(), episodeWorstPpt() ?? ppt),
       grade: effectiveGrade, pops: () => pops, ppt: () => ppt, drsScale: () => drsScale, hasValidSpatial: () => spatial.valid,
       noteLocalFigurePop: detail => noteVisualFault('local-figure-pop', detail),
       noteLabelJump: detail => noteVisualFault('feature-label-jump', detail),
