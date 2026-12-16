@@ -13,19 +13,19 @@
 // hyperboloid): tcGenShapes, pure. createTcOverlay puts them on a canvas over the picture.
 
 import { mdot as mink } from './hyp.js';
-import { apply3, mul3, invIso, describeIso, cellOutline, dot3, cross3, unit3, onH } from './tc-group.js';
+import { apply3, mul3, invIso, flipsIso, moveOf, describeIso, cellOutline, dirichletCell, cellPoint, dot3, cross3, unit3, onH } from './tc-group.js';
 import { createGenOmit } from './gen-omit.js';
 import { markShape, marked, turnTails, arrowHeadPath, polylineArrowPlacements } from './marks.js';
 import { pictureDue } from './loop.js';
 import { walkPlaces } from './clocks.js';
-import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
+import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, wallCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
 import { riemannLineRadius } from './euclid-chart.js';
 
 const TAU = 2 * Math.PI;
 /** How large a turn's mark is drawn over the picture (the radius markShape takes, px): twice the pane's own marks, to be found on a busy picture. */
 export const TURN_MARK_PX = 9.5;
 /** Its copies: a line's width and a mark's radius (px; the generator's own line is 3 px), and how strong they are beside it. */
-export const COPY_LINE_PX = 1.5, COPY_MARK_PX = 5.6, COPY_ALPHA = 0.72;
+export const COPY_LINE_PX = 1.5, COPY_MARK_PX = 5.6, COPY_ALPHA = 0.62;
 /** From 0 at `a` to 1 at `b`, smoothly: copies too small to tell apart are not drawn, and none comes or goes at once. */
 const ramp = (x, a, b) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -133,12 +133,70 @@ export function motionSteps(kind, M, p0) {
 }
 
 /**
+ * The mirror generator's own wall on the fundamental Dirichlet cell round p0:
+ *   seg   bounded geodesic segment [a, b] between two finite corners
+ *   ray   half-infinite geodesic starting at finite corner a in direction d
+ *   semi  spherical 180-degree lune meridian from pole a through m to -a
+ * Null when both ends are open/ideal (doubly-infinite line) or when M is not a wall of the cell.
+ */
+function mirrorWallOf(kind, p0, faces, M, axis) {
+  if (!faces || !faces.length || !axis) return null;
+  let faceIdx = faces.findIndex((F) => F.every((v, k) => Math.abs(v - M[k]) < 1e-5));
+  if (faceIdx < 0) {
+    const fl = flipsIso(kind, M);
+    faceIdx = faces.findIndex((F) => flipsIso(kind, F) === fl && moveOf(kind, mul3(invIso(kind, F), M), p0) < 1e-5);
+  }
+  if (faceIdx < 0) return null;
+  const cell = dirichletCell(kind, p0, faces);
+  if (!cell) return null;
+  const P = [], own = [];
+  for (let i = 0; i < cell.poly.length; i++) {
+    const j = (i + 1) % cell.poly.length;
+    if (Math.hypot(cell.poly[j][0] - cell.poly[i][0], cell.poly[j][1] - cell.poly[i][1]) > 1e-9) {
+      P.push(cell.poly[i]);
+      own.push(cell.own[i]);
+    }
+  }
+  const n = P.length;
+  if (n < 3) return null;
+  const isAtEdge = (v) => (kind === 'H' ? Math.hypot(v[0], v[1]) >= 0.99998 : Math.max(Math.abs(v[0]), Math.abs(v[1])) >= 999.9);
+  for (let i = 0; i < n; i++) {
+    if (own[i] !== faceIdx) continue;
+    const j = (i + 1) % n;
+    const openA = own[(i - 1 + n) % n] < 0 || isAtEdge(P[i]);
+    const openB = own[j] < 0 || isAtEdge(P[j]);
+    if (openA && openB) return null;
+    if (!openA && !openB) {
+      return { type: 'seg', a: cellPoint(kind, p0, cell, P[i]), b: cellPoint(kind, p0, cell, P[j]) };
+    }
+    const finIdx = openA ? j : i, infIdx = openA ? i : j;
+    const a = cellPoint(kind, p0, cell, P[finIdx]);
+    if (kind === 'S') {
+      const k = dot3(p0, axis);
+      const m = unit3([p0[0] - k * axis[0], p0[1] - k * axis[1], p0[2] - k * axis[2]]);
+      return { type: 'semi', a, m, b: [-a[0], -a[1], -a[2]] };
+    }
+    if (kind === 'E') {
+      const dx = P[infIdx][0] - P[finIdx][0], dy = P[infIdx][1] - P[finIdx][1], dl = Math.hypot(dx, dy) || 1;
+      return { type: 'ray', a, d: [dx / dl, dy / dl, 0] };
+    }
+    const bFar = cellPoint(kind, p0, cell, P[infIdx]);
+    const k = -mink(a, bFar);
+    const t = [bFar[0] - k * a[0], bFar[1] - k * a[1], bFar[2] - k * a[2]];
+    const tl = Math.sqrt(Math.max(1e-300, mink(t, t)));
+    return { type: 'ray', a, d: [t[0] / tl, t[1] / tl, t[2] / tl] };
+  }
+  return null;
+}
+
+/**
  * The shapes that show the generator M of the surface whose piece round p0 has the walls `faces` (matrices):
  *   home, image   the piece and its copy (closed rows of points)
  *   flag, flagImage   the mark in each (three points)
  *   line          the generator's own line: a mirror's, a slide's or a glide's, or null; `dashed` for a glide's. `axis`:
  *                 the line itself (E: { at, dir }; S, H: its unit normal), which is what is drawn (tc-copies.js): the
  *                 row of points is as long as the piece, and an open piece has no length
+ *   wall          the mirror's own wall segment/ray/semicircle on the fundamental piece (null for non-mirrors or full lines)
  *   centre        a turn's centre, or null
  *   path          the way p0 goes while the piece is turned or slid (a row of points; a single point for a mirror)
  *   hop           then, for a motion that turns the surface over, the straight way across the mirror to its copy
@@ -157,9 +215,10 @@ export function tcGenShapes(kind, p0, faces, M) {
   let hop = null;
   if (st.flips) { hop = []; for (let k = 0; k <= 16; k++) hop.push(between(kind, end, to, k / 16)); }
   const far = kind === 'E' ? 40 * Math.max(1e-9, Math.hypot(to[0] - p0[0], to[1] - p0[1]), ...cell.corners.map((c) => Math.hypot(c[0] - p0[0], c[1] - p0[1]))) : 7;
+  const wall = st.what.type === 'mirror' && st.line ? mirrorWallOf(kind, p0, faces, M, st.line.axis) : null;
   return {
     what: st.what, home: cell.pts, image: cell.pts.map(g), flag: cell.flag, flagImage: cell.flag.map(g),
-    line: st.line ? linePoints(kind, st.line.axis, st.line.near, far) : null, axis: st.line ? st.line.axis : null, axisDir: st.line && st.line.dir ? st.line.dir : null, dashed: st.what.type === 'glide' || st.what.type === 'roto',
+    line: st.line ? linePoints(kind, st.line.axis, st.line.near, far) : null, axis: st.line ? st.line.axis : null, axisDir: st.line && st.line.dir ? st.line.dir : null, wall, dashed: st.what.type === 'glide' || st.what.type === 'roto',
     centre: st.centre ? fix(st.centre) : null, path, hop, to,
     // (a turn: a point near its centre and where a quarter of the turn takes it. On the screen the two tell which
     // way the generator turns, wherever p0 and its copy are, and whichever of a sphere's two centres is shown.)
@@ -296,11 +355,12 @@ export function createTcOverlay(deps) {
     const mid = kind === 'S' ? grp.p0 : ((mp.plane || mp.limb) && mp.back([midX, midY])) || mp.mid, at = mp.at(mid) || [midX, midY];
     // (the lines of the plane are told outright, farther out than the picture shows; everything else by the walk)
     const flatReach = mp.globe ? mp.lineReach + set.step : mp.reach * 1.3 + set.step;
-    const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, flatReach, fig.lineDir) : [];
-    const walked = fig.centre || fig.way || fig.horo || (fig.line && kind !== 'E');
+    const flat = fig.line && !fig.wall && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, flatReach, fig.lineDir) : [];
+    const walked = fig.centre || fig.way || fig.horo || fig.wall || (fig.line && kind !== 'E');
     const from = mp.limb ? walkPlaces(W, H, mp.limb).map(mp.back).filter(Boolean) : mid;
-    const list = walked ? copiesInView(grp, mp.at, W, H, from, MOST) : [], found = figureCopies(grp, fig, list);
-    const own = fig.line && kind === 'E' ? fig.line : null;
+    const most = fig.wall && kind === 'E' && !mp.globe && disc.euclidChart !== 'ring' ? 2400 : MOST;
+    const list = walked ? copiesInView(grp, mp.at, W, H, from, most) : [], found = figureCopies(grp, fig, list);
+    const own = fig.line && !fig.wall && kind === 'E' ? fig.line : null;
     for (const l of flat) {
       if (!own || Math.hypot(l.n[0] - own.n[0], l.n[1] - own.n[1]) > 1e-6 || Math.abs(l.c - own.c) > 1e-6 * set.scale) {
         found.lines.push(l);
@@ -336,6 +396,7 @@ export function createTcOverlay(deps) {
     const trace = (curve) => (curve ? traceCurve(curve, at, W, H) : null);
     const reachE = mp.globe ? mp.lineReach : mp.reach;
     const lineOf = (l, dir = null) => trace(lineCurve(kind, l, mp.mid, kind === 'H' ? mp.reach + 1.5 : reachE, mp.long, dir));
+    const wallOf = (w) => trace(wallCurve(kind, w, mp.mid, kind === 'H' ? mp.reach + 1.5 : reachE, mp.long));
     /** Rows of points stroked, under them a dark edge: `sets` = [{ rows, alpha }…], the edges of all of them first. */
     const stroke = (sets, width, edge, dash) => {
       const by = new Map();
@@ -471,10 +532,17 @@ export function createTcOverlay(deps) {
         if (oriented && aRows.length) arrowSets.push({ rows: aRows, alpha: COPY_ALPHA });
         if (any) tally.lines++;
       };
-      for (let i = 0; i < c.lines.length; i++) {
-        const l = c.lines[i], dir = c.lineDirs ? c.lineDirs[i] : null, t = lineOf(l, dir);
-        if (t && mp.globe && l.gap > 0) addGlobeLine(t, l.gap, wantArrows && !!dir);
-        else if (t) add(t, (kind === 'E' ? l.gap || 1e9 : set.step) * t.size, 'lines', wantArrows && !!dir);
+      if (fig.wall) {
+        for (const w of c.walls || []) {
+          const t = wallOf(w);
+          if (t) add(t, t.size > 0 ? set.step * t.size : (t.long > 13 ? 13 : t.long), 'lines');
+        }
+      } else {
+        for (let i = 0; i < c.lines.length; i++) {
+          const l = c.lines[i], dir = c.lineDirs ? c.lineDirs[i] : null, t = lineOf(l, dir);
+          if (t && mp.globe && l.gap > 0) addGlobeLine(t, l.gap, wantArrows && !!dir);
+          else if (t) add(t, (kind === 'E' ? l.gap || 1e9 : set.step) * t.size, 'lines', wantArrows && !!dir);
+        }
       }
       for (const h of c.horos) { const t = trace(horoCurve(fig.horo, h.C)); add(t, t.long / 3, 'horos', true); }
       for (const w of c.ways) { const t = trace(wayCurve(w)); add(t, t.long, 'ways', true); }
@@ -503,7 +571,7 @@ export function createTcOverlay(deps) {
     // cusp-rotation and glide generators carry directional arrows showing which way the generator moves the surface.
     let long = 0;
     const o = at(grp.p0), e = at(shapes.to);
-    const own = (t, dash = null) => { if (t) { long += t.long; stroke([{ rows: t.rows, alpha: 1 }], 3, 3, dash); } };
+    const own = (t, dash = null, width = 3) => { if (t) { long += t.long; stroke([{ rows: t.rows, alpha: 1 }], width, 3, dash); } };
     if (fig.way) {
       // (a slide of the plane has no line of its own: the step it takes is shown, from the piece's point to its copy)
       const t = trace(wayCurve(fig.way));
@@ -520,6 +588,9 @@ export function createTcOverlay(deps) {
         ? trace(wayCurve([grp.p0, shapes.to])) : null;
       if (midStep && arrows === 0) arrowheads([{ rows: midStep.rows, alpha: 1 }], 9.5, 2.8, { minLen: 8, midOnly: true });
       dot(grp.p0, 4.5); dot(shapes.to, 4.5);
+    } else if (fig.wall) {
+      const t = wallOf(fig.wall);
+      own(t, null, 3.5);
     } else if (fig.line) {
       const t = lineOf(fig.line, fig.lineDir);
       own(t, fig.dashed ? [9, 7] : null);

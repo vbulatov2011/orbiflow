@@ -13,7 +13,7 @@
 // All in the frame of the fluid's domain, as points of the model (the plane, the sphere, the hyperboloid). No canvas.
 
 import { mdot as mink } from './hyp.js';
-import { apply3, invIso, moveOf, fixOf, cross3, unit3, onH } from './tc-group.js';
+import { apply3, invIso, moveOf, fixOf, dot3, cross3, unit3, onH } from './tc-group.js';
 import { clockCopies } from './clocks.js';
 import { tcLocate } from './tc-kernel.js';
 
@@ -80,14 +80,17 @@ export function copiesInView(grp, at, W, H, from = null, most = 900) {
     const b = at(apply3(M, q1)), c = at(apply3(M, q2));
     const px = 2 * Math.max(b ? Math.hypot(b[0] - a[0], b[1] - a[1]) : 0, c ? Math.hypot(c[0] - a[0], c[1] - a[1]) : 0);
     if (!(px >= LEAST_COPY)) return 0;
-    // (a line or a centre of a copy whose own point is outside the picture may still be in it)
-    const pad = 3 * px + 30;
-    if (!(a[0] > -pad && a[0] < W + pad && a[1] > -pad && a[1] < H + pad)) return 0;
+    // (a line or a centre of a copy whose own point is outside the picture may still be in it; keep a bounded margin
+    // around the viewport and prioritize on-screen copies ahead of off-screen ones so huge off-screen cusp tiles on
+    // UHP do not exhaust the walk budget)
+    const onScr = a[0] >= 0 && a[0] <= W && a[1] >= 0 && a[1] <= H;
+    const pad = Math.min(0.45 * Math.max(W, H), 3 * px + 30);
+    if (!onScr && !(a[0] > -pad && a[0] < W + pad && a[1] > -pad && a[1] < H + pad)) return 0;
     // (a chart that winds the plane round, as a frieze's ring does, shows many copies at one place: one is enough)
     const spot = Math.round(a[0]) * 65536 + Math.round(a[1]);
     if (taken.has(spot)) return 0;
     taken.add(spot);
-    return Math.min(px, 1e6);
+    return onScr ? Math.min(px, 1e6) : Math.min(px * 0.01, LEAST_COPY - 0.1);
   };
   const seeds = (!from || !from.length ? [] : Array.isArray(from[0]) ? from : [from]).map((x) => ({ M: tcLocate(set, x).g, vi: 0 }));
   return clockCopies(set, keep, seeds, most);
@@ -106,10 +109,16 @@ export function copiesInView(grp, at, W, H, from = null, most = 900) {
  * `shapes`: tcGenShapes' account of it (tc-over.js).
  */
 export function figureOf(kind, p0, M, shapes) {
-  const what = shapes.what, out = { kind, type: what.type, order: what.order || 0, line: null, lineDir: null, dashed: !!shapes.dashed, centre: null, near: null, way: null, horo: null };
+  const what = shapes.what, out = { kind, type: what.type, order: what.order || 0, line: null, lineDir: null, wall: null, dashed: !!shapes.dashed, centre: null, near: null, way: null, horo: null };
   if (kind === 'E' && what.type === 'slide') { out.way = [Array.from(p0), fixOf('E')(apply3(M, p0))]; return out; }
   if (shapes.axis) out.line = kind === 'E' ? flatLine(shapes.axis.at, shapes.axis.dir) : upright(shapes.axis);
   if (shapes.axisDir) out.lineDir = shapes.axisDir.map((x) => Array.from(x));
+  if (shapes.wall) {
+    const w = shapes.wall;
+    out.wall = w.type === 'seg' ? { type: 'seg', a: w.a.slice(), b: w.b.slice() }
+      : w.type === 'semi' ? { type: 'semi', a: w.a.slice(), m: w.m.slice(), b: w.b.slice() }
+        : { type: 'ray', a: w.a.slice(), d: w.d.slice() };
+  }
   if (shapes.centre) { out.centre = shapes.centre.slice(); out.near = shapes.near ? shapes.near.map((x) => x.slice()) : null; }
   if (kind === 'H' && what.type === 'limit') {
     // (M is unipotent: its logarithm ends with the second term)
@@ -136,7 +145,29 @@ const upright = (n) => { const s = Math.abs(n[0]) > 1e-6 ? n[0] : Math.abs(n[1])
 // (a thing is known by its numbers on a grid of no round size, so that none of those that turn up falls between two)
 const GRID = 1.3717e-4;
 const keyOf = (v, unit = GRID) => v.map((x) => Math.round(x / unit)).join(',');
+const ptKey = (kind, v, unit) => keyOf(v, kind === 'H' ? unit * Math.max(1, Math.abs(v[2] || 0)) : unit);
 const lineKey = (kind, l, scale) => (kind === 'E' ? keyOf(l.n) + '|' + Math.round(l.c / (GRID * scale)) : keyOf(l));
+function wallKey(kind, w, unit) {
+  if (w.type === 'seg') {
+    const ka = ptKey(kind, w.a, unit), kb = ptKey(kind, w.b, unit);
+    return ka <= kb ? `s|${ka}|${kb}` : `s|${kb}|${ka}`;
+  }
+  if (w.type === 'semi') return `m|${ptKey(kind, w.m, GRID)}`;
+  return `r|${ptKey(kind, w.a, unit)}|${ptKey(kind, w.d, GRID)}`;
+}
+function mapWall(kind, fix, C, w) {
+  const a = fix(apply3(C, w.a));
+  if (w.type === 'seg') return { type: 'seg', a, b: fix(apply3(C, w.b)) };
+  if (w.type === 'semi') return { type: 'semi', a, m: fix(apply3(C, w.m)), b: fix(apply3(C, w.b)) };
+  if (kind === 'E') {
+    const dx = C[0] * w.d[0] + C[1] * w.d[1], dy = C[3] * w.d[0] + C[4] * w.d[1], dl = Math.hypot(dx, dy) || 1;
+    return { type: 'ray', a, d: [dx / dl, dy / dl, 0] };
+  }
+  const d0 = apply3(C, w.d), k = mink(a, d0);
+  const t = [d0[0] + k * a[0], d0[1] + k * a[1], d0[2] + k * a[2]];
+  const tl = Math.sqrt(Math.max(1e-300, mink(t, t)));
+  return { type: 'ray', a, d: [t[0] / tl, t[1] / tl, t[2] / tl] };
+}
 
 /** The greatest length that each of these is a whole number of times (0: they are all nought). */
 function commonStep(list, tol) {
@@ -178,10 +209,11 @@ export function flatCopies(grp, line, o, reach, lineDir = null) {
  * the generator itself left out, each once. The lines of the plane are flatCopies' own.
  */
 export function figureCopies(grp, fig, list) {
-  const kind = grp.kind, fix = fixOf(kind), scale = grp.scale || 1, out = { lines: [], lineDirs: [], marks: [], ways: [], horos: [] };
+  const kind = grp.kind, fix = fixOf(kind), scale = grp.scale || 1, out = { lines: [], lineDirs: [], walls: [], marks: [], ways: [], horos: [] };
   const seen = new Set(), unit = kind === 'E' ? GRID * scale : GRID;
   const once = (tag, key) => { const k = tag + key; if (seen.has(k)) return false; seen.add(k); return true; };
   if (fig.line) once('l', lineKey(kind, fig.line, scale));
+  if (fig.wall) once('W', wallKey(kind, fig.wall, unit));
   if (fig.centre) once('c', keyOf(fig.centre, unit));
   if (fig.way) once('w', keyOf(fig.way[0], unit));
   if (fig.horo) once('h', keyOf(fig.horo.n));
@@ -192,6 +224,10 @@ export function figureCopies(grp, fig, list) {
         out.lines.push(n);
         out.lineDirs.push(fig.lineDir ? fig.lineDir.map((x) => fix(apply3(C, x))) : null);
       }
+    }
+    if (fig.wall) {
+      const w = mapWall(kind, fix, C, fig.wall);
+      if (once('W', wallKey(kind, w, unit))) out.walls.push(w);
     }
     if (fig.centre) {
       const c = fix(apply3(C, fig.centre));
@@ -248,6 +284,79 @@ export function lineCurve(kind, line, o, reach, long = false, dir = null) {
   for (let i = -N; i <= N; i++) { if (i) ts.push((top * i) / N); else ts.push(-0.05, 0.05); }
   if (dir && mink(dir[1], d) < mink(dir[0], d)) ts.reverse();
   return { f: (t) => { const ch = Math.cosh(t), sh = Math.sinh(t); return onH([ch * c0[0] + sh * d[0], ch * c0[1] + sh * d[1]]); }, ts };
+}
+
+/**
+ * A mirror wall (segment, spherical half-meridian, or geodesic ray) as a curve for traceCurve.
+ * Parameterized by model arc length so `traceCurve`'s `size` is px per unit, matching `lineCurve`.
+ */
+export function wallCurve(kind, wall, o, reach, long = false) {
+  if (!wall) return null;
+  if (wall.type === 'seg') {
+    const a = wall.a, b = wall.b;
+    if (kind === 'E') {
+      const dx = b[0] - a[0], dy = b[1] - a[1], len = Math.hypot(dx, dy);
+      if (!(len > 1e-9)) return null;
+      const u = [dx / len, dy / len];
+      if (!long) {
+        const off = Math.abs(-u[1] * (o[0] - a[0]) + u[0] * (o[1] - a[1]));
+        if (!(off < reach)) return null;
+        const s0 = u[0] * (o[0] - a[0]) + u[1] * (o[1] - a[1]), half = Math.sqrt(reach * reach - off * off);
+        if (s0 + half <= 0 || s0 - half >= len) return null;
+      }
+      const N = long ? 8 : 4, ts = [];
+      for (let k = 0; k <= N; k++) ts.push((len * k) / N);
+      return { f: (s) => [a[0] + s * u[0], a[1] + s * u[1], 1], ts };
+    }
+    if (kind === 'S') {
+      const len = Math.acos(Math.max(-1, Math.min(1, dot3(a, b)))), sinL = Math.sin(len);
+      if (!(sinL > 1e-9)) return null;
+      const N = 6, ts = [];
+      for (let k = 0; k <= N; k++) ts.push((len * k) / N);
+      return { f: (s) => { const ka = Math.sin(len - s) / sinL, kb = Math.sin(s) / sinL; return unit3([ka * a[0] + kb * b[0], ka * a[1] + kb * b[1], ka * a[2] + kb * b[2]]); }, ts };
+    }
+    const ch = Math.max(1, -mink(a, b)), len = Math.acosh(ch), sh = Math.sinh(len);
+    if (!(sh > 1e-9)) return null;
+    if (-mink(o, a) > Math.cosh(reach + len)) return null;
+    const N = Math.max(4, Math.ceil(len / 0.8)), ts = [];
+    for (let k = 0; k <= N; k++) ts.push((len * k) / N);
+    return { f: (s) => { const ka = Math.sinh(len - s) / sh, kb = Math.sinh(s) / sh; return onH([ka * a[0] + kb * b[0], ka * a[1] + kb * b[1]]); }, ts };
+  }
+  if (wall.type === 'semi' && kind === 'S') {
+    const a = wall.a, m = wall.m, ts = [];
+    for (let k = 0; k <= 12; k++) ts.push((Math.PI * k) / 12);
+    return { f: (s) => { const c = Math.cos(s), sn = Math.sin(s); return unit3([c * a[0] + sn * m[0], c * a[1] + sn * m[1], c * a[2] + sn * m[2]]); }, ts };
+  }
+  if (wall.type === 'ray') {
+    const a = wall.a, d = wall.d;
+    if (kind === 'E') {
+      const n = [-d[1], d[0]], off = n[0] * (o[0] - a[0]) + n[1] * (o[1] - a[1]), s0 = d[0] * (o[0] - a[0]) + d[1] * (o[1] - a[1]);
+      if (!(Math.abs(off) < reach)) return null;
+      const f = (s) => [a[0] + s * d[0], a[1] + s * d[1], 1];
+      if (long) {
+        const N = 24, top = Math.atan(4000), sc = Math.max(2, Math.abs(s0), Math.abs(off), 0.3 * reach), ts = [];
+        const sOf = (ang) => sc * Math.tan(ang);
+        for (let k = 0; k <= N; k++) ts.push((top * k) / N);
+        return { f: (ang) => f(sOf(ang)), ts, far: (a0, a1) => Math.abs(sOf(a1) - sOf(a0)) };
+      }
+      const half = Math.sqrt(reach * reach - off * off), sMin = Math.max(0, s0 - half), sMax = s0 + half, ts = [];
+      if (!(sMax > sMin + 1e-9)) return null;
+      for (let k = 0; k <= 8; k++) ts.push(sMin + (sMax - sMin) * (k / 8));
+      return { f, ts };
+    }
+    if (kind === 'H') {
+      const u = -mink(o, a), v = mink(o, d), coshAway = Math.sqrt(Math.max(1, u * u - v * v));
+      if (!(coshAway < Math.cosh(reach))) return null;
+      const tFoot = Math.atanh(Math.max(-0.999999999999, Math.min(0.999999999999, v / u)));
+      const half = Math.acosh(Math.max(1.02, Math.cosh(reach) / coshAway));
+      const t0 = Math.max(0, tFoot - half), t1 = tFoot + half;
+      if (!(t1 > t0 + 1e-9)) return null;
+      const N = Math.max(4, Math.ceil((t1 - t0) / 0.8)), ts = [];
+      for (let k = 0; k <= N; k++) ts.push(t0 + ((t1 - t0) * k) / N);
+      return { f: (t) => { const ch = Math.cosh(t), sh = Math.sinh(t); return onH([ch * a[0] + sh * d[0], ch * a[1] + sh * d[1]]); }, ts };
+    }
+  }
+  return null;
 }
 
 /** The way a turn about a point at infinity moves the piece's point, all of it, as a curve like lineCurve's. `C`: the copy. */

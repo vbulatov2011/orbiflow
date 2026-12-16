@@ -34,29 +34,94 @@ section('his notes of Sat 12 Dec 2026, 21:50 ("I also want to highlight all the 
   const star = await rows('k=*3.&print=clocks&marks=0');
   ok(star.length === 2 && star.every((r) => r.on && r.what === 'mirror' && r.lines === 2 && r.ink > 800), 'on ∗3• with the marks hidden, the mirror under the pointer is lit, and the two others with it', `(${said(star)}; ${star.map((r) => r.ink).join(' and ')} px of ink)`);
 
-  // ---- how many there are is known for the mirrors of a rosette and of the sphere: all of them cross the picture
-  // (∗n•: n mirrors, of one kind if n is odd and of two if it is even; ∗332: six of one kind; ∗432: three and six; ∗532:
-  //  fifteen of one kind; ∗22n: the n upright ones as a rosette's, and the level one alone)
-  const known = [['*2.', [0, 0]], ['*4.', [1, 1]], ['*5.', [4, 4]], ['*6.', [2, 2]], ['*332', [5, 5, 5]], ['*432', [2, 5, 5]], ['*532', [14, 14, 14]], ['*223', [0, 2, 2]], ['*224', [0, 1, 1]]];
+  // ---- how many there are is known for the mirror walls of a rosette and of the sphere (shown whole on Lambert/Peirce):
+  // (∗n•: n mirror rays from the centre; ∗332: 12 triangle edges of each kind; ∗432: 24; ∗532: 60; ∗223: 6; ∗224: 8)
+  const known = [
+    ['*2.', 'plane', [1, 1]], ['*4.', 'plane', [3, 3]], ['*5.', 'plane', [4, 4]], ['*6.', 'plane', [5, 5]],
+    ['*332', 'lambert', [11, 11, 11]], ['*432', 'peirce', [23, 23, 23]], ['*532', 'peirce', [59, 59, 59]],
+    ['*223', 'lambert', [5, 5, 5]], ['*224', 'peirce', [7, 7, 7]],
+  ];
   const wrong = [], told = [];
-  for (const [sig, want] of known) {
-    const r = await rows(`k=${sig}&print=clocks&marks=0`), got = r.map((x) => x.lines).sort((a, b) => a - b);
+  for (const [sig, chart, want] of known) {
+    const r = await rows(`k=${sig}&chart=${chart}&print=clocks&marks=0`), got = r.map((x) => x.lines).sort((a, b) => a - b);
     told.push(`${sig}: ${got.join(' ')}`);
     if (!(r.every((x) => x.on && x.ink > 300) && got.join() === want.join())) wrong.push(`${sig}: ${got.join(' ')} other mirrors, not ${want.join(' ')}`);
   }
   ok(wrong.length === 0, 'the mirrors lit with one mirror are as many as the group has of its kind: on ∗2•, ∗4•, ∗5•, ∗6•, ∗332, ∗432, ∗532, ∗223 and ∗224', wrong.length ? wrong.join('; ') : `(${told.join('; ')})`);
 
   // ---- every frieze and every wallpaper group, and some of the hyperbolic plane: every generator is lit, with copies of
-  // it wherever the picture has any (one mirror or glide along a frieze is the only one of its kind)
+  // it wherever the picture has any (only the glide of ∞× is a single infinite line of its kind)
   const dark = [], alone = [], seen = [];
   for (const sig of EUCLID_FRIEZES.concat(EUCLID_WALLPAPERS, ['2222'], ['3333', '2223', '*237', '*23i', '3*4', 'oo'])) {
     const r = await rows(`k=${sig}&print=${sig.length % 2 ? 'clocks' : 'scrolls'}&marks=0`);
     seen.push(sig);
     if (!(r.length >= 1 && r.every((x) => x.on && x.ink > 60))) dark.push(`${sig}: ${said(r)}`);
-    const single = { '*22i': 1, 'i*': 1, ix: 1 }[sig] || 0, lone = r.filter((x) => x.copies === 0).length;
+    const single = { ix: 1 }[sig] || 0, lone = r.filter((x) => x.copies === 0).length;
     if (lone !== single) alone.push(`${sig}: ${lone} with no copy, not ${single} (${said(r)})`);
   }
   ok(dark.length === 0 && seen.length === 30, 'every generator of the seven friezes, the seventeen groups of the plane and six of the hyperbolic plane is lit over the picture', dark.length ? dark.join('; ') : `(${seen.length} surfaces)`);
-  ok(alone.length === 0, 'and has copies of itself lit with it, but for the mirror along ∗22∞ and ∞∗ and the glide of ∞×, which are the only ones of their kind', alone.slice(0, 6).join('; '));
+  ok(alone.length === 0, 'and has copies of itself lit with it, but for the glide of ∞×, which is the only one of its kind', alone.slice(0, 6).join('; '));
+
+  // ---- n-1213-100503: distinct mirror generators on kaleidoscopes across H, E, and S highlight disjoint edge sets
+  // (no shared/overlapping web of identical lines between B and C on *23∞ or its peers)
+  const sweep = [
+    ['*23i&p=k0-k1-k2&c=&print=scrolls&marks=0&v=0_1.0218837677_0.2238150211_-2.2964231167&eye=2.971_0.378_1_2.799&dec=1', 'H disc'],
+    ['*23i&chart=uhp&print=scrolls&marks=0', 'H uhp'],
+    ['*23i&chart=klein&print=scrolls&marks=0', 'H klein'],
+    ['*238&print=scrolls&marks=0', 'H *238'],
+    ['*246&print=scrolls&marks=0', 'H *246'],
+    ['*333&print=scrolls&marks=0', 'E *333'],
+    ['*333&chart=riemann&print=clocks&marks=0', 'E riemann'],
+    ['*442&print=scrolls&marks=0', 'E *442'],
+    ['*2222&print=scrolls&marks=0', 'E *2222'],
+    ['*ii&print=scrolls&marks=0', 'E *ii'],
+    ['*234&print=clocks&marks=0', 'S globe'],
+    ['*234&chart=lambert&print=clocks&marks=0', 'S lambert'],
+  ];
+  const overlapErr = [];
+  for (const [q, label] of sweep) {
+    const { ctx, page: P } = await openBare(desk, `k=${q}`);
+    await rest(P);
+    await P.waitForFunction(() => !window.orbiflow.tc().info.wait, null, { timeout: 15000 }).catch(() => null);
+    await P.evaluate(() => window.orbiflow.tcCard('color'));
+    await waitFrames(P, 8);
+    const n = await P.locator('#tc-pop .tc-gen').count();
+    const masks = [];
+    for (let i = 0; i < n; i++) {
+      await P.hover(`#tc-pop .tc-gen[data-gen="${i}"] .tc-what`);
+      await waitFrames(P, 6);
+      masks.push(await P.evaluate((isKlein) => {
+        const c = document.getElementById('tc-over');
+        const w = c.width, h = c.height, d = c.getContext('2d').getImageData(0, 0, w, h).data;
+        const cx = w / 2, cy = h / 2, rLim = 0.47 * Math.min(w, h) * 0.85;
+        const idx = [];
+        for (let y = 0; y < h; y++) {
+          for (let x = 0; x < w; x++) {
+            const p = y * w + x;
+            if (d[4 * p + 3] <= 40) continue;
+            if (isKlein && Math.hypot(x - cx, y - cy) > rLim) continue;
+            idx.push(p);
+          }
+        }
+        return { idx, ov: window.orbiflow.tc().over };
+      }, label === 'H klein'));
+    }
+    await ctx.close();
+    for (let i = 0; i < masks.length; i++) {
+      const a = new Set(masks[i].idx);
+      if (a.size < 100 || !masks[i].ov.on || !(masks[i].ov.copies?.lines >= 1)) {
+        overlapErr.push(`${label} gen${i}: too little ink (${a.size})`);
+        continue;
+      }
+      for (let j = i + 1; j < masks.length; j++) {
+        const b = new Set(masks[j].idx);
+        let shared = 0;
+        for (const p of a) if (b.has(p)) shared++;
+        const fracA = shared / a.size, fracB = shared / b.size;
+        if (fracA > 0.3 || fracB > 0.3) overlapErr.push(`${label} gen${i} vs gen${j}: ${(100 * Math.max(fracA, fracB)).toFixed(0)}% pixel overlap`);
+      }
+    }
+  }
+  ok(overlapErr.length === 0, 'across H, E, and S kaleidoscopes (*23∞, *238, *246, *333, *442, *2222, *234, *∞∞), distinct mirror generators highlight disjoint edge sets without sharing lines', overlapErr.length ? overlapErr.join('; ') : `(${sweep.length} views)`);
   ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 3).join(' | '));
 }, 14);

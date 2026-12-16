@@ -6,12 +6,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createTcOverlay } from '../src/tc-over.js';
-import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, traceCurve } from '../src/tc-copies.js';
+import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, wallCurve, horoCurve, traceCurve } from '../src/tc-copies.js';
 import { tcGenShapes } from '../src/tc-over.js';
 import { apply3, invIso, mul3 } from '../src/tc-group.js';
 import { tcGroup, tcGenSets, tcLocate } from '../src/tc-kernel.js';
 import { baseFluidDomain, picToDomMatrix } from '../src/fluid-domain.js';
-import { makeModel } from '../src/model.js';
+import { makeModel, applyView } from '../src/model.js';
+import { chartGeom, project } from '../src/chart.js';
 
 const W = 800, H = 640;
 const onH = (q) => [q[0], q[1], Math.hypot(1, q[0], q[1])];
@@ -73,7 +74,10 @@ test('the generator under the pointer is in the picture on every class of surfac
       const st = over.state(), label = `${s.sig}, ${g.name}, a ${g.what.type}`;
       assert.equal(st.type, g.what.type, label);
       if (g.what.type === 'turn') assert.ok(st.mark && st.mark.order === (g.what.order || 0), `${label}: its centre is marked`);
-      else assert.ok(st.long > 60, `${label}: ${st.long.toFixed(0)} px of it in the picture`);
+      else {
+        const sh = tcGenShapes(s.kind, s.grp.p0, s.grp.faces, g.M);
+        assert.ok(st.long > (sh && sh.wall && sh.wall.type === 'seg' ? 30 : 60), `${label}: ${st.long.toFixed(0)} px of it in the picture`);
+      }
       over.hide(); n++;
     }
   }
@@ -379,4 +383,102 @@ test('Time + Color highlights draw directional arrowheads on translations, glide
       over.hide();
     }
   }
+});
+
+test('distinct mirror generators highlight disjoint fundamental walls and copies across H, E, and S kaleidoscopes', () => {
+  const MIRROR_SIGS = [
+    '*23i', '*238', '*246', '*2223', '*3333', '3*4', '4*3', '3*i', 'o*', '*iii',
+    '*333', '*442', '*632', '*2222', '*ii', '*22i', '2*22', '3*3', '4*2', '*x', 'i*', '**', '22*',
+    '*3.', '*4.', '*5.', '*6.', '*.',
+    '*234', '*332', '*532', '*223', '*224', '*225', '*55', '*',
+  ];
+  const DOUBLY_INFINITE = new Set(['*iii', '*ii', '*.', '*']);
+  const wallMidpoint = (kind, w) => {
+    if (w.type === 'semi') return w.m;
+    if (w.type === 'seg') {
+      if (kind === 'E') return [0.5 * (w.a[0] + w.b[0]), 0.5 * (w.a[1] + w.b[1]), 1];
+      if (kind === 'S') { const s = [w.a[0] + w.b[0], w.a[1] + w.b[1], w.a[2] + w.b[2]]; const l = Math.hypot(...s); return s.map((x) => x / l); }
+      const s = [w.a[0] + w.b[0], w.a[1] + w.b[1]];
+      return onH(s);
+    }
+    if (kind === 'E') return [w.a[0] + 0.35 * w.d[0], w.a[1] + 0.35 * w.d[1], 1];
+    const ch = Math.cosh(0.35), sh = Math.sinh(0.35);
+    return onH([ch * w.a[0] + sh * w.d[0], ch * w.a[1] + sh * w.d[1]]);
+  };
+  const wallSig = (kind, w, scale) => {
+    const unit = kind === 'E' ? 1.3717e-4 * scale : 1.3717e-4;
+    const pt = (v) => {
+      const u = kind === 'H' ? unit * Math.max(1, Math.abs(v[2] || 0)) : unit;
+      return v.map((x) => Math.round(x / u)).join(',');
+    };
+    if (w.type === 'seg') { const a = pt(w.a), b = pt(w.b); return a <= b ? `s|${a}|${b}` : `s|${b}|${a}`; }
+    if (w.type === 'semi') return `m|${pt(w.m)}`;
+    return `r|${pt(w.a)}|${w.d.map((x) => Math.round(x / 1.3717e-4)).join(',')}`;
+  };
+
+  let checkedWalls = 0;
+  for (const s of surfaces(MIRROR_SIGS)) {
+    const { sig, kind, grp } = s;
+    const set = walkOf(grp), pane = paneOf(kind, { scale: scaleFor(grp) }), at = (x) => pane.toScreen(kind === 'H' ? onH(x) : x);
+    const list = copiesInView(grp, at, W, H, kind === 'S' ? null : grp.p0, 500);
+    const stdMirrors = tcGenSets(s.base)[0].filter((g) => g.what.type === 'mirror');
+    const seenByGen = [];
+    for (const g of stdMirrors) {
+      const sh = tcGenShapes(kind, grp.p0, grp.faces, g.M);
+      const fig = figureOf(kind, grp.p0, g.M, sh);
+      if (DOUBLY_INFINITE.has(sig)) {
+        assert.equal(fig.wall, null, `${sig} ${g.name}: doubly-infinite line uses fig.line`);
+        continue;
+      }
+      assert.ok(fig.wall, `${sig} ${g.name}: expected fundamental wall, got null`);
+      const c = figureCopies(grp, fig, list);
+      assert.ok(c.walls.length >= 1 || sig === '*225' || sig === '22*' || sig === 'o*', `${sig} ${g.name}: wall copies (${c.walls.length})`);
+      const all = [fig.wall, ...c.walls];
+      const keys = new Set();
+      for (const w of all) {
+        const k = wallSig(kind, w, grp.scale || 1);
+        assert.ok(!keys.has(k), `${sig} ${g.name}: duplicate wall copy ${k}`);
+        keys.add(k);
+        // Verify wall midpoint is fixed by some copy of the reflection (midpoints lie on mirror walls)
+        const mid = wallMidpoint(kind, w);
+        const cv = wallCurve(kind, w, grp.p0, pane.radius(), kind === 'E');
+        if (w === fig.wall) assert.ok(cv, `${sig} ${g.name}: own wallCurve non-null`);
+        if (cv) {
+          const t = traceCurve(cv, at, W, H);
+          assert.ok(t && Array.isArray(t.rows), `${sig} ${g.name}: traceCurve succeeds`);
+        }
+        // Across the underlying line, p0 goes to a valid copy of p0
+        const refl = across(kind, fig.line)(set.p0);
+        const onto = kind === 'H' ? onH : (x) => x;
+        const back = onto(apply3(tcLocate(set, refl).f, onto(refl)));
+        assert.ok(gap(kind, back, onto(set.p0)) < (kind === 'E' ? 1e-6 * set.scale : 1e-4), `${sig} ${g.name}: mirror maps p0 to copy`);
+        checkedWalls++;
+      }
+      for (const prev of seenByGen) {
+        for (const k of keys) assert.ok(!prev.keys.has(k), `${sig}: mirror ${g.name} and ${prev.name} share wall ${k}`);
+      }
+      seenByGen.push({ name: g.name, keys });
+    }
+  }
+  assert.ok(checkedWalls > 500, `verified ${checkedWalls} mirror walls across ${MIRROR_SIGS.length} orbifolds`);
+});
+
+test('copiesInView on *23i UHP prioritizes on-screen tiles ahead of off-screen cusp tiles', () => {
+  const m = makeModel('*23i');
+  applyView(m, '0_0.2449786631_0.2746530722_0');
+  const base = baseFluidDomain(m), grp = tcGroup(base), P = picToDomMatrix(m, base), Pi = invIso('H', P.M);
+  const UW = 1705, UH = 1082, G = chartGeom('uhp', UW, UH, 0, 1);
+  const at = (x) => {
+    const q = onH(apply3(Pi, x));
+    if (!(q[2] - (G.sinA * q[0] + G.cosA * q[1]) > 1e-9)) return null;
+    const s = project(G, q);
+    return Number.isFinite(s[0]) && Number.isFinite(s[1]) ? [s[0], s[1]] : null;
+  };
+  const list = copiesInView(grp, at, UW, UH, onH(apply3(P.M, [0, 0, 1])), 900);
+  let onScreen = 0;
+  for (const c of list) {
+    const s = at(apply3(c.M, grp.p0));
+    if (s && s[0] >= 0 && s[0] <= UW && s[1] >= 0 && s[1] <= UH) onScreen++;
+  }
+  assert.ok(!list.cut && onScreen > 100, `expected >100 on-screen UHP copies without exhausting walk, got onScreen=${onScreen} (total=${list.length}, cut=${list.cut})`);
 });
