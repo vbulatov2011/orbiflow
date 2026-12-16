@@ -13,7 +13,7 @@ section('the toy: links, viewer band, wide screen', async () => {
     await lc.close();
     const { ctx: bc, page: B } = await open(phone, 'toy', true, true);
     const b = await state(B);
-    ok(b.toy && b.sig === '*642' && b.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&toy=1', '#toy alone asks for it too, on the surface the page opens with', `(${b.address})`);
+    ok(b.toy && b.sig === '*642' && b.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&toy=1', '#toy alone asks for it too, on the surface the page opens with', `(${b.address})`);
     await bc.close();
     const qc = await browser.newContext(phone), Q = await qc.newPage();
     Q.on('pageerror', (e) => errors.push('toy: ' + e.message));

@@ -34,7 +34,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
   const ink = await coloured(P);
   const keys = await P.evaluate(() => { const shown = (id) => { const el = document.getElementById(id); return !!el && el.getBoundingClientRect().width > 0 && getComputedStyle(el).visibility !== 'hidden'; }; return { marks: window.orbiflow.state().marksOn, pencil: shown('draw-btn'), main: window.orbiflow.state().main }; });
   ok(up && st.sig === '*642' && st.print === 'jets' && l0.ticked === 'jets' && ink > 1 && keys.pencil && st.main === 'pattern', 'the page with no address opens in the Jets: *642 with its features streaming at once, nothing pressed, "Jets" ticked in the list and the pencil in the picture\'s corner (his note of 16:31: "when I open the app, it opens in jets right away")', `(print ${st.print}, ${ink.toFixed(1)} % of the picture coloured after 240 steps, the marks shown: ${keys.marks})`);
-  ok(st.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1', 'its address names the Jets and default Time + Color assignment: an address with no print in it is a page in the chainmail, as every one written before this day is', `(${st.address})`);
+  ok(st.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1', 'its address names the Jets and default Time + Color assignment: an address with no print in it is a page in the chainmail, as every one written before this day is', `(${st.address})`);
 
   // -- the list: the Jets at its head, no Fluid
   {

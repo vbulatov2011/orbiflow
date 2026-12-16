@@ -20029,3 +20029,15 @@ Recording at 17:44:11, dfb064a, matching disc camera but no confirmation the scr
 - Principle 8. Enter fine detail at the ordinary desktop threshold and keep its existing 1280-sample limit. The extra work on a previously coarse view needs timing on real hardware.
 - Principle 10. With the same address in guarded Chromium the laptop center settled at 1.00 backing pixel per dye sample, down from 2.38. The ring at matching radii measured 1.43 above and below. The simulations were not frozen at the same moment. These numbers describe sampling and cannot promise a crisp edge in already mixed dye.
 - Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the reported center](https://yaroslavvb.github.io/orbiflow/#k=23x&p=01a&c=2.4_0_1_x0&print=jets&tc=c3.1.2_t4.0.3&v=0_1.6312854294_0.3283567691_1.783246655_f&dec=0).
+
+## Tue 15 Dec 2026 · n-1215-175355-1 · Hub #255 · The opening time shift
+
+> Also, make this view the default. [∗642 Jets](https://spacesheep.dev/@yaroslavvb/orbiflow#k=%2A642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1), I've added a time offset.
+
+Class. Open the page without a saved view, including Toy and theme-only addresses. Keep old links intact. The third generator now shifts the simulation by half a cycle as it swaps colors.
+
+- Principle 0. Checked bare laptop, iPad and Pixel 10 sizes, both themes in the batch, phone, desktop, Toy and the print menu.
+- Principle 4. The opening address and the active time and color setting match the supplied view. Ink is visible in guarded Chromium.
+- Principle 5. Preserve explicit surfaces, including the former color-only address. Switching surfaces clears this assignment.
+- Principle 7. Keep the opening print implicit so entering Cut still selects Pebbles where applicable.
+- Principle 11. No physical Pixel, iPad or Safari run. **Waiting for his look** on [a fresh opening](https://spacesheep.dev/@yaroslavvb/orbiflow).

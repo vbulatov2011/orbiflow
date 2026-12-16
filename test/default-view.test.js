@@ -1,4 +1,4 @@
-// Direct ask (Tue 15 Dec 2026): make #k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1 the default landing view.
+// Direct ask (Tue 15 Dec 2026): make #k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1 the default landing view.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -12,12 +12,12 @@ import { contextOf, pick } from '../tools/lib/devices.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PAGE_JS = path.join(REPO, 'src', 'page.js');
-const DEFAULT_ADDRESS = 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1';
+const DEFAULT_ADDRESS = 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1';
 
 test('src/page.js keeps HOME_PRINT as jets and sets HOME_HASH without print= so printExplicit stays false', () => {
   const src = fs.readFileSync(PAGE_JS, 'utf8');
   assert.match(src, /const HOME_PRINT = 'jets';/);
-  assert.match(src, /const HOME_HASH = 'k=\*642&p=k0-k1-k2&c=&tc=c2\.0\.0\.1';/);
+  assert.match(src, /const HOME_HASH = 'k=\*642&p=k0-k1-k2&c=&tc=c2\.0\.0\.1_t2\.0\.0\.1';/);
   const m = src.match(/const HOME_HASH = '([^']*)';/);
   assert.ok(m && !/(^|&)print=/.test(m[1]), 'HOME_HASH omits print= so default boot leaves printExplicit false');
 });
@@ -76,7 +76,7 @@ after(async () => {
   if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
 });
 
-test('bare landing opens *642 Jets with tc=c2.0.0.1 across laptop, ipad-chrome, and pixel-10', { skip: !chromeBin }, async () => {
+test('bare landing opens *642 Jets with tc=c2.0.0.1_t2.0.0.1 across laptop, ipad-chrome, and pixel-10', { skip: !chromeBin }, async () => {
   const cases = [
     ['laptop', 'dark'],
     ['ipad-chrome', 'dark'],
@@ -103,6 +103,7 @@ test('bare landing opens *642 Jets with tc=c2.0.0.1 across laptop, ipad-chrome, 
         }
         return {
           sig: s.sig,
+          tc: window.orbiflow.tc().text,
           print: s.print,
           address: s.address,
           dec: s.dec,
@@ -113,6 +114,7 @@ test('bare landing opens *642 Jets with tc=c2.0.0.1 across laptop, ipad-chrome, 
       assert.equal(snap.sig, '*642', `${devId} (${scheme}) lands on *642`);
       assert.equal(snap.print, 'jets', `${devId} (${scheme}) lands on jets`);
       assert.equal(snap.address, DEFAULT_ADDRESS, `${devId} (${scheme}) has canonical address`);
+      assert.equal(snap.tc, 'c2.0.0.1_t2.0.0.1', 'the half-period shift is active');
       assert.equal(snap.dec, false, `${devId} (${scheme}) has dec=false`);
       assert.equal(snap.overflow, false, `${devId} (${scheme}) fits viewport width`);
       assert.ok(snap.inkPct > 1, `${devId} (${scheme}) renders non-blank ink (${snap.inkPct.toFixed(1)}%)`);
@@ -158,12 +160,18 @@ test('default boot preserves printExplicit=false, clears tc on switch, and respe
     await page.waitForFunction(() => window.orbiflow.state().dec === true);
     assert.equal(await page.evaluate(() => window.orbiflow.state().print), 'pebbles', 'clicking #dec after bare boot switches to pebbles');
 
-    // 3. Explicit #k=*642 without tc= does not inject tc=c2.0.0.1.
+    // 3. Explicit #k=*642 without tc= does not inject tc=c2.0.0.1_t2.0.0.1.
     await openUrl(page, 'k=*642');
     const stExplicit = await page.evaluate(() => window.orbiflow.state());
     assert.equal(stExplicit.sig, '*642');
     assert.equal(stExplicit.print, 'jets');
-    assert.equal(stExplicit.address, 'k=*642&p=k0-k1-k2&c=&print=jets', 'explicit #k=*642 omits tc=c2.0.0.1');
+    assert.equal(stExplicit.address, 'k=*642&p=k0-k1-k2&c=&print=jets', 'explicit #k=*642 omits tc=c2.0.0.1_t2.0.0.1');
+
+    // The previous color-only opening is still a valid saved view.
+    const old = DEFAULT_ADDRESS.split('_t')[0];
+    await openUrl(page, old);
+    assert.equal(await page.evaluate(() => window.orbiflow.state().address), old);
+    assert.equal(await page.evaluate(() => window.orbiflow.tc().text), 'c2.0.0.1');
 
     assert.deepEqual(errors, []);
   } finally {

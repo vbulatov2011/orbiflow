@@ -11,7 +11,7 @@ section('a desktop + dragging: the pattern slides, the surface turns', async () 
   ok(st.sig === '*642' && st.kind === 'H' && st.cuts.length === 0 && st.pieces.length === 1, 'opens on *642, one piece, no cut');
   // his note, Sat 5 Dec 2026, 16:31: "Make the jets the default view, so when I open the app, it opens in jets right
   // away". An address with no print in it is still a page in the chainmail, so a fresh page's address names the Jets.
-  ok(st.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1', 'a fresh page has a short address: the surface, its cuts, the print it opens in, and its default Time + Color assignment, nothing else a fresh page shows anyway', `(${st.address})`);
+  ok(st.address === 'k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1', 'a fresh page has a short address: the surface, its cuts, the print it opens in, and its default Time + Color assignment, nothing else a fresh page shows anyway', `(${st.address})`);
   ok(st.print === 'jets' && (await checkedPrint(page)) === 'jets', 'the Jets are the print it opens with');
   await pick(page, '3333'); await rest(page);
   // his ask, Mon 30 Nov 2026: "also make the chainmail setting the default visualizer": what an address with no print

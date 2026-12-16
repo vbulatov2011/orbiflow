@@ -241,7 +241,7 @@ const defaultPrintOf = (model) => (isRosette(model) ? (rosetteFlows(model) ? 'je
 const noPrintOn = (model, kind) => isRosette(model) && kind !== 'scrolls' && !isDrawPrint(kind) &&
   !figured(kind) && (!(kind === 'fluid' || jetsLike(kind) || isClocksPrint(kind)) || !rosetteFlows(model));
 const HOME_PRINT = 'jets';
-const HOME_HASH = 'k=*642&p=k0-k1-k2&c=&tc=c2.0.0.1';
+const HOME_HASH = 'k=*642&p=k0-k1-k2&c=&tc=c2.0.0.1_t2.0.0.1';
 const FN_PRINT = 'pebbles';
 let printWant = HOME_PRINT;
 let printExplicit = false;
