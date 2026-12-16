@@ -12,7 +12,7 @@ import { createFluidGL } from '../src/fluid-gl.js';
 import { createSphereFluidGL, softSphereTentPlan, SPHERE_FLUID_MAX_TAPS } from '../src/fluid-sphere-gl.js';
 import { shutterMoments } from '../src/plan-fluid-sphere.js';
 import { deviceView } from '../src/device-profile.js';
-import { bandInnerSpan, invO21Mul, fillFlowTapMatsH } from '../src/fluid-gl-programs.js';
+import { bandInnerSpan, bandOuterPairs, invO21Mul, fillFlowTapMatsH } from '../src/fluid-gl-programs.js';
 import { FLOW_FLUID_H_FS } from '../src/fluid-shaders-display.js';
 import { FLOW_MAX_TAPS } from '../src/chain-gl-shaders.js';
 import { TAP_PITCH_PX } from '../src/chain-gl-geom.js';
@@ -297,6 +297,25 @@ test('band inner slides keep the same bilinear light across both edges and the c
   for (const other of [{ k: 0.01 }, { bi: -0.005 }]) assert.equal(bandInnerSpan({ ...X, ...other }, 0.2, 7, 32), 0);
 });
 
+test('band outer reads preserve every source texel weight in both directions', () => {
+  const reads = new Float32Array(8);
+  function contribute(row, x, weight) {
+    const i = Math.floor(x);
+    row[7 + i] += weight * (1 - (x - i));
+    row[8 + i] += weight * (x - i);
+  }
+  for (let n = 5; n <= 24; n++) for (const dx of [-7, -6.8, -3.33, -1, 0, 0.01, 1, 2.5, 5.2, 7]) {
+    const actual = new Float64Array(16), expected = new Float64Array(16);
+    const pairs = bandOuterPairs(reads, dx, n);
+    assert.ok(pairs >= 1 && pairs <= 4);
+    for (let i = 0; i < pairs; i++) contribute(actual, reads[2 * i], reads[2 * i + 1]);
+    for (let j = 0; j < n; j++) contribute(expected, dx * (j + 0.5) / n, 1 / n);
+    assert.ok(actual.every((x, i) => Math.abs(x - expected[i]) < 2e-7), n + ' across ' + dx);
+  }
+  assert.equal(bandOuterPairs(reads, -7.01, 8), 0);
+  assert.equal(bandOuterPairs(reads, 2, 4), 0);
+});
+
 test('band Play combines short horizontal reads only and uses soft weights on a fast last pass', () => {
   const band = FLOW_FLUID_H_FS.split('if (uChart == 4) {')[1].split('if (uChart == 1) {')[0];
   assert.match(band, /if \(uShaped > 0\.5\) weight \*= uTapW\[j\]/);
@@ -319,12 +338,17 @@ test('band Play combines short horizontal reads only and uses soft weights on a 
       const slow = draw(1);
       assert.ok(slow.ft.n1 > 2);
       assert.equal(slow.passes[0].uTaps, 2);
+      assert.equal(slow.passes[0].uBandPairs, 0);
+      const last = slow.passes.at(-1);
+      if (device === 'desktop') assert.ok(last.uBandPairs > 0 && last.uBandPairs < last.uTaps);
       const diagonal = draw(1, 0.3);
       assert.equal(diagonal.passes.at(-2).uTaps, diagonal.ft.n1);
+      assert.equal(diagonal.passes.at(-1).uBandPairs, 0);
       draw(50);
       const fast = draw(50);
       assert.equal(fast.passes.at(-2).uTaps, fast.ft.n1);
       assert.equal(fast.passes.at(-1).uShaped, 1);
+      assert.equal(fast.passes.at(-1).uBandPairs, 0);
     } finally { restore(); }
   }
 });

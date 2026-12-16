@@ -753,6 +753,35 @@ test('the fine Jets window stays on the moving surface as its opacity falls', ()
   }
 });
 
+test('band detail follows both directions and wall crossings between grid shifts', () => {
+  resetFlags();
+  for (const sig of ['iif', 'iii', '3333']) {
+    const env = createMockWebGL2(), gl = env.gl;
+    const fmt = { internal: gl.RGBA16F, format: gl.RGBA, type: gl.HALF_FLOAT, filter: gl.LINEAR };
+    const tex = { attach: u => u };
+    const hz = createFluidHypZoomGL(gl, { velFmt: fmt, dyeFmt: fmt, scalarFmt: fmt });
+    const domain = buildFluidDomain(makeModel(parseSignature(sig)));
+    const opts = { isBand: true, wantHalfR: 0.89, zoom: 1, parentPpt: 4, parentVelTex: tex, parentDyeTex: tex };
+    const draws = () => env.events.drawsByTag.get('HYP_ZOOM_SHIFT_INIT_FS');
+    assert.ok(hz.syncWindow(domain, opts));
+    let anchor = 0, shifts = 0;
+    for (let i = 1; i <= 120; i++) {
+      const travel = 0.004415 * Math.min(i, 120 - i);
+      const M = i >= 31 && i < 90 ? mul(domain.walls[0].g, tx(travel)) : tx(travel);
+      const before = draws();
+      assert.ok(hz.syncWindow(domain, { ...opts, M }));
+      if (draws() > before) { anchor = travel; shifts++; }
+      const expected = tx(travel - anchor);
+      assert.ok(hz.childInvC().every((x, j) => Math.abs(x - expected[j]) < 1e-8), sig + ' frame ' + i);
+    }
+    assert.ok(shifts > 0 && shifts < 60, sig);
+    const before = draws();
+    hz.syncWindow(domain, { ...opts, M: tx(0.3) });
+    assert.ok(draws() > before, sig + ' large move');
+    hz.dispose();
+  }
+});
+
 test('a portrait fullscreen half-plane can shed the square pane and follow Play without filtering each step', () => {
   resetFlags();
   const env = createMockWebGL2(), gl = env.gl;

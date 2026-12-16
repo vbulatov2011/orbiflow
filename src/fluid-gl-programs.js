@@ -121,6 +121,30 @@ export function bandInnerSpan(X, span, taps, texelsPerUnit) {
   return taps % 2 ? span * (1 - 1 / (taps * taps)) : span;
 }
 
+// A horizontal pass starting on texel centres is a weighted sum of
+// neighbouring texels. Accumulate the linear contribution of each tap,
+// then read each adjacent pair once at its weighted mean. The screen
+// edges still need the original taps to clip the exposure.
+export function bandOuterPairs(out, travel, taps) {
+  const width = Math.abs(travel);
+  if (taps <= 4 || !(width <= 7)) return 0;
+  out.fill(0);
+  for (let j = 0; j < taps; j++) {
+    const x = (j + 0.5) * width / taps, i = Math.floor(x);
+    out[i] += 1 - (x - i);
+    out[i + 1] += x - i;
+  }
+  let count = 0;
+  for (let i = 0; i < 8; i += 2) {
+    const weight = out[i] + out[i + 1];
+    if (!weight) break;
+    out[i] = Math.sign(travel) * (i + out[i + 1] / weight);
+    out[i + 1] = weight / taps;
+    count++;
+  }
+  return count;
+}
+
 export function fillFlowTapMatsH(outBuf, X, tau0, tau1, taps, isUhp, cosA, sinA) {
   const dt = (tau1 - tau0) / taps;
   const k = X.k || 0, br = X.br || 0, bi = X.bi || 0;

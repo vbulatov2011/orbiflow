@@ -936,14 +936,16 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
   const cuspDeferUnderHyp = hasActiveCusps && hypChildActiveNow && !anyCuspZoomedNow && cuspState.warmupFrames > 2 && !(stepOpts && Number.isFinite(stepOpts.pressureIters));
   if (cuspPacing && cuspDeferUnderHyp && !forceStep) {
     const nC = Math.min(4, cuspCount);
-    const stepDyeTick = cuspVisibleNow && (cuspState.tick & 1) === 0;
-    const stepVelTick = stepDyeTick && (cuspState.tick & 3) === 0;
+    // Keep each cusp's two dye updates and one velocity solve per four
+    // steps, but put the expensive pressure solves on different frames.
     for (let ci = 0; ci < nC; ci++) {
       const pc = cuspPacing[ci];
       if (!pc) continue;
-      if (!stepDyeTick) { pc.stepVel = false; pc.stepDye = false; }
-      else if (!stepVelTick) { pc.stepVel = false; pc.stepDye = true; pc.dtDye = Math.min(1 / 20, effDt2D * 2); }
-      else { pc.stepVel = true; pc.stepDye = true; pc.dtVel = Math.min(1 / 20, effDt2D * 4); pc.dtDye = Math.min(1 / 20, effDt2D * 2); pc.velScale = 4; }
+      const phase = (cuspState.tick - ci) & 3;
+      pc.stepDye = cuspVisibleNow && (phase & 1) === 0;
+      pc.stepVel = cuspVisibleNow && phase === 0;
+      if (pc.stepDye) pc.dtDye = Math.min(1 / 20, effDt2D * 2);
+      if (pc.stepVel) { pc.dtVel = Math.min(1 / 20, effDt2D * 4); pc.velScale = 4; }
     }
   }
   if (hasActiveCusps) {
@@ -1168,7 +1170,7 @@ function stepTwoDFrame(ctx, dt, stepOpts, state) {
       if (lvH && !lvH.synced) {
         syncPendingChild(hypZoomGL, lvH, currentDomain, {
           M: lvH.M, C: lvH.C, Cinv: lvH.Cinv, wantHalfR: lvH.wantHalfR, zoom: lvH.zoom, parentPpt: lvH.parentPhysPpt,
-          enterPpt: lvH.enterPpt, exitPpt: lvH.exitPpt, isUhp: !!lvH.isUhp,
+          enterPpt: lvH.enterPpt, exitPpt: lvH.exitPpt, isUhp: !!lvH.isUhp, isBand: !!lvH.isBand,
           parentVelTex: velFbo.read, parentDyeTex: dyeFbo.read, parentDyeRes: DYE_RES, simTime: ctx.simTime, dt: effDt2D,
           forceFadeOut: !!lvH.forceFadeOut, dyeOnly,
         }, pendingTransitions);

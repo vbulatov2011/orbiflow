@@ -28,6 +28,7 @@ import {
   toColMajor3,
   invO21Mul,
   bandInnerSpan,
+  bandOuterPairs,
   fillFlowTapMatsH,
   hypFlowTravelPx,
 } from './fluid-gl-programs.js';
@@ -1988,8 +1989,8 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     const zH = isFade ? 1.0 : zoom, pPptH = isFade ? 0 : parentPhysPptH;
     hypChildOn = applyChildStep(
       ctx, 'lastViewH', existingHypZoom, hStep, currentDomain,
-      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH },
-      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPhysPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, isBand: G.chartId === BAND_ID },
+      { M, C: hypPlan.C, Cinv: hypPlan.Cinv, wantHalfR, zoom: zH, parentPpt: pPptH, enterPpt: syncEnterPptH, exitPpt: syncExitPptH, isUhp: isUhpH, isBand: G.chartId === BAND_ID, parentVelTex: ctx.velFbo.read, parentDyeTex: ctx.dyeFbo.read, parentDyeRes: DYE_RES, simTime, dt: ctx.lastStepDt, ...(isFade ? null : { dyeOnly: ctx.dyeOnly }) },
       shut, activePlayOrPaintH, activeMovingTouch,
     );
   }
@@ -2204,6 +2205,7 @@ const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false };
 const hypFlowLowBlurS = { tapCap: 0, tierR: 0, gpuHot: false, G: null, wPx: 0, hPx: 0, displayFilterKnob: undefined, stepRateKnob: undefined };
 const flowPassesS = { fastTouchShut: false, tabletUhpFlow: false, lowBlur: false, tentTravel: 0, FLOW_MAX_TAPS, shortPasses: false };
 const flowPassesOut = { n0: 1, n1: 0, n2: 0, passes: 2 };
+const bandReads = new Float32Array(8);
 function renderHyperbolicShutterComposite(
   ctx, frame, M, wallCount, meshMode, meshR, meshYMax, drawVerts,
   mainOutFbo, hasCusps, showCusps, hypChildOn, useMip = false
@@ -2327,6 +2329,15 @@ function renderHyperbolicShutterComposite(
       gl.uniform1f(fu.uApplyRim, rim);
       gl.uniform1i(fu.uTaps, tapsCount);
       fillFlowTapMatsH(flowTapsBuf, flowX, tau0, tau1, tapsCount, isUhpF, G.cosA, G.sinA);
+      if (G.chartId === BAND_ID) {
+        // Combining samples requires bilinear filtering in linear light,
+        // equal weights and matching source and destination texel centres.
+        const pairs = rim && !softNow && srcLin && w === shutW && h === shutH &&
+          Math.abs(flowX.bi) + Math.abs(flowX.k) <= 1e-12
+          ? bandOuterPairs(bandReads, 2 * flowX.br * G.sinA * tau1 * G.S * w / W, tapsCount) : 0;
+        gl.uniform1i(fu.uBandPairs, pairs);
+        if (pairs) gl.uniform2fv(fu.uBandReads, bandReads);
+      }
       if (radial) {
         // Same midpoints as the camera matrices. Centre the inner passes
         // on zero so their scales multiply to the full exposure's scale.

@@ -752,7 +752,7 @@ export function createFluidHypZoomGL(
       M = I3, C = I3, Cinv = null, wantHalfR = 0.5, zoom = 1, parentPpt = 0,
       parentVelTex, parentDyeTex, parentDyeRes = 512, simTime = 0, dt = 1 / 60, forceFadeOut = false,
       dyeOnly = false, enterPpt = ENTER_PPT, exitPpt = EXIT_PPT, minDwellS = MIN_DWELL_S, exitCooldownS = 0,
-      isUhp = false,
+      isUhp = false, isBand = false,
     } = {}) {
       if (!flag('fluid.hypZoom') || !domain || domain.kind !== 'H' || !rt.pollReady()) {
         st.active = false; st.blendAlpha = 0; st.targetBlend = 0; st.detailTimer = 0;
@@ -828,12 +828,12 @@ export function createFluidHypZoomGL(
       const preserveFamily = (sameDomain || sameFamily) && !dyeResChanged;
       const coldInit = !preserveFamily || !(curHalfR > 0);
       const octaveChanged = preserveFamily && Math.abs(nextHalfR - curHalfR) > 1e-6;
-      // A full-screen half-plane magnifies any interpolation error at the
-      // top. Let the lookup track small movements exactly, without copying
-      // and filtering the dye again each frame. Recenter before the drift
-      // reaches one tenth of the soft border (0.085 of the texture).
+      // In the half-plane and band, let the lookup follow small camera
+      // steps without filtering the whole dye grid on each step. The
+      // shift is measured from the retained grid, including wall changes.
+      // Recenter within a tenth of the soft border (0.085 of the texture).
       const shiftEps = Math.max(1e-4, 0.5 * curHalfR / Math.max(64, DYE_RES));
-      const keepGrid = isUhp && sameDomain && !coldInit && !octaveChanged
+      const keepGrid = (isUhp || isBand) && sameDomain && !coldInit && !octaveChanged
         && maxDiscTravel(shiftM) < 0.016 * curHalfR;
       const needReproject = !keepGrid && (coldInit || octaveChanged || maxAbsDiff3(shiftM, I3) > shiftEps);
       if (needReproject || !sameDomain) anchorDirty = true;

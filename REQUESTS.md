@@ -21607,3 +21607,23 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 10 & 11. Unit suite: **182/183 pass, 0 fail, 1 expected WebKit skip**. Post-final-edit Chromium ratchets (`--jobs 2`): `n-1213-113603` **5/5 pass**, `Kagome` **26/28 pass** (`2` known baseline), `projective` **8/9 pass** (`1` known baseline), `the first turn is warm` **3/4 pass** (`1` known baseline), `multi-cut` **5/5 pass**, `zoomed by hundredths` **9/9 pass**. Headless GPU probe on `∗732` disc zoom (`1705×1082@2`, prior to removing `discScissorBox` in `chain-gl.js`): `clocks` `gpuMean=8.51 ms`, `gpuMax=11.4 ms`, `walks=8`; `chain` `fr0=15.0 ms` (was `64.6 ms`), `gpuMean=11.3 ms`. Physical M5 MacBook Pro, real Safari/WebKit, full `npm run gate`, and post-publish collector `agent.md` comparison not run.
 
 **Waiting for his look** · M5 MacBook: [442 Clocks Riemann](https://yaroslavvb.github.io/orbiflow/#k=442&chart=riemann&print=clocks&marks=0), [∗732 Clocks disc](https://yaroslavvb.github.io/orbiflow/#k=*732&chart=disc&print=clocks&marks=0), and [∗732 Chain disc](https://yaroslavvb.github.io/orbiflow/#k=*732&chart=disc&print=chain&marks=0) (mirrored on `https://spacesheep.dev/@yaroslavvb/orbiflow`).
+
+## Wed 16 Dec 2026 · Jets and Fluid on the band during Play (Hub #267)
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Observed.** In 24 M5 ∞∞f Jets band Play episodes on 09faf03 the page attributed all 398 skips in 7,474 frames to GPU work. One pop, zero ghost flags. That is 53.25 skips and 0.13 pops per thousand. Episode 26664 had 36 skips in 329 frames. Both cusps did the expensive work on the same frame, and the detail window resampled a 1536-square dye field every frame.
+
+**Scope.** Distribute the existing deferred cusp solves across four frames. Let the band use the half-plane's grid retention rule while updating the camera transform each frame. In the final exposure pass, combine adjacent texel weights only on short horizontal slides with matching pixels and linear filtering. Keep the original integration at either edge, on turns and for weighted exposures.
+
+- Principle 0. Swept one to four cusps and both band directions across walls on ∞∞f, ∞∞∞ and 3333. The browser checked every band print, chart changes and Play.
+- Principle 3. Checked the weights of every source texel for 5 to 24 moments in both directions. The recorded slide went from eight outer reads to three in the interior. The largest channel difference on a full frame with only this grouping toggled was 1/255. No shutter interval or ghost threshold changed.
+- Principle 4. The 24∞ check sampled 173 CSS px right of the camera on a wide screen. Its three image assertions failed on clean 5b74d1b0 too. Measuring at the fitted disc centre passed on both revisions with unchanged thresholds.
+- Principle 7. Checked the lookup at every step through two wall crossings and a reversal. Inspected before and after at the recorded size and the new band at Pixel 10 size.
+- Principle 8. On 144 steady M5 Chromium frames, peak draws fell from 62 to 50, with 1,080 cusp draws in both runs. Dye grid shifts fell from 144 to 29. Across eight paired measurements the outer pass median fell from 0.69 to 0.235 ms.
+- Principle 10. Alternating 160-frame replays at 3322 × 2372 against 5b74d1b0 gave synchronized frame p95 of 6.7 and 6.3 ms before, 5.7 and 5.9 ms after. Neither version exceeded 16.67 ms in this replay or flagged ghosts or pops. The original load was not reproduced. No matched live result yet.
+- Principle 11. Mini passed 243 focused unit tests and all affected browser checks after the centre correction. Inspected 80 Chromium layout stills across five sizes and both themes. Some simulations were dim at capture, so also checked the moving band after 216 stepped frames on M5. No full suite, physical phone, iPad or Safari run.
+
+**Waiting for his look** · M5 [∞∞f Jets band Play](https://yaroslavvb.github.io/orbiflow/#k=iif&p=01a&c=2.4_0_1_m0&chart=band&print=jets&v=0_-2.026785443_2.1944809341_2.2045969891&dir=0&play=1).

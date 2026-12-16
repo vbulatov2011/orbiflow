@@ -1034,6 +1034,8 @@ uniform float uDstLinear;
 uniform int uChart;      // 0: Disc, 1: UHP, 2: Klein, 4: Band
 uniform vec4 uRect;      // (cx, H - cy, Rpx, log radius change) in Y-up CSS px
 uniform vec2 uRadiusStep; // First projected scale and factor per tap in this pass
+uniform int uBandPairs;
+uniform vec2 uBandReads[4]; // signed texel offset, fraction of the exposure
 uniform vec4 uUhp;       // (H - y0, S, cosA, sinA) in Y-up CSS px
 uniform vec2 uCssSize;   // (W, H) in CSS px
 uniform vec2 uDstInv;    // (1/dstW, 1/dstH)
@@ -1089,6 +1091,15 @@ void main() {
     if (abs(z.y) >= 1.5706) {
       vec4 res = encodeOut(sampleLin(uv0Src));
       o = uApplyRim > 0.5 ? res * rimCov : res;
+      return;
+    }
+    if (uBandPairs > 0 && min(uv0.x, 1.0 - uv0.x) > 8.0 * uDstInv.x) {
+      for (int j = 0; j < 4; j++) {
+        if (j >= uBandPairs) break;
+        vec2 tap = uBandReads[j];
+        acc += tap.y * sampleLin(uv0Src + vec2(tap.x / srcSz.x, 0.0));
+      }
+      o = encodeOut(acc) * rimCov;
       return;
     }
     vec2 w0 = exp(z.x) * vec2(-sin(z.y), cos(z.y));
