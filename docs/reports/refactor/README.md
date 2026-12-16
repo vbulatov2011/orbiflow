@@ -48,7 +48,7 @@ runner is to get a registry of sections with permanent ids. Kept for after the r
 
 - **The census**: `node tools/by-case.mjs` counts the places in `src/` that ask which print, chart or device it is.
   The engines held 706 on the first morning; `test/by-case.test.js` refuses a file that holds more than
-  `test/by-case-baseline.json` allows (319 since all seven lever lanes landed; 546 after the first four; 659 after the pattern's plan), and the plan's own files are judged
+  `test/by-case-baseline.json` allows (289 after centralizing the half-plane check; 546 after the first four; 659 after the pattern's plan), and the plan's own files are judged
   against no one. `--why <file>` lists a file's places; `--tighten` lowers the baseline after a move. A place that
   only moved between two engine files is told from a new one (git is asked which lines left), and `--deal` deals the
   baseline again after such a move: no kind's sum may rise. Only the integrator tightens or deals; a lane never
@@ -155,7 +155,7 @@ touched; no set of cases is cut without his word; golden frames are not a lastin
 
 As of Tuesday afternoon, 15 December 2026, steps 1–6, 8, 9 and 14 are on main. Step 14 includes the fourth round
 of collector checks. Step 7 includes all seven device plans, the shared device views and the removal of four redundant
-fields. The count of device, chart and print decisions outside the plans has fallen to 302.
+fields. The count of device, chart and print decisions outside the plans has fallen to 289.
 
 Step 10 now separates GPU measurements from the logger. Step 11 has four groups of readers using shared page state.
 Step 12 includes the four rendering paths, the Clocks painter and the registry through P2 step 3. Step 13 includes the
@@ -171,6 +171,10 @@ compare both implementations after every sample and reset, including changes of 
 In the twenty-first batch, the four state changes matched all 2,045 sampled frames over 30 recordings
 in five simulated Chromium device classes on the mini. The 54 state checks passed and the 34 argument lists
 still have their previous keys. The separate browser timing and Unfold changes fall outside that comparison.
+
+Play, scene padding and the painter now use the same test for the upper half-plane. The change
+matched all 1,020 sampled frames in 15 recordings across five simulated Chromium device classes.
+The comparison isolated the chart change and excluded the separate print menu update.
 
 The next telemetry tasks are the frame readers and the remaining episode fields. The next painter tasks are recording
 why a renderer declined a frame, using the registry in the test fixture and coordinating the Clocks and Draw callbacks.

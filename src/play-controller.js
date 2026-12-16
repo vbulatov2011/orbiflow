@@ -1,6 +1,7 @@
 // play-controller.js — Continuous geodesic/axial Play animation (`goOn`, `goLine`, `stepPlay`,
 // `relap`, `handOnPlay`, `carryPlay`, `playAt`) extracted cleanly from `page.js`.
 
+import { isHalfPlane } from './plan-pattern.js';
 import { PEIRCE_PERIOD } from './sphere-chart.js';
 import { RING_KAPPA } from './euclid-chart.js';
 import { leadUpright, lapOf, PLAY_RISE_MS, slideTime, approachTime, approachFraction } from './play.js';
@@ -394,7 +395,7 @@ function playAngleDeltaDeg(a, b) {
 
 export function playCacheKey(m, chartKind, uhpAngle = 0) {
   if (!m || m.kind === 'B') return '';
-  const a = m.kind === 'H' && chartKind === 'uhp' ? round9(uhpAngle) : 0;
+  const a = m.kind === 'H' && isHalfPlane(chartKind) ? round9(uhpAngle) : 0;
   return `${encode(m)}|${chartKind}|${a}|${playViewSig(m)}`;
 }
 
@@ -434,7 +435,7 @@ export function createPlayController(deps) {
     const ck = typeof deps.getChartKind === 'function' ? deps.getChartKind() : '';
     const sc = typeof deps.getSphereChart === 'function' ? deps.getSphereChart() : '';
     const ec = typeof deps.activeEuclidChart === 'function' ? deps.activeEuclidChart() : '';
-    const ua = m.kind === 'H' && ck === 'uhp' && typeof deps.getUhpAngle === 'function' ? round9(deps.getUhpAngle()) : 0;
+    const ua = m.kind === 'H' && isHalfPlane(ck) && typeof deps.getUhpAngle === 'function' ? round9(deps.getUhpAngle()) : 0;
     return `${m.kind}|${encode(m)}|${ck}|${sc}|${ec}|${ua}`;
   };
   const riemannViewOf = () => {
@@ -535,7 +536,7 @@ export function createPlayController(deps) {
     const fluidy = deps.isFluidy();
     const isRosette = deps.isRosette(m);
     return Math.abs(path.rate) * PLAY.V * (inRing() ? RING_KAPPA * PLAY.RING : 1) * (
-      m && m.kind === 'H' && chartKind === 'uhp'
+      m && m.kind === 'H' && isHalfPlane(chartKind)
         ? PLAY.UHP
         : (m && m.kind === 'S' && sphereChart === 'peirce')
           ? (fluidy ? 1.6 : 0.9)
@@ -555,8 +556,8 @@ export function createPlayController(deps) {
     const staticEntry = PLAY_CACHE[encode(m)];
     if (staticEntry && staticEntry.v === vSig) {
       if (m.kind === 'H') {
-        const sub = chartKey === 'uhp' ? staticEntry.uhp : staticEntry.disc;
-        if (sub && (chartKey !== 'uhp' || Math.abs((sub.ang || 0) - uhpAngle) < 1e-6)) {
+        const sub = isHalfPlane(chartKey) ? staticEntry.uhp : staticEntry.disc;
+        if (sub && (!isHalfPlane(chartKey) || Math.abs((sub.ang || 0) - uhpAngle) < 1e-6)) {
           return cloneCachedPlayLine(sub);
         }
       } else if (m.kind === 'E' && staticEntry.plane) {
@@ -583,7 +584,7 @@ export function createPlayController(deps) {
   const pathCtx = (withDirs = true) => {
     const m = deps.page.view.m;
     if (!m || m.kind === 'B') return { kind: 'B' };
-    const ctx = { kind: m.kind, uhp: m.kind === 'H' && deps.page.view.chartKind === 'uhp', rosette: !!deps.isRosette(m), frieze: m.kind === 'E' && !!deps.isFrieze(m) };
+    const ctx = { kind: m.kind, uhp: m.kind === 'H' && isHalfPlane(deps.page.view.chartKind), rosette: !!deps.isRosette(m), frieze: m.kind === 'E' && !!deps.isFrieze(m) };
     if (withDirs && pathCan(ctx).dir) ctx.dirs = pathDirs();
     return ctx;
   };
@@ -722,7 +723,7 @@ export function createPlayController(deps) {
       const a = top ? top.p : [0, 1, 0], sg = a[1] > 0 ? -1 : 1;
       return cacheRet({ axis: [sg * a[0], sg * a[1], sg * a[2]], len: (2 * Math.PI) / (top ? top.n : 1) });
     }
-    if (m.kind === 'H' && chartKind === 'uhp') {
+    if (m.kind === 'H' && isHalfPlane(chartKind)) {
       // High in the pointed end even the closest closed line can be several units
       // sideways. Come back down the cusp first, then look for the upright circuit.
       if (cusped(m.st) && cuspDepth(m) > CUSP_DEPTH_MAX) {
@@ -755,7 +756,7 @@ export function createPlayController(deps) {
       return cacheRet({ t: [(s * l.t[0]) / h, (s * l.t[1]) / h], len: W.classes[k0].len });
     }
     const tiles = scene(m, 3.6, { cache: false }).tiles || [];
-    if (chartKind === 'uhp') {
+    if (isHalfPlane(chartKind)) {
       const pick = uprightLine(m, W, tiles, [Math.sin(uhpAngle), Math.cos(uhpAngle), 0], widerWeave);
       if (pick) return cacheRet({ F: pick.F, Fi: inv(pick.F), len: pick.len });
       return uhpHighCuspLine(m, uhpAngle, false);
@@ -1033,7 +1034,7 @@ export function createPlayController(deps) {
       if (!play.resync) { play.why = 'hand'; play.farWas = play.F && !play.lead ? lineAt(play.F, play.Fi).d : 0; }
       // The old target has moved. Drift out of its approach into the chart's own
       // upright slide while the hand is down. Release will choose from the new pose.
-      if (play.lead && deps.page.view.chartKind === 'uhp') {
+      if (play.lead && isHalfPlane(deps.page.view.chartKind)) {
         play.coast = coasting(play);
         play.rise = 0;
         play.F = play.lead.F1; play.Fi = inv(play.F);
@@ -1099,7 +1100,7 @@ export function createPlayController(deps) {
   function applyUhpLeadToPlay(q, lineF, len, chartKind, uhpAngle, moving = false) {
     const up = [Math.sin(uhpAngle), Math.cos(uhpAngle), 0];
     const m = deps.page.view.m;
-    let lead = chartKind === 'uhp' && len > 0 ? leadUpright(lineF, up) : null;
+    let lead = isHalfPlane(chartKind) && len > 0 ? leadUpright(lineF, up) : null;
     q.coast = null;
     q.descent = false;
     if (lead && lead.ms > 0) {
@@ -1121,7 +1122,7 @@ export function createPlayController(deps) {
       q.lap = null;
     } else {
       if (lead) { q.F = lead.F1; q.Fi = inv(lead.F1); }
-      if (!len && chartKind === 'uhp' && cusped(m.st) && cuspDepth(m) > UPRIGHT.DEEP) {
+      if (!len && isHalfPlane(chartKind) && cusped(m.st) && cuspDepth(m) > UPRIGHT.DEEP) {
         q.descent = true;
         if (moving) { q.coast = coasting(q); q.rise = 0; }
       }
@@ -1405,7 +1406,7 @@ export function createPlayController(deps) {
     if (own && q?.kind === 'go') q.lastS = S;
     if (own || !q || q.kind !== 'go' || !q.F || q.lead || !(q.len > 0) || q.why !== 'hand' || q.slipped || q.steered || !S) return;
     const m = deps.page.view.m;
-    if (!m || m.kind !== 'H' || deps.page.view.chartKind === 'uhp') return;
+    if (!m || m.kind !== 'H' || isHalfPlane(deps.page.view.chartKind)) return;
     // (named from the foot of the middle at each step: a long slide along the line, two fingers going on and on,
     // would otherwise take the frame's own point far off, where a step along the line loses its digits)
     const r = refoot(mul(S, q.F));
@@ -1481,7 +1482,7 @@ export function createPlayController(deps) {
     if (!h.q) { goOn(true, h.until, h.speed); return; }
     play = h.q;
     play.rise = 0; play.coast = null; play.lastS = null;                      // (it stood still: it takes up its pace as any start does)
-    watchMotion(play, 'start', deps.page.view.chartKind === 'uhp' ? deps.page.view.uhpAngle : 0);
+    watchMotion(play, 'start', isHalfPlane(deps.page.view.chartKind) ? deps.page.view.uhpAngle : 0);
     syncGo();
     deps.request();
   }
@@ -1576,7 +1577,7 @@ export function createPlayController(deps) {
     if (!line) line = lineNow() || (m.kind === 'H' ? { F: I3.slice(), Fi: I3.slice(), len: 0 } : riemannizeLine({ t: [-1, 0], len: 0 }, m));
     const chartKind = deps.page.view.chartKind;
     const uhpAngle = deps.page.view.uhpAngle;
-    if (m.kind === 'H' && chartKind !== 'uhp' && cusped(m.st) && line.F) {
+    if (m.kind === 'H' && !isHalfPlane(chartKind) && cusped(m.st) && line.F) {
       const dNow = cuspDepth(m);
       if (dNow > PLAY.CUSP_AVOID_DEPTH - 0.45) {
         const dLine = lineAt(line.F, line.Fi || inv(line.F)).d;
@@ -1614,7 +1615,7 @@ export function createPlayController(deps) {
       riemannWas: m.kind === 'E' && line.axis ? (riemannViewOf()?.slice() || null) : null,
     };
     if (m.kind === 'H') applyUhpLeadToPlay(play, line.F, line.len, chartKind, uhpAngle);
-    watchMotion(play, 'start', chartKind === 'uhp' ? uhpAngle : 0);
+    watchMotion(play, 'start', isHalfPlane(chartKind) ? uhpAngle : 0);
     const dirDeg = computePlayDirDeg(play, m.kind);
     play.dirDeg = dirDeg;
     const nextViewKey = playViewKey(m);
@@ -1706,7 +1707,7 @@ export function createPlayController(deps) {
     const curAt = encode(m);
     const disc = deps.getDisc();
     const chartKind = deps.page.view.chartKind;
-    const isUhp = chartKind === 'uhp';
+    const isUhp = isHalfPlane(chartKind);
     const uhpAngle = deps.page.view.uhpAngle;
     const dt = Number.isFinite(dtMs) && dtMs > 0 ? Math.min(dtMs, 100) : 1000 / 60;
     const STEER_TAU = 65;

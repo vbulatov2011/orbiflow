@@ -1,5 +1,6 @@
 // page-scene.js — Weave, Kagome, collar, and scene building helpers extracted from page.js.
 
+import { isHalfPlane } from './plan-pattern.js';
 import { encode, cutsOf, COLORS } from './model.js';
 import { collars, rims, scene, ribOf } from './pattern.js';
 import { printOf, voronoiOutlineOf } from './prints.js';
@@ -181,7 +182,7 @@ export function createSceneHelper(deps) {
     // right at the rim and outer Voronoi collars never pop in or out under Twist/Length sliders.
     // Use static capability (hasChainGL) + print kind rather than transient isActive() so sceneRadius
     // never toggles ±0.35 between rest and motion on 2D-rest prints (Kagome/Weave/Pebbles/Commas).
-    const glPad = print.kind === 'chain' && disc.hasChainGL() && deps.page.view.chartKind !== 'uhp' ? 0.35 : 0;
+    const glPad = print.kind === 'chain' && disc.hasChainGL() && !isHalfPlane(deps.page.view.chartKind) ? 0.35 : 0;
     // (a band, or a figure, comes into a corner of the picture from a copy whose middle is further out by its reach; and
     // the copies fade over the scene's last 0.65, chain-gl-layers.js, setFadeZUniform. While the corners lie outside the
     // disc all that happens at its rim. Zoomed in until they lie inside, it happened in the picture: on 3333 at zoom 2.5,
@@ -357,7 +358,7 @@ export function createSceneHelper(deps) {
       dirCull = { ux: lodGov.ux, uy: lodGov.uy, rFront, rBack, zFront: Math.cosh(rFront), zBack: Math.cosh(rBack), stats: deps.getProtoStats() };
     }
     let uhpCull = null;
-    if (m.kind === 'H' && !preRaw && !paneOn && chartKind === 'uhp' && !inLodStill) {
+    if (m.kind === 'H' && !preRaw && !paneOn && isHalfPlane(chartKind) && !inLodStill) {
       const box = disc.rect();
       if (box && box.width > 0 && box.height > 0) {
         const G = chartGeom('uhp', box.width, box.height, uhpAngle, patZoom);

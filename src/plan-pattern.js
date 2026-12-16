@@ -44,6 +44,10 @@
 
 const done = Object.freeze;
 
+// The painter, scene padding and Play must agree on which chart uses the
+// upper half-plane's orientation and framing.
+export const isHalfPlane = chart => chart === 'uhp';
+
 /** draw2's way: each question is asked of the page when the steps come to it, each time they do, and never otherwise. */
 export function ask(steps, page) {
   let step = steps.next();
@@ -177,7 +181,7 @@ export function* planPhase(h) {
 planPhase.asks = done(['moving', 'holding', 'play']);
 
 function* manyFigures(v) {
-  const area = v.figured && v.chart !== 'uhp' ? (yield 'cellArea') : 0;
+  const area = v.figured && !isHalfPlane(v.chart) ? (yield 'cellArea') : 0;
   return area > 0 && area < 1;
 }
 
@@ -225,8 +229,8 @@ export function* planPainter(v, phase) {
   // picture, domain-gl.js, bakeField and bakeLines. A funnel's tint and the line at its edge are in no such field: they
   // swelled as a hand came down. Where a surface has one, the painter of the still picture draws the moving one too, in
   // every print: there are few copies to draw.)
-  const onePainter = v.kind === 'H' && v.chart === 'uhp' && !symPainted && !!v.st && ((v.st.F || 0) > 0 || (v.st.halfFunnels || 0) > 0);
-  const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((v.kind === 'H' && v.chart !== 'uhp') || (v.kind === 'E' && v.euclidChart === 'plane'));
+  const onePainter = v.kind === 'H' && isHalfPlane(v.chart) && !symPainted && !!v.st && ((v.st.F || 0) > 0 || (v.st.halfFunnels || 0) > 0);
+  const zoomStretchedDom = !isDomainGLCrisp && !symPainted && ((v.kind === 'H' && !isHalfPlane(v.chart)) || (v.kind === 'E' && v.euclidChart === 'plane'));
   // ONE PAINTER FOR THE PICTURE AT REST AND IN MOTION: the two do not draw one thickness (a band is held to 11 px on
   // the screen by the one, and in the cell's own picture by the other), so wherever one took over from the other the
   // bands, the marks and the outlines changed. Until Sat 12 Dec 2026 the folding one drew every motion and the other
@@ -252,7 +256,7 @@ export function* planPainter(v, phase) {
   // that one takes four times as long for a frame of a drag there.
   const steadyVoronoi = v.print === 'chain' && (v.kind === 'H' || v.chart === 'plane');
   const useDomainGLNow = domainGLSupported && !strandsOnly && !onePainter && (symPainted || (steadyVoronoi
-    ? isDomainGLCrisp || (v.chart === 'uhp' && (!v.marks || !rest || movingOverlay))
+    ? isDomainGLCrisp || (isHalfPlane(v.chart) && (!v.marks || !rest || movingOverlay))
     : (!rest && !zoomStretchedDom)
     || (movingOverlay && !zoomStretchedDom)
     || (allowFiguredRest && isDomainGLCrisp)
@@ -370,7 +374,7 @@ export function* planScene(v, phase, painter, lines, c) {
   // (the half-plane's marks are never in the folding painter's picture: they are drawn over it, from a scene of the
   // marks alone. Until Sat 12 Dec 2026 it moved without one, and the marks went as a hand came down and came back when
   // it let go.)
-  const marksOverUhp = v.marks && v.kind === 'H' && v.chart === 'uhp';
+  const marksOverUhp = v.marks && v.kind === 'H' && isHalfPlane(v.chart);
   const needSceneForMore = !!(v.decomposing || c.cones > 0 || c.cuts > 0 || v.active !== null || (v.selected === 2 && v.preview) || (yield 'fading') || ringsAtRest || ticksAtRest);
   const needOverlayScene = marksOverUhp || needSceneForMore;
   const marksAlone = useDomainGLNow && marksOverUhp && !needSceneForMore && !v.preRaw && !rest;

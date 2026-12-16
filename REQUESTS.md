@@ -19711,3 +19711,17 @@ Two browser checks now follow the more recent instructions about Cut (n-1214-100
 whole run. No change to Play speed or to the drawing of the saved prints.
 
 **Waiting for his look** on the Pixel 10 at [the reported half-plane](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=drops&marks=0&v=0_-2.6058058085_0.1699720726_-3.0406970476).
+
+### Tue 15 Dec 2026 · Follow-up to “continue fixing telemetry and refactoring code to make it easier to maintain”
+
+The state reader change exposed five repeated half-plane checks over the per-file limits.
+The rendering plan, scene padding and Play now share one upper half-plane test. The count
+outside the plans is 289, down from the previous allowance of 302. That includes a prior
+reduction in the fluid code. This follow-up leaves the print menu change out of its comparison.
+
+- Principle 0. Checked the shared plan, the scene and Play across five simulated Chromium device classes.
+- Principle 4. Every one of 1,020 frames matched the previous build in the isolated comparison.
+- Principle 7. No saved view, print choice or chart was remapped.
+
+The mini ran 149 focused checks, the registry checks and the per-file count. No physical device,
+Safari or whole gate for this change. The refactoring board tracks the remaining work.
