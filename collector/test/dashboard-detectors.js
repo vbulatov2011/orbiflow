@@ -34,7 +34,7 @@ export async function checkDetectorFilters({ page, requests, phone, laptop, scre
   assert.equal(await page.locator('#kpi-anomalies-sub .kind-link:visible').count(), 18);
   await page.click('#kpi-anomalies-sub summary');
   const urls = requests.slice(from).filter(r => r.path.startsWith('/api/'));
-  assert.deepEqual(urls.map(r => r.path).sort(), ['/api/episodes', '/api/summary', '/api/swipes']);
+  assert.deepEqual(urls.map(r => r.path).sort(), ['/api/episodes', '/api/summary']);
   for (const r of urls) assert.equal(new URLSearchParams(r.query).get('anomalyKind'), 'surface-alias-risk');
 
   for (const profile of [phone, laptop]) {
@@ -78,7 +78,7 @@ export async function checkDetectorFilters({ page, requests, phone, laptop, scre
   assert.equal(await page.textContent('#kpi-pops'), '8', 'Preserve other pops in a matching episode');
   assert.match(await page.textContent('#tab-panel-operations tr[data-inspect-id="101"]'), /1 Scrolls copy change/);
   const popUrls = requests.slice(beforePop).filter(r => r.path.startsWith('/api/'));
-  assert.deepEqual(popUrls.map(r => r.path).sort(), ['/api/episodes', '/api/summary', '/api/swipes']);
+  assert.deepEqual(popUrls.map(r => r.path).sort(), ['/api/episodes', '/api/summary']);
   for (const r of popUrls) {
     const query = new URLSearchParams(r.query);
     assert.equal(query.get('popKind'), 'scrolls-copies');

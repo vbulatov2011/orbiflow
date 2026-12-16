@@ -739,6 +739,25 @@ cd collector
 npm test
 ```
 
+## When D1 is busy
+
+The dashboard shows recent operations first and requests the summary next.
+Swipe analysis waits for a click. Repeated changes of filter are combined.
+Each result stays with its own filters. A busy response keeps matching results
+visible with a warning and delays the next attempt.
+
+The default rolling week reuses complete 12-hour UTC blocks in
+`cache_snapshots`. The count and highest episode id, the aggregate SQL and
+a digest of each block guard reuse. Missing or invalid blocks are rebuilt
+one at a time. Partial blocks, sessions, individual episodes and filtered
+queries still use live rows. No table migration or change to ingest is needed.
+
+On overload, a read can return a matching answer under two hours old with
+`X-Telemetry-Stale: 1` and `Cache-Control: no-store`. Without one it returns
+503. Respect `Retry-After` even on stale 200 responses. Each isolate pauses
+expensive scans for 15 seconds. When investigating, check query time with
+Wrangler D1 Insights before requesting another summary.
+
 ## Deployment (Coordinator)
 
 1. Provision D1 (`wrangler d1 create fn-telemetry-db`) and set `database_id` in `wrangler.jsonc`.

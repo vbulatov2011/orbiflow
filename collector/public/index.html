@@ -169,9 +169,15 @@
       border: 1px solid var(--border);
       background: var(--card);
       color: var(--ink-2);
-      white-space: nowrap;
+      overflow-wrap: anywhere;
       max-width: 100%;
     }
+    .conn-pill[data-state="stale"] {
+      color: var(--warn);
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+    }
+    .conn-pill[data-state="stale"] .conn-dot { background: var(--warn); }
 
     .conn-dot {
       width: 8px;
@@ -1530,7 +1536,7 @@
       <div class="brand">
         <div class="brand-row">
           <h1>Fenchel–Nielsen Operations &amp; Skip Telemetry</h1>
-          <span id="conn-pill" class="conn-pill" data-state="loading">
+          <span id="conn-pill" class="conn-pill" role="status" data-state="loading">
             <span class="conn-dot"></span>
             <span id="conn-text">Connecting…</span>
           </span>
@@ -1542,6 +1548,7 @@
           <span>·</span>
           <span id="last-ingested" class="mono">Last ingested: —</span>
         </div>
+        <div id="retry-note" class="muted" hidden></div>
       </div>
 
       <div class="header-actions">
@@ -1743,7 +1750,7 @@
       <div id="skip-breakdown-grid" class="root-cause-grid"></div>
     </section>
 
-    <section class="panel" aria-label="Timeline Chart">
+    <section id="timeline-panel" class="panel" aria-label="Timeline Chart">
       <div class="panel-head">
         <h2 class="panel-title">
           Skips, Pops &amp; Peak Delay Timeline
@@ -2577,28 +2584,23 @@
       return p;
     }
 
-    async function apiFetch(path, opts = {}) {
-      const url = `${API_BASE}${path}`;
-      const isGet = !opts.method || String(opts.method).toUpperCase() === 'GET';
-      const fetchOpts = isGet ? { cache: 'no-store', ...opts } : opts;
-      const maxAttempts = isGet ? 2 : 1;
-      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-        const res = await fetch(url, fetchOpts);
-        if (res.ok) {
-          const ct = res.headers.get('content-type') || '';
-          if (ct.includes('application/json')) return res.json();
-          return res.text();
-        }
-        if (attempt < maxAttempts && (res.status === 502 || res.status === 503 || res.status === 504)) {
-          await new Promise((r) => setTimeout(r, 450));
-          continue;
-        }
-        const txt = await res.text().catch(() => '');
-        const cleanTxt = /^\s*(<!doctype|<html\b)/i.test(txt)
-          ? '(server temporarily unavailable)'
-          : txt.replace(/\s+/g, ' ').trim().slice(0, 120);
-        throw new Error(`HTTP ${res.status}${cleanTxt ? ' ' + cleanTxt : ''}`);
+    async function apiFetch(path, onStale) {
+      const res = await fetch(API_BASE + path, { cache: 'no-store', signal: AbortSignal.timeout?.(30000) });
+      const after = res.headers.get('Retry-After');
+      const delay = /^\d+$/.test(after) ? Number(after) * 1000 : Date.parse(after) - Date.now();
+      if (res.ok) {
+        if (res.headers.get('X-Telemetry-Stale') === '1' ||
+            res.headers.get('X-Telemetry-Cache') === 'stale-while-revalidate') onStale?.(delay || 0);
+        const ct = res.headers.get('content-type') || '';
+        return ct.includes('application/json') ? res.json() : res.text();
       }
+      const txt = await res.text().catch(() => '');
+      const busy = [429, 502, 503, 504].includes(res.status) ||
+        (res.status === 500 && /overloaded|too many resources|database is (busy|locked)/i.test(txt));
+      const clean = /^\s*(<!doctype|<html\b)/i.test(txt) ? '' : txt.replace(/\s+/g, ' ').trim().slice(0, 120);
+      const error = new Error(busy ? 'Collector busy' : 'HTTP ' + res.status + ' ' + clean);
+      if (busy) error.retryAfterMs = delay || 0;
+      throw error;
     }
 
     // A delete or a rename takes the key (worker.js, refuseWrite). It is asked for where it is first needed and
@@ -2630,78 +2632,142 @@
       }
     }
 
-    let loadSeq = 0;
-    let refreshInFlight = false;
-    let lastSumQs = '';
-    async function ensureSwipeCorpusLoaded() {
-      if (state.swipeCorpus || !lastSumQs) return;
-      const qs = lastSumQs;
-      const seq = loadSeq;
-      const corpus = await apiFetch(`/api/swipes/corpus?${qs}`).catch(() => null);
-      if (seq !== loadSeq || !corpus) return;
-      state.swipeCorpus = corpus;
-      if (state.tab === 'swipes') renderSwipes();
-    }
-    async function refreshAll({ fresh = false } = {}) {
-      const seq = ++loadSeq;
-      refreshInFlight = true;
-      const sumParams = buildFilterParams(false);
-      const epParams = buildFilterParams(true);
-      if (fresh) {
-        sumParams.set('_fresh', '1');
-        epParams.set('_fresh', '1');
-      } else {
-        sumParams.set('_live', '1');
-        epParams.set('_live', '1');
+    // One request at a time, newest selection wins. Aborting a fetch
+    // would leave the first query running on D1 while the next starts.
+    let requested, refreshInFlight, sumKey, opsKey;
+    let retryAt = 0, retryCount = 0, retryTimer, summaryAt = 0;
+    function refreshAll({ fresh = false, swipesOnly = false } = {}) {
+      const sum = buildFilterParams(false).toString();
+      const ops = buildFilterParams(true).toString();
+      if (requested?.ops === ops && !fresh) return refreshInFlight;
+
+      // Keep the last good result on failure, but only for its own filters.
+      const sameSummary = !fresh && sum === sumKey;
+      const samePage = sameSummary && ops === opsKey;
+      if (!sameSummary) {
+        state.summary = state.swipesRes = state.swipeCorpus = null;
+        $('last-updated').textContent = 'Waiting for telemetry';
+        $('last-ingested').textContent = 'Last ingested · —';
       }
-      const sumQs = sumParams.toString();
-      const epQs = epParams.toString();
-      lastSumQs = sumQs;
-      try {
-        const [summary, episodesRes] = await Promise.all([
-          apiFetch(`/api/summary?${sumQs}`),
-          apiFetch(`/api/episodes?${epQs}`),
-        ]);
-        if (seq !== loadSeq) return;
-        const swipesRes = await apiFetch(`/api/swipes?${sumQs}&limit=50&includeCorpus=1`).catch(() => null);
-        if (seq !== loadSeq) return;
-        state.summary = summary;
-        state.episodesRes = episodesRes;
-        state.swipesRes = swipesRes;
-        state.swipeCorpus = (swipesRes && swipesRes.corpus) ? swipesRes.corpus : null;
-        if (!state.swipeCorpus && state.tab === 'swipes') {
-          ensureSwipeCorpusLoaded();
-        }
-        setConnState('live', `Live · ${fmtNum(summary?.kpis?.totalEpisodes ?? episodesRes?.total ?? 0)} ops`);
-        $('last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
-        const viewLatestTs = Math.max(
-          0,
-          ...(episodesRes?.episodes || []).map((e) => num(e.receivedAt || e.ts)),
-          ...(summary?.sessions || []).map((s) => num(s.endTs))
-        );
-        const globalLatestTs = Math.max(num(summary?.lastIngestedAt), num(summary?.latestEpisodeTs), viewLatestTs);
-        const ingEl = $('last-ingested');
-        if (ingEl) {
-          if (viewLatestTs > 0) {
-            const rel = fmtRelTime(viewLatestTs) || 'just now';
-            const globalSuffix = globalLatestTs > viewLatestTs + 5000
-              ? ` · any ${fmtRelTime(globalLatestTs) || 'just now'}`
-              : '';
-            ingEl.textContent = `Last ingested ${fmtTime(viewLatestTs)} (${rel})${globalSuffix}`;
-          } else if (globalLatestTs > 0) {
-            const rel = fmtRelTime(globalLatestTs) || 'just now';
-            ingEl.textContent = `Last ingested (any) ${fmtTime(globalLatestTs)} (${rel})`;
+      if (!samePage) {
+        state.episodesRes = null;
+        renderAll();
+      }
+      sumKey = sum;
+      opsKey = ops;
+      if (Date.now() < retryAt) {
+        showDelay();
+        return;
+      }
+      clearTimeout(retryTimer);
+      const reuse = sameSummary && state.summary && !retryCount && Date.now() - summaryAt < 60000;
+      requested = { sum, ops, fresh, pageOnly: reuse && !samePage, swipesOnly: swipesOnly && reuse && samePage };
+      if (!refreshInFlight) refreshInFlight = drainRefresh().finally(() => { refreshInFlight = null; });
+      return refreshInFlight;
+    }
+
+    function showDelay() {
+      const cached = state.summary || state.episodesRes;
+      const status = !cached ? 'Waiting for collector' : state.summary ? 'Showing cached data' : 'Operations only · may be stale';
+      setConnState('stale', status);
+      const note = $('retry-note');
+      note.hidden = false;
+      note.textContent = retryCount <= 3
+        ? 'Collector busy. Retrying at ' + new Date(retryAt).toLocaleTimeString() + '.'
+        : 'Collector busy. Use Refresh after ' + new Date(retryAt).toLocaleTimeString() + '.';
+    }
+
+    function retryWhenVisible() {
+      if (!document.hidden && retryAt && Date.now() >= retryAt && retryCount <= 3) refreshAll();
+    }
+    document.addEventListener('visibilitychange', retryWhenVisible);
+
+    async function drainRefresh() {
+      while (requested) {
+        const req = requested;
+        $('retry-note').hidden = true;
+        setConnState('loading', 'Refreshing…');
+        try {
+          await loadDashboard(req);
+          if (requested !== req) continue;
+          retryAt = retryCount = 0;
+          const total = state.summary?.kpis?.totalEpisodes ?? state.episodesRes?.total;
+          setConnState('live', 'Live · ' + fmtNum(total) + ' ops');
+          if (!req.swipesOnly && !req.pageOnly) $('last-updated').textContent = 'Updated ' + new Date().toLocaleTimeString();
+        } catch (err) {
+          // D1 enforces a ten-second resource window. Even a superseded
+          // filter's overload means the whole dashboard should back off.
+          if (err.retryAfterMs != null || err.name === 'TimeoutError') {
+            const delay = Math.max(err.retryAfterMs || 0, 15000 * 2 ** Math.min(retryCount, 3));
+            retryAt = Date.now() + delay;
+            retryCount++;
+            showDelay();
+            if (retryCount <= 3) retryTimer = setTimeout(retryWhenVisible, delay);
           } else {
-            ingEl.textContent = 'No episodes ingested';
+            if (requested !== req) continue;
+            retryAt = retryCount = 0;
+            setConnState('error', err.message);
           }
         }
-        renderAll();
-      } catch (err) {
-        if (seq !== loadSeq) return;
-        setConnState('error', `Error: ${err.message}`);
-      } finally {
-        if (seq === loadSeq) refreshInFlight = false;
+        requested = null;
       }
+    }
+
+    async function loadDashboard(req) {
+      // Only a completed mutation needs to bypass the shared snapshots.
+      const mode = req.fresh ? '_fresh=1' : '_live=1';
+      async function read(path, apply) {
+        let retryAfterMs;
+        const data = await apiFetch(path, delay => { retryAfterMs = delay; });
+        if (req === requested) apply(data);
+        // A stale snapshot is usable, but don't call it live or immediately
+        // ask the same busy database for the next panel.
+        if (retryAfterMs != null) throw Object.assign(new Error('Cached response'), { retryAfterMs });
+      }
+
+      if (!req.swipesOnly) {
+        // Make rows inspectable before the more expensive summary is ready.
+        await read('/api/episodes?' + req.ops + '&' + mode, data => {
+          state.episodesRes = data;
+          renderIngestTime();
+          renderTabs();
+        });
+        if (req !== requested) return;
+        if (!req.pageOnly) {
+          await read('/api/summary?' + req.sum + '&' + mode, data => {
+            state.summary = data;
+            summaryAt = Date.now();
+            if (state.tab !== 'swipes') state.swipesRes = state.swipeCorpus = null;
+            renderIngestTime();
+            renderAll();
+          });
+        }
+      }
+      if (req !== requested || state.tab !== 'swipes' || (req.pageOnly && state.swipesRes)) return;
+      // Only the Swipes tab needs a corpus. Its endpoint returns both
+      // analyses in one pass through the matching swipes.
+      await read('/api/swipes?' + req.sum + '&limit=50&includeCorpus=1&' + mode, data => {
+        state.swipesRes = data;
+        state.swipeCorpus = data.corpus;
+        renderKpis();
+        renderTabs();
+      });
+    }
+
+    function renderIngestTime() {
+      const { summary, episodesRes } = state;
+      const viewLatestTs = Math.max(
+        0,
+        ...(episodesRes?.episodes || []).map(e => num(e.receivedAt || e.ts)),
+        ...(summary?.sessions || []).map(s => num(s.endTs))
+      );
+      const latest = Math.max(num(summary?.lastIngestedAt), num(summary?.latestEpisodeTs), viewLatestTs);
+      const when = ts => fmtRelTime(ts) || 'just now';
+      const suffix = viewLatestTs && latest > viewLatestTs + 5000 ? ' · any ' + when(latest) : '';
+      const ts = viewLatestTs || latest;
+      $('last-ingested').textContent = ts
+        ? 'Last ingested ' + (viewLatestTs ? '' : '(any) ') + fmtTime(ts) + ' (' + when(ts) + ')' + suffix
+        : 'No episodes ingested';
     }
 
     function setConnState(st, text) {
@@ -2711,11 +2777,19 @@
     }
 
     function renderAll() {
-      renderQuotaStrip();
+      for (const id of ['kpi-grid', 'timeline-panel', 'skip-breakdown-panel', 'cf-quota-strip']) {
+        $(id).style.display = state.summary ? '' : 'none';
+      }
       renderFilterControls();
       renderActiveChips();
-      renderKpis();
-      renderTimeline();
+      if (state.summary) {
+        renderQuotaStrip();
+        renderKpis();
+        renderTimeline();
+      } else {
+        $('during-use').hidden = true;
+        $('kpi-ops').textContent = '—';
+      }
       renderTabs();
     }
 
@@ -2823,6 +2897,8 @@
         b.dataset.active = String(sc === state.scope);
       });
 
+      // While waiting, keep the existing choices available for a new selection.
+      if (!state.summary) return;
       // Populate Device dropdown above the table
       const devices = Array.isArray(s.devices) ? s.devices : [];
       const devSel = $('filter-device');
@@ -3148,6 +3224,11 @@
         ? `med <b class="num">${swV50.toFixed(2)}</b> scr/s · d=<b class="num">${swDist50.toFixed(2)}</b> · <b class="num">${fmtNum(swSkips)}</b> sk · <b class="num">${fmtNum(swSurr)}</b> surr${swCapNote}`
         : 'Waiting for swipe telemetry';
 
+      if (!state.swipesRes) {
+        $('kpi-swipes').textContent = '—';
+        $('kpi-swipes').className = 'kpi-val num';
+        $('kpi-swipes-sub').innerHTML = '<button type="button" class="kind-link" id="load-swipes">View swipes →</button>';
+      }
       renderSkipBreakdown();
     }
 
@@ -3300,10 +3381,10 @@
       const totalOps = num(state.episodesRes?.total, episodes.length);
       const sessions = Array.isArray(s.sessions) ? s.sessions : [];
 
-      $('tab-count-hotspots').textContent = fmtNum(s.totalCombos ?? byCombo.length);
-      $('tab-count-operations').textContent = fmtNum(totalOps);
-      $('tab-count-swipes').textContent = fmtNum(state.swipesRes?.totalSwipes ?? state.swipesRes?.total ?? 0);
-      $('tab-count-sessions').textContent = fmtNum(sessions.length);
+      $('tab-count-hotspots').textContent = state.summary ? fmtNum(s.totalCombos ?? byCombo.length) : '—';
+      $('tab-count-operations').textContent = state.episodesRes ? fmtNum(totalOps) : '—';
+      $('tab-count-swipes').textContent = state.swipesRes ? fmtNum(state.swipesRes.totalSwipes ?? state.swipesRes.total) : '—';
+      $('tab-count-sessions').textContent = state.summary ? fmtNum(sessions.length) : '—';
 
       document.querySelectorAll('.tab-btn').forEach((btn) => {
         const active = btn.dataset.tab === state.tab;
@@ -3315,6 +3396,11 @@
       });
       $('ops-sort-wrap').style.display = state.tab === 'operations' ? '' : 'none';
 
+      const available = state.tab === 'operations' ? state.episodesRes : state.tab === 'swipes' ? state.swipesRes : state.summary;
+      if (!available) {
+        $('tab-panel-' + state.tab).innerHTML = '<div class="empty-state">Waiting for telemetry…</div>';
+        return;
+      }
       if (state.tab === 'hotspots') renderHotspots(byCombo);
       else if (state.tab === 'operations') renderOperations(episodes, totalOps);
       else if (state.tab === 'swipes') renderSwipes();
@@ -5289,7 +5375,7 @@
         $('auto-refresh-btn').textContent = state.autoRefresh ? '⟳ Auto 30s' : '⏸ Paused';
       });
 
-      $('refresh-now-btn').addEventListener('click', () => refreshAll({ fresh: true }));
+      $('refresh-now-btn').addEventListener('click', () => refreshAll());
 
       $('copy-brief-btn').addEventListener('click', async () => {
         try {
@@ -5601,8 +5687,13 @@
         if (!btn) return;
         state.tab = btn.dataset.tab;
         renderTabs();
-        if (state.tab === 'swipes' && !state.swipeCorpus) {
-          ensureSwipeCorpusLoaded();
+        if (state.tab === 'swipes' && !state.swipesRes) refreshAll({ swipesOnly: true });
+      });
+      $('kpi-swipes-sub').addEventListener('click', (e) => {
+        if (e.target.closest('#load-swipes')) {
+          const tab = document.querySelector('[data-tab="swipes"]');
+          tab.click();
+          tab.focus();
         }
       });
 
@@ -5743,7 +5834,7 @@
     refreshAll();
     if (linkedEpisode) openInspector(linkedEpisode);
     setInterval(() => {
-      if (state.autoRefresh && !document.hidden && !refreshInFlight) refreshAll();
+      if (state.autoRefresh && !retryAt && !document.hidden && !refreshInFlight) refreshAll();
     }, 30000);
   })();
   </script>

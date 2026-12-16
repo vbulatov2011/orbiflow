@@ -1,6 +1,6 @@
 // worker.js — Cloudflare Worker + D1 backend for Fenchel-Nielsen operations & skip telemetry.
 
-import { countRows, readD1Snapshot, writeD1Snapshot } from './kept-count.js';
+import { countRows, d1Busy, readD1Snapshot, writeD1Snapshot } from './kept-count.js';
 import {
   COMPACT_EPISODE_SELECT,
   EXPORT_MAX_LIMIT,
@@ -44,7 +44,7 @@ export const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Methods': 'GET, POST, PATCH, DELETE, OPTIONS',
   'Access-Control-Allow-Headers': 'Content-Type, X-Telemetry-Key',
-  'Access-Control-Expose-Headers': 'Retry-After, X-Telemetry-Sample',
+  'Access-Control-Expose-Headers': 'Retry-After, X-Telemetry-Sample, X-Telemetry-Stale, X-Telemetry-Cache',
   'Access-Control-Max-Age': '86400',
 };
 
@@ -1004,9 +1004,10 @@ async function handleSwipeCorpus(url, db, now) {
   });
 }
 
-async function handleSummary(url, db, now, readCfUsage = null, resolveGeoMap = null) {
+async function handleSummary(url, db, now, readCfUsage = null, resolveGeoMap = null, cacheRollups = false) {
   const filters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const summary = await querySummaryFromDb(db, filters, {
+    cacheRollups,
     comboLimit: filters.comboLimit,
     sessionLimit: 25,
     sessionStepsLimit: 12,
@@ -1258,7 +1259,7 @@ async function handleExport(url, db, now, resolveGeoMap = null) {
   });
 }
 
-async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders = null, resolveGeoMap = null) {
+async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders = null, resolveGeoMap = null, cacheRollups = false) {
   const baseFilters = parseQueryFilters(url.searchParams, { now, defaultWindow: '7d' });
   const deviceMatch = sanitizeStr(url.searchParams.get('deviceMatch') || '', 80);
   const rawTop = url.searchParams.get('top');
@@ -1291,6 +1292,7 @@ async function handleAgentReport(url, db, now, asMarkdown = false, extraHeaders 
   const recentAnomalyIds = wantMd ? [] : null, recentPopIds = wantMd ? [] : null;
   const recentVisualIds = [];
   const summary = await querySummaryFromDb(db, filters, {
+    cacheRollups,
     recentAnomalyIds, recentPopIds, recentVisualIds,
     comboLimit: topN,
     includeTimeline: false,
@@ -1543,9 +1545,16 @@ async function readD1DataVersion(db) {
     ).first();
     if (!row || (row.ep_max === undefined && row.sw_max === undefined)) return '';
     return `${Number(row.ep_max || 0)}:${Number(row.sw_max || 0)}`;
-  } catch {
+  } catch (err) {
+    if (d1Busy(err)) throw err;
     return '';
   }
+}
+
+const RETRY_SECONDS = 15;
+function busyResponse() {
+  return jsonResponse({ ok: false, error: 'Telemetry database overloaded. Please retry shortly.' }, 503,
+    { 'Retry-After': String(RETRY_SECONDS), 'Cache-Control': 'no-store' });
 }
 
 export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geoLookupFn = defaultGeoLookup } = {}) {
@@ -1564,6 +1573,9 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
   const dedupeMs = Number.isFinite(burstDedupeMs) ? burstDedupeMs : (typeof nowFn === 'function' ? 0 : 45000);
   // Plain-data in-isolate cache (strings + header tuples ONLY — never store I/O objects
   // or Promises across requests, which Cloudflare Workers forbids).
+  // One busy signal covers all expensive reads in this isolate, even
+  // with a different filter. Do not throttle telemetry writes.
+  let quietUntil = 0;
   const memCache = new Map();
   let memGen = 0;
   const runningFlights = new Map(); // key -> wall-clock start (plain numbers only, never Promises)
@@ -1883,6 +1895,26 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       ? new Request(`${url.origin}/_cache/v8${url.pathname}${canonicalSearch(url)}`, { method: 'GET' })
       : null;
     const useD1Snap = effectiveTtlMs > 0 && isPersistableSnapshotKey(url, allowD1Snapshot);
+    function stale(snapshot) {
+      const memAge = nowTs - (prevHit?.storedAt ?? -Infinity);
+      const dbAge = nowTs - (snapshot?.created_at ?? -Infinity);
+      if (Math.min(memAge, dbAge) >= staleGraceMs) return busyResponse();
+      const useMem = memAge <= dbAge;
+      if (!useMem && memCache.size < 64) {
+        // Keep a cold isolate's last good answer available throughout
+        // cooldown. Do not extend its age or treat it as a fresh hit.
+        memCache.set(key, { body: snapshot.body, status: 200,
+          headers: Object.entries({ ...CORS_HEADERS, 'Content-Type': snapshot.content_type || 'application/json' }),
+          storedAt: Number(snapshot.created_at), expiresAt: 0, invalidated: true });
+      }
+      const headers = new Headers(useMem ? prevHit.headers : {
+        ...CORS_HEADERS, 'Content-Type': snapshot.content_type || 'application/json; charset=utf-8',
+      });
+      headers.set('Cache-Control', 'no-store');
+      headers.set('X-Telemetry-Stale', '1');
+      headers.set('Retry-After', String(RETRY_SECONDS));
+      return new Response(useMem ? prevHit.body : snapshot.body, { headers });
+    }
 
     if (!bypass && !isLive) {
       if (prevHit && !prevHit.invalidated && prevHit.expiresAt > nowTs) {
@@ -1904,12 +1936,14 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       });
     }
 
+    if (heavy && nowTs < quietUntil) return stale(null);
+
     // Coalesce concurrent misses on the same heavy key in this isolate using plain timestamps/gen counters (never shared Promises).
-    if (heavy && !bypass && isFlightRunning(key)) {
+    if (heavy && isFlightRunning(key)) {
       if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
         return new Response(prevHit.body, {
           status: prevHit.status,
-          headers: [...(isLive ? withLiveNoStore(prevHit.headers) : prevHit.headers), ['X-Telemetry-Cache', 'stale-while-revalidate']],
+          headers: [...withLiveNoStore(prevHit.headers), ['X-Telemetry-Cache', 'stale-while-revalidate'], ['X-Telemetry-Stale', '1']],
         });
       }
       const startGen = prevHit ? Number(prevHit.gen || 0) : 0;
@@ -1937,19 +1971,20 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
       }
     }
 
-    const trackFlight = heavy && !bypass;
+    // A waiter whose leader hit pressure or is still working must not
+    // launch a second full-window scan at the end of the wait.
+    if (heavy && (nowTs < quietUntil || isFlightRunning(key))) return stale(null);
+    const trackFlight = heavy && effectiveTtlMs > 0;
     if (trackFlight) runningFlights.set(key, Date.now());
+    let d1Snap = null;
     try {
       // Layer 3: Global cross-PoP D1 snapshot cache (3 rows read instead of 50k-100k+ on PoP/isolate miss).
-      let d1Snap = null;
       let curVersion = '';
       if (useD1Snap) {
-        const [snapRow, verStr] = await Promise.all([
-          !bypass ? readD1Snapshot(db, key) : Promise.resolve(null),
-          readD1DataVersion(db),
-        ]);
-        d1Snap = snapRow;
-        curVersion = verStr;
+        // Even an explicitly fresh read can use the old answer on
+        // failure. If D1 is already busy at this lookup, stop here.
+        d1Snap = await readD1Snapshot(db, key, true);
+        curVersion = await readD1DataVersion(db);
 
         // In live dashboard mode (_live=1), validate memCache against curVersion first (0 heavy SQL scans if unchanged).
         if (isLive && !bypass && prevHit && !prevHit.invalidated) {
@@ -2011,51 +2046,23 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         });
       }
 
-      let entry = null;
-      try {
-        const res = await fn();
-        const body = await res.text();
-        let headers = [...res.headers.entries()];
-        if (res.status === 200) {
-          if (isLive) {
-            headers = withLiveNoStore(headers);
-          } else if (allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
-            const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
-            if (!hasCc) {
-              const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
-              headers.push(['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`]);
-            }
+      const res = await fn();
+      const body = await res.text();
+      let headers = [...res.headers.entries()];
+      if (res.status === 200) {
+        if (isLive) {
+          headers = withLiveNoStore(headers);
+        } else if (allowEdgeCache && effectiveTtlMs > 0 && !bypass) {
+          const hasCc = headers.some(([k]) => k.toLowerCase() === 'cache-control');
+          if (!hasCc) {
+            const effTtlSec = Math.max(1, Math.floor(effectiveTtlMs / 1000));
+            headers.push(['Cache-Control', `public, max-age=${effTtlSec}, stale-while-revalidate=${effTtlSec * 2}`]);
           }
         }
-        entry = { body, status: res.status, headers, staleFallback: false };
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err || '');
-        const isOverloaded = /overloaded|too many resources|busy|locked|exceeded.*limit|daily.*limit/i.test(msg);
-        if (isOverloaded) {
-          if (prevHit && (nowTs - prevHit.storedAt) < staleGraceMs) {
-            entry = {
-              body: prevHit.body,
-              status: prevHit.status,
-              headers: [...prevHit.headers, ['X-Telemetry-Stale', '1']],
-              staleFallback: true,
-            };
-          } else if (d1Snap && (nowTs - Number(d1Snap.created_at || 0)) < staleGraceMs) {
-            entry = {
-              body: d1Snap.body,
-              status: 200,
-              headers: [
-                ['Content-Type', d1Snap.content_type || 'application/json; charset=utf-8'],
-                ...Object.entries(CORS_HEADERS),
-                ['X-Telemetry-Stale', '1'],
-              ],
-              staleFallback: true,
-            };
-          }
-        }
-        if (!entry) throw err;
       }
+      const entry = { body, status: res.status, headers };
 
-      if (entry.status === 200 && effectiveTtlMs > 0 && !entry.staleFallback) {
+      if (entry.status === 200 && effectiveTtlMs > 0) {
         if (memCache.size >= 64) {
           const oldestKey = memCache.keys().next().value;
           if (oldestKey !== undefined) memCache.delete(oldestKey);
@@ -2088,6 +2095,10 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
         }
       }
       return new Response(entry.body, { status: entry.status, headers: entry.headers });
+    } catch (err) {
+      if (!d1Busy(err)) throw err;
+      quietUntil = (typeof nowFn === 'function' ? nowFn() : Date.now()) + RETRY_SECONDS * 1000;
+      return stale(d1Snap);
     } finally {
       if (trackFlight) runningFlights.delete(key);
     }
@@ -2261,7 +2272,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             db,
             ctx,
             buildFilterCacheKey('v10:summary', url, '7d'),
-            () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap),
+            () => handleSummary(url, db, now, (t) => readCfUsage(rawDb, t), resolveGeoMap, prodCache),
             { minRecomputeMs: summaryMinRecomputeMs, heavy: true }
           ));
         }
@@ -2326,7 +2337,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             db,
             ctx,
             buildFilterCacheKey(`v10:agentj:${url.host}`, url, '7d'),
-            () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap),
+            () => handleAgentReport(url, db, now, false, agentHdrs, resolveGeoMap, prodCache),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
         }
@@ -2339,7 +2350,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
             db,
             ctx,
             buildFilterCacheKey(`v10:agentm:${url.host}`, url, '7d'),
-            () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap),
+            () => handleAgentReport(url, db, now, true, agentHdrs, resolveGeoMap, prodCache),
             { allowEdgeCache: true, effectiveTtlMs: agentTtlMs, minRecomputeMs: agentMinRecomputeMs, heavy: true }
           ));
         }
@@ -2405,6 +2416,7 @@ export function createWorkerHandler({ now: nowFn, cacheTtlMs, burstDedupeMs, geo
 
         return jsonResponse({ ok: false, error: 'not found' }, 404);
       } catch (err) {
+        if (d1Busy(err) && (request.method === 'GET' || request.method === 'HEAD')) return busyResponse();
         return jsonResponse(
           { ok: false, error: err instanceof Error ? err.message : 'internal error' },
           500

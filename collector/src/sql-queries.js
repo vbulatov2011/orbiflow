@@ -35,6 +35,7 @@ import { SWIPE_TIME_ANCHOR, rowToSwipe } from './stats-swipes.js';
 import { interactionFromSessions } from './interaction.js';
 import { ATTENDED_WINDOW_MS, NOT_HAND } from '../../tools/jerk-daily/lib/interaction.mjs';
 import { countRows } from './kept-count.js';
+import { queryRollupRows, ROLLUP_GROUP } from './rollup-cache.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown, SKIP_BUCKETS } from './skip-breakdown.js';
 
 const SEP = '\x1f';
@@ -481,7 +482,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
 
   // Single-pass GROUP BY over episodes: parse diagnostics_json at most once per row into a compact JSONB array
   // so SQLite avoids re-parsing ~10 MB of diagnostics_json dozens of times per row in the outer aggregates.
-  const rollupSql = `
+  const rollupSql = (predicate) => `
     WITH base AS MATERIALIZED (
       SELECT
         e.id,
@@ -557,7 +558,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         END AS dj,
         e.causes_json
       FROM episodes e
-      ${whereSql}
+      ${predicate}
     ), counted AS (
       -- LIMIT -1 prevents flattening into the outer aggregate. The JSONB
       -- fields are decoded once per row without a second materialized table.
@@ -647,7 +648,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
         MAX(COALESCE(gpu_p95, 0), gpu_queue), ts, id, id) END) AS gp,
       MAX(CASE WHEN json_type(dj, '$[4]') = 'object' THEN printf('%016d' || char(31) || '%010d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%d' || char(31) || '%s' || char(31) || '%s', ts, id, COALESCE(CAST(json_extract(dj, '$[4].simRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].dyeRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].childRes') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderW') AS INTEGER), 0), COALESCE(CAST(json_extract(dj, '$[4].renderH') AS INTEGER), 0), kind, device_name) END) AS gl
     FROM counted
-    GROUP BY sig, print, chart, mode, primary_action, device_id, build_id, actions_key, hz_bucket, metric_version
+    GROUP BY ${ROLLUP_GROUP.join(', ')}
   `;
 
   // Reuse the sessions scan for attendance. Order only narrow rows, keeping diagnostics
@@ -790,11 +791,11 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     ? buildEpisodePredicate(filters, { alias: 'e', forceAmbiguousApp: true })
     : null;
 
-  const [devRowsRes, rollupRes] = await Promise.all([
+  const [devRowsRes, rollupRows] = await Promise.all([
     options.deviceRows
       ? Promise.resolve({ results: options.deviceRows })
       : db.prepare('SELECT * FROM devices ORDER BY last_seen DESC').all(),
-    db.prepare(rollupSql).bind(...whereParams).all(),
+    queryRollupRows(db, filters, rollupSql, options.cacheRollups === true),
   ]);
   const [sessionsRes, noDevRes, noBuildRes, ambigEpRes] = await Promise.all([
     includeSessions
@@ -946,7 +947,7 @@ export async function querySummaryFromDb(db, filters, options = {}) {
     return list;
   };
 
-  for (const r of rollupRes?.results || []) {
+  for (const r of rollupRows) {
     const eps = Number(r.episodes || 0);
     if (!eps) continue;
     const sig = r.sig || '?';

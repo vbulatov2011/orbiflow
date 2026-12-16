@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { checkDetectorFilters } from './dashboard-detectors.js';
+import { checkOverload } from './dashboard-overload.js';
 import { checkCadence } from './dashboard-cadence.js';
 import { interactionFromEpisodes } from '../src/interaction.js';
 import { pick } from '../../tools/lib/devices.mjs';
@@ -1131,6 +1132,7 @@ async function run() {
         },
         byCombo: [],
         swipes,
+        ...(u.searchParams.get('includeCorpus') === '1' && { corpus: mockCorpus(list) }),
       }));
       return;
     }
@@ -1138,7 +1140,11 @@ async function run() {
     if (req.method === 'GET' && u.pathname === '/api/swipes/corpus') {
       const list = store.filterEpisodes(u.searchParams);
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({
+      res.end(JSON.stringify(mockCorpus(list)));
+      return;
+    }
+    function mockCorpus(list) {
+      return {
         summary: { totalSwipes: list.length ? 2 : 0 },
         archetypes: [],
         combos: list.length ? [{
@@ -1146,8 +1152,7 @@ async function run() {
           dominantDir: 'vert', medianDtMs: 82, medianDist: 0.34, medianVMean: 4.15,
           sampleSwipe: { episodeId: 101 },
         }] : [],
-      }));
-      return;
+      };
     }
 
     if (req.method === 'GET' && u.pathname === '/api/episodes') {
@@ -1265,6 +1270,11 @@ async function run() {
     });
     page.on('pageerror', (err) => pageErrors.push(err.message));
 
+    if (process.argv.includes('--overload') || !process.argv.some(s => ['--quota', '--cadence', '--episode'].includes(s))) {
+      await checkOverload({ context, baseUrl, phone, laptop, screenshotDir: SCREENSHOT_DIR });
+      console.log('PASS: overload recovery, partial results, single-flight filters and lazy swipe analysis');
+      if (process.argv.includes('--overload')) return;
+    }
     if (!process.argv.includes('--quota') && !process.argv.includes('--cadence')) {
       await checkEpisodeLinks(page, baseUrl, store, requests, phone);
       assert.deepEqual(pageErrors, []);
@@ -1348,7 +1358,8 @@ async function run() {
     for (const label of ['1 Play freeze', '1 Faceted handle', '1 Surface aliasing risk', '1 Disc rim gap', '1 Pan drift', '1 Jagged cut band', '1 Label jump', '1 Viewport offset', '1 Figure pop', '1 Zoom jerk']) {
       assert.ok(anomalySummary.includes(label), `Overview omits ${label}`);
     }
-    assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
+    assert.equal(await page.textContent('#kpi-swipes'), '—');
+    assert.ok(await page.isVisible('#load-swipes'));
     assert.ok((await page.textContent('#kpi-delay')).includes('33.4 ms'));
     assert.ok((await page.textContent('#kpi-devices')).includes('3 dev'));
 
@@ -1391,6 +1402,7 @@ async function run() {
 
     await page.click('[data-tab="swipes"]');
     await page.waitForSelector('#tab-panel-swipes table');
+    assert.ok((await page.textContent('#kpi-swipes')).includes('2 (2 fl)'));
     assert.ok((await page.textContent('#tab-panel-swipes')).includes('Swipe Kinematics Quantiles'));
     assert.ok((await page.textContent('#tab-panel-swipes')).includes('Top Real Swipe Corpus Hotspots'));
 
@@ -1720,6 +1732,7 @@ async function run() {
     await page.click('[data-tab="sessions"]');
     await page.click('[data-session-id="ses_pixel_1"]');
     await page.waitForSelector('[data-clear-chip="session"]');
+    await page.waitForSelector('#tab-panel-operations tbody tr');
     assert.equal(await page.locator('#tab-panel-operations tbody tr').count(), 2);
     await page.click('[data-clear-chip="session"]');
     await page.waitForFunction(() => document.querySelectorAll('#tab-panel-operations tbody tr').length === 4);
@@ -1756,8 +1769,9 @@ async function run() {
     assert.equal(await page.getAttribute('#copy-cli-repro-btn', 'data-cli'), 'node standalone/fenchel-nielsen/tools/repro-episode.mjs 101');
     await page.click('#inspector-close-btn');
     await page.click('#app-pills [data-app="all"]');
-    // (the count is 4 under "Fenchel–Nielsen" too, so wait on the pill itself, which is painted with the answer)
-    await page.waitForFunction(() => document.querySelector('#app-pills [data-app="all"]')?.dataset.active === 'true');
+    // The pill updates immediately. Wait for the selected window's own summary.
+    await page.waitForFunction(() => document.querySelector('#app-pills [data-app="all"]')?.dataset.active === 'true'
+      && document.getElementById('conn-pill').dataset.state === 'live');
     assert.equal(await page.getAttribute('#app-pills [data-app="orbiflow"]', 'data-active'), 'false');
     assert.equal((await page.textContent('#kpi-ops')).trim(), '4');
 

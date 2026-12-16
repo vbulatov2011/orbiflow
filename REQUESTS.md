@@ -20348,3 +20348,18 @@ The class is retiring a projection across all prints and every place that lists,
 **Lab isolation.** The browser on the lab phone had a destination on the reused loopback origin. A narrow collector read showed zero matching ring visits. Plain loopback visits now ignore stored destinations and leave their pending uploads alone. Verified IPv4, IPv6, localhost, explicit local opt-in and existing live-host behavior. No device launcher changes.
 
 **Waiting for his look** · [The private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-171013) · [Original ring](https://yaroslavvb.github.io/orbiflow/#k=i*&chart=ring&print=jets&tc=c3.0.1_t5.0.1&v=1.6264367_0_0&z=1.077) · laptop Chrome
+
+### Tue 15 Dec 2026 · typed · telemetry dashboard overload · Hub #266
+
+> Error: HTTP 500 {"ok":false,"error":"D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."} error, Maybe need to refactor telemetry.
+
+D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms on average across 16 calls. This failure concerns a short burst on the paid plan. A subsequent live weekly summary took 6.6 seconds and succeeded. Ingest and retention stay unchanged.
+
+- Principle 0. Checked the default week, custom filters, interrupted reads, cold starts, matching cached answers, late inserts, deletion, and concurrent readers. The dashboard and agent reports share the aggregate.
+- Principle 6. Operations load first and remain usable during a slow summary. Swipe analysis loads on demand. Browser checks cover filter changes and recovery.
+- Principle 8. On the 1,096-episode SQLite fixture the second weekly aggregate decoded 3 episodes. Complete UTC half-days reused their validated results. The session scan still reads the week.
+- Principle 9. Inspected the busy state at Pixel 9 width in Chromium. It says which results may be stale and when the next attempt is due.
+- Principle 10. Same totals before and after cache reuse. A cold overload returns 503 with a delay. With matching prior data, both response and display mark it stale.
+- Principle 11. Checked simulated overload on the mini. Did not induce a production overload or run on a physical phone.
+
+**Waiting for his look** · [Telemetry dashboard](https://fn-telemetry.mathornament.workers.dev/)

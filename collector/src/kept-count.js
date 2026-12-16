@@ -2,14 +2,20 @@
 
 const MAX_D1_SNAPSHOT_BYTES = 1536 * 1024;
 
-export async function readD1Snapshot(db, cacheKey) {
+export function d1Busy(error) {
+  return /overloaded|too many resources|database is (?:busy|locked)|SQLITE_(?:BUSY|LOCKED)|exceeded.*limit|daily.*limit/i
+    .test(error?.message || String(error || ''));
+}
+
+export async function readD1Snapshot(db, cacheKey, propagateBusy = false) {
   try {
     const row = await db.prepare(
       'SELECT body, content_type, created_at, expires_at, data_version FROM cache_snapshots WHERE cache_key = ?'
     ).bind(cacheKey).first();
     if (!row || typeof row.body !== 'string') return null;
     return row;
-  } catch {
+  } catch (err) {
+    if (propagateBusy && d1Busy(err)) throw err;
     return null;
   }
 }

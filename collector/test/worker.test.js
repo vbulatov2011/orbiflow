@@ -4185,10 +4185,52 @@ test('serveCachedGet does not amplify D1 overload with a second retry when no st
   };
   const worker = createWorkerHandler({ cacheTtlMs: 15000 });
   const res = await callApi(worker, { DB: overloadedDb }, '/api/summary?window=7d');
-  assert.equal(res.status, 500);
+  assert.equal(res.status, 503);
+  assert.equal(res.headers.get('Retry-After'), '15');
+  for (const query of ['window=7d&_fresh=1', 'window=24h&_live=1']) {
+    const again = await callApi(worker, { DB: overloadedDb }, '/api/summary?' + query);
+    assert.equal(again.status, 503);
+  }
   const body = await res.json();
   assert.match(body.error, /overloaded/i);
   assert.equal(rollupAttempts, 1, 'must fail fast without retrying inside the 10s overload window');
+});
+
+test('D1 pressure on version lookup serves a marked snapshot even on fresh loads and recovers without a second scan', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  sqlite.exec(SCHEMA_SQL);
+  const db = createD1Adapter(sqlite);
+  let now = 1796600000000;
+  const handler = () => createWorkerHandler({ now: () => now, cacheTtlMs: 15000 });
+  const endpoint = '/api/summary?window=7d';
+  const initial = await callApi(handler(), { DB: db }, endpoint);
+  assert.equal(initial.status, 200);
+  const original = await initial.json();
+  now += 30000;
+  let busy = true, reads = 0;
+  const env = { DB: { ...db, prepare(sql) {
+    if (/SELECT MAX\(id\) FROM episodes/i.test(sql) && busy) {
+      reads++;
+      throw new Error('D1_ERROR: D1 DB is overloaded.');
+    }
+    if (busy && /WITH base AS/i.test(sql)) assert.fail('no scan during pressure');
+    return db.prepare(sql);
+  } } };
+  const worker = handler();
+  for (const arg of ['&_fresh=1', '&_live=1']) {
+    const fallback = await callApi(worker, env, endpoint + arg);
+    assert.equal(fallback.status, 200);
+    assert.equal(fallback.headers.get('X-Telemetry-Stale'), '1');
+    assert.equal(fallback.headers.get('Cache-Control'), 'no-store');
+    assert.deepEqual(await fallback.json(), original);
+  }
+  assert.equal(reads, 1);
+  now += 16000;
+  busy = false;
+  const recovered = await callApi(worker, env, endpoint + '&_fresh=1');
+  assert.equal(recovered.status, 200);
+  assert.equal(recovered.headers.get('X-Telemetry-Stale'), null);
+  assert.equal((await recovered.json()).windowEndTs, now);
 });
 
 test('serveCachedGet coalesces concurrent cold heavy misses via plain-data single-flight', async () => {
