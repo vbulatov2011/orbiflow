@@ -20671,3 +20671,25 @@ Added `createCopyLabelChooser()` and optional `alpha` fade support on `drawNameP
 
 **Waiting for his look** on [432 Globe Cut](https://yaroslavvb.github.io/orbiflow/#k=432&print=chain&marks=0&v=0.599012_0.0165432_0.3628138_0.7136365&eye=-0.288_0.341_1_0.108&dec=1) and [2222 Riemann Cut](https://yaroslavvb.github.io/orbiflow/#k=2222&print=chain&chart=riemann&marks=0&dec=1) · MacBook/iPad Chrome.
 
+
+
+## Mon 14 Dec 2026 · n-1214-130528 · Add unfolding for o× (handle with cross-cap) and its class
+
+> "unfolding for the OX. the OX unfolding is not there yet" (Mon 14 Dec 2026, 13:05).
+
+**Class.** Hyperbolic surfaces with handles and cross-caps ($g \ge 1$, $c \ge 1$, $nc \ge 0$ finite cone points): `o×`, `o××`, `o2×`, `o3×`, `o22×`, `oo×`, `o2××`, plus preserving pure handle-and-cone surfaces ($c = 0$).
+
+**Cause and fix.** `handleUnfoldKey` in `src/unfold-handle.js` previously rejected `sig.cross`, leaving `o×` and all mixed handle–cross-cap orbifolds without an unfolding:
+1. **Hyperbolic tile & glide pairings (`src/unfold-handle.js`).** Extended `makeWorld` to allocate two right-angled sides (`cross` + `outer`) per cross-cap in the tangential cell, pairing each `cross` side with its `MIRROR_Y` partner via a glide reflection (`mul(mul(RS[s], crossBisector.get(s)), MIRROR_Y)`, `flip: 1`, `cls: 2`, hue `g + sd.unit`) and using `handles -> cones -> crosses` (`hinge = 1`) cyclic order when `c > 0` to match `figure.js` while keeping $c = 0$ side ordering (`cones` before `handles`, `hinge = nc + 1`) bit-for-bit unchanged.
+2. **Cross-cap dome, self-intersection line & lead-in (`src/unfold-handle.js`, `src/unfold.js`, `src/unfoldview.js`).** Added Stage 1 (`leg === 1`) collar opening (`f = HANDLE.round0`) and antipodal Roman-cap pinch (`crosscapPoint`, `pinch = smooth((e - 0.15) / 0.85)`) with red self-intersection polylines (`scene.axis` for `pinch > 0.97`), paired `'cross'` anchors in `standIn()` (`src/unfold.js`), mapped `cross` lead-in strips onto `crosscapPoint(ball, e)` with piecewise-linear azimuthal warp `warpAz` (`handleLeadSets`), marked cross-cap handle sheets translucent (`sheetIsSolid` checks `!scene.group.crosscap`), and kept `!l.cross` cut seams opaque during lead-in (`src/unfoldview.js`).
+
+- Principle 0. Generalized beyond `o×` to the full $g \ge 1, c \ge 1, nc \ge 0$ class (`o×`, `o××`, `o2×`, `o3×`, `o22×`, `oo×`, `o2××`), verified in unit tests (`test/unfold-handle.test.js`, `test/unfold-hyp.test.js`, `test/unfold-starts.test.js`) while preserving `c = 0` baked prints byte-for-byte (`test/unfold-print-hash.test.js`).
+- Principle 1. Added class unit checks (`test/unfold-handle.test.js`, `test/unfold-hyp.test.js`, `test/unfold-starts.test.js`) and updated `tools/check/unfold/one-key-on-the-surface-for-unfold-and-zip-it-up-a-switch-on.mjs` from `k=ox` to `k=o*` for the zppable un-unfolded control case.
+- Principle 2. Cross-cap handle sheets use `!scene.group.crosscap` translucency (`sheetIsSolid` in `src/unfold.js`) so internal seams and the red self-intersection crease read clearly when closed.
+- Principle 3. Start-leg geometry aligns to `o×`'s figure (`crosscapPoint` + `warpAz`), smoothly opens cuts without finite errors (`nonFinite: 0`), unfolds into the octagonal hyperbolic tile (`t = 0`), and tiles the Poincaré disc with orientation-reversing glide copies.
+- Principle 5. Verified `#k=ox&tab=surface&unf=1` and Unfold ↔ Zip transitions across mouse and touch viewports.
+- Principle 7. Reused existing `crosscapPoint`, `doubleLines`, `HANDLE` folding stages, and WebGL2 seam/cross rendering.
+- Principle 8. Guarded Chromium sweep (`verify-ox.mjs`) passed `9/9` across `o×` (`laptop`, `ipad-chrome`, `pixel-10`, dark & light) plus `o2×`, `o××`, `oo×` (`laptop` dark) with `0` console/page errors; inspected start, closed, mid, tile, and end screenshots.
+- Principle 11. Unit tests (`unfold-handle`, `unfold-hyp`, `unfold-starts`, `unfold-print-hash`, `unfold`, `behind`, `collector-guard`) passed `82/83` (`1` expected Playwright-WebKit skip, `0` failures); browser ratchet passed `21/21` (`surface with handles` + `red line`) and `19/19` (`one key on the Surface`) with `0` fresh fails (`no unfolding begins with a fade of two shapes` keeps clean-`main` `79b71dc5` printed `**`/`oo` baseline failure). Physical hardware, Safari/WebKit, and full `npm run gate` were not run.
+
+**Waiting for his look** · [o× Unfold](https://yaroslavvb.github.io/orbiflow/#k=ox&tab=surface&unf=1) · [o×× Unfold](https://yaroslavvb.github.io/orbiflow/#k=oxx&tab=surface&unf=1) · [o2× Unfold](https://yaroslavvb.github.io/orbiflow/#k=o2x&tab=surface&unf=1)

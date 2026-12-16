@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 
 import {
   canUnfold, buildUnfold, mapUnfold, unfoldLines, unfoldPoints, paperOf, pageLook, creaseAlpha,
-  tilingOf, mapTiling, tilingLines, layoutOf, stateWithLead, wordsAt, placeOnFigure, leadLook, frameFor, frameOverPattern,
+  tilingOf, mapTiling, tilingLines, layoutOf, stateWithLead, wordsAt, placeOnFigure, mapLead, leadLook, frameFor, frameOverPattern, sheetIsSolid,
 } from '../src/unfold.js';
 import { hypUnfoldKey, canUnfoldHyp } from '../src/unfold-hyp.js';
 import { handleUnfoldKey, canUnfoldHandle, handleParts, handleWorld, buildUnfoldHandle, mapUnfoldHandle, growCopies, foldMesh, tileMesh, ringsFor, HANDLE, RINGS, SHOW, firstCopies, FIRST_ALL, FIRST_MANY, FIRST_LEAST } from '../src/unfold-handle.js';
@@ -34,8 +34,8 @@ test('the key: a closed surface with handles and cone points has one, by its sig
     assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
     assert.deepEqual(handleParts(key), { handles: g, cones });
   }
-  // no key: a cusp, a mirror, a funnel or a cross-cap beside the handle; the flat torus is the plane's own
-  for (const s of ['oi', 'oii', 'o*', 'o*i', 'of', 'off', 'oof', 'ox']) assert.equal(keyOf(s), null, s);
+  // no key: a cusp, a mirror, a funnel beside the handle; the flat torus is the plane's own
+  for (const s of ['oi', 'oii', 'o*', 'o*i', 'of', 'off', 'oof']) assert.equal(keyOf(s), null, s);
   assert.equal(handleUnfoldKey({ orders: [], handles: 1, mirrors: [] }), null, 'the torus with no cone point is flat');
   assert.equal(handleUnfoldKey({ orders: [2, 3], handles: 0, mirrors: [] }), null, 'no handle');
   assert.equal(handleUnfoldKey({ orders: [2], handles: 1, mirrors: [[2]] }), null, 'a mirror');
@@ -371,4 +371,97 @@ test('mapUnfoldHandle is the map unfold.js hands over to, and keeps the scene\'s
   // the middle of the flat tile is the middle of its hinge, and the closed ball is seen from its own middle
   const W = handleWorld('h:o2'), d = toDisc(apply(W.A, [0, 0, 1]));
   assert.ok(d[0] < 0 && Math.abs(d[1]) < 1e-12 && Math.abs(Math.abs(d[0]) - Math.tanh(W.rho / 2)) < 1e-12, 'the cell lies to the left of the hinge, its circle a radius away');
+});
+
+test('o× and its class (handles with cross-caps and cone points): key, tile, glide pairings, closed seams, red self-intersection line, first leg and tiling', () => {
+  const CROSS_CASES = [
+    ['ox', 'h:ox', 1, 1, []],
+    ['o2x', 'h:ox2', 1, 1, [2]],
+    ['o3x', 'h:ox3', 1, 1, [3]],
+    ['o22x', 'h:ox2.2', 1, 1, [2, 2]],
+    ['oxx', 'h:oxx', 1, 2, []],
+    ['oox', 'h:oox', 2, 1, []],
+    ['o2xx', 'h:oxx2', 1, 2, [2]],
+  ];
+  for (const [s, key, g, c, cones] of CROSS_CASES) {
+    assert.equal(keyOf(s), key, s);
+    assert.ok(canUnfoldHandle(key) && canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
+    assert.deepEqual(handleParts(key), { handles: g, cross: c, cones });
+    const W = handleWorld(key), D = W.D, ne = D.edges.length, k = 4 * g + 2 * c + cones.length;
+    assert.equal(W.cell.k, k);
+    assert.equal(ne, 2 * k - 4);
+    const wantArea = 2 * Math.PI * (2 * g - 2 + c + cones.reduce((a, n) => a + 1 - 1 / n, 0));
+    assert.ok(Math.abs(D.area - wantArea) < 1e-6 * wantArea, `${s}: area`);
+    for (let e = 0; e < ne; e++) {
+      const E = D.edges[e], p = E.partner;
+      assert.equal(E.kind, 'cut');
+      assert.equal(E.motion.kind, E.type === 'cross' ? 'glide' : 'translation', `${s}: side ${e}`);
+      assert.equal(E.flip, E.type === 'cross' ? 1 : 0);
+      assert.ok(p >= 0 && D.edges[p].partner === e && p !== e);
+      const a = D.verts[e], b = D.verts[(e + 1) % ne], pa = D.verts[p], pb = D.verts[(p + 1) % ne], tol = 1e-4 * (1 + D.radius ** 4);
+      if (E.flip) assert.ok(dist(apply(E.g, pa), a) < tol && dist(apply(E.g, pb), b) < tol, `${s}: glide side ${e}`);
+      else assert.ok(dist(apply(E.g, pa), b) < tol && dist(apply(E.g, pb), a) < tol, `${s}: slide side ${e}`);
+    }
+
+    const sc = buildUnfold(key);
+    assert.ok(sc && sc.hyp && sc.hyp.handle, s);
+    assert.equal(sheetIsSolid(sc), false, `${s}: sheet passes through itself`);
+    assert.equal(sc.axis.length, c, `${s}: ${c} red self-intersection line(s) at t=1`);
+    assert.ok(sc.print && sc.print.tex && sc.print.tex.data.length > 0, `${s}: print`);
+
+    // Smooth motion from 0 to 1, zero nonFinite, closed cuts (including antipodal cross-cap seams).
+    let prev = Float32Array.from(mapUnfold(sc, 0).pos), worst = 0, bad = 0;
+    assert.equal(sc.axis.length, 0, `${s}: no self-intersection line when flat`);
+    for (let i = 1; i <= 120; i++) {
+      const now = mapUnfold(sc, i / 120).pos;
+      bad += sc.nonFinite;
+      for (let j = 0; j < now.length; j++) worst = Math.max(worst, Math.abs(now[j] - prev[j]));
+      prev = Float32Array.from(now);
+    }
+    assert.equal(bad, 0, `${s}: nonFinite`);
+    assert.ok(worst < 0.09, `${s}: max step ${worst}`);
+    mapUnfold(sc, HANDLE.book);
+    assert.equal(sc.axis.length, 0, `${s}: no self-intersection line at cuts open`);
+
+    mapUnfold(sc, 1);
+    assert.equal(sc.axis.length, c);
+    for (const ax of sc.axis) assert.ok(finite(ax) && ax.length === 27);
+    let gap = 0;
+    for (const E of sc.edges) {
+      const de = D.edges[E.edge], P = sc.edges.find((x) => x.edge === de.partner), m = E.out.length / 3;
+      for (let i = 0; i < m; i++) {
+        const j = de.flip ? i : m - 1 - i;
+        gap = Math.max(gap, Math.hypot(E.out[3 * i] - P.out[3 * j], E.out[3 * i + 1] - P.out[3 * j + 1], E.out[3 * i + 2] - P.out[3 * j + 2]));
+      }
+    }
+    assert.ok(gap < 2e-6 * sc.frame.radius, `${s}: closed seam gap ${gap}`);
+
+    // First leg places onto the figure smoothly and tracks the cross-cap red line(s).
+    const fig = figureOf(s), pl = placeOnFigure(sc, fig);
+    assert.ok(pl && Array.isArray(pl.sets) && pl.sets.length > 0 && pl.pinch.length === c, `${s}: lead sets and pinch`);
+    for (const w of [0, 0.25, 0.5, 0.85, 1]) {
+      mapLead(sc, pl, w);
+      assert.equal(sc.nonFinite, 0, `${s}: mapLead nonFinite at ${w}`);
+      assert.equal(sc.axis.length, c, `${s}: axis kept at w=${w}`);
+    }
+
+    // Tiling fills the disc and covers it without overlap.
+    mapUnfold(sc, 0);
+    const T = tilingOf(sc);
+    assert.ok(T.plan.copies.length >= 100 && T.plan.copies.length <= 2400, `${s}: ${T.plan.copies.length} copies`);
+    assert.ok(T.plan.copies.some((cp) => cp.flip === 1), `${s}: tiling has orientation-reversing copies`);
+    mapTiling(sc, 1);
+    assert.ok(finite(T.pos) && T.shown === T.plan.copies.length && T.frame.radius > 0.95);
+    const invs = T.plan.copies.map((cp) => inv(cp.g));
+    let hit = 0, twice = 0;
+    for (let i = 0; i < 400; i++) {
+      const r = 0.97 * Math.sqrt((i + 0.5) / 400), a = i * 2.399963, p = fromDisc(r * Math.cos(a), r * Math.sin(a));
+      let cnt = 0;
+      for (const gm of invs) { const q = apply(gm, p); if (D.contains(q, -1e-6 * q[2])) cnt++; }
+      if (cnt) hit++;
+      if (cnt > 1) twice++;
+    }
+    assert.ok(hit >= 0.99 * 400 && twice === 0, `${s}: disc coverage ${hit}/400, twice ${twice}`);
+    mapUnfold(sc, 1);
+  }
 });

@@ -230,9 +230,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
           for (const l of lines) if (scene.edges.some((e) => !e.mirror && e.out === l.points)) l.alpha = zip;
         }
         if (state.w < 1 && place && place.sets && scene.hyp && scene.hyp.handle) {
-          // Fade the cut seams in smoothly as the page's handle surface morphs into Unfold's closed ball.
+          // Fade the cut seams in smoothly as the page's handle surface morphs into Unfold's closed ball (keep cross-cap seams solid).
           const la = smooth((state.w - 0.35) / 0.65);
-          for (const l of lines) l.alpha = (l.alpha === undefined ? 1 : l.alpha) * la;
+          for (const l of lines) if (!l.cross) l.alpha = (l.alpha === undefined ? 1 : l.alpha) * la;
         }
         // (where the sheet passes through itself, a red line: unfold-cross.js)
         for (const l of crossLines(scene, { place, lead: state.w < 1, shape: ll.shape, at: state.w < 1 ? state.w - 2 : state.t, k, look })) lines.push(l);

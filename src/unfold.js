@@ -403,7 +403,7 @@ export function paperMix(fold, t = 1) {
  * transparency." Not so a shape that passes through itself, The Folding's Klein bottle and its cross-cap: such a
  * sheet stays a little clear as it was, and its lines show through it, the double line among them.
  */
-export const sheetIsSolid = (scene) => !!scene && !(scene.group && (scene.group.fold === 'klein' || scene.group.fold === 'crosscap' || scene.group.fold === 'projective'));
+export const sheetIsSolid = (scene) => !!scene && !(scene.group && (scene.group.fold === 'klein' || scene.group.fold === 'crosscap' || scene.group.fold === 'projective' || scene.group.crosscap));
 /** The lines as the sheet shows them: through a solid one, none. */
 export function linesThrough(scene, lines) {
   if (sheetIsSolid(scene)) for (const l of lines) l.xray = 0;
@@ -1045,7 +1045,10 @@ function fitOnFigure(scene, fig) {
     const F = scene.frame, sc = (STAND_IN * home.r) / F.radius, cf = F.center.slice(), cw = home.c.slice();
     const marks = [];
     for (const p of pose.pieces) {
-      for (const e of p.ends || []) if (e.kind === 'spike' && Number.isInteger(e.f) && e.tip) marks.push({ f: e.f, kind: 'cone', order: orderOf(e.f), xy: planar(e.tip, cw) });
+      for (const e of p.ends || []) {
+        if (e.kind === 'spike' && Number.isInteger(e.f) && e.tip) marks.push({ f: e.f, kind: 'cone', order: orderOf(e.f), xy: planar(e.tip, cw) });
+        else if (e.kind === 'cross' && e.dir) marks.push({ f: -1, kind: 'cross', order: 0, xy: planar([p.c[0] + p.R * e.dir[0], p.c[1] + p.R * e.dir[1], p.c[2] + p.R * e.dir[2]], cw) });
+      }
       if (!p.plate) continue;
       const fts = cornerFeatsOf(p.plate.cornerPts || []);
       (p.plate.cornerPts || []).forEach((cp, i) => {
@@ -1059,7 +1062,7 @@ function fitOnFigure(scene, fig) {
     // the turn, and in nothing else.)
     for (const tb of pose.tubes || []) if (tb && tb.path && tb.path.length > 2) marks.push({ f: -1, kind: 'handle', order: 0, xy: planar(tb.path[tb.path.length >> 1], cw) });
     const src = corners.map((c) => ({ c, a: [(c.xy[0] - cf[0]) * sc, (c.xy[1] - cf[1]) * sc], want: c.onMirror ? 'corner' : 'cone' }));
-    for (const h of scene.anchors || []) if (h && h.kind === 'handle') src.push({ c: { cls: -1, order: 0 }, a: [(h.xy[0] - cf[0]) * sc, (h.xy[1] - cf[1]) * sc], want: 'handle' });
+    for (const h of scene.anchors || []) if (h && (h.kind === 'handle' || h.kind === 'cross')) src.push({ c: { cls: -1, order: 0 }, a: [(h.xy[0] - cf[0]) * sc, (h.xy[1] - cf[1]) * sc], want: h.kind });
     let best = null;
     const pick = new Array(src.length).fill(-1), used = new Array(marks.length).fill(false);
     /** One way of giving the points to the marks (pick), weighed: the turn it asks, and what the turn leaves. */
@@ -1106,9 +1109,9 @@ function fitOnFigure(scene, fig) {
     match.clear();
     // (a point whose place on the figure is not known still takes a feature of its kind and order, for its colour)
     const left = feats.map((x) => x);
-    if (best) src.forEach((sr, i) => { if (sr.want !== 'handle' && best.pick[i] >= 0) { const f = marks[best.pick[i]].f; match.set(sr.c.cls, f); const k = left.findIndex((x) => x && x.i === f); if (k >= 0) left[k] = null; } });
+    if (best) src.forEach((sr, i) => { if (sr.want !== 'handle' && sr.want !== 'cross' && best.pick[i] >= 0) { const f = marks[best.pick[i]].f; match.set(sr.c.cls, f); const k = left.findIndex((x) => x && x.i === f); if (k >= 0) left[k] = null; } });
     for (const sr of src) {
-      if (sr.want === 'handle' || match.has(sr.c.cls)) continue;
+      if (sr.want === 'handle' || sr.want === 'cross' || match.has(sr.c.cls)) continue;
       const k = left.findIndex((x) => x && x.kind === sr.want && x.order === sr.c.order);
       match.set(sr.c.cls, k >= 0 ? left[k].i : -1);
       if (k >= 0) left[k] = null;
@@ -1288,6 +1291,7 @@ function fitOnFigure(scene, fig) {
       if (scene.hyp && scene.hyp.handle) {
         const sets = handleLeadSets(scene, base, pose);
         if (sets) base.sets = sets;
+        if (scene.axis && scene.axis.length) base.axis = scene.axis;
       }
       return base;
     }

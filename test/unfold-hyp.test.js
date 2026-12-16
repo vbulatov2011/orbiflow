@@ -69,8 +69,8 @@ test('the key: a hyperbolic surface that is a kaleidoscope\'s cell doubled has o
   // funnel (a closed surface with handles has its own: test/unfold-handle.test.js); the frieze 22∞, which is flat
   // (it has its own too: test/unfold-open.test.js).
   // (A cusp, and a mirror's corner at infinity, have a key since Fri 11 Dec 2026: the cusps' tests, below)
-  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'of', 'off', 'xxx', '2xx', 'ox', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
-  for (const [s, key] of Object.entries({ '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
+  for (const s of ['oi', 'o*', '22i', 'ff', '22f', 'of', 'off', 'xxx', '2xx', '2*234', '*234*']) assert.equal(keyOf(s), null, s);
+  for (const [s, key] of Object.entries({ ox: 'h:ox', oxx: 'h:oxx', o2x: 'h:ox2', '23x': 'h:2.3x', '24x': 'h:2.4x', '33x': 'h:3.3x', '34x': 'h:3.4x', '222x': 'h:2.2.2x', '234x': 'h:2.3.4x' })) {
     assert.equal(keyOf(s), key, s);
     assert.ok(canUnfoldHyp(key) && canUnfold(key), `${key} can be unfolded`);
   }
