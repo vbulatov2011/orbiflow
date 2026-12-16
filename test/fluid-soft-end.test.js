@@ -274,6 +274,30 @@ function assertExposure(passes, part, soft, label) {
 /** A pass's weights as the shader uses them (uShaped, uTapW, divided by the count). */
 const weightsOf = (u, n) => Array.from({ length: n }, (_, j) => (u.uShaped > 0.5 ? u.uTapW[j] : 1) / n);
 
+// Measure the fraction of light from beyond the previous pose. Decode the
+// uploaded matrices independently of flowTaps.steps. A pure boost or spin
+// composes by adding its signed times, including the inner passes.
+function lightBeyondStep(draws, chart, S) {
+  const X = genLog(so21StepToPSU(invO21Mul(I3, S)), 1);
+  const passes = draws.filter(d => d.u.uTapsMat && !d.clip);
+  assert.ok(passes.length >= 2);
+  let light = [[0, 1]];
+  for (const { u } of passes) {
+    const moments = weightsOf(u, u.uTaps).map((w, i) => {
+      const [a, b, c, d] = u.uTapsMat.slice(4 * i, 4 * i + 4);
+      const [re, im, x, y] = chart === 'uhp'
+        ? [(a + d) / 2, (b - c) / 2, (b + c) / 2, (a - d) / 2]
+        : [a, b, c, d];
+      const v = Math.hypot(X.br, X.bi);
+      const t = v > 1e-9 ? Math.asinh((x * X.br + y * X.bi) / v) / v : Math.atan2(im, re) / X.k;
+      assert.ok(Number.isFinite(t));
+      return [t, w];
+    });
+    light = light.flatMap(([t, w]) => moments.map(([dt, dw]) => [t + dt, w * dw]));
+  }
+  return light.reduce((sum, [t, w]) => sum + (t > 1 ? w : 0), 0);
+}
+
 test('the hyperbolic charts: the passes\' moments and the last one\'s weights make the step and its soft end, on every device', () => {
   for (const device of ['phone', 'tablet', 'desktop']) for (const chart of ['disc', 'klein', 'uhp']) {
     let cap;
@@ -346,6 +370,15 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
           }
         }
         cap = undefined;
+      }
+      // A steady fast motion has half its light in the previous step.
+      // After a stop, there is no such step to sample.
+      for (const S of [boost(0.3, 0), spin(0.3)]) {
+        rest();
+        draw(S);
+        assert.equal(lightBeyondStep(draws, chart, S), 0);
+        draw(S);
+        assert.ok(Math.abs(lightBeyondStep(draws, chart, S) - 0.5) < 0.02, device + ' ' + chart);
       }
       // One physical step must cover the same distance at either setting.
       // A desktop used to halve a two-step chord, nearly zero at a half turn.
