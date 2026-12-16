@@ -22,6 +22,7 @@ import { gestureOf, returnMeasurement, sameFringeSettings } from './return-readi
 import { appCounted, primaryPage } from './pages.mjs';
 import { annotateAttended, browserOf, deviceModelOf, hasHand, isUserEpisode, watched } from './telemetry.mjs';
 import { param, sameMeasuredPane, sameSurface, surfaceOf } from './surface-view.mjs';
+import { reportTestFiles } from './typed-reports.mjs';
 
 export const KEEP_DAYS = 14;
 export const CITE_SLACK_MIN = 1;
@@ -396,7 +397,10 @@ function leadingTimes(sentence, ctx) {
  *  body}], oldest first. */
 export async function readCommits({ config, spawnImpl, sinceMs, untilMs = null, paths = null }) {
   const repo = repoOf(config);
-  const args = ['log', '--format=%x1e%H%x09%ct%x09%B', `--since=@${Math.floor(sinceMs / 1000)}`];
+  // Keep paths out of the message parser. Read them in the same local
+  // history pass, without a separate process for each report.
+  const args = ['log', '--format=%x1e%H%x09%ct%x09%B%x00', '--name-status', '--no-renames',
+    `--since=@${Math.floor(sinceMs / 1000)}`];
   if (Number.isFinite(untilMs)) args.push(`--until=@${Math.floor(untilMs / 1000)}`);
   args.push(MAIN_REF);
   const ps = (paths ?? []).filter(Boolean);
@@ -406,10 +410,13 @@ export async function readCommits({ config, spawnImpl, sinceMs, untilMs = null, 
   const out = [];
   for (const chunk of r.stdout.split('\x1e')) {
     if (!chunk.trim()) continue;
-    const [sha, ct, ...rest] = chunk.split('\t');
+    const [message, paths = ''] = chunk.split('\0');
+    const [sha, ct, ...rest] = message.split('\t');
     if (!/^[0-9a-f]{40}$/.test(sha?.trim() ?? '')) continue;
     const body = rest.join('\t').replace(/\s+$/, '');
-    out.push({ sha: sha.trim(), ts: Number(ct) * 1000, subject: body.split('\n')[0], body });
+    const tests = reportTestFiles(paths.split('\n').filter(line => /^[AM]\t/.test(line)).map(line => line.slice(2)));
+    out.push({ sha: sha.trim(), ts: Number(ct) * 1000, subject: body.split('\n')[0], body,
+      ...(tests.length && { tests }) });
   }
   return out.sort((a, b) => a.ts - b.ts);
 }
@@ -460,7 +467,8 @@ export function linkFixes({ notes, commits, config }) {
     if (!links.has(n.id)) links.set(n.id, []);
     const list = links.get(n.id);
     const existing = list.find(l => l.sha === commit.sha);
-    if (!existing) list.push({ sha: commit.sha, ts: commit.ts, subject: commit.subject, how });
+    if (!existing) list.push({ sha: commit.sha, ts: commit.ts, subject: commit.subject, how,
+      ...(n.source === 'typed' && commit.tests?.length && { tests: commit.tests }) });
     else if (how === 'fixed-in') existing.how = how;
   };
   const atMinute = (k) => byMinute.get(k) ?? [];
@@ -535,7 +543,8 @@ export function typedChange(note, links) {
   if (note.source !== 'typed') return;
   const change = primaryChange(links.get(note.id));
   if (change && change.ts >= note.ts) return { source: 'typed', noteId: note.id,
-    fixSha: change.sha, fixTs: change.ts, fixSubject: change.subject };
+    fixSha: change.sha, fixTs: change.ts, fixSubject: change.subject,
+    ...(change.tests?.length && { tests: change.tests }) };
 }
 
 // ------------------------------------------------------------------------------------------------ views, episodes

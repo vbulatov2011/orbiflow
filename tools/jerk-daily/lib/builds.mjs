@@ -622,6 +622,7 @@ export function spawnFromHistory({ commits = [], main = null, failFetch = false,
     }
     if (sub !== 'log' && sub !== 'rev-list') return fail(`git: '${sub}' is not faked`);
     let fmt = '%H', since = -Infinity, until = Infinity, limit = Infinity, noWalk = false, count = false;
+    let nameStatus = false;
     const revs = [], paths = [];
     for (let i = 0; i < rest.length; i++) {
       const x = rest[i];
@@ -631,6 +632,8 @@ export function spawnFromHistory({ commits = [], main = null, failFetch = false,
       else if (x.startsWith('--until=@')) until = Number(x.slice(9));
       else if (x === '-1') limit = 1;
       else if (x.startsWith('--no-walk')) noWalk = true;
+      else if (x === '--name-status') nameStatus = true;
+      else if (x === '--no-renames') continue; // fixture paths have no rename pairs
       else if (x === '--count') count = true;
       else if (x.startsWith('-')) return fail(`option ${x} is not faked`);
       else revs.push(x);
@@ -649,10 +652,14 @@ export function spawnFromHistory({ commits = [], main = null, failFetch = false,
       }
       shas = [...include].filter((s) => !exclude.has(s)).sort((x, y) => bySha.get(y).ct - bySha.get(x).ct || (x < y ? -1 : 1));
     }
-    const touches = (c) => !paths.length || c.paths.some((p) => paths.some((d) => p === d || p.startsWith(`${d.replace(/\/$/, '')}/`)));
+    const matches = p => !paths.length || paths.some(d => p === d || p.startsWith(`${d.replace(/\/$/, '')}/`));
+    const touches = c => !paths.length || c.paths.some(matches);
     const list = shas.map((s) => bySha.get(s)).filter((c) => c.ct >= since && c.ct <= until && touches(c)).slice(0, limit);
     if (count) return ok(`${list.length}\n`);
     if (sub === 'rev-list') return ok(list.map((c) => `${c.sha}\n`).join(''));
-    return ok(list.map((c) => `${format(c, fmt)}\n`).join(''));
+    return ok(list.map(c => {
+      const changes = nameStatus ? c.paths.filter(matches).map(p => 'M\t' + p + '\n').join('') : '';
+      return format(c, fmt) + '\n' + changes;
+    }).join(''));
   };
 }

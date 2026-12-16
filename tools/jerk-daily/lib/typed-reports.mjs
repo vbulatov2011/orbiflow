@@ -48,6 +48,14 @@ export function requestedView(text) {
   return reportLink(text)?.view ?? null;
 }
 
+// Only link repository test sources. Apply the same rule to a saved
+// summary as to the path list read directly from Git.
+export function reportTestFiles(paths) {
+  if (!Array.isArray(paths)) return [];
+  const allowed = /^(?:tools\/jerk-daily\/|collector\/)?test\/(?:[\w-]+\/)*[\w-]+(?:\.[\w-]+)*\.test\.m?js$/;
+  return [...new Set(paths.filter(p => typeof p === 'string' && p.length <= 240 && allowed.test(p)))];
+}
+
 export function replaceRequestedView(text, replace, escapeText = s => s) {
   const link = reportLink(text);
   if (!link) return escapeText(text);

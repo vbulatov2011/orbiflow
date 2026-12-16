@@ -860,7 +860,11 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
 - `typedChanges`, when present in the saved recheck and summary, holds that
   day's explicit typed citations with `noteId`, `source`, `fixSha`, `fixTs`
   and `fixSubject`. The note can link to the commit even when no original
-  episode is known. These citations never create a recheck or a verdict.
+  episode is known. Optional `tests` lists test sources added or modified
+  by that same commit. Read paths separately from the commit message in
+  the existing Git history pass. Link to the exact revision. A file in
+  a commit is no evidence that a test ran, passed or measured a device.
+  These citations never create a recheck or a verdict.
 - Optional `imageAlertSamples` in a slim episode keeps the first complete retained
   measurement for each of six image alerts. Centre and upper half-plane blur keep
   both sharpness readings and their recorded ratio. Centre warnings also keep overall

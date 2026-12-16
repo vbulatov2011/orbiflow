@@ -108,6 +108,36 @@ test('pending reports list their own checks without assigning a reading, load or
   }
   const html = recentSection(rows, { date }, config);
   assert.match(html, /Still needed · blur detector and dye spacing at center/);
-  assert.match(html, /No specific check for this report/);
+  assert.match(html, /No telemetry check for this report/);
   assert.doesNotMatch(html, /CPU pressure|backing px|episode=/);
+});
+
+test('a typed report links only test sources changed in its credited commit, without changing evidence', async () => {
+  const body = 'Check the view\nAnswers: ' + id + '\nM\ttest/from-message.test.js';
+  const log = (sha, time, msg, files) =>
+    '\x1e' + sha + '\t' + Math.floor(time / 1000) + '\t' + msg + '\0\n' + files.join('\n') + '\n';
+  const stdout = log(fix.sha, fix.ts, body, [
+    'A\ttest/fluid-uhp-period.test.js', 'M\ttest/fluid-uhp-period.test.js',
+    'M\ttest/sub/probe.test.mjs', 'M\tcollector/test/stats.test.js', 'M\ttools/jerk-daily/test/report.test.mjs',
+    'D\ttest/removed.test.js', 'A\ttest/../escape.test.js', 'M\tsrc/misc.test.js', 'M\ttest/other.js',
+    'A\ttest/oops"><b>.test.js',
+  ]) + log(probe.sha, probe.ts, 'Instrumentation', ['M\ttest/n-1215-174420-1.test.js']);
+  const seen = [];
+  const { rows, warnings } = await reportsAfterCutoff({ date, config, now, markdown,
+    spawnImpl(cmd, args) { seen.push([cmd, ...args]); return { status: 0, stdout }; } });
+  assert.deepEqual(warnings, []);
+  assert.equal(seen.length, 1);
+  assert.ok(seen[0].includes('--name-status'));
+  assert.equal(rows[0].recheck.fixSha, fix.sha);
+  assert.equal(rows[0].recheck.tests.length, 4);
+  const html = recentSection(rows, { date }, config);
+  assert.match(html, /Tests changed in this commit \(4\)/);
+  assert.ok(html.includes('/blob/' + fix.sha + '/test/fluid-uhp-period.test.js'));
+  assert.doesNotMatch(html, /from-message|removed|escape|misc|oops|CPU pressure|episode=|passed/i);
+  rows[0].recheck.tests = ['test/single.test.js', '../outside.test.js', null];
+  const single = recentSection(rows, { date }, config);
+  assert.match(single, /Test changed in this commit · .*single\.test\.js/);
+  assert.doesNotMatch(single, /outside/);
+  rows[0].recheck.noteId = 'n-1215-174422-1';
+  assert.doesNotMatch(recentSection(rows, { date }, config), /single\.test\.js/);
 });

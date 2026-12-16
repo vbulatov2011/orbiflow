@@ -19968,7 +19968,6 @@ For an aligned cusp, remove complete horizontal periods before converting pixels
 - Principle 10. Guarded Chromium on laptop and Pixel 10 presets now shows continuing ink on both sides. Inspected wheel motion at the supplied address.
 - Principle 11. Device unconfirmed. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the original half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535).
 
-<<<<<<< HEAD
 ## Tue 15 Dec 2026 · n-1215-173315-1 · Hub #252 · Infinite travel from the catalog
 
 > Can you change the default starting point in all catalog surfaces? When I hit reload, there's the default direction. From the default starting point, I want to make sure that, in the upper half-plane view, I can zoom out forever and zoom in forever
@@ -20222,3 +20221,17 @@ The earlier entries for n-1215-173846-1, n-1215-174242-1 and n-1215-174420-1 rec
 - Principle 11. Passed 157 focused tests on the mini. No physical Pixel, iPad, M5, Safari or nightly run. Changed daily device code requires renewed approval.
 
 **Waiting for his look** · [Reports since the cutoff](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes)
+
+## Tue 15 Dec 2026 · Hub #179 · Reproduction tests beside reports
+
+> why can I zoom out in this view, And it doesn't repeat infinitely. Is that a problem with rendering?
+
+See n-1215-172220-1 above for the original half-plane observation and the absence of a verified recording. The reader now shows test files added or modified in each typed report's credited commit. Removed a stray merge marker before the following catalog entry.
+
+- Principle 0. Checked eight typed reports. Seven had tests in the credited commit, giving 20 links to 13 distinct files at their original revisions, counting shared changes once per report.
+- Principle 1. Verified every linked file at its source commit. Excluded deleted files and unrelated paths, grouped multiple links and checked expanded lists on Chromium at Pixel 10 and laptop widths.
+- Principle 7. Kept earlier evidence, linked commits and scores intact. Parsed paths separately from messages without another history query.
+- Principle 10. The half-plane edge regression test passed on the mini. The tracker still reports no telemetry check for repeated tiles. A link alone makes no claim about what ran or what appeared.
+- Principle 11. Mini passed 175 focused checks and a 62-check subset after the wording edit. No physical Pixel, iPad, M5, Safari or nightly run. Changed daily device code requires renewed approval.
+
+**Waiting for his look** · [Half-plane report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-172220-1)

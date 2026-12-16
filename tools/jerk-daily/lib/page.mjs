@@ -3,7 +3,7 @@
 // itself), light and dark, readable at 390 px. Every section has data-ss-id; radii are 8 px or less; no card has a
 // stripe on one side; colour never says anything alone (each verdict is also a word or a number, and each mark also
 // has a shape).
-import { replaceRequestedView } from './typed-reports.mjs';
+import { replaceRequestedView, reportTestFiles } from './typed-reports.mjs';
 import { episodeLoad, loadBreakdown, deviceLoadDetails, replayLoad, loadGroup } from './load-context.mjs';
 import { timingEvidence } from './presentation.mjs';
 import { jetNoteEvidence } from './jet-motion.mjs';
@@ -581,9 +581,15 @@ function typedChangeLink(n, fix, config) {
   if (n.source !== 'typed' || fix?.noteId !== n.id || fix?.source !== 'typed' ||
       !Number.isSafeInteger(fix.fixTs) || !Number.isSafeInteger(n.ts) ||
       fix.fixTs < n.ts || !/^[a-f0-9]{40}$/.test(fix.fixSha)) return '';
+  const files = reportTestFiles(fix.tests);
+  const links = files.map(path => '<a href="https://github.com/yaroslavvb/orbiflow/blob/' + fix.fixSha +
+    '/' + path + '" target="_blank" rel="noopener noreferrer">' + esc(path) + '</a>');
+  const tests = links.length > 1 ? '<details class="more"><summary>Tests changed in this commit (' + links.length +
+    ')</summary><div class="meta">' + links.join('<br>') + '</div></details>' :
+    links.length ? '<div class="meta">Test changed in this commit · ' + links[0] + '</div>' : '';
   return '<div class="meta">Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' +
     fix.fixSha + '" target="_blank" rel="noopener noreferrer">' + fix.fixSha.slice(0, 8) + '</a> · ' +
-    esc(maskText(fix.fixSubject, config)) + '</div>';
+    esc(maskText(fix.fixSubject, config)) + '</div>' + tests;
 }
 
 function noteItem(n, summary, config) {
@@ -686,7 +692,7 @@ function measurementText(checks) {
   const missing = checks.filter(m => !m.detail).map(m => m.label);
   const saved = checks.filter(m => m.detail).map(m =>
     `<p class="note-why"><b>${esc(m.label)}</b> · ${esc(m.detail)}</p>`).join('');
-  const gap = missing.length ? 'Missing ' + listWords(missing) : !saved ? 'No specific check for this report' : '';
+  const gap = missing.length ? 'Missing ' + listWords(missing) : !saved ? 'No telemetry check for this report' : '';
   return (gap ? '<p class="note-why"><b>' + esc(gap) + '</b></p>' : '') + saved;
 }
 
@@ -908,7 +914,7 @@ export function recentSection(rows, summary, config) {
     const change = typedChangeLink(n, n.recheck, config);
     const pending = n.pendingChecks && (!link || n.inspection)
       ? '<p class="note-why">' + (n.pendingChecks.length
-        ? 'Still needed · ' + esc(listWords(n.pendingChecks)) : 'No specific check for this report') + '</p>' : '';
+        ? 'Still needed · ' + esc(listWords(n.pendingChecks)) : 'No telemetry check for this report') + '</p>' : '';
     items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
 <div class="meta">${link ? link + ' · ' : ''}${status}</div>${measured ? measurementText(r.checks) : pending}${change}</li>`);
