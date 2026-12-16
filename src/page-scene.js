@@ -9,6 +9,7 @@ import { WEAVE, euclidGroupsOf } from './flat-weave.js';
 import { groupsOf, kagomeOf, kagomeStaticStatus, kagomeStatus, rightRun, KAGOME } from './weaving.js';
 import { framesOf, fixedEuclidFigures } from './commas.js';
 import { chartGeom } from './chart.js';
+import { riemannConeRadius, riemannLineRadius } from './euclid-chart.js';
 import { keyOf } from './tree.js';
 
 export { WEAVE };
@@ -380,13 +381,29 @@ export function createSceneHelper(deps) {
     const scaleCull = (m.kind === 'H' && !uhpCull && !preRaw && !paneOn && !inLodStill && RpxSc > 0)
       ? { Rpx: RpxSc, kMin: moving ? 0.65 : 0.25, segKMin: moving ? 0.85 : 0.35 }
       : null;
-    const sceneOpts = dirCull || uhpCull || scaleCull || onlyLines || skipSegs
-      ? { ...(dirCull ? { dirCull } : null), ...(uhpCull ? { uhpCull } : null), ...(scaleCull ? { scaleCull } : null), ...(onlyLines ? { onlyLines: true } : null), ...(skipSegs ? { skipSegs: true } : null) }
-      : null;
+    let riemannConeR = null, riemannLineR = null;
     if (m.kind === 'E') {
       const ec = deps.activeEuclidChart();
       if (deps.isFrieze(m) && ec === 'ring') rBase = Math.max(rBase, 9);
+      else if (ec === 'riemann' && !deps.isFrieze(m) && !m.st?.rosette && !onlyLines && !preRaw && !slimFluid && typeof disc.euclidGeom === 'function') {
+        const Ge = disc.euclidGeom();
+        const coneR = riemannConeRadius(Ge);
+        const lineR = riemannLineRadius(Ge);
+        if (coneR > rBase) riemannConeR = coneR;
+        if (lineR > rBase) riemannLineR = lineR;
+      }
     }
+    const sceneOpts = dirCull || uhpCull || scaleCull || onlyLines || skipSegs || riemannConeR !== null || riemannLineR !== null
+      ? {
+          ...(dirCull ? { dirCull } : null),
+          ...(uhpCull ? { uhpCull } : null),
+          ...(scaleCull ? { scaleCull } : null),
+          ...(onlyLines ? { onlyLines: true } : null),
+          ...(skipSegs ? { skipSegs: true } : null),
+          ...(riemannConeR !== null ? { coneR: riemannConeR } : null),
+          ...(riemannLineR !== null ? { lineR: riemannLineR } : null),
+        }
+      : null;
     const raw = preRaw || scene(m, rBase, sceneOpts);
     if (marksAlone === 'ahead') return null;
     let frames = [], euclidCommas = null;

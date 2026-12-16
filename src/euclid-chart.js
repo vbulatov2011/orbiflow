@@ -449,3 +449,29 @@ export function euclidViewRadius(G) {
   if (id === 3) return 8.5;
   return Math.hypot(G.W, G.H) / (2 * G.scaleE) + 0.5;
 }
+
+/**
+ * Maximum Euclidean world radius for Riemann-sphere generator cone marks so marks stay
+ * drawn until their raw screen radius falls below `minPx` (faded cleanly before vanishing).
+ */
+export function riemannConeRadius(G, unit = 0.08, minPx = 0.35) {
+  if (!G || G.chartId !== 2 || G.subtype !== 'wallpaper') return euclidViewRadius(G);
+  const stereoR = Math.max(1e-6, G.stereoR);
+  const ratio = (2 * G.Rpx * Math.max(0.01, unit)) / (stereoR * Math.max(0.05, minPx));
+  const r = stereoR * Math.sqrt(Math.max(0, ratio - 1));
+  const cap = 40 / Math.max(0.25, G.cellScale || 1);
+  return Math.min(cap, Math.max(euclidViewRadius(G), r));
+}
+
+/**
+ * Maximum Euclidean world distance from origin for periodic Riemann-sphere generator lines
+ * so parallel families remain drawn until adjacent lines narrow to `minStepPx` on screen.
+ */
+export function riemannLineRadius(G, step = 1.8, minStepPx = 0.9) {
+  if (!G || G.chartId !== 2 || G.subtype !== 'wallpaper') return euclidViewRadius(G);
+  const stereoR = Math.max(1e-6, G.stereoR);
+  const ratio = (2 * G.Rpx * Math.max(0.2, step)) / (stereoR * Math.max(0.2, minStepPx));
+  const r = stereoR * Math.sqrt(Math.max(0, ratio - 1));
+  const cap = 72 / Math.max(0.25, G.cellScale || 1);
+  return Math.min(cap, Math.max(euclidViewRadius(G), r));
+}

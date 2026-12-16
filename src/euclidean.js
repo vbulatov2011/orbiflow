@@ -787,9 +787,11 @@ function latticeRange(m, o, R) {
  *   segs:    [[a, b], ...]                         — bounded mirror segments (frieze vertical mirrors)
  *   glides:  [{ p, t, c? }]                        — glide reflection axes in picture coordinates
  */
-export function sceneEuclid(st, R = 4) {
+export function sceneEuclid(st, R = 4, opts = null) {
   const m = modelOfEuclid(st), V = st.view, Vi = invE(V), o = apply(Vi, [0, 0, 1]);
-  const { a0, na, b0, nb } = latticeRange(m, o, R);
+  const coneR = Number.isFinite(opts?.coneR) && opts.coneR > R ? opts.coneR : R;
+  const lineR = Number.isFinite(opts?.lineR) && opts.lineR > R ? opts.lineR : R;
+  const { a0, na, b0, nb } = latticeRange(m, o, coneR);
   const pad = Math.max(1.5, m.L);
   const cones = [], rims = [], rows = [], corners = [], lines = [], segs = [], glides = [];
   const pushPointSite = (s, Tr, latI = 0, latJ = 0) => {
@@ -807,11 +809,16 @@ export function sceneEuclid(st, R = 4) {
     for (let j = b0 - nb; j <= b0 + nb; j++) {
       const tx = i * m.v1[0] + (m.v2 ? j * m.v2[0] : 0), ty = i * m.v1[1] + (m.v2 ? j * m.v2[1] : 0);
       const Tr = move(tx, ty);
-      for (const s of m.pointSites) if (Math.hypot(s.x + tx - o[0], s.y + ty - o[1]) <= R + pad) pushPointSite(s, Tr, i, j);
-      for (const b of m.bandSites) {
-        if (Math.hypot(b.x + tx - o[0], b.y + ty - o[1]) > R + pad + 0.5 * b.span) continue;
-        const T = mul(V, mul(Tr, frameE(b.x, b.y, b.ang, b.flip)));
-        rims.push({ f: b.f, T, p: [T[2], T[5], 1], kind: b.kind });
+      const dOrigin = Math.hypot(tx - o[0], ty - o[1]);
+      if (dOrigin <= coneR + pad + m.L) {
+        for (const s of m.pointSites) if (Math.hypot(s.x + tx - o[0], s.y + ty - o[1]) <= coneR + pad) pushPointSite(s, Tr, i, j);
+      }
+      if (m.bandSites.length && dOrigin <= R + pad + m.L) {
+        for (const b of m.bandSites) {
+          if (Math.hypot(b.x + tx - o[0], b.y + ty - o[1]) > R + pad + 0.5 * b.span) continue;
+          const T = mul(V, mul(Tr, frameE(b.x, b.y, b.ang, b.flip)));
+          rims.push({ f: b.f, T, p: [T[2], T[5], 1], kind: b.kind });
+        }
       }
     }
   }
@@ -854,7 +861,7 @@ export function sceneEuclid(st, R = 4) {
       const baseOff = nx * p0[0] + ny * p0[1];
       if (step < 1e-7) {
         // (a rosette's line is listed wherever it is: one line through one point, and the picture may be anywhere)
-        if (m.rosette || Math.abs(baseOff) <= R + pad) {
+        if (m.rosette || Math.abs(baseOff) <= lineR + pad) {
           const kKey = `${Math.round(t[0] * 1e4)},${Math.round(t[1] * 1e4)},${Math.round(baseOff * 1e4)}`;
           if (!seen.has(kKey)) {
             seen.add(kKey);
@@ -863,14 +870,14 @@ export function sceneEuclid(st, R = 4) {
           }
         }
       } else {
-        const kMin = Math.ceil((-R - pad - baseOff) / step);
-        const kMax = Math.floor((R + pad - baseOff) / step);
+        const kMin = Math.ceil((-lineR - pad - baseOff) / step);
+        const kMax = Math.floor((lineR + pad - baseOff) / step);
         for (let k = kMin; k <= kMax; k++) {
           const off = baseOff + k * step;
           const kKey = `${Math.round(t[0] * 1e4)},${Math.round(t[1] * 1e4)},${Math.round(off * 1e4)}`;
           if (seen.has(kKey)) continue;
           seen.add(kKey);
-          const item = { ...(ln.c !== undefined ? { c: ln.c } : {}), p: [off * nx, off * ny, 1], t, ...flags };
+          const item = { ...(ln.c !== undefined ? { c: ln.c } : {}), p: [off * nx, off * ny, 1], t, step, ...flags };
           target.push(item);
         }
       }

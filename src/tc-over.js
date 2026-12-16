@@ -19,6 +19,7 @@ import { markShape, marked, turnTails, arrowHeadPath, polylineArrowPlacements } 
 import { pictureDue } from './loop.js';
 import { walkPlaces } from './clocks.js';
 import { walkOf, fewCopies, copiesInView, figureOf, figureCopies, flatCopies, lineCurve, horoCurve, wayCurve, traceCurve } from './tc-copies.js';
+import { riemannLineRadius } from './euclid-chart.js';
 
 const TAU = 2 * Math.PI;
 /** How large a turn's mark is drawn over the picture (the radius markShape takes, px): twice the pane's own marks, to be found on a busy picture. */
@@ -221,11 +222,15 @@ export function createTcOverlay(deps) {
     // (of Riemann's sphere over a flat surface the pane's map gives the far side too: nothing is drawn through the ball)
     const ball = kind === 'E' && disc.euclidChart === 'riemann' && typeof disc.unitAt === 'function';
     const mid = fromPic([0, 0, 1]), globe = ball && typeof disc.euclidGeom === 'function' ? disc.euclidGeom() : null;
+    const reach = typeof disc.radius === 'function' ? disc.radius() : kind === 'E' ? 40 : 7;
+    const lineReach = globe && globe.subtype === 'wallpaper' ? riemannLineRadius(globe) : reach;
     return {
       at: (x) => { const q = toPic(kind === 'H' ? onH(h ? apply3(h, x) : x) : h ? apply3(h, x) : x); return ball && !(disc.unitAt(q) < 1e9) ? null : disc.toScreen(q); },
       /** The point of the model in the middle of the chart (E, H), and how far from it the picture shows anything. */
       mid: hi ? apply3(hi, mid) : mid,
-      reach: typeof disc.radius === 'function' ? disc.radius() : kind === 'E' ? 40 : 7,
+      reach,
+      lineReach,
+      globe,
       // (the projective disc and Riemann's sphere show the plane to its end; the chart of a rosette's radii has none of its centre)
       long: kind === 'E' && (disc.euclidChart === 'riemann' || disc.euclidChart === 'proj'),
       plane: kind !== 'E' || !disc.euclidChart || disc.euclidChart === 'plane',
@@ -264,7 +269,8 @@ export function createTcOverlay(deps) {
   /** What tells one view from the next: the canvas, and where three points of the surface's piece stand on it. */
   function viewKey(mp, grp, disc, W, H, dpr) {
     const set = walkOf(grp), pts = [set.p0, ...set.arms, mp.mid].map((x) => { const q = mp.at(x); return q ? q[0].toFixed(2) + ',' + q[1].toFixed(2) : '-'; });
-    return [W, H, dpr, disc.chart, disc.sphereChart, disc.euclidChart, disc.zoom, ...pts].join('|');
+    const rv = disc.euclidChart === 'riemann' && Array.isArray(disc.riemannView) ? disc.riemannView.map((v) => v.toFixed(3)).join(',') : '';
+    return [W, H, dpr, disc.chart, disc.sphereChart, disc.euclidChart, disc.zoom, rv, ...pts].join('|');
   }
 
   /**
@@ -279,14 +285,16 @@ export function createTcOverlay(deps) {
       return e ? 10 * Math.hypot(e[0] - s[0], e[1] - s[1]) : 0;
     };
     const was = shown.copies;
-    if (was && was.grp === grp && was.W === W && was.H === H && was.chart === disc.euclidChart + '|' + disc.chart) {
+    const sameReach = !mp.globe || (was && Math.abs((was.lineReach || 0) - mp.lineReach) <= 0.1 * mp.lineReach);
+    if (was && was.grp === grp && was.W === W && was.H === H && was.chart === disc.euclidChart + '|' + disc.chart && sameReach) {
       if (few) return was;
       const s = mp.at(was.mid), px = s ? stepPx(was.mid, s) : 0;
       if (s && Math.hypot(s[0] - was.at[0], s[1] - was.at[1]) < 0.3 * was.px && px > 0.9 * was.px && px < 1.1 * was.px) return was;
     }
     const mid = kind === 'S' ? grp.p0 : ((mp.plane || mp.limb) && mp.back([W / 2, H / 2])) || mp.mid, at = mp.at(mid) || [W / 2, H / 2];
     // (the lines of the plane are told outright, farther out than the picture shows; everything else by the walk)
-    const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, mp.reach * 1.3 + set.step, fig.lineDir) : [];
+    const flatReach = mp.globe ? mp.lineReach + set.step : mp.reach * 1.3 + set.step;
+    const flat = fig.line && kind === 'E' ? flatCopies(grp, fig.line, mp.mid, flatReach, fig.lineDir) : [];
     const walked = fig.centre || fig.way || fig.horo || (fig.line && kind !== 'E');
     const from = mp.limb ? walkPlaces(W, H, mp.limb).map(mp.back).filter(Boolean) : mid;
     const list = walked ? copiesInView(grp, mp.at, W, H, from, MOST) : [], found = figureCopies(grp, fig, list);
@@ -297,7 +305,7 @@ export function createTcOverlay(deps) {
         found.lineDirs.push(l.dir || null);
       }
     }
-    return (shown.copies = { grp, W, H, chart: disc.euclidChart + '|' + disc.chart, mid, at, px: kind === 'S' ? 1 : stepPx(mid, at), least: list.cut ? list.least : 0, ...found });
+    return (shown.copies = { grp, W, H, chart: disc.euclidChart + '|' + disc.chart, mid, at, lineReach: mp.lineReach, px: kind === 'S' ? 1 : stepPx(mid, at), least: list.cut ? list.least : 0, ...found });
   }
   /** A point of the hyperbolic plane one unit from x (any way). */
   const gone = (x) => { const p = onH(x), l = Math.hypot(p[0], p[1]), u = l > 1e-9 ? [-p[1] / l, p[0] / l, 0] : [1, 0, 0], c = Math.cosh(1), k = Math.sinh(1); return onH([c * p[0] + k * u[0], c * p[1] + k * u[1]]); };
@@ -324,7 +332,8 @@ export function createTcOverlay(deps) {
     const at = mp.at, ink = deps.ink ? deps.ink() : { home: '#ffffff', image: '#ffd640', halo: 'rgba(0,0,0,0.6)' };
     ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash([]);
     const trace = (curve) => (curve ? traceCurve(curve, at, W, H) : null);
-    const lineOf = (l, dir = null) => trace(lineCurve(kind, l, mp.mid, kind === 'H' ? mp.reach + 1.5 : mp.reach, mp.long, dir));
+    const reachE = mp.globe ? mp.lineReach : mp.reach;
+    const lineOf = (l, dir = null) => trace(lineCurve(kind, l, mp.mid, kind === 'H' ? mp.reach + 1.5 : reachE, mp.long, dir));
     /** Rows of points stroked, under them a dark edge: `sets` = [{ rows, alpha }…], the edges of all of them first. */
     const stroke = (sets, width, edge, dash) => {
       const by = new Map();
@@ -415,16 +424,62 @@ export function createTcOverlay(deps) {
           tally[what]++;
         }
       };
+      const addGlobeLine = (t, gap, oriented) => {
+        if (!t || !(t.long > 0)) return;
+        const { cx, cy, Rpx, stereoR, riemannView: Rv } = mp.globe;
+        const invR = 1 / Math.max(1, Rpx), base = (Rpx / Math.max(1e-6, stereoR)) * gap;
+        const stepAt = (sx, sy) => {
+          const ux = (sx - cx) * invR, uy = -(sy - cy) * invR, r2 = ux * ux + uy * uy;
+          if (r2 > 1.02) return 0;
+          const sz = Math.sqrt(Math.max(0, 1 - r2));
+          const qz = Rv[2] * ux + Rv[5] * uy + Rv[8] * sz;
+          return base * Math.max(0, 1 + qz);
+        };
+        const bins = [[], [], [], []], mults = [0.07, 0.22, 0.55, 1.0], aRows = [];
+        for (const row of t.rows) {
+          if (row.length < 2) continue;
+          const active = [null, null, null, null];
+          let aCur = null;
+          for (let i = 0; i < row.length - 1; i++) {
+            let a = row[i], b = row[i + 1];
+            let sa = stepAt(a[0], a[1]), sb = stepAt(b[0], b[1]);
+            if (sa < 1.5 && sb < 1.5) {
+              active[0] = active[1] = active[2] = active[3] = null; aCur = null;
+              continue;
+            }
+            if (sa < 1.5 || sb < 1.5) {
+              const t = (1.5 - sa) / (sb - sa);
+              const cut = [a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])];
+              if (sa < 1.5) { a = cut; sa = 1.5; active[0] = active[1] = active[2] = active[3] = null; }
+              else { b = cut; sb = 1.5; }
+            }
+            const sp = 0.5 * (sa + sb);
+            const bi = sp >= 12 ? 3 : sp >= 6.0 ? 2 : sp >= 3.0 ? 1 : 0;
+            for (let k = 0; k < 4; k++) if (k !== bi) active[k] = null;
+            if (!active[bi]) { active[bi] = [a, b]; bins[bi].push(active[bi]); }
+            else active[bi].push(b);
+            if (oriented && sp >= 14) {
+              if (!aCur) { aCur = [a, b]; aRows.push(aCur); }
+              else aCur.push(b);
+            } else aCur = null;
+          }
+        }
+        let any = false;
+        for (let bi = 0; bi < 4; bi++) if (bins[bi].length) { sets.push({ rows: bins[bi], alpha: COPY_ALPHA * mults[bi] }); any = true; }
+        if (oriented && aRows.length) arrowSets.push({ rows: aRows, alpha: COPY_ALPHA });
+        if (any) tally.lines++;
+      };
       for (let i = 0; i < c.lines.length; i++) {
         const l = c.lines[i], dir = c.lineDirs ? c.lineDirs[i] : null, t = lineOf(l, dir);
-        if (t) add(t, (kind === 'E' ? l.gap || 1e9 : set.step) * t.size, 'lines', wantArrows && !!dir);
+        if (t && mp.globe && l.gap > 0) addGlobeLine(t, l.gap, wantArrows && !!dir);
+        else if (t) add(t, (kind === 'E' ? l.gap || 1e9 : set.step) * t.size, 'lines', wantArrows && !!dir);
       }
       for (const h of c.horos) { const t = trace(horoCurve(fig.horo, h.C)); add(t, t.long / 3, 'horos', true); }
       for (const w of c.ways) { const t = trace(wayCurve(w)); add(t, t.long, 'ways', true); }
       stroke(sets, COPY_LINE_PX, 2, fig.dashed ? [6, 5] : null);
       if (arrowSets.length) arrowheads(arrowSets, 6.5, 2.0, { spacing: 92, minLen: 16, edgeMargin: 12 });
       // (marks closer together than this would cover the picture: the more of them, the smaller and the paler)
-      const list = [], crowd = Math.max(16, Math.sqrt((W * H) / (0.8 * MOST)), 1.1 * c.least);
+      const list = [], crowd = Math.max(mp.globe ? 9 : Math.max(16, Math.sqrt((W * H) / (0.8 * MOST))), 1.1 * c.least);
       for (const k of c.marks) {
         const s = at(k.centre), q = s && k.near ? at(k.near[0]) : null;
         if (!s) continue;

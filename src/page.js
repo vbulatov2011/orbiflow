@@ -1386,7 +1386,12 @@ function zoomPattern(factor, x = NaN, y = NaN) {
   }
   if (inTick) pageLoop.noteZoomStep(Math.log(nextZoom / Math.max(1e-6, prevZoomForLog)));
   else { if (paneBridge.on) panePush(false); touch(); }
-  if (pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+  if ((pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) || (m && m.kind === 'E' && activeEuclidChart() === 'riemann')) {
+    if (pageLoop.isFluidBare()) fluid.setNeedsRender(true);
+    else fluid.markDirty();
+    scStale = true;
+    dirty2 = true;
+  } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
   return true;
@@ -1398,7 +1403,12 @@ function setZoom(z, quiet = false) {
   if (disc.setZoom) disc.setZoom(patZoom);
   if (pane && pane.setZoom) pane.setZoom(patZoom, { sync: false });
   if (paneBridge.on) panePush(false);
-  if (pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) { fluid.setNeedsRender(true); scStale = true; } else { fluid.markDirty(); dirty2 = true; }
+  if ((pageLoop.isFluidBare() && pageLoop.isBareFluidRimCurrent()) || (m && m.kind === 'E' && activeEuclidChart() === 'riemann')) {
+    if (pageLoop.isFluidBare()) fluid.setNeedsRender(true);
+    else fluid.markDirty();
+    scStale = true;
+    dirty2 = true;
+  } else { fluid.markDirty(); dirty2 = true; }
   movedAt = performance.now();
   request();
   if (!quiet) address();

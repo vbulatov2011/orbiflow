@@ -41,28 +41,32 @@ export function modelOf(st) {
  *   cones [{ f, T, p }]  a copy of the cone point f at p; T carries the collar of f (drawn round its model point) there
  *   lines [{ c: 1, p, t }] the cut's copies (a point and a unit direction), when it is visible
  */
-export function sceneFlat(st, R) {
+export function sceneFlat(st, R, opts = null) {
   const m = modelOf(st), V = st.view, Vi = invMove(V), o = apply(Vi, [0, 0, 1]);
+  const coneR = Number.isFinite(opts?.coneR) && opts.coneR > R ? opts.coneR : R;
+  const lineR = Number.isFinite(opts?.lineR) && opts.lineR > R ? opts.lineR : R;
   const cones = [], lines = [];
   // lattice coordinates of the picture's centre, and how far to go
   const det = m.v1[0] * m.v2[1] - m.v1[1] * m.v2[0];
-  const reach = (v, w) => Math.ceil((R * Math.hypot(w[0], w[1])) / Math.abs(det)) + 1;      // steps along v to cover a disc of radius R
-  const na = reach(m.v1, m.v2), nb = reach(m.v2, m.v1);
+  const reach = (rad, v, w) => Math.ceil((rad * Math.hypot(w[0], w[1])) / Math.abs(det)) + 1;      // steps along v to cover a disc of radius rad
+  const na = reach(coneR, m.v1, m.v2), nb = reach(coneR, m.v2, m.v1);
   const a0 = Math.round((o[0] * m.v2[1] - o[1] * m.v2[0]) / det), b0 = Math.round((m.v1[0] * o[1] - m.v1[1] * o[0]) / det);
   for (let i = a0 - na; i <= a0 + na; i++) for (let j = b0 - nb; j <= b0 + nb; j++) {
     const tx = i * m.v1[0] + j * m.v2[0], ty = i * m.v1[1] + j * m.v2[1];
     for (let f = 0; f < 4; f++) {
       const q = [m.pts[f][0] + tx, m.pts[f][1] + ty, 1];
-      if (Math.hypot(q[0] - o[0], q[1] - o[1]) > R + 1) continue;
+      if (Math.hypot(q[0] - o[0], q[1] - o[1]) > coneR + 1) continue;
       cones.push({ f, T: mul(V, move(tx, ty)), p: apply(V, q) });
     }
   }
   if (st.vis) {
     const dir = [V[0], V[3]];
-    for (let j = 2 * (b0 - nb) - 1; j <= 2 * (b0 + nb) + 1; j++) {
+    const j0 = Math.round(o[1] / m.h);
+    const nj = Math.ceil((lineR + 1) / m.h) + 1;
+    for (let j = j0 - nj; j <= j0 + nj; j++) {
       // the waists: half-way between the rows of cone points, y = (j + 1/2) h
       const p = apply(V, [o[0], (j + 0.5) * m.h, 1]);
-      if (Math.hypot(p[0], p[1]) <= R + 1) lines.push({ c: 1, p, t: dir });
+      if (Math.hypot(p[0], p[1]) <= lineR + 1) lines.push({ c: 1, p, t: dir, step: m.h });
     }
   }
   return { kind: 'E', cones, lines };

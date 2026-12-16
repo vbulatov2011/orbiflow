@@ -223,8 +223,14 @@ export function lineCurve(kind, line, o, reach, long = false, dir = null) {
     if (!(Math.abs(off) < reach)) return null;
     const f = (s) => [n[0] * line.c + s * u[0], n[1] * line.c + s * u[1], 1];
     const half = Math.sqrt(reach * reach - off * off), ts = [];
-    if (long) { const N = 24, top = Math.atan(60); for (let k = 0; k <= N; k++) ts.push(s0 + 0.3 * reach * Math.tan(top * (2 * k / N - 1))); }
-    else for (let k = 0; k <= 12; k++) ts.push(s0 + half * (k / 6 - 1));
+    if (long) {
+      const N = 36, top = Math.atan(4000), sc = Math.max(2, Math.abs(off), 0.3 * reach);
+      const sOf = (ang) => s0 + sc * Math.tan(ang);
+      for (let k = 0; k <= N; k++) ts.push(-top + (2 * top * k) / N);
+      if (dir && ((dir[1][0] - dir[0][0]) * u[0] + (dir[1][1] - dir[0][1]) * u[1]) < 0) ts.reverse();
+      return { f: (ang) => f(sOf(ang)), ts, far: (a0, a1) => Math.abs(sOf(a1) - sOf(a0)) };
+    }
+    for (let k = 0; k <= 12; k++) ts.push(s0 + half * (k / 6 - 1));
     if (dir && ((dir[1][0] - dir[0][0]) * u[0] + (dir[1][1] - dir[0][1]) * u[1]) < 0) ts.reverse();
     return { f, ts };
   }
@@ -261,7 +267,7 @@ const DEEP = 9, FLAT = 0.35;
  * `long`: how many px of it lie on the canvas; `size`: the largest number of px that a unit of the curve's own length
  * takes between two of the places looked at first (`far(t0, t1)`: the curve's length between them, by default t1 − t0).
  */
-export function traceCurve({ f, ts }, at, W, H) {
+export function traceCurve({ f, ts, far }, at, W, H) {
   const rows = [];
   let row = null, long = 0, size = 0;
   const out = 40, off = (a, b, m) => (a[0] < -out && b[0] < -out && m[0] < -out) || (a[0] > W + out && b[0] > W + out && m[0] > W + out)
@@ -288,7 +294,7 @@ export function traceCurve({ f, ts }, at, W, H) {
   };
   let ta = ts[0], a = at(f(ta));
   for (let i = 1; i < ts.length; i++) {
-    const tb = ts[i], b = at(f(tb)), dt = Math.abs(tb - ta);
+    const tb = ts[i], b = at(f(tb)), dt = far ? Math.abs(far(ta, tb)) : Math.abs(tb - ta);
     if (a && b && dt > 1e-12 && (inside(a) || inside(b))) size = Math.max(size, Math.hypot(b[0] - a[0], b[1] - a[1]) / dt);
     seg(ta, a, tb, b, 0);
     ta = tb; a = b;

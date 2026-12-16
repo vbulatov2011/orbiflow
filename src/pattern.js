@@ -1018,7 +1018,7 @@ export function scene(model, R, opts = null) {
   }
   if (model.kind === 'E') {
     if (!opts || opts.cache !== false) protoStats.frames++;
-    const r = model.euclid ? sceneEuclid(model.st, R) : { ...sceneFlat(model.st, R), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
+    const r = model.euclid ? sceneEuclid(model.st, R, opts) : { ...sceneFlat(model.st, R, opts), rows: [], corners: [], segs: [], cusps: [], ideal: [], tips: [] };
     return onlyLines ? { kind: 'E', cones: [], rows: [], lines: r.lines || [], corners: [], segs: [], edges: [], cusps: [], ideal: [], tips: [], funnels: [] } : r;
   }
   if (model.st.elementary) {
