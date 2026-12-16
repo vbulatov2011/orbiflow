@@ -916,7 +916,8 @@ export function createDiscPaint2D() {
         let sx, sy, k, km;
         if (isUhp) {
           const rx = G.cosA * x - G.sinA * y, ry = G.sinA * x + G.cosA * y;
-          k = G.S / Math.max(1e-9, z - ry); km = k;
+          const den = ry > 0 ? (1 + rx * rx) / (z + ry) : z - ry;
+          k = G.S / Math.max(1e-12, den); km = k;
           sx = G.cx + k * rx; sy = G.y0 - k;
         } else if (isKlein) {
           const zz = z > 1 ? z : 1, invZ = 1 / zz;

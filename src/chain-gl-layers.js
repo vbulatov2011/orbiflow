@@ -79,8 +79,20 @@ function uploadSubBuf(gl, vbo, buf, floatCount, byteOff = 0) {
   gl.bufferSubData(gl.ARRAY_BUFFER, byteOff, buf.subarray(0, floatCount));
 }
 
-function writeInstMat3(buf, idx, T) {
+function writeInstMat3(buf, idx, T, G = null) {
   const o = idx * 9;
+  if (G && G.chartId === 1) {
+    // Rotate into the UHP frame and form den = pz - ry in float64 so Float32
+    // projection in PROJ_GLSL avoids catastrophic cancellation near UHP infinity.
+    const cosA = G.cosA ?? 1, sinA = G.sinA ?? 0;
+    const r0x = cosA * T[0] - sinA * T[3], r0y = sinA * T[0] + cosA * T[3];
+    const r1x = cosA * T[1] - sinA * T[4], r1y = sinA * T[1] + cosA * T[4];
+    const r2x = cosA * T[2] - sinA * T[5], r2y = sinA * T[2] + cosA * T[5];
+    buf[o] = r0x; buf[o + 1] = r0y; buf[o + 2] = T[6] - r0y;
+    buf[o + 3] = r1x; buf[o + 4] = r1y; buf[o + 5] = T[7] - r1y;
+    buf[o + 6] = r2x; buf[o + 7] = r2y; buf[o + 8] = T[8] - r2y;
+    return;
+  }
   buf[o] = T[0]; buf[o + 1] = T[3]; buf[o + 2] = T[6];
   buf[o + 3] = T[1]; buf[o + 4] = T[4]; buf[o + 5] = T[7];
   buf[o + 6] = T[2]; buf[o + 7] = T[5]; buf[o + 8] = T[8];
@@ -95,7 +107,7 @@ function writeConeInst(buf, idx, px, py, r, sw, fill, stroke, nn = 0, ang = 0) {
 }
 
 /** Hyp UHP/Disc ball-bound frustum/scale cull; returns k0 (>= 0) or -1 if culled. */
-function cullHypBall(frame, entry, T, minScale, uhpPad) {
+export function cullHypBall(frame, entry, T, minScale, uhpPad) {
   const { G, W, isDisc, isUhp, useCull } = frame;
   if (!useCull || !(isDisc || isUhp) || T[8] < 1) return 0;
   const p0x = T[2], p0y = T[5], p0z = T[8];
@@ -105,15 +117,17 @@ function cullHypBall(frame, entry, T, minScale, uhpPad) {
   }
   const rx = G.cosA * p0x - G.sinA * p0y;
   const ry = G.sinA * p0x + G.cosA * p0y;
-  const den = p0z - ry;
-  if (den <= 1e-5) return 0;
+  const den = ry > 0 ? (1 + rx * rx) / (p0z + ry) : p0z - ry;
+  if (!(den > 0)) return -1;
   const k0 = G.S / den;
   if (k0 * entry.maxScaleMul <= minScale) return -1;
+  // Reject off-screen balls above the top before multiplying k0 * rx (avoids Infinity * 0 = NaN).
+  if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) return -1;
+  const H = frame.H ?? G.H;
+  if (Number.isFinite(H) && G.y0 - k0 * entry.maxScaleMul > H + uhpPad) return -1;
   const sx0 = G.cx + k0 * rx;
   const rBall = k0 * entry.sinhMaxR + uhpPad;
   if (sx0 + rBall < 0 || sx0 - rBall > W) return -1;
-  if (G.y0 - k0 * entry.expNegMaxR + uhpPad < 0) return -1;
-  if (G.y0 - k0 * entry.maxScaleMul - uhpPad > G.y0 + uhpPad) return -1;
   return k0;
 }
 
@@ -276,7 +290,7 @@ function drawCommasLayer(ctx, frame) {
       }
       if (k * size * Math.max(1, fboDpr) < 1.4) continue;
       const useHi = !entry.lo || k * size * Math.max(1, fboDpr) >= 3.5;
-      writeInstMat3(useHi ? instBuf : loInstBuf, useHi ? hiCount++ : loCount++, c.T);
+      writeInstMat3(useHi ? instBuf : loInstBuf, useHi ? hiCount++ : loCount++, c.T, isUhp ? G : null);
     }
     if (!hiCount && !loCount) continue;
     const colRgb = parseHexRgb(colors[f]);
@@ -672,7 +686,7 @@ function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, tot
           const sm = c.p ? (isDisc ? G.Rpx / (1 + c.p[2]) : scaleMax(G, c.p)) : G.Rpx;
           if (cullReach > 0 && c.p && cullReach * sm < cullPxMin) continue;
         }
-        writeInstMat3(instBuf, count++, T);
+        writeInstMat3(instBuf, count++, T, isUhp ? G : null);
       }
     }
     if (!count) continue;
@@ -728,10 +742,11 @@ function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, m
           else if (entry.mid && radPx <= 36) bucket = 1;
         }
       }
-      if (bucket === 3) writeInstMat3(instBuf, hiBase + hiCount++, T);
-      else if (bucket === 2) writeInstMat3(loInstBuf, loBase + loCount++, T);
-      else if (bucket === 1) writeInstMat3(midInstBuf, midBase + midCount++, T);
-      else writeInstMat3(tinyInstBuf, tinyBase + tinyCount++, T);
+      const matG = isUhp ? G : null;
+      if (bucket === 3) writeInstMat3(instBuf, hiBase + hiCount++, T, matG);
+      else if (bucket === 2) writeInstMat3(loInstBuf, loBase + loCount++, T, matG);
+      else if (bucket === 1) writeInstMat3(midInstBuf, midBase + midCount++, T, matG);
+      else writeInstMat3(tinyInstBuf, tinyBase + tinyCount++, T, matG);
     }
   }
   outCounts.tinyCount = tinyCount; outCounts.midCount = midCount;

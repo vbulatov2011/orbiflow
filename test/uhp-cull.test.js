@@ -2,11 +2,11 @@
 // `node --test` runs it beside this file.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { makeModel, parseSignature, shift, fence, settle, featuresOf } from '../src/model.js';
+import { makeModel, parseSignature, shift, fence, settle, featuresOf, decode } from '../src/model.js';
 import { tilesWithin, tilesNear, tilesAroundPoint, createIncrementalTiler, tileHere } from '../src/tree.js';
 import { scene, playableNearH, setUhpViewport, setUhpCollarForTiles, rims, protoStats } from '../src/pattern.js';
 import { chartGeom, defaultUhpAngle, viewRadius, uhpBorelMotion, projectInto, projectIdeal } from '../src/chart.js';
-import { tx, rot, mul, apply, mdot, dist, horoDist } from '../src/hyp.js';
+import { tx, ty, rot, mul, apply, mdot, dist, horoDist } from '../src/hyp.js';
 import { flag, setFlags } from '../src/flags.js';
 import { frameReach, rimsMapToCollar } from '../src/page-scene.js';
 import { pick } from '../tools/lib/devices.mjs';
@@ -485,6 +485,146 @@ test('tilesAroundPoint and playableNearH match full scene() locally in < 180 til
             loc.ideal.some((q) => q.f === id.f && Math.abs(q.X[0] / q.X[2] - id.X[0] / id.X[2]) + Math.abs(q.X[1] / q.X[2] - id.X[1] / id.X[2]) < 1e-4),
             `${sig}: missing local cusp ideal f=${id.f}`,
           );
+        }
+      }
+    }
+  }
+});
+
+// n-1215-130320: Fix tangled Voronoi lines on f* (and all elementary / open / mirror hyperbolic surfaces) in UHP.
+test('cullHypBall and UHP instance matrices cull high-UHP copies without Float32 cancellation', async () => {
+  const { cullHypBall, drawRibbonsLayer } = await import('../src/chain-gl-layers.js');
+  const { viewport } = pick('ipad-chrome')[0];
+
+  // 1. Direct cullHypBall sweep over elementary surfaces (f*, ff, fx) in both default and ep20780 tilted views
+  const G0 = chartGeom('uhp', viewport.width, viewport.height, Math.PI / 2, 1);
+  const Gtilt = chartGeom('uhp', viewport.width, viewport.height, 2.4145264553452748, 1);
+  for (const [label, tok, G] of [
+    ['f*-default', 'k=f*&c=2.4_0_1', G0],
+    ['f*-ep20780', 'k=f*&c=2.4_0_1&v=0_-0.1344382923_1.731491017_0.8918554831', Gtilt],
+    ['ff-tilted', 'k=ff&c=2.4_0_1&v=0_-0.1344382923_1.731491017_0.8918554831', Gtilt],
+    ['fx-tilted', 'k=fx&c=2.4_0_1&v=0_-0.1344382923_1.731491017_0.8918554831', Gtilt],
+  ]) {
+    const m = decode(tok);
+    const feats = featuresOf(m);
+    const collar = rimsMapToCollar(rims(m, Object.fromEntries(feats.map((f) => [f.key, 0]))), feats);
+    const sc = scene(m, viewRadius(G), { cache: false });
+    const maxZ = Math.max(...collar[0].map((p) => p[2]));
+    const maxR = Math.acosh(Math.max(1, maxZ));
+    const entry = { maxR, maxScaleMul: Math.exp(maxR), sinhMaxR: Math.sinh(maxR), expNegMaxR: Math.exp(-maxR) };
+    const frame = { G, W: G.W, H: G.H, isDisc: false, isUhp: true, useCull: true };
+
+    let kept = 0, culled = 0;
+    const at = [0, 0, 0];
+    for (const ed of sc.edges) {
+      const k0 = cullHypBall(frame, entry, ed.F, 1.04, 23);
+      assert.ok(k0 === -1 || k0 > 0, `${label}: cullHypBall must return -1 or positive k0 (got ${k0})`);
+      if (k0 > 0) {
+        kept++;
+        assert.ok(G.y0 - k0 * entry.expNegMaxR + 23 >= 0, `${label}: kept tile ball must reach screen (k0=${k0})`);
+      } else {
+        culled++;
+        // Every culled tile must truly have no point of its collar inside the viewport
+        for (const q of collar[0]) {
+          projectInto(G, apply(ed.F, q), at);
+          const inside = at[0] >= 0 && at[0] <= G.W && at[1] >= 0 && at[1] <= G.H;
+          assert.ok(!inside || 2 * 0.075 * at[2] <= 1.04, `${label}: culled visible point (${at[0].toFixed(1)}, ${at[1].toFixed(1)}, k=${at[2].toFixed(1)})`);
+        }
+      }
+    }
+    assert.ok(kept >= 1 && culled >= 10, `${label}: expected kept>=1 (${kept}) and culled>=10 (${culled})`);
+  }
+
+  // 2. Partially visible high-UHP ball: center high above top (k0 = 50000), lower rim reaches into viewport
+  {
+    const maxR = 4.5;
+    const entry = { maxR, maxScaleMul: Math.exp(maxR), sinhMaxR: Math.sinh(maxR), expNegMaxR: Math.exp(-maxR) };
+    const G = chartGeom('uhp', 1376, 894, 0.37, 1);
+    const v0 = 50000 / G.S;
+    const T = mul(rot(-G.uhpAngle), ty(Math.log(v0)));
+    const frame = { G, W: G.W, H: G.H, isDisc: false, isUhp: true, useCull: true };
+    const k0 = cullHypBall(frame, entry, T, 1.04, 23);
+    assert.ok(k0 > 49000, `high-UHP partially visible ball must not be culled (got k0=${k0})`);
+  }
+
+  // 3. drawRibbonsLayer uploads pre-rotated/pre-subtracted UHP matrices so Float32 projection matches Float64
+  {
+    const m = decode('k=f*&c=2.4_0_1&v=0_-0.1344382923_1.731491017_0.8918554831');
+    const feats = featuresOf(m);
+    const collar = rimsMapToCollar(rims(m, { c1: 0 }), feats);
+    const sc = scene(m, viewRadius(Gtilt), { cache: false });
+    const rimsOut = sc.edges.map((e) => ({ f: 0, T: e.F, p: e.p }));
+    const uploads = [];
+    const gl = new Proxy({}, {
+      get: (_t, k) => {
+        if (k === 'bufferSubData') return (_tgt, _off, view) => uploads.push(new Float32Array(view));
+        if (typeof k === 'string' && /^[A-Z_0-9]+$/.test(k)) return 1;
+        return () => {};
+      },
+    });
+    const instBuf = new Float32Array(256 * 9);
+    const loInstBuf = new Float32Array(256 * 9);
+    const midInstBuf = new Float32Array(256 * 9);
+    const tinyInstBuf = new Float32Array(256 * 9);
+    const maxZ = Math.max(...collar[0].map((p) => p[2]));
+    const maxR = Math.acosh(Math.max(1, maxZ));
+    const entry = {
+      collapsed: false,
+      hi: { vertCount: 130 }, lo: { vertCount: 130 }, mid: null, tiny: null,
+      hiFactor: 1, maxR, maxScaleMul: Math.exp(maxR), sinhMaxR: Math.sinh(maxR), expNegMaxR: Math.exp(-maxR),
+    };
+    const ctx = {
+      gl, instBuf, loInstBuf, midInstBuf, tinyInstBuf,
+      instVbo: 'hi', loInstVbo: 'lo', midInstVbo: 'mid', tinyInstVbo: 'tiny',
+      _strandCounts: { tinyCount: 0, midCount: 0, loCount: 0, hiCount: 0 },
+      ensureInstCap() {},
+      strandWmaxPad: () => 11,
+      ribbonWmax: () => 11,
+      getPolyEntry: () => entry,
+      bindInstAttrib() {},
+      setChartUniforms() {},
+    };
+    const frame = {
+      W: Gtilt.W, H: Gtilt.H, G: Gtilt, fboDpr: 2, sceneR: 6.6,
+      isEuclid: false, isDisc: false, isUhp: true, isKlein: false,
+      useCull: true, pen: 1, zWmax: 1, chartRpx: Gtilt.Rpx,
+      collar, n: 1, byF: [[]], rimByF: [rimsOut],
+      lod: 0, useBlur: false, colors: ['#0072b2'],
+      sharpLinear: false, edgeRgb: [12, 18, 17], gRgb: [23, 34, 32],
+      dark: true, selC: new Set(), litBands: new Set(), hiCol: [1, 0.84, 0.25, 0.9],
+      ribbon: 0.052, levelGap: 0, noLines: false,
+    };
+    const prog = { prog: {}, u: new Proxy({}, { get: () => 1 }) };
+    ctx.ribbonP = prog; ctx.dotP = prog;
+    drawRibbonsLayer(ctx, frame);
+    assert.ok(uploads.length > 0, 'drawRibbonsLayer uploaded visible f* instances');
+    const f32 = Math.fround;
+    const at = [0, 0, 0];
+    // Compare Float32 shader projection using uploaded mat3 against Float64 projectInto for the kept instances
+    const keptTiles = sc.edges.filter((ed) => cullHypBall({ G: Gtilt, W: Gtilt.W, H: Gtilt.H, isDisc: false, isUhp: true, useCull: true }, entry, ed.F, 1.04, 23) > 0);
+    const totalUploaded = uploads.reduce((s, u) => s + u.length / 9, 0);
+    assert.equal(totalUploaded, keptTiles.length, 'uploaded instance count matches culled tile count');
+    for (const up of uploads) {
+      for (let idx = 0; idx < up.length; idx += 9) {
+        // Find matching original matrix by matching column 2 rx, den
+        for (const ed of keptTiles) {
+          const r1x = Gtilt.cosA * ed.F[1] - Gtilt.sinA * ed.F[4];
+          const r2x = Gtilt.cosA * ed.F[2] - Gtilt.sinA * ed.F[5];
+          const r2y = Gtilt.sinA * ed.F[2] + Gtilt.cosA * ed.F[5];
+          const d2 = ed.F[8] - r2y;
+          if (Math.abs(up[idx + 3] - f32(r1x)) < 1e-5 && Math.abs(up[idx + 6] - f32(r2x)) < 1e-5 && Math.abs(up[idx + 8] - f32(d2)) < 1e-5) {
+            for (const q of collar[0]) {
+              const px = f32(up[idx] * f32(q[0]) + up[idx + 3] * f32(q[1]) + up[idx + 6] * f32(q[2]));
+              const pz = f32(up[idx + 2] * f32(q[0]) + up[idx + 5] * f32(q[1]) + up[idx + 8] * f32(q[2]));
+              const k = f32(f32(Gtilt.S) / Math.max(1e-9, pz));
+              const sx = f32(f32(Gtilt.cx) + f32(k * px));
+              const sy = f32(f32(Gtilt.y0) - k);
+              projectInto(Gtilt, apply(ed.F, q), at);
+              if (at[1] > -500 && at[1] < Gtilt.H + 500) {
+                assert.ok(Math.hypot(sx - at[0], sy - at[1]) < 0.25, `Float32 UHP projection drifted: (${sx},${sy}) vs (${at[0]},${at[1]})`);
+              }
+            }
+          }
         }
       }
     }

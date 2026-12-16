@@ -32,10 +32,8 @@ vec2 proj(vec3 p, out float k) {
     return vec2(uCenter.x + uRpx * p.x, uCenter.y - uRpx * p.y);
   }
   if (uChart == 1) {
-    float rx = uUhp.z * p.x - uUhp.w * p.y;
-    float ry = uUhp.w * p.x + uUhp.z * p.y;
-    k = uUhp.y / max(1e-5, p.z - ry);
-    return vec2(uCenter.x + k * rx, uUhp.x - k);
+    k = uUhp.y / max(1e-9, p.z);
+    return vec2(uCenter.x + k * p.x, uUhp.x - k);
   }
   if (uChart == 2) {
     float z = max(1.0, p.z);
