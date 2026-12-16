@@ -1,3 +1,4 @@
+import { MENU_IDS } from '../helpers/print-menu.mjs';
 import path from 'node:path';
 import { contextOf, pick as pickDevices } from '../../lib/devices.mjs';
 import { here, section, errors, ok, waitFrames, openBare, mainTab, rest } from '../harness.mjs';
@@ -16,12 +17,18 @@ section('his notes of Sat 12 Dec 2026, 21:31 ("it should show up, as another but
   });
   const bad = [], cards = [], places = [], moved = [], marked = [];
   let stood = 0, gone = 0, opened = 0, lit = 0;
-  for (const device of pickDevices('all')) {
+  const devices = pickDevices('all');
+  // Commas and Ripples now open by link only. Retain the same coverage of both.
+  const linked = ['drops', 'waves'];
+  const withKey = devices.length * MENU_IDS.filter(takesTc).length;
+  const withoutKey = devices.length * (MENU_IDS.length + linked.length) - withKey;
+  for (const device of devices) {
     const { ctx, page: P } = await openBare(contextOf(device), 'k=*632&print=jets');
     await rest(P);
     const first = await look(P);
     const prints = await P.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((b) => b.dataset.print));
-    for (const pr of prints) {
+    if (prints.join() !== MENU_IDS.join()) bad.push(device.id + ': unexpected menu ' + prints.join());
+    for (const pr of [...prints, ...linked]) {
       await P.evaluate((k) => window.orbiflow.setPrint(k), pr); await waitFrames(P, 3);
       const g = await look(P), timed = pr !== 'scrolls';
       const well = takesTc(pr)
@@ -63,11 +70,11 @@ section('his notes of Sat 12 Dec 2026, 21:31 ("it should show up, as another but
     }
     await ctx.close();
   }
-  ok(bad.length === 0 && stood >= 36 && gone >= 45, 'the bar is the list of prints, the views, Time + Color and the ⓘ, in that order: under the Jets, the Clocks, the Scrolls and Draw one drawing with no words, next to the ⓘ and as large as the rest, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
+  ok(bad.length === 0 && stood === withKey && gone === withoutKey, 'the bar is the list of prints, the views, Time + Color and the ⓘ, in that order: under the Jets, the Clocks, the Scrolls and Draw one drawing with no words, next to the ⓘ and as large as the rest, under the finger and inside the window; under the other prints there is none; on the laptop, the iPad and both phones, in their own windows and in Spacesheep\'s frame',
     bad.length ? bad.slice(0, 6).join('; ') : `(${stood} views with it, ${gone} without)`);
   ok(moved.length === 0, 'from print to print the list\'s key, the views\' and the ⓘ stay where they are, whether this one is there or not', moved.length ? moved.slice(0, 6).join('; ') : `(${stood + gone} views)`);
-  ok(marked.length === 0 && lit >= 36, 'with two colors on the key looks as it did, to the pixel, with no dot on it, and its name says "Time + Color: 2 colors"', marked.length ? marked.slice(0, 6).join('; ') : `(${lit} views)`);
-  ok(cards.length === 0 && opened >= 36, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
+  ok(marked.length === 0 && lit === withKey, 'with two colors on the key looks as it did, to the pixel, with no dot on it, and its name says "Time + Color: 2 colors"', marked.length ? marked.slice(0, 6).join('; ') : `(${lit} views)`);
+  ok(cards.length === 0 && opened === withKey, 'a press on it opens the card, whole in the window, and where the window is wide over none of the bar\'s keys; a second press shuts it (on a phone, where the sheet may lie over the bar, its cross)',
     cards.length ? cards.slice(0, 6).join('; ') : `(${opened} times; the card's corner under the Jets: ${places.join('; ')})`);
   // (the Surface has no such key, and the card goes with the pattern it is about)
   {
