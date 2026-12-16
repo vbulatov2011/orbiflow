@@ -1311,7 +1311,7 @@ export function pick(model, sc, x, reachCone, reachLine, fullSphere = false) {
     for (const c of sc.cones) { const d = dist(c.p, x); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
     // (a cusp: anywhere in its horoball of length 1, or that near to it)
     for (const c of sc.ideal || []) { const d = Math.max(0, horoDist(x, c.X)); if (d < reachCone && (!best || d < best.d)) best = { d, hit: { f: c.f } }; }
-    if (!best) for (const l of sc.lines) { const d = Math.abs(Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
+    if (!best) for (const l of sc.lines) { if (l.c === undefined) continue; const d = Math.abs(Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
     // (an open funnel: anywhere in it, or that near to its cuff)
     if (!best) for (const l of sc.funnels || []) { const d = Math.max(0, Math.asinh(mdot(x, l.n))); if (d < reachLine && (!best || d < best.d)) best = { d, hit: { c: l.c } }; }
   } else {

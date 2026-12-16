@@ -238,6 +238,9 @@ test('Principle 0 sweep: handles, funnels, cross-caps, and Euclidean translation
     const tr = sc.lines.filter((l) => l.trans);
     assert.ok(tr.length >= 2, `${sig}: emits handle waist and handle loop translation lines (got ${tr.length})`);
     for (const l of tr) assert.ok(l.orient === 1 || l.orient === -1, `${sig}: trans orient must be +-1`);
+    const loops = tr.filter((l) => l.loop);
+    assert.ok(loops.length >= 1, `${sig}: emits handle loop translation lines`);
+    for (const l of loops) assert.equal(l.c, undefined, `${sig}: handle loop axis omits cut id l.c`);
   }
   for (const sig of ['ox', 'ffx', 'if*x', 'fx']) {
     const scCached = scene(makeModel(sig), 3.6);

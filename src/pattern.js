@@ -436,7 +436,7 @@ function getSceneMeta(geo, st) {
           const q = unitPt([ax[2] * ax[0], ax[2] * ax[1], 1 + ax[2] * ax[2]]);
           const loopOrient = mdot(apply(G, q), mcross(ax, q)) >= 0 ? 1 : -1;
           activeEnds.push({
-            e, f: undefined, k: undefined, c: e.c, cNum: Number(e.c) + 10000, cInt: (Number(e.c) | 0) + 10000, s: undefined,
+            e, f: undefined, k: undefined, c: undefined, cNum: Number(e.c) + 10000, cInt: (Number(e.c) | 0) + 10000, s: undefined,
             isCorner: false, isRow: false, isEdge: false, isHalfFunnelOpen: false,
             isMirror: false, isCross: false, isArc: false, isTrans: true, isLoop: true,
             baseOrient: loopOrient, n: ax, kind3: 6,
@@ -550,7 +550,7 @@ export function extractTileFeats(geo, st, t) {
       if (ideal) ideal.push(idi); else ideal = [idi];
     } else if (k3 === 6) {
       const maFlip = det(Ma) < 0 ? -1 : 1;
-      const li = { c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, orient: maFlip * (em.baseOrient || 1), n: apply3(Ma, em.n) };
+      const li = { c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, loop: !!em.isLoop, orient: maFlip * (em.baseOrient || 1), n: apply3(Ma, em.n) };
       if (lines) lines.push(li); else lines = [li];
     } else if (k3 === 5) {
       const maFlip = det(Ma) < 0 ? -1 : 1;
@@ -773,7 +773,7 @@ function ingestCachedLinesAndFunnels(target, tf) {
     const arr = tf.lines, out = target.lines, seen = target.seenL;
     for (let k = 0; k < arr.length; k++) {
       const ln = arr[k], na = ln.n;
-      if (addCanonicalLine(seen, Number(ln.c) | 0, na[0], na[1], na[2])) out.push(ln);
+      if (addCanonicalLine(seen, (ln.loop ? 10000 : 0) + (Number(ln.c) | 0), na[0], na[1], na[2])) out.push(ln);
     }
   }
 }
@@ -809,6 +809,7 @@ function emitCachedFunnelsAndLines(
     if (ln.cross) entry.cross = true;
     if (ln.arc) entry.arc = true;
     if (ln.trans) entry.trans = true;
+    if (ln.loop) entry.loop = true;
     lines.push(entry);
   }
 }
@@ -829,7 +830,7 @@ function ingestTileLinesIntoCache(lc, meta, t) {
     const n2 = m6 * na[0] + m7 * na[1] + m8 * na[2];
     if (em.kind3 === 6) {
       if (addCanonicalLine(seenL, em.cInt, n0, n1, n2)) {
-        outL.push({ c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, orient: maFlip * (em.baseOrient || 1), n: [n0, n1, n2] });
+        outL.push({ c: em.c, mirror: em.isMirror, cross: em.isCross, arc: em.isArc, trans: em.isTrans, loop: !!em.isLoop, orient: maFlip * (em.baseOrient || 1), n: [n0, n1, n2] });
       }
     } else if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) {
       outF.push({ c: em.c, orient: maFlip, n: [n0, n1, n2] });
@@ -971,6 +972,7 @@ function sceneOnlyLinesH(
             if (em.isCross) entry.cross = true;
             if (em.isArc) entry.arc = true;
             if (em.isTrans) entry.trans = true;
+            if (em.isLoop) entry.loop = true;
             lines.push(entry);
           } else if (addFunnelNorm(seenF, em.cInt, n0, n1, n2)) {
             funnels.push({ c: em.c, orient: maFlip, n: [n0, n1, n2] });
@@ -1477,6 +1479,7 @@ export function scene(model, R, opts = null) {
             if (em.isCross) entry.cross = true;
             if (em.isArc) entry.arc = true;
             if (em.isTrans) entry.trans = true;
+            if (em.isLoop) entry.loop = true;
             lines.push(entry);
           } else if (k3 === 5) {
             const na = em.n;
