@@ -20,7 +20,7 @@ import { sub, norm, scale, addScaled, smooth, ramp } from '../geo/vec.js';
 import { zips } from './engine.js';
 import { buildScene, drawBallStatic, fillEmpty, rimKeys, holeRadius, slots, ballOf } from './view.js';
 import { addPurse, addStrap, addInflate, addCornerPoly, regularCorners } from './parts.js';
-import { wordLines } from './draw.js';
+import { wordLines, fracPoint } from './draw.js';
 import { THEME } from '../theme.js';
 
 const TAU = 2 * Math.PI;
@@ -190,6 +190,13 @@ function sameRim(a, looksNow, ci, slot, n, A, B) {
             taken.add(site);
             const cell = addPurse(scene, L, site, { r: r0, axisFrac: mod1(axis), gU, gW, progress: () => u });
             scene.addLines((sc) => wordLines(sc, cell.rim, n, edgesOf(rim, to, a.colorOf), { size, hot: () => a.id, arrows: () => 1 - ramp(u, 0.7, 0.95) }));
+            if (lenU === 0 && a.point && (a.point.kind === 'cone' || a.point.kind === 'cusp')) {
+              scene.addConeMarks((sc) => {
+                const alpha = smooth(Math.min(1, u / 0.25));
+                if (!(alpha > 0.01)) return null;
+                return { id: a.point.id, kind: a.point.kind, order: a.point.order, color: a.point.color, p: fracPoint(sc, cell.rim, n, axis + 0.5), alpha, xray: 0.3 };
+              });
+            }
           });
           return (x) => { u = x; };
         },

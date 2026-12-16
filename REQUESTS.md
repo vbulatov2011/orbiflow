@@ -20467,3 +20467,18 @@ Root cause: `addOption('plane')` in `src/page-ui-input.js` fell through `nameOfP
 - Principle 11. Guarded Chromium ratchet passed 92 of 92 checks across 9 UI/torus/print sections; focused unit tests passed and full `node --test` ran 4470 passing with 21 pre-existing failures on `704285e` (0 new failures); visually inspected dark (`pixel-10` on `o`) and light (`laptop` on `oo`) screenshots. Physical iPad, Pixel, and Safari were not tried.
 
 **Waiting for his look** · [o Shape with Plain](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tab=surface&coat=plane) · [oo Shape with Plain](https://yaroslavvb.github.io/orbiflow/#k=oo&print=weave&tab=surface&coat=plane)
+
+## Tue 15 Dec 2026 · n-1215-132756 · Show cone points where edges meet at the end of Zip
+
+> they should zip up to cone points
+
+Previously `dotsFor` in `src/zipview.js` drew plain WebGL circular dots instead of crystallographic cone-point marks, purse vertices in `addPurse` (`src/vendor/zipper/zipper/moves.js`) had no live cone mark as edges met, and `ballOf` (`src/vendor/zipper/zipper/view.js`) defaulted to `look = 'face'` on pure cone-point endings with empty `rims`/`tubes`/`caps`, swinging site 0 off to the side of the globe. Added a shared SVG mark helper (`placeGuestMarks` in `src/guesthelp.js`) used by both `src/unfoldview.js` and `src/zipview.js` (`.zip-marks`), `Scene.addConeMarks`/`coneMarks` (`src/vendor/zipper/geo/scene.js`), live purse vertex cone marks during `sameRim` zips, and `look.aim` fallback (`aim: [0]`) so zipped edges meet directly at their crystallographic cone-point and cusp marks.
+
+- Principle 0. Swept cone-point, mixed-feature, cusp, rosette and non-cone Zip endings (`2222`, `333`, `236`, `244`, `442`, `237`, `22×`, `o33`, `5•`, `(12)•`, `23∞`, plus `o` and `×` controls) and mid-zip `2222@4.7` in unit tests and Chromium browser checks.
+- Principle 1. Inspected Chromium contact-sheet stills in dark and light themes at `laptop` and `pixel-10` profiles (`tools/lib/devices.mjs`); `.zip-marks` renders in its own overlay without colliding with `#zip-labels` or clipping at viewport edges.
+- Principle 3. Cone marks share Unfold's smooth fade-in, back-of-globe occlusion (`R.hidden` / `xray`) and `smearOf` motion smear; `aim: [0]` keeps site 0 centered smoothly at the end of pure cone-point zips.
+- Principle 4. Marks match `src/marks.js` order styling (order 2 lens, orders 3–9 polygons, order ≥10 ring, cusp `∞` dot) and surface feature colors (`colorOf`), with zero cone marks on `o` and `×`.
+- Principle 7. Shared `placeGuestMarks` preserves `src/unfoldview.js` mark behavior and leaves `#zip-labels` and `#zipc` lighting checks untouched.
+- Principle 11. Verified in local Chromium (`laptop` and `pixel-10`), `node --test`, and the Zip and Unfold browser ratchet sections; no physical phone, iPad, Safari or full `npm run gate` run.
+
+**Waiting for his look** · [2222 Zip](https://yaroslavvb.github.io/orbiflow/#k=2222&tab=surface&zip=5) · [237 Zip](https://yaroslavvb.github.io/orbiflow/#k=237&tab=surface&zip=4)

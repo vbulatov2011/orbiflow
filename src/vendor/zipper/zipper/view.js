@@ -165,6 +165,7 @@ export function ballOf(slot, n, look) {
   const aim = new Set(look.caps);
   for (const t of look.tubes) { aim.add(t.a); aim.add(t.b); }
   for (const s of look.rims.values()) aim.add(s);
+  if (!aim.size && look.aim) for (const s of look.aim) aim.add(s);
   return ball({ R: slot.R, center: slot.center, n, aim: [...aim].sort((a, b) => a - b) });
 }
 

@@ -4,6 +4,7 @@ import { fromWords, zip, zips, isDone, countsOf } from './vendor/zipper/zipper/e
 import { buildScene, nextLooks, polyLook, rimKeys, makeNeighbours, fits, ballOf, slots } from './vendor/zipper/zipper/view.js';
 import { playZip } from './vendor/zipper/zipper/moves.js';
 import { createStage } from './vendor/zipper/stage.js';
+import { __test as R3 } from './vendor/zipper/render3d.js';
 import { THEME, setDark } from './vendor/zipper/theme.js';
 import { Scene } from './vendor/zipper/geo/scene.js';
 import { flatSite } from './vendor/zipper/geo/sites.js';
@@ -17,7 +18,7 @@ import { pictureDue } from './loop.js';
 import { enhanceRange } from './vendor/folding/timeline.js';
 import { holdOf, zipAt, thumbOf, phaseAt, partAt } from './ziprail.js';
 import { wheelSlide, railTrack } from './wheel-slide.js';
-import { fade } from './guesthelp.js';
+import { fade, placeGuestMarks } from './guesthelp.js';
 import { createTurner, createSpinStepper, flingVelocity, SPIN_TAU, SPIN_TURN, SPIN_CATCH, qmul, qunit } from './turn.js';
 import { stampOf } from './release.js';
 import { watchModifiers, wheelIsPinch, wheelModHeld } from './wheel-route.js';
@@ -88,7 +89,7 @@ export function stepCountOf(patch) {
  * [{ scene, frame, seconds, step(u) }]. A phase draws any of its moments (u: 0 .. 1) whatever was drawn before it:
  * its scene is a function of u alone. One with no scene is a rest on the picture before it.
  */
-export function phasesOf(s, colorOf) {
+export function phasesOf(s, colorOf, point = null) {
   const phases = [];
   let cur = null;
   const quiet = {
@@ -97,7 +98,7 @@ export function phasesOf(s, colorOf) {
     refresh() {},
     animate(seconds, step, done) { phases.push({ scene: cur ? cur.scene : null, frame: cur ? cur.frame : null, seconds, step }); cur = null; done(); return () => {}; },
   };
-  try { playZip({ stage: quiet, before: s.before, looks: s.looks0, after: s.after, looksAfter: s.looksAfter, info: s.info, id: s.id, colorOf, done: () => {} }); } catch { return []; }
+  try { playZip({ stage: quiet, before: s.before, looks: s.looks0, after: s.after, looksAfter: s.looksAfter, info: s.info, id: s.id, colorOf, point, done: () => {} }); } catch { return []; }
   return phases;
 }
 
@@ -113,7 +114,9 @@ export function phasesOf(s, colorOf) {
  */
 export function createZipView(els, { isDark = () => false, onChange = () => {}, onFrame = null, onStill = null, onIdle = null } = {}) {
   // (pos: the steps that are done; part, 0 .. 1: how far the next one has come, where a hand or a key has left it)
-  let stage = null, patch = null, all = null, pos = 0, part = 0, busy = null, open = false, picks = [], name = '', back = null, plays = 0, zipZHeld = false, endFade = null;
+  let stage = null, patch = null, all = null, pos = 0, part = 0, busy = null, open = false, closing = false, picks = [], name = '', back = null, plays = 0, zipZHeld = false, endFade = null;
+  let markLayer = null, activeMarks = null;
+  const markEls = [];
   // (auto: the key's play is on, step after step; restTimer: the rest between two of its steps is running)
   let auto = false, restTimer = 0;
   /** How long one picture takes to give way to the other in the box, ms. */
@@ -190,14 +193,35 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     setDark(!!isDark());
     stage.R.setStyle({ front: THEME.front, back: THEME.back, opacity: THEME.opacity, background: null });
   }
+  function ensureMarkLayer() {
+    if (markLayer || typeof document === 'undefined') return;
+    const host = els.stageEl || (els.canvas && els.canvas.parentElement);
+    if (!host) return;
+    markLayer = document.createElement('div');
+    markLayer.className = 'labels zip-marks';
+    markLayer.setAttribute('aria-hidden', 'true');
+    host.appendChild(markLayer);
+  }
+  function placeMarks() {
+    if (!markLayer) return;
+    placeGuestMarks(markLayer, markEls, activeMarks ? activeMarks() : [], {
+      R: stage ? stage.R : null,
+      smearOf: R3.smearOf,
+      cls: 'zip-mark',
+      checkHidden: true,
+      hideBehind: false,
+    });
+  }
   function ensureStage() {
     if (stage) return stage;
     stage = createStage(els.canvas, els.labels);
+    ensureMarkLayer();
     // (a turn or a zoom of the patch by hand is exposed over each frame's step, while the page's shutter is on; a
     //  key's whole step and the first view are jumps, drawn sharp; a step of the zipping changes the shape, and is
     //  drawn sharp too: render3d.js, "The shutter")
     if (stage.R && typeof stage.R.setShutter === 'function') stage.R.setShutter(pageShutter);
     if (stage.R && typeof stage.R.setTurn === 'function') stage.R.setTurn(pictureDue);
+    if (stage.R && typeof stage.R.onDraw === 'function') stage.R.onDraw(() => { if (open || closing) placeMarks(); });
     // (the stage follows the device's light or dark setting by itself; the page may be set the other way: say so after it)
     const mq = typeof window.matchMedia === 'function' ? window.matchMedia('(prefers-color-scheme: dark)') : null;
     if (mq && mq.addEventListener) mq.addEventListener('change', () => { syncTheme(); if (open && !busy) show(false); });
@@ -370,18 +394,31 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   }
 
   /**
-   * The points zipped among the first k steps, as dots on the ball that `looks` draws. A cone point is where its
-   * seam ended; the tidy picture keeps no seam, so the dots stand in a ring round the place where the patch's rim
+   * Keep site 0 aimed toward the viewer when all holes, handles and crosscaps are zipped and cone/cusp marks remain
+   * on site 0, so the finished ball does not swing sideways at the last step.
+   */
+  function aimedLooks(looks, hasCones) {
+    if (!hasCones || !looks.length || looks[0].kind !== 'ball') return looks;
+    const l = looks[0];
+    if (l.rims.size || l.tubes.length || l.caps.length) return looks;
+    return [{ ...l, aim: [0] }, ...looks.slice(1)];
+  }
+  /**
+   * The cone points (and cusps) zipped among the first k steps, on the ball that `looks` draws. A cone point is where
+   * its seam ended; the tidy picture keeps no seam, so the marks stand in a ring round the place where the patch's rim
    * was when they were zipped (site 0 of the ball: the rim stays there while the points are zipped), in the patch's
    * order. They ride the ball: it is turned anew whenever what stands on it changes.
    */
-  function dotsFor(k, looks) {
+  function coneMarksFor(k, looks) {
     if (!all || !looks.length || looks[0].kind !== 'ball') return [];
     const pts = [];
     for (let i = 0; i < k && i < all.steps.length; i++) { const z = patch.zips.get(all.steps[i].id); if (z.kind === 'cone' || z.kind === 'cusp') pts.push(z); }
     if (!pts.length) return [];
-    const slot = slots(looks.length).list[0], site = ballOf(slot, 20, looks[0]).sites[0].site, rho = 0.55 * slot.R;
-    return pts.map((z) => { const phi = Math.PI / 2 + (2 * Math.PI * z.index) / Math.max(1, z.of); return { p: site.point(rho * Math.cos(phi), rho * Math.sin(phi), 0.012 * slot.R), color: z.rgb, size: 9, alpha: 1, xray: 0.3, shape: 'dot' }; });
+    const slot = slots(looks.length).list[0], site = ballOf(slot, 20, aimedLooks(looks, true)[0]).sites[0].site, rho = 0.55 * slot.R;
+    return pts.map((z) => {
+      const phi = Math.PI / 2 + (2 * Math.PI * z.index) / Math.max(1, z.of);
+      return { id: z.id, kind: z.kind, order: z.order, color: z.color, p: site.point(rho * Math.cos(phi), rho * Math.sin(phi), 0.012 * slot.R), alpha: 1, xray: 0.3 };
+    });
   }
 
   /**
@@ -420,8 +457,10 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     lie = { j: pcs.steps.map((_, s) => (s < pos ? 1 : 0)), v: 0 };
     const live = lie;
     picks = [];
+    activeMarks = null;
     stage.extraMarkers = pieceLabels(live);
     stage.setScene(piecesScene(live), { center: [0, 0, 0], radius: FLAT * lay.extent }, reframe);
+    placeMarks();
     panel();
   }
 
@@ -440,18 +479,22 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     if (own) {
       const rest = own.tidy();
       picks = [];
+      activeMarks = null;
       stage.extraMarkers = null;
       stage.setScene(rest.scene, rest.frame, reframe);
+      placeMarks();
       panel();
       return;
     }
     const { state, looks } = all.hist[pos - T];
-    const built = buildScene(state, looks, { colorOf, hot: nextId, n: state.comps.length > 2 ? 30 : 40 });
+    const cones = coneMarksFor(pos - T, looks);
+    const built = buildScene(state, aimedLooks(looks, cones.length > 0), { colorOf, hot: nextId, n: state.comps.length > 2 ? 30 : 40 });
     picks = built.picks;
-    const dots = dotsFor(pos - T, looks);
-    stage.extraMarkers = dots.length ? () => dots : null;
+    activeMarks = cones.length ? () => cones : null;
+    stage.extraMarkers = null;
     const flat = looks.every((l) => l.kind === 'poly');
     stage.setScene(built.scene, flat ? { center: built.frame.center, radius: built.frame.radius * 0.8 } : built.frame, reframe);
+    placeMarks();
     panel();
   }
 
@@ -519,7 +562,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   /** The phases of a step, worked out once. */
   function capture(s) {
     if (!s) return [];
-    if (!capturedPhases.has(s)) capturedPhases.set(s, phasesOf(s, colorOf));
+    if (!capturedPhases.has(s)) capturedPhases.set(s, phasesOf(s, colorOf, patch ? patch.zips.get(s.id) : null));
     return capturedPhases.get(s);
   }
 
@@ -555,8 +598,18 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
     return rows.get(k);
   }
   function zipRow(e) {
-    const s = all.steps[e], dots = dotsFor(e, s.looks0), marks = dots.length ? () => dots : null;
-    return capture(s).map((ph) => ({ scene: ph.scene, frame: ph.frame, marks, seconds: ph.seconds, rest: !ph.scene, set: ph.step }));
+    const s = all.steps[e], prev = coneMarksFor(e, s.looks0);
+    return capture(s).map((ph) => ({
+      scene: ph.scene,
+      frame: ph.frame,
+      marks: null,
+      coneMarks: ph.scene && (prev.length || ph.scene.coneFns.length)
+        ? () => [...prev, ...ph.scene.coneMarks()]
+        : prev.length ? () => prev : null,
+      seconds: ph.seconds,
+      rest: !ph.scene,
+      set: ph.step,
+    }));
   }
   /** Piece-assembly before the zips: a group joins the middle, and after the last of them the whole settles into the regular patch. */
   function joinRow(k) {
@@ -570,9 +623,11 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
   function put(ph, u, toward = u, cut = false) {
     ph.set(u);
     if (ph.live) lie = ph.live;
+    activeMarks = ph.coneMarks || null;
     const frame = ph.radius ? { center: [0, 0, 0], radius: ph.radius(toward) } : ph.frame;
     if (cut || !shown || shown.scene !== ph.scene) { stage.extraMarkers = ph.marks; stage.setScene(ph.scene, frame, cut); }
     else { if (ph.radius) stage.R.setFrame(frame, false); stage.refresh(); }
+    placeMarks();
     shown = ph;
   }
 
@@ -798,7 +853,7 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       rows = new Map(); shown = null; held = false; want = null; drawn = '';
       place(from0);
       if (endFade) { endFade(); endFade = null; }
-      els.root.hidden = false; open = true;
+      els.root.hidden = false; open = true; closing = false;
       delete els.root.dataset.closing;
       if (els.host) els.host.dataset.guest = 'zip';
       if (els.bar) els.bar.dataset.guest = 'zip';          // (the scissors are put away while it is open, as under Unfold)
@@ -840,7 +895,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       if (els.key) els.key.setAttribute('aria-pressed', 'false');
       // (the Surface's figure comes back as the patch goes; the strip goes at once)
       if (endFade) { endFade(); endFade = null; }
-      const under = (els.under || []).filter(Boolean), shut = () => { endFade = null; if (open) return; els.root.hidden = true; delete els.root.dataset.closing; if (els.stageEl) els.stageEl.style.opacity = ''; };
+      const under = (els.under || []).filter(Boolean), shut = () => { endFade = null; closing = false; if (open) return; activeMarks = null; placeMarks(); els.root.hidden = true; delete els.root.dataset.closing; if (els.stageEl) els.stageEl.style.opacity = ''; };
+      closing = true;
       els.root.dataset.closing = '1';
       endFade = fade([{ els: [els.stageEl], from: 1, to: 0 }, { els: under, from: 0, to: 1 }], now || !stage || stage.R.reducedMotion ? 0 : SWAP_MS, shut);
       onChange();
@@ -872,7 +928,8 @@ export function createZipView(els, { isDark = () => false, onChange = () => {}, 
       ticks: els.ticks ? [...els.ticks.children].map((i) => i.style.background) : [], nextDot: els.nextDot && !els.nextDot.hidden ? els.nextDot.style.background : '',
       closing: els.root.dataset.closing === '1', spinning: spin.active(), q: stage && stage.R.getView ? stage.R.getView().q : null,
       // (blur: the shutter's word on the frame shown; frames, moments: the renderer's count of frames and the last one's moments)
-      blur: stage && stage.R && typeof stage.R.blurInfo === 'function' ? stage.R.blurInfo() : null, frames: stage && stage.R && stage.R.stats ? stage.R.stats.frames : 0, moments: stage && stage.R && stage.R.stats ? stage.R.stats.moments || 0 : 0 }),
+      blur: stage && stage.R && typeof stage.R.blurInfo === 'function' ? stage.R.blurInfo() : null, frames: stage && stage.R && stage.R.stats ? stage.R.stats.frames : 0, moments: stage && stage.R && stage.R.stats ? stage.R.stats.moments || 0 : 0,
+      marks: els.canvas ? markEls.filter((el) => el._c && el._c.vis).map((el) => { const r = el.getBoundingClientRect(), c = els.canvas.getBoundingClientRect(); return { id: el.dataset.id || '', kind: el.dataset.kind || '', order: Number(el.dataset.order), alpha: el.style.opacity === '' ? 1 : Number(el.style.opacity), x: r.left + r.width / 2 - c.left, y: r.top + r.height / 2 - c.top, fill: el.firstChild ? el.firstChild.style.fill : '' }; }) : [] }),
   };
   return api;
 }

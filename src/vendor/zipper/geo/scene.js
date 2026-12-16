@@ -23,6 +23,7 @@ export class Scene {
     this.updaters = [];
     this.lineFns = [];
     this.markerFns = [];
+    this.coneFns = [];
     this.weldRings = [];        // vertex indices to weld by position after the first update
     this.balls = [];            // { from, to, c }: the vertices that stay on a ball, and its middle (onBall)
     this.positions = null;
@@ -34,6 +35,7 @@ export class Scene {
   onUpdate(fn) { this.updaters.push(fn); }
   addLines(fn) { this.lineFns.push(fn); }
   addMarkers(fn) { this.markerFns.push(fn); }
+  addConeMarks(fn) { this.coneFns.push(fn); }
   weld(indices) { for (const i of indices) this.weldRings.push(i); }
   /** The vertices from .. to - 1 stay on the ball about c whatever moves: they are shaded as the ball is (render3d.js, roundNormals). */
   onBall(from, to, c) { this.balls.push({ from, to, c }); }
@@ -73,6 +75,7 @@ export class Scene {
   point(i) { const P = this.positions; return [P[3 * i], P[3 * i + 1], P[3 * i + 2]]; }
   lines() { const out = []; for (const fn of this.lineFns) { const r = fn(this); if (Array.isArray(r)) out.push(...r); else if (r) out.push(r); } return out; }
   markers() { const out = []; for (const fn of this.markerFns) { const r = fn(this); if (Array.isArray(r)) out.push(...r); else if (r) out.push(r); } return out; }
+  coneMarks() { const out = []; for (const fn of this.coneFns) { const r = fn(this); if (Array.isArray(r)) out.push(...r); else if (r) out.push(r); } return out; }
 }
 
 const TAU = 2 * Math.PI;

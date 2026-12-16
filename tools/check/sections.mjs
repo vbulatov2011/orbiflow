@@ -259,5 +259,6 @@ export const FILES = [
   'unfold/live-donut.mjs',
   'ui/highlighted-generator-replaces-its-mark.mjs',
   'ui/visible-panes.mjs',
+  'unfold/zip-cone-points.mjs',
 ];
 for (const f of FILES) await import(new URL(f, import.meta.url).href);

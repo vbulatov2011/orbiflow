@@ -6,8 +6,7 @@ import { createTimeline } from './vendor/folding/timeline.js';
 import { wheelSlide, railTrack } from './wheel-slide.js';
 import { requestFrame, cancelFrame } from './ahead.js';
 import { pictureDue } from './loop.js';
-import { markPath } from './marks.js';
-import { createHelp, fade } from './guesthelp.js';
+import { createHelp, fade, placeGuestMarks } from './guesthelp.js';
 import { defineFlag, flag } from './flags.js';
 import { pageShutter } from './api.js';
 import {
@@ -54,9 +53,6 @@ export function routeToPattern(lay, j, through = true, cut = true) {
 }
 const ROOM_FOLDING = 1.1, ROOM_PAGE = 1.02;
 const HAND_WHEEL_MS = 150;           // a wheel turned over the Surface no longer ago than this is a hand on the picture
-const MARK_PX = 20;
-/** A mark's own size along the way it is smeared over, css px: its figure (markPath's 6.2 of the 18 its box of MARK_PX holds, twice). */
-const MARK_GLYPH = 2 * 6.2 * MARK_PX / 18;
 const SHUT_MS = 220;
 const RN = { fovY: R3.FOV_Y, margin: R3.FIT_MARGIN, zoomMin: R3.ZOOM_MIN, zoomMax: R3.ZOOM_MAX };
 const hexRgb = (h) => { const v = String(h || '').replace('#', ''), n = parseInt(v, 16); return v.length === 6 && Number.isFinite(n) ? [((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255] : null; };
@@ -146,40 +142,18 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   function placeMarks() {
     if (!els.labels) return;
     const look = lookNow();
-    // (a mark behind a solid sheet is not seen, as no line is: his notes of Fri 11 Dec 2026, 22:03, "if they're
-    //  behind, I shouldn't be able to see them", and 22:06, "make it, solid, no transparency")
-    const behind = R && R.ok !== false && typeof R.hidden === 'function' && points.length && sheetIsSolid(scene) ? R.hidden(points.map((m) => m.p)) : null;
-    let i = 0, smeared = 0;
-    for (const m of points) {
-      const s = R && R.ok !== false && !(behind && behind[i]) ? R.project(m.p) : null;
-      const s0 = s && typeof R.projectStart === 'function' ? R.projectStart(m.p) : null;
-      let el = markEls[i];
-      if (!el) {
-        el = document.createElement('span'); el.className = 'fig-label unf-mark';
-        el._c = { order: -1, col: '', tf: '', op: '', vis: true };
-        els.labels.appendChild(el); markEls[i] = el;
-      }
-      i++;
-      const c = el._c, f = place ? place.match.get(m.cls) : -1;
-      const rgb = f >= 0 && feats[f] && hexRgb(feats[f].color) ? hexRgb(feats[f].color) : m.onMirror ? look.mirror : look.ink, col = css(rgb);
-      if (c.order !== m.order) { c.order = m.order; el.innerHTML = `<svg class="fig-mark" viewBox="-9 -9 18 18" width="${MARK_PX}" height="${MARK_PX}" aria-hidden="true" focusable="false"><path d="${markPath(m.order, 6.2)}"/></svg>`; c.col = ''; }
-      if (c.col !== col) { c.col = col; el.firstChild.style.fill = col; }
-      el.dataset.order = String(m.order); el.dataset.mirror = m.onMirror ? '1' : '0'; el.dataset.cls = String(m.cls);
-      const on = !!s && Number.isFinite(s[0] + s[1]) && m.alpha > 0.02;
-      if (c.vis !== on) { c.vis = on; el.style.visibility = on ? '' : 'hidden'; }
-      if (!on) continue;
-      const sm = s0 && s0[2] ? R3.smearOf(s[0] - s0[0], s[1] - s0[1], MARK_GLYPH) : null;
-      const tf = sm
-        ? `translate(${Math.round((s[0] + s0[0]) * 2) / 4}px, ${Math.round((s[1] + s0[1]) * 2) / 4}px) translate(-50%, -50%)` + sm.tf
-        : `translate(${Math.round(s[0] * 4) / 4}px, ${Math.round(s[1] * 4) / 4}px) translate(-50%, -50%)`;
-      if (c.tf !== tf) { c.tf = tf; el.style.transform = tf; }
-      if (sm) smeared++;
-      const a = sm ? m.alpha * sm.opacity : m.alpha;
-      const op = a >= 0.999 ? '' : String(Math.round(a * 1000) / 1000);
-      if (c.op !== op) { c.op = op; el.style.opacity = op; }
-    }
-    for (; i < markEls.length; i++) { const el = markEls[i]; if (el._c.vis) { el._c.vis = false; el.style.visibility = 'hidden'; } }
-    marksSmeared = smeared;
+    marksSmeared = placeGuestMarks(els.labels, markEls, points, {
+      R,
+      smearOf: R3.smearOf,
+      cls: 'unf-mark',
+      checkHidden: sheetIsSolid(scene),
+      hideBehind: true,
+      colorOf: (m) => {
+        const f = place ? place.match.get(m.cls) : -1;
+        const rgb = f >= 0 && feats[f] && hexRgb(feats[f].color) ? hexRgb(feats[f].color) : m.onMirror ? look.mirror : look.ink;
+        return css(rgb);
+      },
+    });
   }
   /** How much of each picture shows: the sheet and its marks, and the page's own figure under them. */
   function setAlpha(g, p, marks) {
