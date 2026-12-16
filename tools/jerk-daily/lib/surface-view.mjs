@@ -1,5 +1,6 @@
 // The drawing in front can differ from the one kept in the address.
-// The scissors and the two guest views put the figure in front. A
+// The scissors and Zip put the figure in front. Unfold can also
+// unroll the torus, identified by the visible drawing at capture. A
 // Pattern-only page can hold a choice for the next visit to Surface.
 const labels = {
   figure: 'Surface figure', boy: 'Boy’s surface', roman: 'Roman surface',
@@ -77,7 +78,8 @@ export function surfaceOf(e) {
   if (!e) return '';
   if (e.surfaceMixed) return 'mixed';
   if (!allowsPane(e, 'surface')) return '';
-  if (e.mode === 'unfold' || e.mode === 'zip') return 'figure';
+  if (e.mode === 'unfold') return e.surfaceView === 'torus' ? 'torus' : 'figure';
+  if (e.mode === 'zip') return 'figure';
   const hash = e.url || e.link;
   if (e.decomposing) return (e.visiblePanes || cutShowsSurface(e, hash)) ? 'figure' : '';
   if (!e.visiblePanes && e.mode === 'pattern') return '';
@@ -94,6 +96,7 @@ export function surfaceGroup(e) {
   const drawing = surfaceOf(e);
   if (!drawing && e?.decomposing) return 'pattern-cut';
   if (!drawing || drawing === 'mixed') return drawing;
+  if (e.mode === 'unfold' && drawing === 'torus') return 'unfold-torus';
   if (e.mode === 'zip' || e.mode === 'unfold') return e.mode;
   return e.decomposing ? 'cut' : drawing;
 }
@@ -125,5 +128,6 @@ export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false
 }
 export function surfaceLabel(e) {
   const key = surfaceGroup(e);
-  return labels[key] || ({ cut: 'Cut', unfold: 'Unfold', zip: 'Zip', mixed: 'Multiple Surface drawings' })[key] || '';
+  return labels[key] || ({ cut: 'Cut', unfold: 'Unfold', 'unfold-torus': 'Unfold torus',
+    zip: 'Zip', mixed: 'Multiple Surface drawings' })[key] || '';
 }

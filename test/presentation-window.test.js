@@ -43,15 +43,118 @@ for (const [before, after] of [[60, 60], [120, 120], [60, 120], [120, 60]]) {
       assert.equal(a.lostPictures, 1);
       assert.deepEqual(window, {
         pairs: 72, ms: 1200, held: 2, lost: 0, gaps: 0, pending: 0, missing: 0, maxHeldMs: 25,
+        latency: { samples: 64, medianMs: 53 },
         spacing: { intervals: 1, within1s: 1, maxMs: 800 },
         samples: [167, 967].map(tRelMs => ({ tRelMs, kind: 'held', dtMs: 25, dueMs: 16.67 })),
       });
+      assert.equal(a.shownLatencyMs, 53);
       assert.deepEqual(sent.at(-1).stood.presentation, window);
       assert.deepEqual(compactReportForStorage(a).stood.presentation, window);
       for (let i = 0; i < 20; i++) draw(2, after);
       const next = log.flush('manual').stood.presentation;
       assert.deepEqual([next.pairs, next.held, next.samples.length, next.maxHeldMs], [20, 0, 0, 0]);
     } finally { log.close(); }
+  });
+}
+
+test('a visible monitor median cannot supply the next episode with missing browser times', () => {
+  const mon = createSyncMonitor({ trust: true, targetHz: 60 });
+  let t = 1000;
+  const { logger, sent } = visit({}, {
+    now: () => 100000 + t, perfNow: () => t,
+    getSync: mon.stats, getPresentation: mon.getPresentation, resetPresentation: mon.resetPresentation,
+  });
+  const draw = delay => {
+    const s = mon.frame('pattern', t += 1000 / 60, 60, 1);
+    if (delay != null) mon.presented(s, t + delay);
+  };
+  try {
+    for (let i = 0; i < 15; i++) draw(100);
+    logger.flush('marker');
+    assert.equal(sent[0].shownLatencyMs, 100);
+    assert.deepEqual(sent[0].stood.presentation.latency, { samples: 11, medianMs: 100 });
+    for (let i = 0; i < 60; i++) draw(null);
+    logger.flush('marker');
+    assert.equal(mon.stats().latencyMs, 100);
+    assert.equal(sent[1].shownLatencyMs, 0);
+    assert.equal(sent[1].stood.presentation.latency, undefined);
+    mon.rest();
+    for (let i = 0; i < 6; i++) draw(12.347);
+    logger.flush('marker');
+    assert.equal(sent[2].shownLatencyMs, 12.35);
+    assert.deepEqual(sent[2].stood.presentation.latency, { samples: 2, medianMs: 12.35 });
+    assert.equal(mon.stats().latencyMs, 100);
+  } finally { logger.close(); }
+});
+
+test('discarding a few quiet frames after long idle also retires their presentation times', () => {
+  const mon = createSyncMonitor({ trust: true, targetHz: 60 });
+  let t = 1000;
+  const { logger } = visit({}, {
+    now: () => 100000 + t, perfNow: () => t, getSync: mon.stats, getSyncCursor: mon.cursor,
+    getPresentation: mon.getPresentation, resetPresentation: mon.resetPresentation,
+  });
+  try {
+    for (let i = 0; i < 6; i++) {
+      const s = mon.frame('pattern', t += 1000 / 60);
+      mon.presented(s, t + 100);
+    }
+    assert.equal(mon.getPresentation().latency.medianMs, 100);
+    t += 62000;
+    logger.recordEvent('idle-wake');
+    const r = logger.flush('marker');
+    assert.equal(r.frames, 0);
+    assert.equal(r.shownLatencyMs, 0);
+    assert.equal(r.stood.presentation, undefined);
+  } finally { logger.close(); }
+});
+
+test('latency follows the last 64 timed draws through ring eviction, reverse delivery and repeated reads', () => {
+  const { mon } = run({ ring: 12 });
+  let t = 1200;
+  for (let i = 0; i < 80; i += 4) {
+    const batch = [];
+    for (let k = 1; k <= 4; k++) {
+      const serial = mon.frame('pattern', t += 20, 60, 1);
+      batch.push([serial, t + i + k]);
+    }
+    for (const [s, p] of batch.reverse()) {
+      mon.presented(s, p);
+      mon.getPresentation(); // A peek may see a hole that closes on the next report.
+    }
+  }
+  const w = mon.getPresentation();
+  assert.equal(w.pairs, 80);
+  assert.deepEqual(w.latency, { samples: 64, medianMs: 48.5 });
+  assert.deepEqual(mon.getPresentation(), w);
+  mon.resetPresentation();
+  mon.presented(mon.frame('pattern', t += 20, 60, 1), t + 500);
+  assert.equal(mon.getPresentation().latency, undefined);
+});
+
+for (const end of ['switch', 'wake', 'periodic']) {
+  test('a short onset delay below the hitch threshold stays with its own recording on ' + end, async () => {
+    const mon = createSyncMonitor();
+    let t = 1000, sig = '*532';
+    const sent = [], logger = createSkipLogger({
+      now: () => 100000 + t, perfNow: () => t, attachLifecycle: end === 'periodic',
+      maxEpisodeMs: 20, smoothPeriodicMs: 60000, visitDwellMs: 0, flushDelayMs: 0, idleFlushDelayMs: 0,
+      getSync: mon.stats, getSyncCursor: mon.cursor, getSyncWindowMax: mon.windowMax,
+      getView: () => ({ sig, kind: 'S', print: 'chain', chart: 'globe', playing: end === 'periodic' }),
+      search: '?skiplog=https://collector.test/ingest', send: (_, body) => sent.push(JSON.parse(body)),
+    });
+    try {
+      logger.onViewChange('init');
+      mon.frame('pattern', t, 60, 1);
+      mon.frame('pattern', t += 30, 60, 1);
+      assert.equal(mon.stats().coldStartHitches, 0);
+      assert.equal(mon.cursor().onsetSkips, 1);
+      if (end === 'switch') { sig = '532'; logger.onViewChange('orbifold'); }
+      else if (end === 'periodic') await new Promise(resolve => setTimeout(resolve, 50));
+      else { t += 62000; logger.recordEvent('idle-wake'); logger.flush('manual'); }
+      assert.deepEqual(sent.map(e => [e.sig, e.frames, e.skips, e.diagnostics.onsetSkips]), [['*532', 1, 0, 1]]);
+      assert.equal(logger.flush('marker').diagnostics.onsetSkips, 0);
+    } finally { logger.close(); }
   });
 }
 

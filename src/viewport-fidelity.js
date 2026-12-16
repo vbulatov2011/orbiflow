@@ -132,7 +132,9 @@ export function watchViewportFidelity({ rootEl, report, onFit }) {
     if (main !== 'pattern' && main !== 'surface') return 'unknown';
     const big = !outside.has('slot-main');
     const small = !rootEl.classList.contains('full') && !outside.has('slot-small');
-    const pattern = shown2 && (main === 'pattern' ? big : small);
+    // syncTorus moves the live Pattern under the Unfold controls in
+    // slot-main at the tiled endpoint, without changing the selected tab.
+    const pattern = shown2 && (main === 'pattern' || work.dataset.torus === 'tiled' ? big : small);
     const surface = shown3 && (main === 'surface' ? big : small);
     return pattern && surface ? 'both' : pattern ? 'pattern' : surface ? 'surface' : 'covered';
   }

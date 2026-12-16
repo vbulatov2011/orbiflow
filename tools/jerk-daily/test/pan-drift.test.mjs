@@ -90,10 +90,10 @@ test('slim keeps both source peaks, signed errors and valid diagnostics without 
 });
 
 test('the named gesture and same view choose the largest matching alert, even in a mixed recording', () => {
-  const mixed = ep(2, { ts: ts - 4000, primaryAction: 'turn', actions: ['turn', 'wheel', 'drag'], anomalies: [wheel, drag] });
+  const mixed = ep(2, { sess: 'wheel-visit', ts: ts - 4000, primaryAction: 'turn', actions: ['turn', 'wheel', 'drag'], anomalies: [wheel, drag] });
   const large = { ...wheel, driftPx: 50 };
   const episodes = [
-    ep(1, { anomalies: [{ ...wheel, driftPx: 2 }] }), mixed,
+    ep(1, { sess: 'wheel-visit', anomalies: [{ ...wheel, driftPx: 2 }] }), mixed,
     ep(3, { sig: '*238', anomalies: [large] }), ep(4, { print: 'clocks', anomalies: [large] }),
     ep(5, { chart: 'uhp', anomalies: [large] }), ep(6, { buildId: '111aaaa', ts: ts - 10000, anomalies: [large] }),
     { ...ep(7, { anomalies: [large] }), attended: false },
@@ -102,6 +102,13 @@ test('the named gesture and same view choose the largest matching alert, even in
   assert.equal(n.caught, 'yes');
   assert.equal(n.episodeId, 2);
   assert.match(n.why, /wheel anchor error 5 CSS px .*dx -3, dy 4/);
+  for (const sess of ['other', '']) {
+    const current = ep(10, { sess: 'wheel-visit' });
+    const elsewhere = join(text, [{ ...mixed, sess }, current]);
+    assert.equal(elsewhere.episodeId, current.id);
+    assert.deepEqual(elsewhere.evidenceEpisodes, [current.id]);
+    assert.equal(elsewhere.caught, 'no');
+  }
   assert.equal(join('The picture drifts when dragging.', [mixed]).caught, 'yes');
   assert.match(join('The picture drifts when dragging.', [mixed]).why, /drag anchor error 17 CSS px/);
   assert.equal(join('The image drifts when panning.', [mixed]).caught, 'yes');

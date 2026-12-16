@@ -117,6 +117,23 @@ export function slimJetMotion(m) {
     ...dyeExtras(m), ...pictureSamples(m), ...tcSummary(m), ...(fringe && { fringe }), ...(ground && { ground }) };
 }
 
+function describeDeltas({ pictureDeltaRuns: runs, pictureDeltaMedian: median, pictureDeltaPeak: peak }) {
+  return `fixed-camera change ${median} median, ${peak} peak RGB levels per draw (${runs} qualifying run${runs === 1 ? '' : 's'})`;
+}
+
+// src/jet-motion.js retains one burst of eight evenly spaced changing pairs.
+// It compares unrounded values. For an independent warning the lowest possible
+// peak must be at least 1 and at least four times the highest possible median.
+// Both are stored to four decimal places. Work in half-units of the last digit.
+export function pulseReading(raw) {
+  if (!raw?.pictureDeltaRuns) return;
+  const m = slimJetMotion(raw);
+  if (!m?.pictureDeltaRuns) return;
+  const low = Math.round(m.pictureDeltaPeak * 20000) - 1;
+  const high = Math.round(m.pictureDeltaMedian * 20000) + 1;
+  return { signal: low >= 20000 && low >= 4 * high, detail: 'Before bloom · ' + describeDeltas(m) };
+}
+
 function rate(amount, elapsed, samples) {
   const value = amount / elapsed;
   return samples && elapsed > 0 && Number.isFinite(value) ? Number(value.toPrecision(4)) : null;
@@ -181,11 +198,7 @@ export function jetMotionEvidence(m) {
       (picturePairs ? `, longest hold ${pictureMaxRun} interval${pictureMaxRun === 1 ? '' : 's'}` : '') +
       `, ${pictureUnclear} unclear`);
     parts.push('fixed-camera subset ' + changes(pictureFixedPairs, pictureFixedHeld, pictureFixedMs));
-    const { pictureDeltaRuns, pictureDeltaMedian, pictureDeltaPeak } = picture;
-    if (pictureDeltaRuns) {
-      parts.push(`fixed-camera change ${pictureDeltaMedian} median, ${pictureDeltaPeak} peak RGB levels per draw ` +
-        `(${pictureDeltaRuns} qualifying run${pictureDeltaRuns === 1 ? '' : 's'})`);
-    }
+    if (picture.pictureDeltaRuns) parts.push(describeDeltas(picture));
     parts.push('Held samples match exactly in RGB. Display FPS and freezes require separate evidence.');
   }
   return parts.join(' · ');

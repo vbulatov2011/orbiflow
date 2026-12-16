@@ -9,6 +9,7 @@
 //
 // Pure functions of their arguments: no network, no clock, no files.
 import { annotateAttended, basisOf, countedSkips, deviceKey, hasHand, viewKey } from './telemetry.mjs';
+import { sustainedLatency } from './presentation.mjs';
 import { hasLongDrawGap } from './interaction.mjs';
 
 export const MOTIONS = ['drag', 'play', 'ambient', 'wheel', 'pinch', 'switch', 'surface', 'paint', 'slider', 'unfold', 'lifecycle'];
@@ -101,7 +102,7 @@ function slowEvidence(x, { slow = false, config = null } = {}) {
   const intP95 = finiteOrNull(e.intP95 ?? e.intervalP95Ms);
   const intMax = finiteOrNull(e.intMax ?? e.intervalWorstMs);
   const workMax = finiteOrNull(e.workMax ?? e.frameWorkMaxMs);
-  const shownLat = finiteOrNull(e.shownLat ?? e.shownLatencyMs);
+  const shownLat = sustainedLatency(e.presentation ?? e.stood?.presentation ?? e.diagnostics?.stood?.presentation);
   const gpuQ = finiteOrNull(e.gpuQMax ?? e.gpuQueueMsMax);
   const maxStall = finiteOrNull(e.maxStallMs);
   const stalls = int(e.stallCount);
@@ -146,7 +147,10 @@ function slowEvidence(x, { slow = false, config = null } = {}) {
       if (lostRef >= 2) return { rule: 'slow', severity: 570 + lostRef, why: `${plural(lostRef, 'lost refresh')} in ${view}${at}` };
     }
     const dur = Number(e.dur);
-    if (dur >= 2000 && x.f >= 60 && (hasHand(e) || e.playing || x.motion === 'play')) {
+    // Older exports lack active-motion rates. A long tail after a hand
+    // rests must not turn a measured smooth drag into a positive.
+    const hasRate = [min1s, fpsM, fps].some(v => v > 0);
+    if (!hasRate && dur >= 2000 && x.f >= 60 && (hasHand(e) || e.playing || x.motion === 'play')) {
       const avgFps = x.f / (dur / 1000);
       if (avgFps < 50) return { rule: 'slow', severity: 550 + (60 - avgFps), why: `${view} drawn at ${round1(avgFps)} frames a second over ${round1(dur / 1000)} s${at}` };
     }

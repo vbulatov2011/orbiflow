@@ -1830,7 +1830,8 @@ export function matchingPops(e, actHint, parts = {}) {
 
 // The percentile is calibrated on windows. Show the readings behind
 // the window separately so a neighbouring drag cannot impersonate a hit
-// on the replay. Use the very same filtered rows as the comparison.
+// on the replay. Other visits can be useful context after applying the
+// same print and action filters. They never enter compareVisual.
 function popEvidence(key, pool, ctx) {
   const family = VISUAL_FAMILIES[key];
   if (!family?.pops.length || key === 'any' || ctx.best?.id == null) return;
@@ -1839,11 +1840,16 @@ function popEvidence(key, pool, ctx) {
   const selected = firedText([e], family);
   const gaps = missingEvidence([e], family, key);
   const others = [];
-  for (const x of pool) {
-    if (x.id == null || x.id === e.id) continue;
+  function record(x, suffix = '') {
+    if (x.id == null || x.id === e.id) return;
     const hits = firedText([x], family);
-    if (hits) others.push({ id: x.id, ts: x.ts, build: x.build, detail: hits + missingEvidence([x], family, key),
+    if (hits) others.push({ id: x.id, ts: x.ts, build: x.build, detail: hits + missingEvidence([x], family, key) + suffix,
       ...(x.loadContext && { loadContext: x.loadContext }) });
+  }
+  for (const x of pool) record(x);
+  for (const x of ctx.otherVisits) {
+    if (!visibleReading(x) || x.surfaceMixed || (key === 'figure' && !figureReading(x))) continue;
+    record(matchingPops(x, ctx.actHint, ctx.parts), ' · Context only, excluded from verdict');
   }
   if (!others.length && !gaps && key !== 'figure') return;
   others.sort((a, b) => a.ts - b.ts);
@@ -2091,9 +2097,10 @@ function jerkCheck(pool, ctx, c) {
   const accounting = telemetry.countedSkips(e, ctx.config);
   const replay = e?.id != null && pool.includes(e) && active(e) && !accounting.whole &&
     distance(e, ctx.t, ctx.config) <= 30_000 && (!c.actHint || matchesAction(e, c)) ? e : null;
-  const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines, {
+  const options = {
     replay, slow, config: ctx.config, viewParts: ctx.parts, noteTs: ctx.t, symptoms: syms, actHint: ctx.actHint ?? null,
-  }) || {};
+  };
+  const r = ctx.caughtJerk(pool, ctx.devKey, ctx.baselines, options) || {};
   const caught = ['yes', 'partly', 'no'].includes(r.caught) ? r.caught : 'no';
   // "Scrolling" can cover both a drag and a wheel gesture. If neither
   // overlaps the note, keep a corroborating hit from the same active
@@ -2107,15 +2114,20 @@ function jerkCheck(pool, ctx, c) {
         text: `Replay ${e.id} · ${r.why}. The scrolling alert came from episode ${other.id} in the same tab.` };
     }
   }
+  // A worse gesture elsewhere can still be listed with its own load. It
+  // never votes on the replay or displaces corroboration from this visit.
+  const otherJerk = r.otherJerk ?? (replay && ctx.otherVisits?.length
+    ? BASELINES?.caughtJerk?.([replay, ...ctx.otherVisits], ctx.devKey, ctx.baselines, options)?.otherJerk
+    : undefined);
   // Only the selected replay can supply this lead. The minutes around a
   // note also contain unrelated gestures and sometimes unattended windows.
   if ((caught === 'no' || r.rule === 'draw-gap') && matchingReplay(pool, ctx, c)) {
     const lead = presentationLead(ctx.best, syms);
-    if (lead) return { ...lead, otherJerk: r.otherJerk };
+    if (lead) return { ...lead, otherJerk };
   }
   let text = String(r.why || '').trim() || (caught === 'no' ? 'no skip that stood out' : 'skips');
   if (r.episodes > 1) text = (r.sourceId != null ? `Episode ${r.sourceId} in the time window · ` : 'Across the time window · ') + text;
-  return { caught, text, otherJerk: r.otherJerk };
+  return { caught, text, otherJerk };
 }
 
 // An unspecified artifact has no single detector. Keep only strong
@@ -2957,17 +2969,24 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    let evidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') ? [best] : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    const windowEvidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') ? [best]
+      : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
+    // The same build and picture can be open in two tabs. The device
+    // window remains available in episodes, but without a session key
+    // only the chosen recording can support the note.
+    const sameVisit = e => e === best || (best.sess && e.sess === best.sess &&
+      e.devId === best.devId && e.host === best.host && e.app === best.app);
+    const otherVisits = problem && c.actHint !== 'play' ? windowEvidence.filter(e => active(e) && !sameVisit(e)) : [];
+    let evidence = problem ? windowEvidence.filter(sameVisit) : windowEvidence;
     const readings = {};
     if (rimGap) {
       // Keep the replay, coverage and verdict on the same nearby visit.
-      evidence = evidence.filter(e => e === best || (best.sess && e.sess === best.sess &&
-        e.ts >= n.ts - 30000 && e.ts - (e.dur || 0) <= n.ts + 30000));
+      evidence = evidence.filter(e => e === best || (e.ts >= n.ts - 30000 && e.ts - (e.dur || 0) <= n.ts + 30000));
       best = peakRim(evidence) ?? best;
     }
     if (c.settled.length) {
       // Delayed observations belong to this same page session only.
-      const sameSession = e => e === best || (best.sess && e.sess === best.sess && e.decomposing === best.decomposing);
+      const sameSession = e => sameVisit(e) && e.decomposing === best.decomposing;
       const session = onView.filter(sameSession);
       evidence = evidence.filter(e => sameSession(e) && (active(e) || e === best));
       for (const key of c.settled) {
@@ -2987,8 +3006,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       // still use the wider window, including an earlier pop or ghost.
       const { jerk, fams, blind } = motionChecks(c);
       readings.blur = evidence.filter(e => active(e) && visibleReading(e) &&
-        (e === best || (!c.qualityComparison && best.sess && best.sess === e.sess &&
-          !e.surfaceMixed && sameBlurScale(best, e))));
+        (e === best || (!c.qualityComparison && !e.surfaceMixed && sameBlurScale(best, e))));
       if (!jerk && fams.length === 1 && !blind.length) {
         evidence = readings.blur.length ? readings.blur : [best];
       }
@@ -2997,7 +3015,8 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     const devKey = dev.startsWith('other:') ? 'other' : dev;
     const judged = pointer && primary && ['drag', 'wheel'].includes(best.act) ? { ...c, actHint: best.act } : c;
     const cutHandle = c.settled.includes('cutBand') && /\bhandles?\b/i.test(n.text);
-    const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, readings, dev, devKey, name, t: n.ts, tentative: !!tentative, cutHandle });
+    const verdict0 = judge(judged, { ...ctx0, best, devEps: evidence, otherVisits, readings, dev, devKey, name,
+      t: n.ts, tentative: !!tentative, cutHandle });
     if (best.surfaceMixed) {
       if (verdict0.caught === 'yes') verdict0.caught = 'partly';
       verdict0.why = 'Multiple Surface drawings in this recording. The measurements cannot identify which one. ' + verdict0.why;

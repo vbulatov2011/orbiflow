@@ -9,7 +9,7 @@ import { readCameraResponse } from '../../tools/jerk-daily/lib/camera-response.m
 import { readTcTabs } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
-import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairSamples, probeMode } from '../../tools/jerk-daily/lib/presentation.mjs';
+import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairLatency, pairSamples, probeMode } from '../../tools/jerk-daily/lib/presentation.mjs';
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -466,6 +466,7 @@ function sanitizePresentation(p) {
   if (!isPlainObject(p)) return null;
   const { pairs, held, lost } = pairCounts(p);
   const spacing = eventSpacing(p.spacing, held + lost);
+  const latency = pairLatency(p);
   const missing = clampInt(p.missing, 0, 10000000);
   const gaps = clampInt(p.gaps, 0, missing);
   const pending = clampInt(p.pending, 0, 10000000);
@@ -474,7 +475,7 @@ function sanitizePresentation(p) {
   return {
     pairs, ms: round2(measuredSpan(p.ms, pairs) ?? 0),
     held, lost, gaps, missing, pending,
-    ...(spacing && { spacing }),
+    ...(spacing && { spacing }), ...(latency && { latency }),
     maxHeldMs: round2(measuredHold(p) ?? 0), samples,
   };
 }
@@ -1789,7 +1790,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const intervalP95Ms = round2(clampNum(raw.intervalP95Ms ?? raw.interval_p95_ms ?? 0, 0, 60000, 0));
   const intervalP99Ms = round2(clampNum(raw.intervalP99Ms ?? raw.interval_p99_ms ?? 0, 0, 60000, 0));
   const intervalWorstMs = round2(clampNum(raw.intervalWorstMs ?? raw.interval_worst_ms ?? 0, 0, 60000, 0));
-  const shownLatencyMs = round2(clampNum(raw.shownLatencyMs ?? raw.shown_latency_ms ?? 0, 0, 60000, 0));
+  const shownLatencyMs = cleanDiagnostics.stood?.presentation?.latency?.medianMs ?? round2(clampNum(raw.shownLatencyMs ?? raw.shown_latency_ms ?? 0, 0, 60000, 0));
   const maxShownLateMs = round2(clampNum(raw.maxShownLateMs ?? raw.max_shown_late_ms ?? 0, 0, 60000, 0));
 
   const startUrlHash = sanitizeHash(raw.startUrlHash ?? raw.start_url_hash ?? raw.url ?? '', 1024);

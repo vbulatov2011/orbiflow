@@ -4714,13 +4714,13 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
     primaryAction: 'play', actions: ['play'], skips: 0, skipRuns: 1, lostPictures: 0.5,
   };
   const samples = Array.from({ length: 14 }, (_, i) => ({ tRelMs: 50 + i * 250, kind: 'held', dtMs: 25, dueMs: 16.67 }));
-  const presentation = { pairs: 218, ms: 3632, held: 14, lost: 1, gaps: 1, missing: 2, pending: 3, maxHeldMs: 25, samples,
+  const presentation = { latency: { samples: 64, medianMs: 46.5 }, pairs: 218, ms: 3632, held: 14, lost: 1, gaps: 1, missing: 2, pending: 3, maxHeldMs: 25, samples,
     spacing: { intervals: 13, within1s: 12, maxMs: 1100 } };
   const grid = { hz: 120, by: [3, 10, 198, 11, 1], ms: 3692 };
   const ing = await callApi(worker, env, '/api/ingest', { method: 'POST', body: JSON.stringify({ episodes: [
     { ...base, ts: now - 4000, skips: 8, lostPictures: 7.5, skipRuns: 11, stood: grid },
     { ...base, ts: now - 3000, skips: 8, stood: { ...grid, presentation } },
-    { ...base, ts: now - 2000, stood: { ...grid, presentation: { ...presentation, held: 1, lost: 0,
+    { ...base, ts: now - 2000, stood: { ...grid, presentation: { ...presentation, held: 1, lost: 0, latency: { samples: 65, medianMs: 80 },
       samples: [null, { kind: 'no' }, { ...samples[0], extra: 'omit' }, samples[1]] } } },
     { ...base, ts: now - 1000, fpsMotion: null, stood: { hz: 120, by: [0, 0, 0, 0, 0], ms: 0,
       presentation: { pairs: 0, held: 10, lost: 10, missing: 3, gaps: 1, samples } } },
@@ -4733,6 +4733,7 @@ test('Pixel presentation evidence retains each half skip, bounded times and cove
   assert.deepEqual((await read('/api/episodes/' + ids[1])).stood.presentation, expected);
   assert.deepEqual(compact.find(e => e.id === ids[1]).stood.presentation, expected);
   assert.deepEqual(compact.find(e => e.id === ids[2]).stood.presentation.samples, [samples[0]]);
+  assert.equal(compact.find(e => e.id === ids[2]).stood.presentation.latency, undefined);
   assert.equal(compact.find(e => e.id === ids[2]).stood.presentation.spacing, undefined);
   const empty = compact.find(e => e.id === ids[3]);
   assert.equal(empty.fpsMotion, undefined);

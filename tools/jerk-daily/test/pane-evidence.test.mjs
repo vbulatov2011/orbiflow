@@ -8,7 +8,7 @@ import { classify, figureSample, firedText, joinNotes, matchingClips, VISUAL_FAM
 import { reportCoverage } from '../lib/report-coverage.mjs';
 import { gestureOf, returnMeasurement } from '../lib/return-reading.mjs';
 import { slim } from '../lib/telemetry.mjs';
-import { patternPane, sameMeasuredPane, surfaceGroup } from '../lib/surface-view.mjs';
+import { patternPane, sameMeasuredPane, sameSurface, surfaceGroup, surfaceLabel, surfaceOf } from '../lib/surface-view.mjs';
 import { visualAlerts } from '../lib/visual-alerts.mjs';
 
 const cfg = loadConfig(undefined, null), date = '2026-12-14';
@@ -180,6 +180,31 @@ test('only a visible Pattern can report Scrolls and Clocks changes or a moving r
       assert.ok(row.checks.some(c => c.detail?.includes('2/3 copy comparisons aligned')), row.reason);
     }
   }
+});
+
+test('Unfold distinguishes the torus from the figure and the live tiled Pattern', () => {
+  const sample = (mode, surfaceView, visiblePanes) => ep(36, {
+    mode, sig: 'o', chart: 'plane', print: 'jets', primaryAction: 'unfold', anomalies: [],
+    urlHash: 'k=o&print=jets&tab=surface&sv=torus&unf=0.5', diagnostics: { surfaceView, visiblePanes },
+  });
+  const donut = sample('unfold', 'torus', 'surface');
+  const figure = sample('unfold', 'figure', 'surface');
+  const tiled = sample('unfold', 'torus', 'pattern');
+  for (const e of [donut, slim(donut, cfg), sample('unfold', 'torus', 'both')]) {
+    assert.equal(e.surfaceView, 'torus');
+    assert.equal(surfaceLabel(e), 'Unfold torus');
+    assert.equal(sameSurface(donut, e), true);
+    assert.equal(sameMeasuredPane(e, figure), false);
+    assert.equal(sameSurface(e, sample('surface', 'torus', 'surface')), false);
+  }
+  // A saved choice behind another guest is not proof of an unrolling torus.
+  for (const e of [figure, sample('unfold'), sample('zip', 'torus', 'surface')]) {
+    assert.equal(surfaceOf(e), 'figure');
+    assert.equal(sameSurface(e, donut), false);
+  }
+  assert.equal(patternPane(tiled), true);
+  assert.equal(surfaceOf(tiled), '');
+  assert.equal(sameMeasuredPane(tiled, donut), false);
 });
 
 test('Cut checks need visible Surface even after motion stops and the last mesh survives', () => {

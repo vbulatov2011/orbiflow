@@ -1210,7 +1210,7 @@ export function createSyncMonitor({ ring = 512, log = 256, trust: trust0 = false
     by: trusted() ? 'shown' : serial - lastHanded <= 90 ? 'handover' : 'clock',
   });
   const cursor = () => ({
-    generation, serial, eventSeq, frames: n, skips: acc.skips(), slow, lostRefreshes, webkitBegunLate,
+    generation, serial, eventSeq, frames: n, skips: acc.skips(), slow, lostRefreshes, onsetSkips, webkitBegunLate,
     totalDraws, lastStream, lastHanded, lastShown,
     handoverWorst: answerWorst,
     streamDraws: { ...streamDraws },

@@ -13,11 +13,12 @@ import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
 import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
+import { pulseReading } from './jet-motion.mjs';
 import { describeRim, rimHit } from './disc-rim.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
-import { allowsPane, allowsSignal, paneUncertainty } from './surface-view.mjs';
-import { slimPresentation, timingEvidence } from './presentation.mjs';
-import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
+import { allowsPane, allowsSignal, paneUncertainty, surfaceOnly } from './surface-view.mjs';
+import { sustainedLatency, slimPresentation, timingEvidence } from './presentation.mjs';
+import { describeClock, frameClockOf, lateStarts, onsetTiming } from './frame-clock.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
 import { dragEvidence, dragSubmission } from './drag.mjs';
 import { readCameraResponse, describeCameraResponse, playEvidence } from './camera-response.mjs';
@@ -162,6 +163,15 @@ function signals(e) {
   // A sampled threshold crossing can outlive the bounded anomaly list.
   // Keep it visible as an unassigned reading, never as a confirmed hit.
   const ambiguity = paneUncertainty(e);
+  if (['jets', 'fluid'].includes(e.print) && e.frames > 0 && !e.surfaceMixed && !surfaceOnly(e)) {
+    const pulse = pulseReading(e.jetMotion), key = 'sampled-scene-pulse';
+    if (pulse && kinds.has(key)) detailOf(key, pulse.detail);
+    else if (pulse?.signal) {
+      const label = 'Large change in a sampled scene';
+      if (allowsPane(e, 'pattern')) add(label, pulse.detail);
+      else if (ambiguity && !uncertain.has(alerts.get(key))) uncertain.add(label);
+    }
+  }
   if (ambiguity && e.print === 'jets' && e.frames > 0) {
     if (readFringe(e.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT)
       uncertain.add(alerts.get('sampled-scene-fringe'));
@@ -197,6 +207,8 @@ const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
   const starts = lateStarts(e), clock = frameClockOf(e);
+  const onset = onsetTiming(e);
+  if (onset) rows.push(['Late motion onset', onset]);
   if (starts) rows.push(['Late WebKit starts', starts]);
   // Historical clock-only skips are already in the counter list. Show
   // new paired draw evidence here and keep all runs with named reports.
@@ -247,6 +259,8 @@ function browserTiming(e) {
     meter.carriedWaitMs + ' ms total · started earlier · CPU pressure applies only to this episode']);
   if (p && count(p.pairs) && count(p.held) && count(p.lost) && p.held + p.lost > 0 && p.held + p.lost <= p.pairs) {
     rows.push(['Held or co-presented pairs', timingEvidence(slimPresentation(e))]);
+  } else if (sustainedLatency(p) >= 50) {
+    rows.push(['Delayed browser presentation', timingEvidence(slimPresentation(e))]);
   } else if (e.by === 'shown' && e.drawHz === 60 && Array.isArray(p?.bins) &&
       p.bins.length === 5 && p.bins.every(count) && (p.bins[0] || p.bins[3] || p.bins[4])) {
     rows.push(['Rounded intervals of 0 ms or at least 25 ms', timingEvidence({ bins: p.bins }).replace(/\.$/, '')]);

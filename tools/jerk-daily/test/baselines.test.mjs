@@ -303,3 +303,13 @@ test('caughtJerk detects real slowness, stalls, WebKit late-start, onset skips, 
   });
   assert.equal(coldNote.caught, 'yes');
 });
+
+test('slowness uses active rate and delay from this gesture, excluding idle tails and stale medians', () => {
+  const smooth = { ...mk({ frames: 120, dur: 10000 }), fpsMotion: 60, min1sFps: 60, shownLat: 105 };
+  const result = samples => caughtJerk([{ ...smooth, presentation: {
+    pairs: 30, latency: { samples, medianMs: 99 },
+  } }], 'm5', BL, { slow: true, config });
+  for (const n of [undefined, 0, 1, 2, 31]) assert.equal(result(n).caught, 'no');
+  assert.equal(result(30).caught, 'yes');
+  assert.match(result(30).why, /99 ms/);
+});

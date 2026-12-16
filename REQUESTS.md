@@ -19872,3 +19872,12 @@ is planar. Plane keeps the sheet unpainted. The controls and address still belon
 [the tube](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=0.25),
 [the tile](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=0.5) or
 [the filled plane](https://yaroslavvb.github.io/orbiflow/#k=o&print=jets&tc=c2.1.0&tab=surface&unf=1).
+
+### Tue 15 Dec 2026 · distinguish a slow gesture from another tab and an idle tail (Hub #179)
+
+His typed ask, “make sure the telemetry includes all the information necessary to fix things” and “I’m reporting something slow because the computer is overloaded”. This pass covers motion, onset and visual clues across visits, panes, builds and devices.
+
+- Keep late starts even in very short recordings. Pair draw and presentation times inside each recording, up to the last 64 eligible frames. Compact and detailed records preserve count and median. A lone timestamp and the old session median cannot diagnose sustained slowness. Prefer measured active frame rate over time including rest.
+- Separate another tab’s visual evidence and machine load from the verdict on this gesture. Preserve RGB pulse evidence and the actual pane while unfolding a live print. These are clues, never an automatic verdict about the cause.
+- Principles 0 and 10. Exercised missing, late, reversed and mixed-rate callbacks, inactive tails, replay isolation, onset, multiple prints and pane transitions. Mini passed 369 focused tests and two collector cases. No physical device, Safari, daily device run or performance comparison. The changed daily code needs renewed device approval.
+- Principle 11. **Waiting for his look** at the [daily tracker](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily) after fresh recordings.

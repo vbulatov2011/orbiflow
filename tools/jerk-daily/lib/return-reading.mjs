@@ -13,7 +13,7 @@ import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
-import { describeClock, frameClockOf, lateStarts } from './frame-clock.mjs';
+import { describeClock, frameClockOf, lateStarts, onsetTiming } from './frame-clock.mjs';
 import { describeAliasCrops } from './surface-alias.mjs';
 import { allowsPane, param, surfaceOf, surfaceGroup } from './surface-view.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
@@ -393,6 +393,13 @@ function* probesFor(n, original, gesture) {
     read(e) {
       const clock = frameClockOf(e);
       if (clock) return { detail: describeClock(clock) };
+    },
+  };
+  yield {
+    label: 'motion onset timing', wholeVisit: true, optional: true,
+    read(e) {
+      const detail = onsetTiming(e);
+      if (detail) return { detail };
     },
   };
   yield {

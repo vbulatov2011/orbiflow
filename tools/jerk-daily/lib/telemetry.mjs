@@ -23,7 +23,7 @@ import { readCutBands } from './cut-bands.mjs';
 import { ATTENDED_WINDOW_MS, addGrade, annotateAttended, compareIds, hasHand, hasLongDrawGap, isUserEpisode, newQuality, producerOf, sessionKey } from './interaction.mjs';
 export { ATTENDED_WINDOW_MS, NOT_HAND, annotateAttended, compareIds, hasHand, isHandAct, isUserEpisode, sessionKey, watched } from './interaction.mjs';
 import { countLoad, loadFields, slimLoad } from './load-context.mjs';
-import { probeMode, slimPresentation } from './presentation.mjs';
+import { probeMode, sustainedLatency, slimPresentation } from './presentation.mjs';
 import { slimJetMotion } from './jet-motion.mjs';
 import { jetsBackground } from './jets-background.mjs';
 import { slimGeneratorMarks } from './generator-marks.mjs';
@@ -596,7 +596,7 @@ function detectorFields(raw, dur) {
   const clips = viewportClips(raw);
   if (clips.length) out.viewportClips = clips;
   const ghost = raw.fidelity ?? raw;
-  for (const k of ['ghostFrames', 'ghostSamples']) {
+  for (const k of ['ghostFrames', 'ghostSamples', 'ghostMovingFrames', 'ghostShutterFrames']) {
     if (Number.isSafeInteger(ghost[k]) && ghost[k] >= 0) out[k] = ghost[k];
   }
   if (typeof ghost.ghostLostDetail === 'boolean') out.ghostLostDetail = ghost.ghostLostDetail;
@@ -690,7 +690,7 @@ export function slim(raw, config) {
   const intP95 = frames > 0 ? round(r.intervalP95Ms ?? r.intP95 ?? diag.intervalP95Ms, 2) : null;
   const intMax = frames > 0 ? round(r.intervalWorstMs ?? r.intMax ?? diag.intervalWorstMs, 2) : null;
   const verySlow = r.verySlowFrames ?? r.verySlowF ?? diag.verySlowFrames;
-  const shownLat = round(r.shownLatencyMs ?? r.shownLat ?? diag.shownLatencyMs, 2);
+  const shownLat = presentation?.latency?.medianMs ?? null;
   const shownLate = round(r.maxShownLateMs ?? r.shownLate ?? diag.maxShownLateMs, 2);
   const maxStallMs = round(r.maxStallMs ?? diag.maxStallMs, 1);
   const delayMax = finiteOrNull(r.maxDelayMs ?? r.delayMax)
@@ -1007,12 +1007,12 @@ export function isZeroSkipSlow(ep, config = null) {
   const onset = int(ep.onsetSkips);
   const runs = int(ep.skipRuns);
   const timing = slimPresentation(ep);
-  if (f && (timing?.held > 0 || timing?.lost > 0)) return true;
+  if (f && (onset > 0 || timing?.held > 0 || timing?.lost > 0)) return true;
   if (maxStall !== null && maxStall >= 250) return true;
   if (int(ep.stallCount) > 0) return true;
   if ((verySlowF > 0 || f >= 30) && hasLongDrawGap(ep)) return true;
   if (f < 30) return false;
-  if (wbLate > 0 || onset > 0 || runs > 0) return true;
+  if (wbLate > 0 || runs > 0 || sustainedLatency(timing) >= 50) return true;
   if ((intMax !== null && intMax >= 45) || (workMax !== null && workMax >= 40) || (gpuQ !== null && gpuQ >= 30)) return true;
   if (f >= 60) {
     if ((min1s !== null && min1s < 48) || (fpsM !== null && fpsM < 48) || (fps !== null && fps < 50)) return true;
@@ -1046,7 +1046,7 @@ function addSlowness(acc, ep, config) {
   if (f > 0) {
     acc.worstIntervalMs = maxOpt(acc.worstIntervalMs, finiteOrNull(ep.intMax ?? ep.intervalWorstMs));
     acc.maxWorkMs = maxOpt(acc.maxWorkMs, finiteOrNull(ep.workMax ?? ep.frameWorkMaxMs));
-    acc.maxShownLatencyMs = maxOpt(acc.maxShownLatencyMs, finiteOrNull(ep.shownLat ?? ep.shownLatencyMs));
+    acc.maxShownLatencyMs = maxOpt(acc.maxShownLatencyMs, finiteOrNull(timing?.latency?.medianMs));
     acc.maxGpuQueueMs = maxOpt(acc.maxGpuQueueMs, finiteOrNull(ep.gpuQMax ?? ep.gpuQueueMsMax));
   }
   acc.maxStallMs = maxOpt(acc.maxStallMs, finiteOrNull(ep.maxStallMs));

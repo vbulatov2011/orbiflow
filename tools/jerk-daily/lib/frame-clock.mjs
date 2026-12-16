@@ -79,3 +79,11 @@ export function lateStarts(e) {
   return positive(n, 1000000) ? n + (n === 1 ? ' late WebKit start' : ' late WebKit starts') +
     '. May overlap counted skips. Display time unknown' : '';
 }
+
+export function onsetTiming(e) {
+  const n = e.onsetSkips ?? e.diagnostics?.onsetSkips;
+  const ms = e.onsetWorstMs ?? e.diagnostics?.onsetWorstMs;
+  if (!positive(n, 1000000)) return '';
+  const gap = Number.isFinite(ms) && ms > 0 && ms <= 60000 ? ', longest ' + ms + ' ms' : '';
+  return n + (n === 1 ? ' late start' : ' late starts') + gap + '. May overlap counted skips. Display time unknown';
+}

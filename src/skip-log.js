@@ -556,10 +556,12 @@ export function createSkipLogger(deps = {}) {
   }
 
   // A short burst can finish before even ten frames have arrived.
-  // Keep the side count with its original view even at zero skips.
+  // Keep startup and WebKit late-start counts with their original view
+  // even at zero steady skips.
   function hasLateStart(st) {
     const reset = Number.isFinite(st?.generation) && lastReportedSyncGen !== null && st.generation !== lastReportedSyncGen;
-    return st?.webkitBegunLate > (reset ? 0 : lastReportedWebkitBegunLate);
+    return st?.onsetSkips > (reset ? 0 : lastReportedOnsetSkips) ||
+      st?.webkitBegunLate > (reset ? 0 : lastReportedWebkitBegunLate);
   }
 
   function maybeResetIdleEpisodeStart(tNow = now(), { allowDropSubThresholdFrames = false } = {}) {
@@ -583,6 +585,7 @@ export function createSkipLogger(deps = {}) {
         if (cur && Number.isFinite(cur.serial)) lastReportedSyncSerial = cur.serial;
         if (cur && Number.isFinite(cur.generation)) lastReportedSyncGen = cur.generation;
         if (typeof deps.getEpisodeLatency === 'function') tryCall(() => deps.getEpisodeLatency({ reset: true, endView: true }));
+        deps.resetPresentation?.();
       }
       episodeStartMs = tNow;
       episodeStartPerfMs = perfNow();
@@ -869,6 +872,7 @@ export function createSkipLogger(deps = {}) {
       lastReportedSkips = Number(st.skips) || 0;
       lastReportedFrames = Number(st.frames) || 0;
       lastReportedLostRefreshes = Number(st.lostRefreshes) || 0;
+      lastReportedOnsetSkips = Number(st.onsetSkips) || 0;
       lastReportedWebkitBegunLate = Number(st.webkitBegunLate) || 0;
       lastReportedCounts = formatSkipAccount(st).counts;
       lastReportedCauseCounts = st.causeCounts && typeof st.causeCounts === 'object' ? { ...st.causeCounts } : {};
@@ -1515,7 +1519,8 @@ export function createSkipLogger(deps = {}) {
       handoverUsualMs, handoverMaxMs: handoverMaxOut, maxHandoverMs: handoverMaxOut, frameWorkUsualMs, frameWorkMaxMs: frameWorkMaxOut,
       intervalP50Ms: intP50, intervalP95Ms: intP95,
       intervalP99Ms: intP99, intervalWorstMs: intWorst,
-      shownLatencyMs: round2(st.latencyMs ?? st.browser?.latencyMs ?? 0), maxShownLateMs: round2(maxShownLateMs),
+      // The visible monitor's rolling median can span unrelated views.
+      shownLatencyMs: presentation?.latency?.medianMs ?? 0, maxShownLateMs: round2(maxShownLateMs),
       primaryAction, actions: actionsOut, causes, causeCounts: causes, slowNotes, topStages: formatTopStages(tryCall(deps.getPerfStages)),
       skipEvents, trace: traceOut, swipes: swipesOut, device: { ...getDevice(), ...viewport },
     });

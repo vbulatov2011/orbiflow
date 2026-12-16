@@ -28,6 +28,52 @@ test('a zero-skip ambient alert survives without a note, independent of view siz
     assert.equal(report([{ anom: [kind], ...(kind === 'disc-rim-gap' && { sig: '*642', print: 'scrolls', chart: 'disc' }) }]).flagged, 1, kind);
 });
 
+test('a retained pulse and a measured change without an alert each have one row with the paired RGB changes', () => {
+  const { motion, picture, delta } = JSON.parse(readFileSync(new URL('../fixtures/jet-picture.json', import.meta.url)));
+  const jetMotion = { ...motion, ...picture, ...delta, extra: 'private@example.invalid' };
+  const measured = { jetMotion, frames: motion.frames, visiblePanes: 'pattern', anom: [], anomaliesOmitted: 1 };
+  const named = { ...measured, visiblePanes: 'both', anom: ['sampled-scene-pulse'], anomaliesOmitted: 0 };
+  const a = report([measured, named, { ...measured, print: 'fluid', skips: 1 }]);
+  assert.deepEqual([a.flagged, a.measuredOnly, a.omitted, a.withCounters.measuredOnly], [1, 1, 1, 1]);
+  assert.deepEqual(a.groups.map(g => [g.alert, g.rows.map(r => r.id)]), [[true, [2]], [false, [1]]]);
+  for (const group of [...a.groups, ...a.withCounters.groups]) {
+    assert.match(group.rows[0].detail, /Before bloom · fixed-camera change 0\.25 median, 2 peak RGB levels per draw \(2 qualifying runs\)/);
+  }
+  const summary = JSON.parse(readFileSync(new URL('../fixtures/summary-sample.json', import.meta.url)));
+  summary.visualAlerts = { ...a, date: summary.date };
+  const html = renderPage({ summary, config }).split(' id="visual-alerts"')[1].split('</section>')[0];
+  assert.match(html, /Detector alerts.*Brightness pulse.*episode=2\b.*Measurements without a matching alert.*Large change.*episode=1\b/s);
+  assert.doesNotMatch(html, /private@example/);
+
+  for (const visiblePanes of ['unknown', 'mixed']) {
+    const unplaced = report([{ ...measured, visiblePanes }]);
+    assert.equal(unplaced.flagged, 0);
+    assert.match(unplaced.groups[0].rows[0].detail, /For inspection only.*Large change/);
+  }
+  for (const change of [{ visiblePanes: 'covered' }, { visiblePanes: 'surface' }, { frames: 0 },
+    { visiblePanes: undefined, mode: 'surface' }, { print: 'weave' }, { surfaceMixed: true }])
+    assert.deepEqual(report([{ ...measured, ...change }]).groups, []);
+});
+
+test('only a valid burst clearly above both pulse thresholds can warn from rounded measurements alone', () => {
+  const { motion, picture, delta } = JSON.parse(readFileSync(new URL('../fixtures/jet-picture.json', import.meta.url)));
+  const row = patch => ({ frames: motion.frames, jetMotion: { ...motion, ...picture, ...delta, ...patch } });
+  const measure = patch => report([{ ...row(patch), anom: [] }]);
+  // After rounding to four decimals, a gap of 0.0002 from four times
+  // the median can be rounding alone. A gap of 0.0003 cannot.
+  for (const patch of [{ pictureDeltaMedian: 0.1, pictureDeltaPeak: 1 }, { pictureDeltaPeak: 1.0002 },
+    { pictureDeltaPeak: 1.00024 }, { pictureDeltaRuns: 3 }, { pictureDeltaPeak: Infinity },
+    { pictureDeltaPeak: 256 }, { pictureDeltaMedian: 0 }, { pictureFixedMs: 0 }, { v: 2 }])
+    assert.deepEqual(measure(patch).groups, [], JSON.stringify(patch));
+  assert.equal(measure({ pictureDeltaPeak: 1.0003 }).measuredOnly, 1);
+  assert.equal(measure({ pictureDeltaMedian: 0.1, pictureDeltaPeak: 1.0001 }).measuredOnly, 1);
+  const named = report([row({ pictureDeltaPeak: 1 }), row({ pictureDeltaRuns: 3 })]);
+  assert.deepEqual([named.flagged, named.measuredOnly], [2, 0]);
+  const rows = named.groups[0].rows;
+  assert.match(rows.find(r => r.id === 1).detail, /0\.25 median, 1 peak/);
+  assert.equal(rows.find(r => r.id === 2).detail, undefined);
+});
+
 test('only eligible recordings from this day with both raw counters at zero qualify', () => {
   const tally = report([{ producer: 'lab' }, { producer: 'agent' }, { host: 'local' }, { pageKey: 'cut' },
     { app: 'unknown' }, { ts: fromMs - 1 }, { ts: toMs }, { attended: false }, { focused: false }, { sleep: true },

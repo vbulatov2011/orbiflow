@@ -40,6 +40,8 @@ test('one gesture supplies the replay, skips and load even beside a worse switch
       const n = join("It stutters but the skip count isn't updating.", rows);
       assert.equal(n.caught, 'no');
       assert.equal(n.episodeId, drag.id);
+      assert.deepEqual(n.evidenceEpisodes, [drag.id]);
+      assert.ok(n.episodes.includes(worse.id));
       assert.match(n.why, /7 skips in 224 frames of drag/);
       assert.match(n.why, /8 recorded.*1 excluded/);
       assert.doesNotMatch(n.why, /284 frames/);
@@ -131,6 +133,32 @@ test('ordinary blur cannot borrow a detector, worst grade or bar from another sc
     'The globe is blurry and I see ghosting.');
   assert.match(mixed.why, /severe-ghosting/);
   assert.doesNotMatch(mixed.why, /center-pixelated/);
+  const away = check({ ...prior, sess: 'other', anom: [...prior.anom, 'severe-ghosting'] }, selected,
+    'The globe is blurry and I see ghosting.');
+  assert.doesNotMatch(away.why, /severe-ghosting|center-pixelated/);
+  assert.deepEqual(away.evidenceEpisodes, [selected.id]);
+});
+
+test('a different or unidentified visit supplies context only, even during the same gesture', () => {
+  const visualBaselines = { m5: { families: { ghost: { n: 100, p75: 0, share: 0.1 } } } };
+  const words = 'I see ghosting while dragging.';
+  const chosen = ep(51, { sess: 'current' });
+  const warning = ep(52, { sess: 'current', ts: ts - 400, anomalies: [{ kind: 'severe-ghosting' }] });
+  assert.equal(join(words, [chosen, warning], { visualBaselines }).caught, 'yes');
+  for (const patch of [{ sess: 'elsewhere' }, { sess: '' }, { devId: 'another' }, { host: 'spacesheep' }, { app: 'cut' }]) {
+    const other = { ...warning, ...patch, loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+    for (const rows of [[other, chosen], [chosen, other]]) {
+      const n = join(words, rows, { visualBaselines });
+      assert.equal(n.episodeId, chosen.id);
+      assert.equal(n.caught, 'no', n.why);
+      assert.deepEqual(n.evidenceEpisodes, [chosen.id]);
+      assert.ok(n.episodes.includes(other.id));
+      assert.equal(n.loadContext, undefined);
+    }
+  }
+  const missing = join(words, [chosen, warning].map(e => ({ ...e, sess: '' })), { visualBaselines });
+  assert.deepEqual(missing.evidenceEpisodes, [chosen.id]);
+  assert.equal(missing.caught, 'no');
 });
 
 test('comparison order and repeated chart names keep the faulty side of the comparison', () => {
@@ -506,7 +534,7 @@ test('a spoken spherical triple can match a reordered recording in the named cha
 // drawings. A different camera alone is still a turn of the same one.
 test('named drawings and their evidence stay together through nearby camera turns', () => {
   const base = visualBaselines(Array.from({ length: 25 }, (_, i) => ep(i, { ts: ts - i * 600_000 })), cfg);
-  const drawing = (id, sv, opts = {}) => ep(id, { mode: 'surface', sig: '×', chart: 'globe', primaryAction: 'surface-turn',
+  const drawing = (id, sv, opts = {}) => ep(id, { mode: 'surface', sig: '×', chart: 'globe', primaryAction: 'surface-turn', sess: 'boy-visit',
     urlHash: 'k=x&print=jets&tab=surface&eye=' + id + '_0_1' + (sv ? '&sv=' + sv : ''), ...opts });
   const first = drawing(1, 'boy', { ts: ts - 4000 });
   const also = drawing(2, 'boy', { ts: ts - 15000 });
@@ -526,6 +554,12 @@ test('named drawings and their evidence stay together through nearby camera turn
   const moved = report('The picture pops while rotating Boy’s surface.', [first, { ...also, popKinds: { 'thickness-pop': 1 } }, other]);
   assert.deepEqual(moved.evidenceEpisodes.sort(), [1, 2]);
   assert.equal(moved.caught, 'yes');
+  for (const sess of ['another', '']) {
+    const separate = report('The picture pops while rotating Boy’s surface.',
+      [{ ...also, sess, popKinds: { 'thickness-pop': 1 } }, first]);
+    assert.deepEqual(separate.evidenceEpisodes, [1]);
+    assert.equal(separate.caught, 'no');
+  }
   assert.equal(report('There is a black screen on the globe.', [other]).caught, 'no-telemetry');
   const saved = drawing(5, 'boy', { mode: 'pattern', primaryAction: 'turn', urlHash: 'k=x&sv=boy&print=jets' });
   assert.equal(report(words, [saved]).caught, 'no-telemetry');
@@ -1036,7 +1070,7 @@ test('figure readings distinguish reused walks, failed alignment and missing evi
 test('identify the pop retained in the replay separately from matching alerts in other gestures', () => {
   for (const print of ['scrolls', 'clocks']) {
     const name = print + '-copies', other = print === 'scrolls' ? 'clocks-copies' : 'scrolls-copies';
-    const view = { print, mode: 'pattern', sig: 'oooo', urlHash: 'k=oooo&print=' + print };
+    const view = { print, mode: 'pattern', sig: 'oooo', sess: 'replay', urlHash: 'k=oooo&print=' + print };
     const hit = (id, delta, kind) => ep(id, { ...view, ts: ts + delta, pops: 1, popEvents: [{ kind }] });
     const words = 'The ' + print + ' are appearing and disappearing. This is not always counted as pops.';
     const before = hit(11, -42000, name);
@@ -1057,11 +1091,13 @@ test('identify the pop retained in the replay separately from matching alerts in
     assert.deepEqual(group.others.map(e => e.id), [11, 14]);
     assert.equal(group.others[0].detail, name + ' ×1');
     assert.match(group.others[1].detail, /^local-figure-pop ×1.*2 pops omitted/);
+    assert.match(group.others[1].detail, /Context only, excluded from verdict/);
+    assert.deepEqual(n.evidenceEpisodes, [11, 12, 13]);
     assert.doesNotMatch(JSON.stringify(group), /private-tab/);
     assert.equal(n.loadContext, undefined);
     const task = queue([n])[0];
     assert.match(task.prompt, /Episode 13.*No retained local figure pop.*chroma-pop/);
-    assert.match(task.prompt, /Episode 14.*local-figure-pop.*peak critical/);
+    assert.match(task.prompt, /Episode 14.*local-figure-pop.*Context only.*peak critical/);
     assert.doesNotMatch(task.prompt, /repro-episode.mjs (11|14)\b/);
     const second = join(words, [before, { ...quiet, popsOmitted: 3, anomaliesOmitted: 1 }]);
     assert.match(second.popEvidence[0].replay, /1 alert omitted, 3 pops omitted/);
@@ -1081,7 +1117,14 @@ test('a pop comparison only links relevant events on the selected action and vie
   const [g] = n.popEvidence;
   assert.equal(g.replay, 'cadence-jerk-pop ×1');
   assert.deepEqual(g.others.map(x => x.id), [11]);
-  assert.equal(g.others[0].detail, g.replay);
+  assert.equal(g.others[0].detail, g.replay + ' · Context only, excluded from verdict');
+  assert.deepEqual(n.evidenceEpisodes, [near.id]);
+  for (const sess of ['', 'another']) {
+    const quiet = join(words, [{ ...near, popKinds: {} }, { ...context, sess }]);
+    assert.equal(quiet.caught, 'no', quiet.why);
+    assert.deepEqual(quiet.evidenceEpisodes, [near.id]);
+    assert.match(quiet.popEvidence[0].others[0].detail, /cadence-jerk-pop ×1.*excluded from verdict/);
+  }
   const wheel = { ...context, id: 17, act: 'wheel', popKinds: { 'wheel-jerk-pop': 1 } };
   assert.equal(join('The picture pops with the wheel.', [near, wheel]).episodeId, 17);
   assert.equal(join(words, [wheel]).caught, 'no-telemetry');

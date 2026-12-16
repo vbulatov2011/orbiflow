@@ -77,6 +77,27 @@ export function measuredSpan(ms, pairs) {
   return Number.isFinite(ms) && ms > 0 && ms <= Math.min(86400000, pairs * 1000) ? ms : null;
 }
 
+// Before per-recording samples, shownLatencyMs was a rolling session
+// median. Even a real value could have come from another view entirely.
+export function pairLatency(p) {
+  const { samples, medianMs } = p?.latency ?? {};
+  if (!count(samples) || samples > Math.min(64, pairCounts(p).pairs) ||
+      !Number.isFinite(medianMs) || medianMs <= 0 || medianMs >= 500) return null;
+  return { samples, medianMs };
+}
+
+// Require a majority across at least three draws to call a recording
+// slow. Keep individual late starts, holds and losses independently.
+export function sustainedLatency(p) {
+  const v = pairLatency(p);
+  return v && v.samples >= 3 ? v.medianMs : null;
+}
+
+export function describeLatency(p) {
+  const value = pairLatency(p);
+  return value ? `median draw to display ${value.medianMs} ms (${value.samples} paired frames in this recording)` : '';
+}
+
 export function slimPresentation(r) {
   const grid = r.stood ?? r.diagnostics?.stood;
   const p = grid?.presentation ?? r.presentation;
@@ -86,13 +107,14 @@ export function slimPresentation(r) {
     const samples = pairSamples(p.samples ?? p.examples, held, lost);
     const ms = measuredSpan(p.ms, pairs);
     const spacing = eventSpacing(p.spacing, held + lost);
+    const latency = pairLatency(p);
     const maxHeldMs = measuredHold(p);
     const times = Array.isArray(p.samples) ? p.samples.map(s => s?.tRelMs) : p.times;
     return {
       pairs, held, lost, gaps: count(p.gaps), missing: count(p.missing), pending: count(p.pending),
       ...(ms && { ms }), ...(samples.length && { examples: samples }),
       ...(maxHeldMs && { maxHeldMs }),
-      ...(spacing && { spacing }),
+      ...(spacing && { spacing }), ...(latency && { latency }),
       times: Array.isArray(times) ? times.filter(n => count(n) === n && n <= 86400000).slice(0, Math.min(held + lost, 12)) : [],
     };
   }
@@ -114,6 +136,7 @@ export function timingEvidence(p, { forReturn = false } = {}) {
       ? `${p.held} held, ${p.lost} co-presented over ${p.pairs} timed pairs`
       : `Browser timing · ${p.held} held, ${p.lost} lost over ${p.pairs} timed pairs`);
     if (Number.isFinite(p.ms) && p.ms > 0) parts.push(p.ms + ' ms of paired timing');
+    if (p.latency) parts.push(describeLatency(p));
     const longest = measuredHold(p);
     if (longest) parts.push(`longest hold ${longest} ms`);
     if (!forReturn && p.times?.length) parts.push(`first ${p.times.length} draw offsets at +${p.times.join(', +')} ms`);

@@ -15,7 +15,7 @@ import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
 import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
-import { describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
+import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage,
   DEFAULT_LIMIT,
@@ -1062,9 +1062,10 @@ export function presentationSummary(ep) {
   if (w) {
     const gaps = w.missing ? `, ${w.missing} missing across ${w.gaps} gaps` : '';
     const pending = w.pending ? `, ${w.pending} pending` : '';
+    const latency = describeLatency(w);
     const worst = w.held ? `, longest hold ${w.maxHeldMs} ms` : '';
     const spacing = w.spacing ? ', ' + describeSpacing(w.spacing) : '';
-    return `${w.held} held, ${w.lost} lost in ${w.pairs} timed browser pairs (${w.ms} ms)${worst}${gaps}${pending}${spacing}`;
+    return `${w.held} held, ${w.lost} lost in ${w.pairs} timed browser pairs (${w.ms} ms)${worst}${gaps}${pending}${spacing}${latency ? ', ' + latency : ''}`;
   }
   // Historical records have a duration histogram but no ordered pair samples.
   const m = ep.metrics || ep;

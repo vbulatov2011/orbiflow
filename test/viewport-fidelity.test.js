@@ -108,6 +108,26 @@ test('draws read logical panes and cached intersections without forcing layout',
   watcher.destroy();
 });
 
+test('the tiled Unfold endpoint follows the main slot through scrolling, fullscreen and refolding', () => {
+  const { watcher, rootEl, intersect, slot, small, work, famous, reads } = fixture(true);
+  work.dataset.main = 'surface';
+  for (const full of [false, true]) for (const big of [false, true]) for (const side of [false, true]) {
+    rootEl.classList.contains = name => full && name === 'full';
+    intersect([{ target: slot, isIntersecting: big }, { target: small, isIntersecting: side }]);
+    work.dataset.torus = 'tiled';
+    assert.equal(watcher.visiblePanes(true, false), big ? 'pattern' : 'covered');
+    famous.open = true;
+    assert.equal(watcher.visiblePanes(true, false), 'covered');
+    famous.open = false;
+    work.dataset.torus = 'paint';
+    assert.equal(watcher.visiblePanes(false, true), big ? 'surface' : 'covered');
+    delete work.dataset.torus;
+    assert.equal(watcher.visiblePanes(true, false), !full && side ? 'pattern' : 'covered');
+  }
+  assert.equal(reads(), 0);
+  watcher.destroy();
+});
+
 test('a partly scrolled slot is neither a fit nor a fault until it is fully in view', () => {
   const { tick, events, fits, watcher, surface, stage3, small } = fixture(true);
   surface.y = stage3.y = small.y = -44;
