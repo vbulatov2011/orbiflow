@@ -1053,6 +1053,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
     view.hasNames = !!o.names?.some(Boolean); view.tags = tags.list.length; view.hasRingOrder = hasRingOrder;
     view.showRungs = showRungs; view.hasSelOverlay = hasSelOverlay; view.underPaint = !!underPaint;
     view.underMesh = !!o.underMesh; view.funnels = !!funnels; view.preview = !!o.preview; view.motionOpen = o.motion?.open > 0;
+    // The ideal dots and arrows have a separate rim overlay. Keep those
+    // on the canvas path, including the shutter for the underlying lines.
+    view.exposeGenerators = !!o.exposeGenerators && !idealShown?.length && !o.captureSharp;
     const plan = ask(planPlane(view), questions);
     if (plan.glRows) {
       const commonGLOpts = {
@@ -1154,7 +1157,9 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
   function meshPlane(o, f) {
     const { lod, chart, uhpAngle, dark, ground, ink, edge, marksOff, n, selC, selK, byF, conesShown, linesShown } = f;
     const { segsShown, glidesShown, idealShown, RIB } = f;
+    const marksOnly = !o.underMesh && !!o.exposeGenerators;
     const marksOpts = marksOff ? null : {
+      marksOnly, onGeneratorDraw: o.onGeneratorDraw,
       ground, edge, dark, ribbon: RIB, byF, colors: o.colors, selC, selK, n,
       cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
       orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,

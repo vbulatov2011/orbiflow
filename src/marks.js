@@ -212,7 +212,7 @@ export const MIRROR_INK = {
 /** The ink as CSS. fluid: over the Fluid or the Jets. */
 export const mirrorInk = (dark, fluid = false) => { const c = MIRROR_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; };
 /** The ink as four numbers from 0 to 1, as the WebGL renderer takes a colour. */
-export const mirrorInk4 = (dark) => { const c = MIRROR_INK[dark ? 'night' : 'day']; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
+export const mirrorInk4 = (dark, fluid = false) => { const c = MIRROR_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
 
 // Translation-generator RGBA inks (cool teal/cyan, distinct from neutral mirrors and warm dashed glides).
 export const TRANS_INK = {
@@ -224,7 +224,7 @@ export const TRANS_INK = {
 /** Translation-generator ink as CSS. */
 export const transInk = (dark, fluid = false) => { const c = TRANS_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return `rgba(${c[0]},${c[1]},${c[2]},${c[3]})`; };
 /** Translation-generator ink as four numbers from 0 to 1 for WebGL. */
-export const transInk4 = (dark) => { const c = TRANS_INK[dark ? 'night' : 'day']; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
+export const transInk4 = (dark, fluid = false) => { const c = TRANS_INK[(dark ? 'night' : 'day') + (fluid ? 'Fluid' : '')]; return [c[0] / 255, c[1] / 255, c[2] / 255, c[3]]; };
 
 /** Default screen size (CSS px) and minimum curve length (CSS px) for directional generator arrowheads. */
 export const ARROW_SIZE = 7.2;

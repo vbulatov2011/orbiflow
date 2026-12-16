@@ -314,6 +314,19 @@ test('the plane\'s GL rows in turn: planPlane and planStrands against the old GL
   for (const k of ['glChain', 'glWeave+glKagome', 'glCommas', 'glWeave', 'glChain+glCommas']) assert.ok(args.has(k), `the strands handed ${k}`);
 });
 
+test('only exposed fluid marks without extra overlays use the transparent mesh', () => {
+  for (const kind of ['H', 'E']) {
+    const mesh = extra => plan_.settle(plan_.planPlane({
+      kind, isFluid: true, motionOpen: true, exposeGenerators: true, chainReady: true, ...extra,
+    }), {}).mesh;
+    assert.equal(mesh({}), true);
+    for (const key of ['over', 'marksOff', 'preview', 'funnels', 'showRungs', 'hasSelOverlay', 'hasRingOrder', 'underPaint', 'underMesh']) {
+      assert.equal(mesh({ [key]: true }), false, key);
+    }
+    for (const key of ['motionOpen', 'chainReady', 'exposeGenerators']) assert.equal(mesh({ [key]: false }), false, key);
+  }
+});
+
 test('the plane\'s mesh: planPlane against the old condition, over a seeded walk of the marks, the names, the choice, the print under the pane, the motion and chain-gl', () => {
   const rnd = seeded(20261216);
   const seen = new Set();

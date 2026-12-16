@@ -1082,8 +1082,9 @@ function drawLinesAndIdealLayer(ctx, frame) {
     lineCount++;
   };
 
-  const mirrorCol = toColor4Over(parseCssColor(mirrorInk, mirrorInk4(dark)), sharpLinear, gRgb, gCol);
-  const transColBase = transInk4(dark);
+  const halfWidth = frame.fluidMarks ? 0.55 : 0.65;
+  const mirrorCol = toColor4Over(parseCssColor(mirrorInk, mirrorInk4(dark, frame.fluidMarks && !isEuclid)), sharpLinear, gRgb, gCol);
+  const transColBase = transInk4(dark, frame.fluidMarks);
   const transCol = toColor4Over([transColBase[0], transColBase[1], transColBase[2], transColBase[3]], sharpLinear, gRgb, gCol);
   const arrowInsts = [];
   const pushArrowRuns = (runs, size, col) => {
@@ -1117,7 +1118,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
       if (!l.p || !l.t) continue;
       if (l.mirror) pushInfE(l, 0.65 * pen, mirrorCol, 0, 0);
       else if (l.cross) pushInfE(l, 0.625 * pen, crossColE, 7 * pen, 5 * pen, true);
-      else if (l.trans) pushInfE(l, 0.65 * pen, transCol, 0, 0, true);
+      else if (l.trans) pushInfE(l, (frame.fluidMarks ? 0.575 : 0.65) * pen, transCol, 0, 0, true);
     }
     if (segs) for (let i = 0; i < segs.length; i++) {
       const seg = segs[i];
@@ -1188,16 +1189,16 @@ function drawLinesAndIdealLayer(ctx, frame) {
         const l = lines[i];
         if (l.mirror) {
           if (selK && selK.has(l.c)) selList.push(l);
-          else emitHypLine(l.n, 0.65, mirrorCol, 0, 0);
+          else emitHypLine(l.n, halfWidth, mirrorCol, 0, 0);
         } else if (l.cross) {
           const sel = !!(selK && selK.has(l.c));
           if (sel) selList.push(l);
-          else emitHypLine(l.n, 0.65, crossColH, 7, 5);
+          else emitHypLine(l.n, halfWidth, crossColH, 7, 5);
           pushArrowRuns(hypLineScreenRuns(G, W, H, G.cx, G.cy, G.Rpx, isUhp, isKlein, l.n, l.orient || 1), 6.0, sel ? hiCol : crossColH);
         } else if (l.trans) {
           const sel = !!(selK && selK.has(l.c));
           if (sel) selList.push(l);
-          else emitHypLine(l.n, 0.65, transCol, 0, 0);
+          else emitHypLine(l.n, halfWidth, transCol, 0, 0);
           pushArrowRuns(hypLineScreenRuns(G, W, H, G.cx, G.cy, G.Rpx, isUhp, isKlein, l.n, l.orient || 1), 6.2, sel ? hiCol : transCol);
         } else if (l.arc) {
           emitHypLine(l.n, 0.525, arcColH, 3, 5);
@@ -1264,11 +1265,12 @@ function drawLinesAndIdealLayer(ctx, frame) {
           if (ay < -20) { const t = (-20 - by) / (ay - by); ax = bx + t * (ax - bx); ay = -20; }
           else if (by < -20) { const t = (-20 - ay) / (by - ay); bx = ax + t * (bx - ax); by = -20; }
         }
-        pushLineInst(n0, n1, n2, 0.65, ax, ay, bx, by, mirrorCol, 0, 0, 1, 1, tip0, tip1);
+        pushLineInst(n0, n1, n2, halfWidth, ax, ay, bx, by, mirrorCol, 0, 0, 1, 1, tip0, tip1);
       }
     }
   }
 
+  if (lineCount || arrowInsts.length) frame.submitted = true;
   if (lineCount > 0) {
     const useArcStrip = !isEuclid && !isKlein;
     uploadSubBuf(gl, lineVbo, ctx.lineBuf, lineCount * LINE_FLOATS);
@@ -1285,7 +1287,7 @@ function drawLinesAndIdealLayer(ctx, frame) {
       writeConeInst(coneBuf, i, a.x, a.y, a.r, 0, a.col, ZERO4, -1, a.ang);
     }
     uploadSubBuf(gl, coneVbo, coneBuf, arrowInsts.length * CONE_FLOATS);
-    bindChartProgram(ctx, frame, coneP, coneVao, false);
+    bindChartProgram(ctx, frame, coneP, coneVao, frame.fluidMarks && isEuclid);
     if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, arrowInsts.length);
   }
@@ -1348,9 +1350,11 @@ function drawConesLayer(ctx, frame) {
   if (!cones || !cones.length) return true;
   const { gl, coneP, coneVbo, coneVao, _p3 } = ctx;
 
-  const coneMarkCol = toColor4Over([inkRgb[0], inkRgb[1], inkRgb[2], MARK_FADE], sharpLinear, gRgb, gCol);
+  const fluid = frame.fluidMarks;
+  const outline = fluid && (frame.dark ? [12 / 255, 18 / 255, 17 / 255, 0.72] : [1, 1, 1, 0.78]);
+  const coneMarkCol = toColor4Over([inkRgb[0], inkRgb[1], inkRgb[2], fluid ? 0.85 : MARK_FADE], sharpLinear, gRgb, gCol);
   const ink4 = [inkLin[0], inkLin[1], inkLin[2], 1];
-  ctx.ensureConeCap(cones.length);
+  ctx.ensureConeCap(fluid ? 2 * cones.length : cones.length);
   const coneBuf = ctx.coneBuf;
   let count = 0;
   const bigList = [];
@@ -1370,6 +1374,8 @@ function drawConesLayer(ctx, frame) {
     if (r < 0.9) continue;
     const rad = (mark ? r * 0.8 : r) * pen;
     const [nn, ang] = shapeOf(c, rad);
+    // Canvas strokes under the fill on fluid. Keep both in one instanced draw.
+    if (fluid) writeConeInst(coneBuf, count++, _p3[0], _p3[1], rad, 1.4, ZERO4, outline, nn, ang);
     writeConeInst(coneBuf, count++, _p3[0], _p3[1], rad, 0, coneMarkCol, ZERO4, nn, ang);
   }
   for (let i = 0; i < bigList.length; i++) {
@@ -1381,6 +1387,7 @@ function drawConesLayer(ctx, frame) {
     writeConeInst(coneBuf, count++, _p3[0], _p3[1], r2, Math.max(0.6, r2 * 0.22), [fc[0], fc[1], fc[2], 1], ink4, nn, ang);
   }
   if (count > 0) {
+    frame.submitted = true;
     uploadSubBuf(gl, coneVbo, coneBuf, count * CONE_FLOATS);
     bindChartProgram(ctx, frame, coneP, coneVao);
     if (coneP.u.uClipRim) gl.uniform1f(coneP.u.uClipRim, 1.0);
@@ -1391,7 +1398,7 @@ function drawConesLayer(ctx, frame) {
 
 // ---- Scene orchestrator ----
 
-export function renderSceneContent(ctx, params) {
+export function renderSceneContent(ctx, params, fluidMarks = false) {
   const { gl } = ctx;
   const frame = ctx._frame;
   const isEuclid = params.isEuclid, G = params.G, sharpLinear = params.sharpLinear;
@@ -1435,6 +1442,7 @@ export function renderSceneContent(ctx, params) {
     weave: params.weave, woven: params.woven, gap: params.gap, levelGap: params.levelGap, commas: params.commas,
     scaleE, lod: params.lod || 0, sceneR: params.sceneR || 0,
     useBlur: !!params.useBlur, travel: params.travel || 0,
+    fluidMarks, submitted: false,
     drawGround: params.drawGround !== false, drawCones: !!params.drawCones,
     drawLines, useCull: params.useCull !== false, noLines: !!params.noLines, marksOff: !!params.marksOff,
   });
@@ -1447,6 +1455,13 @@ export function renderSceneContent(ctx, params) {
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
+  if (fluidMarks) {
+    // Only transparent ink above a separately rendered picture. Match the
+    // Canvas order and count work actually submitted, even for empty scenes.
+    drawConesLayer(ctx, frame);
+    drawLinesAndIdealLayer(ctx, frame);
+    return { drewCones: true, drewLines: true, drewSegs: true, drewIdeal: false, submitted: frame.submitted };
+  }
   const outlineFirst = isOutlineOnlyCollar(frame.collar);
   drawEuclidOpenTintLayer(ctx, frame);
   const funnelCount = params.noFunnelFill ? 0 : drawFunnelTintLayer(ctx, frame);

@@ -21400,3 +21400,24 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 **Remaining ghosting.** On c6aa6b0 three iPad ∗2223 disc drags had 5 skips and 8 pops in 1,155 frames (4.33 and 6.93 per thousand). The meter flagged 15 of 466 moving frames, all covered. The six saved warnings across drags and views on that surface had steps over twice the previous usable travel. Spacing was already 1.15–1.32 CSS px. Doubling the samples left the model's predicted visibility unchanged in all six. This calls for a closer look at acceleration and the actual path. These are different views from the earlier Pixel sample and do not measure its improvement.
 
 **Waiting for his look** · Pixel 10, [∗642 Jets in the upper half-plane on Play](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_1.5054264427_1.5171580805_1.2173748271&play=1).
+
+## Wed 16 Dec 2026 · Hub #267 · Moving generator marks on Jets
+
+> continue working to reduce skips
+>
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Why here.** On 2051117 the iPad played ∗2223 Jets in the disc at ×2.46. Episode 25878 without marks had zero skips in 336 frames. With the generators exposed in 25880 through 25883, 584 refreshes were missed in 412 drawn frames (1,417 per thousand), with zero pops. The usual frame work rose from 5 ms to 33–51 ms. The recorded slow draws singled out disc.draw. This is a nearby comparison at different positions. It does not isolate a change between builds.
+
+**Class.** The moving fluid picture already has its own shutter. The marks above it used a transparent canvas copied to WebGL every frame. In Mac WebKit at iPad size, that upload alone occupied 15.7 and 17.8 ms per frame in two replays. Ordinary moving marks now use the existing cone and line shaders on a transparent target in the same shutter. Selection, previews, special ring badges, funnel art and ideal points keep their previous paths. No change to spherical or projected flat charts.
+
+- Principle 0. Disc, Klein, half-plane, conformal band and flat plane tested with cones, lines, both and neither. The shared eligibility test checks the fallback conditions on both geometry families.
+- Principle 2. The swipe checks passed. Inspected the moving examples in Chromium. No physical touch test.
+- Principle 3. The target clears to transparent every time. Empty draws report empty. Fresh marks share the shutter without reusing a previous pose.
+- Principle 4. Full screen resolution, the fluid-specific palette, cone outline under fill and mirror widths. Compared five pairs of moving views and 80 early layout stills across five Chromium sizes. Rasterization differs slightly, especially at crowded line intersections.
+- Principle 7. Verified on, off and back on during Play in light and dark. Hiding the marks hides the layer and clears the reported counts.
+- Principle 8. The paired 69-frame WebKit windows went from 69 and 68 canvas uploads to zero. The median interval stayed 40 ms on this test host. Only the transfer saving is established.
+- Principle 10. Telemetry records submitted marks through the existing exposed/empty distinction. The pane recorder's mock document now provides the class list read by the layout code.
+- Principle 11. Across the focused set 79 checks passed, including the Git archive case rerun in the M5 checkout. Five historical checks skipped. The final narrower unit run passed 59 with one skip. The three browser sections passed 20 of 22. Both existing Chain failures (restoring shapes with G and tapping a restored mark) remained on the marks rerun. No full gate or physical iPad, Pixel or Safari test. Compare future iPad Play with marks on.
+
+**Waiting for his look** · iPad, [∗2223 Jets with generator marks and mirror motion](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&marks=1&v=1_-2.503053431_0.7414737823_0.0643099609&dec=0&rate=2.46&dir=mirror&play=1).

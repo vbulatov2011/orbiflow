@@ -110,7 +110,7 @@ planFlat.asks = done(['collarGL', 'folding.pass', 'folding.asks', 'ringOuter']);
  * Facts (v): isFluid, chainReady, kind, over, useDomainGL (as the page hands it), hasAnyWeave, hasAnyCommas, commasGl
  * (the flag 'commas.gl'), hasAnyCollar; marksOff, chosen, hasNames, tags (how many names' tags are shown),
  * hasRingOrder, showRungs, hasSelOverlay, underPaint (a print under the pane), underMesh (it paints its own mesh),
- * funnels (open funnels shown), preview, motionOpen (the hand's motion has an exposure). Questions: folding.pass (the
+ * funnels (open funnels shown), preview, exposeGenerators (fluid marks without ideal dots), motionOpen (the hand's motion has an exposure). Questions: folding.pass (the
  * pane makes its folding pass, the first time it is asked), collarGL, folding.ready (the pass can render and is ready).
  */
 export function* planPlane(v) {
@@ -127,7 +127,10 @@ export function* planPlane(v) {
   const canMeshMarks = v.marksOff
     ? (!v.chosen && (v.kind === 'H' || (!v.hasNames && !v.tags)))
     : (!v.hasRingOrder && !v.showRungs && !v.hasSelOverlay && (v.kind === 'H' || v.kind === 'E'));
-  const mesh = !!(v.underPaint && v.underMesh && canMeshMarks && !v.over && !v.funnels && !v.preview && v.motionOpen && v.chainReady);
+  // The fluid picture has its own shutter. Its generators alone can use
+  // the mesh target, cleared to transparent instead of painting a print.
+  const marksOnly = v.isFluid && v.exposeGenerators && !v.marksOff && !v.underPaint && !v.underMesh;
+  const mesh = !!(((v.underPaint && v.underMesh) || marksOnly) && canMeshMarks && !v.over && !v.funnels && !v.preview && v.motionOpen && v.chainReady);
   return done({ glRows, folding, mesh });
 }
 planPlane.asks = done(['folding.pass', 'collarGL', 'folding.ready']);

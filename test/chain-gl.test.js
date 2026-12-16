@@ -691,6 +691,49 @@ test('a fast flat fling keeps an even shutter when the tier drops or the frame r
   }
 });
 
+test('moving fluid generators reach the shutter without a canvas upload and empty passes clear the target', async (t) => {
+  const { createDisc } = await import('../src/disc.js');
+  const { pick } = await import('../tools/lib/devices.mjs');
+  const { viewport, dpr } = pick('ipad-safari')[0];
+  const { canvas, overlayCanvas } = makeChainMock();
+  const gl = canvas.getContext('webgl2');
+  const upload = t.mock.method(gl, 'texSubImage2D');
+  const draw = t.mock.method(gl, 'drawArraysInstanced');
+  const clear = t.mock.method(gl, 'clearColor');
+  const overlay = { setTransform() {}, clearRect() {}, beginPath() {}, arc() {}, stroke() {}, save() {}, restore() {}, clip() {}, rect() {}, moveTo() {}, lineTo() {} };
+  overlayCanvas.getContext = () => overlay;
+  overlayCanvas.getBoundingClientRect = () => ({ left: 0, top: 0, ...viewport });
+  const page = swapGlobals({
+    document: { createElement: () => canvas },
+    window: { devicePixelRatio: dpr, addEventListener() {}, matchMedia: () => ({ matches: true }) },
+  });
+  t.after(page.restore);
+  const disc = createDisc(overlayCanvas);
+  for (const chart of ['disc', 'klein', 'uhp', 'band', 'plane']) {
+    const flat = chart === 'plane', kind = flat ? 'E' : 'H';
+    if (flat) disc.setEuclidSubtype('wallpaper');
+    disc.setChart(chart);
+    const cone = { f: 0, p: flat ? [0, 0] : [0, 0, 1] };
+    const line = flat ? { mirror: true, p: [0, 0], t: [1, 0] } : { mirror: true, n: [1, 0, 0] };
+    for (const [cones, lines] of [[[cone], [line]], [[], []], [[cone], []], [[], [line]]]) {
+      const actual = [];
+      draw.mock.resetCalls();
+      clear.mock.resetCalls();
+      disc.draw({
+        kind, chart, fluid: true, marks: true, print: 'jets', exposeGenerators: true,
+        scene: { cones, lines }, colors: ['#345'], names: [null], collar: [], orders: [2],
+        onGeneratorDraw: (drawn, exposed) => actual.push([drawn, exposed]),
+        motion: { kind, X: { k: 0, br: 2, bi: 0 }, open: 1 / 30, frameT: 1 / 60, tent: true },
+      });
+      assert.equal(disc.renderPath(), '2d-blur', chart);
+      assert.equal(upload.mock.callCount(), 0, chart);
+      assert.ok(clear.mock.calls.some(c => c.arguments.join() === '0,0,0,0'), chart);
+      assert.equal(draw.mock.callCount(), cones.length + lines.length, chart);
+      assert.deepEqual(actual, [[!!(cones.length + lines.length), true]], chart);
+    }
+  }
+});
+
 test('flat Clocks keep drawing the moving mesh without clearing the empty overlay on every pan', async (t) => {
   const { createDisc } = await import('../src/disc.js');
   const { canvas, overlayCanvas } = makeChainMock();

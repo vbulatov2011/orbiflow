@@ -439,7 +439,8 @@ function installPage(env, tape) {
     hidden: false, visibilityState: 'visible',
     getElementById: () => null,
     body: { appendChild() {}, style: {} },
-    documentElement: { style: {} },
+    // The recorder's canvas occupies the whole window, without bleed mode.
+    documentElement: { style: {}, classList: { contains: () => false } },
   };
   put('document', doc);
   return {
