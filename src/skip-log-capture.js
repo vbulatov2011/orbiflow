@@ -822,7 +822,7 @@ export function createGestureCaptureController({
   now, perfNow, cleanupFns, getEpisodeStartMs, getEpisodeStartPerfMs, getSync,
   getSyncCursor = null, getPaneDrawSerial = null, getTotalDrawSerial = null,
   nextInputSeq = null, getGhostCursor = null, noteInteractionCancelled = null,
-  snapshotFidelity, snapshotFluidStats, snapshotPaintState, getGhostWindowMax,
+  snapshotFidelity, readFluidMotion, snapshotPaintState, getGhostWindowMax,
   readCurrentZoom, readCurrentGhostSerial, getWheelKind, noteActivity, noteInteractionStart,
   noteZoomSample, recordAction, recordEvent = null, noteNoopClick = null, pushTrace, getEventSeq = null, getJsErrorCount = null,
   getAddressHash = null, pushSwipe, getSwipeCount, getTierEventCount, samplePendingLatencies,
@@ -1103,7 +1103,7 @@ export function createGestureCaptureController({
         const rect = getRect(), w = Math.max(1, rect.width || el.clientWidth || 1), h = Math.max(1, rect.height || el.clientHeight || 1);
         const x0 = clamp01((ev.clientX - rect.left) / w), y0 = clamp01((ev.clientY - rect.top) / h);
         const op = targetKind === 'surface' ? 'surface-drag' : ((typeof isPainting === 'function' && isPainting()) ? 'paint' : 'drag');
-        const t0 = now(), pt = perfNow(), st0 = readSyncStartCounters(), fid0 = snapshotFidelity(), fl0 = snapshotFluidStats();
+        const t0 = now(), pt = perfNow(), st0 = readSyncStartCounters(), fid0 = snapshotFidelity(), fl0 = readFluidMotion();
         const inputSeq = typeof nextInputSeq === 'function' ? nextInputSeq() : 0;
         noteActivity(t0);
         const fingersNow = activePointers.size + 1;

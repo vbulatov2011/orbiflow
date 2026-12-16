@@ -720,6 +720,7 @@ export function createSkipLogger(deps = {}) {
   const snapshotGovernor = () => tryCall(deps.getGovernor);
   const snapshotPacer = () => tryCall(deps.getPacer);
   const snapshotFluidStats = () => tryCall(deps.getFluidStats);
+  const readFluidMotion = () => tryCall(deps.getFluidMotion ?? deps.getFluidStats);
   const snapshotGpuMetrics = () => tryCall(deps.getGpuMetrics);
   const snapshotFramePhase = () => tryCall(deps.getFramePhase);
 
@@ -729,7 +730,7 @@ export function createSkipLogger(deps = {}) {
 
   function sampleSwipeRuntime(sw, ptNow = perfNow()) {
     if (!sw) return;
-    const fl = snapshotFluidStats();
+    const fl = sw.surrogate ? null : readFluidMotion();
     if (sw.firstFrameMs === null && !sw.cancelled && !sw.backgrounded && totalDrawSerial === 0) {
       const framesNow = currentSyncFrames();
       if (framesNow > sw.startFrames) {
@@ -755,7 +756,7 @@ export function createSkipLogger(deps = {}) {
     const sw = openSwipe; openSwipe = null;
     const cur = stOverride || readSyncCursor();
     let st = stOverride || (cur ? null : tryCall(deps.getSync));
-    const fid = snapshotFidelity(), fl = snapshotFluidStats();
+    const fid = snapshotFidelity();
     sampleSwipeRuntime(sw, perfNow());
     if (sw.startGhostCursor !== null && sw.startGhostCursor !== undefined && typeof deps.getGhostWindowMax === 'function') {
       const gwArg = (typeof sw.startGhostCursor === 'object')
@@ -809,7 +810,7 @@ export function createSkipLogger(deps = {}) {
         firstDrawMissingReason: firstDrawMs === null ? missingReason : null,
         cancelled: !!sw.cancelled,
         handedMaxMs,
-        surrogate: !!(sw.surrogate || fl?.swipeSurrogateActive || (Number(fl?.swipeSurrogateFrames) || 0) > (sw.startSurrogateFrames || 0)),
+        surrogate: !!sw.surrogate,
       }));
     }
   }
@@ -2001,7 +2002,7 @@ export function createSkipLogger(deps = {}) {
     now, perfNow, cleanupFns, getEpisodeStartMs: () => episodeStartMs, getEpisodeStartPerfMs: () => episodeStartPerfMs,
     getSync: () => tryCall(deps.getSync), getSyncCursor: readSyncCursor,
     getPaneDrawSerial, getTotalDrawSerial: () => totalDrawSerial, nextInputSeq, getGhostCursor,
-    noteInteractionCancelled, snapshotFidelity, snapshotFluidStats, snapshotPaintState,
+    noteInteractionCancelled, snapshotFidelity, readFluidMotion, snapshotPaintState,
     getGhostWindowMax: deps.getGhostWindowMax, readCurrentZoom, readCurrentGhostSerial, getWheelKind: deps.getWheelKind,
     noteActivity, noteInteractionStart, noteZoomSample, recordAction, recordEvent, noteNoopClick, pushTrace,
     getEventSeq: () => eventSeq, getJsErrorCount: () => episodeJsErrors, getAddressHash: () => safeGetAddressHash(),

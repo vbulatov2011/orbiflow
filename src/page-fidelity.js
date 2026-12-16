@@ -155,6 +155,7 @@ export function createPageFidelity(deps) {
     getPatZoom, getUhpAngle, getRiemannView, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
   } = deps;
   // (a drag paints: the Fluid, the Jets and the Clocks with their pencil on, and Draw with any tool but the hand: draw-ui.js)
+  const fluidMotion = (fluid) => fluid?.gl?.getMotionStats?.() ?? fluid?.stats?.();
   const paintMode = () => !!(((fluidy() || getFluid()?.hasOverlay?.()) && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
 
   let skipLog = null, idleSleepCtrl = null, lastActiveAt = 0, idleTicks = 0;
@@ -763,7 +764,7 @@ export function createPageFidelity(deps) {
         const isWavesFrame = !!(isFluidNow && fluid.isWaves?.());
         const { wStats, wBlur } = isWavesFrame ? readWavesGl(fluid) : { wStats: null, wBlur: null };
         const bInfo = (paneBridge.on && pane?.state().glInfo) ? pane.state().glInfo : (wBlur || disc.blurInfo?.());
-        const flStats = (!isWavesFrame && fstate.fluidShutNow && fluid.stats) ? fluid.stats() : null;
+        const flStats = (!isWavesFrame && fstate.fluidShutNow) ? fluidMotion(fluid) : null;
         // Only the renderer of this picture can vouch for its shutter.
         // The disc overlay can still report a previous non-fluid exposure.
         const flow = flStats?.flowTaps;
@@ -1167,6 +1168,7 @@ export function createPageFidelity(deps) {
       getGovernor: () => governor?.snapshot() || null, getMarkFace: () => meterFace().text,
       getSkipMeter: meter.getSkipMeter, resetSkipMeterWindow: meter.resetSkipMeterWindow,
       getPacer: () => getMotionPacer()?.snapshot() || null, getFluidStats: () => getFluid()?.stats?.() || null,
+      getFluidMotion: () => fluidMotion(getFluid()),
       getZoom: () => getPatZoom(), getWheelKind: () => getDisc()?.wheelKind?.() || '',
       getPlaySummary: () => getPlayCtrl()?.playSummary?.() || null, getPaintState: () => getFluid()?.painted?.() || null,
       getUiState: () => {

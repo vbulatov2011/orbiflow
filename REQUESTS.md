@@ -21315,3 +21315,23 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. 101 focused unit checks and 15 browser checks passed on the mini. Chromium at his screen sizes. No physical mobile, Safari or full gate. Compare later Pixel 10 turns with the same phase and print.
 
 **Waiting for his look** · Pixel 10, turn the [partly open double torus](https://yaroslavvb.github.io/orbiflow/#k=oo&p=aAc.cbB&c=2_0_1_o0/2_0_2_o1/3.6_0_0&print=jets&eye=-0.404_0.585_1_-0.029&sv=double&tab=surface&unf=0.1) or [cylinder](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&print=jets&sv=cylinder&tab=surface&unf=0.25).
+
+## Wed 16 Dec 2026 · Hub #267 · Work during the first touch in Jets
+
+> continue working to reduce skips
+>
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** Of 54 Pixel 10 ∗642 Jets episodes in the 08:36–09:49 review, ten with at least 26 new GL programs accounted for 171 of 414 skips. In 25738 (9bebab3), 30 of 34 misses in 78 frames fell in one gap with 494 ms previous work, a 482 ms maximum fluid render and a shader submission nearby. The following drag (25739) had zero skips in 78 frames. Together that is 218 skips and 6.41 pops per thousand frames. These are short startup samples. The queue age overlaps the work. No CPU load reading or shader name proves the cause of that particular stall.
+
+**Change.** Touch devices now compile five fallback programs only if requested. The other geometry waits during moving touches and painting. An ordinary Play frame can still prepare one program. Pointer capture and ghost sampling read the current shutter, tap counts and swipe counters directly. A final report still gets full details. Repaired two stale logger tests in a2fbb24b using the unmodified aa24ea5c logger, and corrected the mask measuring empty space beside an off-centre disc.
+
+- Principle 0. Checked disc, half-plane and plane, Pixel 9, Pixel 10 and iPad profiles, with and without parallel compilation. The existing desktop switch and Play checks still pass.
+- Principle 2. Verified a one-move change in solver cadence and a change during coast both reach the swipe summary.
+- Principle 3. Shutter samples match the engine snapshot, including the active tap counts. No changes to the solver or the drawing parameters.
+- Principle 4. On the M5 at laptop frame size, the centred test mask misread 21.39% as empty after 1,200 steps of 3333. The same picture had 0.07% inside its actual disc. The fixed check still requires under 1%.
+- Principle 8. Guarded Chromium at Pixel 10 size with a PowerVR renderer string went from 28 to 23 post-initialization program submissions on both paths. Without parallel compilation, one eliminated program had waited 12 ms for link status on the mini. The fallback switches can now pay a first-use cost on touch screens.
+- Principle 10. The same 26 bodies and two stored histories as main under the same test clock. Thresholds unchanged. Quality changes in a drag passed the ghosting check.
+- Principle 11. 227 focused unit checks passed after the fixture repair. One WebKit guard skipped. The four browser sections passed 31 of 32 after the corrected mask, with the known Jets well-count and grid check still on the baseline. No full gate, Safari or physical mobile. Compare cold visits separately from later drags once the new build has real use.
+
+**Waiting for his look** · Pixel 10, open [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1) and drag as it starts.

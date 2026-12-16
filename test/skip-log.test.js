@@ -990,7 +990,8 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
     nearMisses: [],
     anomalies: [],
   };
-  let fluidStats = { swipeSurrogateActive: false };
+  let fullReads = 0, motionReads = 0;
+  const fluidStats = { swipeSurrogateActive: false, swipeSurrogateFrames: 0 };
 
   const logger = createSkipLogger({
     storage: makeMemoryStorage(),
@@ -1001,19 +1002,24 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
     attachLifecycle: false,
     getSync: () => syncState,
     getFidelity: () => fidState,
-    getFluidStats: () => fluidStats,
+    getFluidStats: () => { fullReads++; return fluidStats; },
+    getFluidMotion: () => { motionReads++; return fluidStats; },
     getView: () => ({ sig: '*∞∞∞', kind: 'H', print: 'jets', chart: 'disc', zoom: 1, tier: 0, playing: false }),
   });
 
   logger.attachGestureCapture({ patternEl: target });
 
   // 1) Curved vertical touch flick with surrogate active and a coast skip + pop
+  const readsBefore = fullReads;
   fire('pointerdown', { pointerId: 1, pointerType: 'touch', clientX: 200, clientY: 600 });
   clock += 20;
   syncState.frames += 2;
   fluidStats.swipeSurrogateActive = true;
   fidState.ghost.score = 0.21;
   fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 240, clientY: 460 });
+  fluidStats.swipeSurrogateActive = false; // active only on the first move
+  const latchedAt = motionReads;
+  assert.ok(latchedAt > 0);
   clock += 70;
   syncState.frames += 4;
   fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 280 });
@@ -1021,6 +1027,9 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
   syncState.frames += 2;
   fire('pointermove', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 200 });
   fire('pointerup', { pointerId: 1, pointerType: 'touch', clientX: 210, clientY: 200 });
+
+  assert.equal(motionReads, latchedAt, 'a swipe already marked keeps its result');
+  assert.equal(fullReads, readsBefore, 'pointer capture never snapshots the engine');
 
   // Coast tail after release
   clock += 180;
@@ -1031,7 +1040,6 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
   fidState.events.push({ seq: 1, t: clock - 90_000 - 40, score: 0.61 });
   fidState.ghost.score = 0.44;
   fidState.ghost.maxScore = 0.44;
-  fluidStats.swipeSurrogateActive = false;
 
   // 2) Two-finger diagonal drag closes swipe #1's coast tail cleanly
   fire('pointerdown', { pointerId: 2, pointerType: 'touch', clientX: 80, clientY: 160 });
@@ -1045,8 +1053,11 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
   fire('pointerup', { pointerId: 3, pointerType: 'touch', clientX: 320, clientY: 320 });
 
   assert.equal(logger.swipes().length, 1);
+  fluidStats.swipeSurrogateFrames++; // active between release and the last coast sample
+  const beforeFlush = fullReads;
 
   const ep = logger.flush('manual');
+  assert.ok(fullReads > beforeFlush, 'episode detail still takes the full snapshot');
   assert.ok(ep);
   assert.equal(ep.swipes.length, 2);
 
@@ -1070,6 +1081,7 @@ test('skip-log captures per-swipe kinematics, coast tail, surrogate state, and c
   assert.ok(s1.firstFrameMs !== null && s1.firstFrameMs >= 0);
 
   const s2 = ep.swipes[1];
+  assert.equal(s2.surrogate, true, 'the last sample sees the cumulative count');
   assert.equal(s2.fingers, 2);
   assert.equal(logger.swipes().length, 2);
 

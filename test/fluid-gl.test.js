@@ -4796,6 +4796,67 @@ test('a card that refuses the programs of the ink keeps the print: the passes la
 
 // "The play should continue playing even if I interact with it" (6 Dec 2026, 18:40): under Play no frame is at rest, and
 // the programs that the first picture had done without were begun in the frame that changed the surface, five of them.
+test('touch Jets defer other surfaces during a gesture and only request fallback programs when needed', () => {
+  const prevWin = globalThis.window, prevScreen = globalThis.screen;
+  for (const parallel of [false, true]) for (const [device, sig, chart] of [
+    ['pixel-10', '*642', 'disc'], ['pixel-9', '3333', 'uhp'], ['ipad-chrome', '632', 'plane'],
+  ]) {
+    const env = createMockWebGL2Env(), gl = env.gl;
+    try {
+      resetFlags();
+      clearForcedKnobs();
+      setFlags({ 'fluid.hypZoom': false, 'fluid.bloom': false });
+      const { viewport, dpr, touch } = pick(device)[0], { width: W, height: H } = viewport;
+      globalThis.screen = viewport;
+      globalThis.window = { innerWidth: W, innerHeight: H, matchMedia: () => ({ matches: touch }) };
+      const source = gl.shaderSource, param = gl.getProgramParameter, submitted = [];
+      gl.getExtension = (name) => name === 'KHR_parallel_shader_compile'
+        ? (parallel ? { COMPLETION_STATUS_KHR: 0x91b1 } : null) : {};
+      gl.getProgramParameter = (p, key) => key === 0x91b1 ? true : param(p, key);
+      gl.shaderSource = (shader, src) => {
+        submitted.push(src);
+        return source(shader, src);
+      };
+      const count = (name) => submitted.filter((s) => s === FLUID_SHADERS[name]).length;
+      const f = createFluidGL(env.overlayCanvas), m = makeModel(parseSignature(sig)), dom = buildFluidDomain(m);
+      f.setVisible(true);
+      f.setDomain(dom, { preserve: false, burst: false });
+      const at = picToDomMatrix(m, dom), view = { W, H, dpr, chart, picToDom: at };
+      const other = dom.kind === 'H' ? 'DISPLAY_E_FS' : 'DISPLAY_H_FAST_FS';
+      const initial = count(other);
+      for (let i = 0; i < 12; i++) {
+        const hand = i < 6 ? { movingTouch: true } : { painting: true, movingTouch: false };
+        f.step(1 / 60, hand);
+        f.render({ ...view, ...hand, before: at, open: 2, taps: 8 });
+        const live = f.getMotionStats(), snapshot = f.stats();
+        for (const k of ['shut', 'flowTaps', 'swipeSurrogateActive', 'swipeSurrogateFrames']) {
+          assert.deepEqual(live[k], snapshot[k], device + ' ' + k);
+        }
+      }
+      assert.equal(count(other), initial, device + ' did not start the other geometry');
+      for (let i = 0; i < 32; i++) f.render({ ...view, movingTouch: false });
+      assert.equal(count(other), 1, device + ' other geometry is prepared by rest');
+      assert.equal(count('SYNC_DYE_FS'), 1, 'a preserved domain still needs dye sync');
+      for (const key of ['SPLAT_VEL_FS', 'SPLAT_DYE_FS', 'CLEAR_PRESSURE_FS', 'SEEP_DYE_FS', 'DISPLAY_H_FS']) {
+        assert.equal(count(key), 0, device + ' unused ' + key);
+      }
+      setFlags({ 'fluid.fastShutter': false, 'fluid.batchSplat': false, 'fluid.fusePasses': false });
+      f.queueSplat({ kind: dom.kind, q: [0, 0, 1], uv: [0.2, 0.4], v: [1, 0] });
+      f.step(1 / 60);
+      f.render({ ...view, before: at, open: 2, taps: 8 });
+      assert.equal(count('SPLAT_VEL_FS'), 1);
+      assert.equal(count('SPLAT_DYE_FS'), 1);
+      assert.equal(count('CLEAR_PRESSURE_FS'), 1);
+      assert.equal(count('DISPLAY_H_FS'), dom.kind === 'H' ? 1 : 0);
+    } finally {
+      resetFlags();
+      env.restore();
+      globalThis.window = prevWin;
+      globalThis.screen = prevScreen;
+    }
+  }
+});
+
 test('under Play the programs of the other geometry are begun too, one in a frame, and a change of surface makes none of them', () => {
   for (const [from, to] of [['632', '3333'], ['3333', '632']]) {
     const env = createMockWebGL2Env(), param = env.gl.getProgramParameter;

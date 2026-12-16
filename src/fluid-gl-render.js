@@ -2347,7 +2347,10 @@ export function finishTwoDRender(ctx, frame, out) {
     ctx.setVp(0, 0);
     ctx.lastSceneTex = out.bloomPassRef.sceneTex();
   }
-  if (!resized2D && !zooming && !shut && !ctx.activeMovingTouch) {
+  // Leave the other geometry for after the gesture. The brush has its
+  // own input flag, and autonomous Play still gets one program a frame.
+  const movingHand = ctx.activeMovingTouch || frame.movingTouch || frame.painting;
+  if (!resized2D && !zooming && !shut && !movingHand) {
     const warmedCore = (ctx.hasParallelCompile && typeof ctx.warmCorePendingStep === 'function')
       ? ctx.warmCorePendingStep()
       : false;
@@ -2359,7 +2362,7 @@ export function finishTwoDRender(ctx, frame, out) {
     if (ctx.renderCount >= 1 && (!shutSharpFbo || !shutTmpFbo || shutSharpFbo.w < wPx || shutSharpFbo.h < hPx)) {
       ctx.ensureShutFbos(Math.max(64, wPx), Math.max(64, hPx));
     }
-  } else if (ctx.renderCount >= 3 && typeof ctx.stageOnePending === 'function') {
+  } else if (!movingHand && ctx.renderCount >= 3 && typeof ctx.stageOnePending === 'function') {
     ctx.stageOnePending();
   }
   const filterName = useBilinear ? 'bilinear' : 'catmull';

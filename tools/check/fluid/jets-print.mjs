@@ -24,11 +24,15 @@ section('Jets print', async () => {
   // (how much of the picture is bare ground: on white, a pixel no ink has reached. The Jets come up with no marks on
   // them, so what is counted is the fluid; a hyperbolic or a spherical picture is counted inside its round edge)
   const bareOf = (pg) => pg.evaluate(() => {
-    const sh = window.orbiflow.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w, kind = window.orbiflow.state().kind;
-    const cx = w / 2, cy = h / 2, R = 0.44 * Math.min(w, h);
+    const sh = window.orbiflow.shot(), d = sh.data, w = sh.w, h = d.length / 4 / w;
+    // The open panel shifts the disc inside the stage. Use the picture's
+    // own centre and radius in shot pixels, leaving the two-pixel rim out.
+    const { kind, cx, cy, Rpx, W, H } = window.orbiflow.paintView();
+    const dx = W / w, dy = H / h, R = Rpx - 2 * Math.max(dx, dy);
+    if (kind !== 'E' && !(R > 0 && Number.isFinite(cx) && Number.isFinite(cy))) return 100;
     let n = 0, bare = 0;
     for (let y = 2; y < h - 2; y += 3) for (let x = 2; x < w - 2; x += 3) {
-      if (kind !== 'E' && (x - cx) * (x - cx) + (y - cy) * (y - cy) > R * R) continue;
+      if (kind !== 'E' && (x * dx - cx) ** 2 + (y * dy - cy) ** 2 > R * R) continue;
       const i = 4 * (y * w + x);
       n++;
       if (Math.min(d[i], d[i + 1], d[i + 2]) > 205) bare++;
