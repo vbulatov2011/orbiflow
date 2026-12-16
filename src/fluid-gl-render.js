@@ -1798,6 +1798,7 @@ function syncHyperbolicChild(ctx, frame, M, lowTierH) {
     H,
     zoom,
     uhpAngle,
+    G,
     dpr: curDpr,
     dyeRes: DYE_RES,
     M,
@@ -2245,7 +2246,7 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const hChildActive = !!(hypChildOn && hypZoomGL && hypZoomGL.isActive() && isChildActiveNow(ctx.prevRenderInfo.childActive, hChildBlendRaw));
   const fidelityGridH = hChildActive
     ? computeViewportPptGrid(currentDomain, chart, {
-        W, H, zoom, uhpAngle, dpr: curDpr, dyeRes: DYE_RES, simRes: ctx.SIM_RES, M, maxFoldSteps: ctx.MAX_FOLD_STEPS,
+        W, H, zoom, uhpAngle, G, dpr: curDpr, dyeRes: DYE_RES, simRes: ctx.SIM_RES, M, maxFoldSteps: ctx.MAX_FOLD_STEPS,
         hypChild: {
           active: true, halfR: hypZoomGL.halfR(), dyeRes: hypZoomGL.dyeRes, simRes: hypZoomGL.simRes, blendWeight: hChildBlendRaw,
           invC: typeof hypZoomGL.childInvC === 'function' ? hypZoomGL.childInvC() : hypPlan.Cinv,

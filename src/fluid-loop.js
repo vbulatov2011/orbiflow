@@ -391,6 +391,7 @@ export function createFluidLoop(deps) {
           : 'The pattern. Drag to slide it. With the scissors on, tap a collar or a belt to choose that feature.',
       );
     }
+    deps.onUiSync?.();
   }
 
   /**
@@ -966,9 +967,11 @@ export function createFluidLoop(deps) {
     const chartKind = deps.getChartKind(), uhpAngle = deps.getUhpAngle();
     const disc = deps.getDisc ? deps.getDisc() : null;
     const zoom = disc && Number.isFinite(disc.zoom) ? disc.zoom : 1;
+    const cx = disc && typeof disc.cx === 'function' ? disc.cx() : W * 0.5;
+    const cy = disc && typeof disc.cy === 'function' ? disc.cy() : H * 0.5;
     const riemannView = deps.getRiemannView ? deps.getRiemannView() : null;
     const rvCopy = Array.isArray(riemannView) && riemannView.length === 9 ? riemannView.slice() : null;
-    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, at, shut: false, riemannView: rvCopy };
+    fluidWas = { pic, key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, cx, cy, W, H, at, shut: false, riemannView: rvCopy };
     shutMostIn.was = was; shutMostIn.p = p;
     shutterMostNext(devLoop, shutMostIn, shutMostOut);
     SHUT_MOST.late = shutMostOut.late; SHUT_MOST.fine = shutMostOut.fine; SHUT_MOST.wait = shutMostOut.wait; fluidShutLog.most = shutMostOut.most;
@@ -983,7 +986,8 @@ export function createFluidLoop(deps) {
     const allowSimulZoomPan = exactStep !== null && zoomDrift < 0.12;
     const sameShutState = (obj, allowZoom = false) => !!obj
       && obj.key === fluidDomainKey && obj.chart === chartKind && obj.uhp === uhpAngle
-      && obj.W === W && obj.H === H && (obj.zoom === zoom || allowZoom);
+      && obj.W === W && obj.H === H && Math.abs((obj.cx ?? cx) - cx) < 0.25 && Math.abs((obj.cy ?? cy) - cy) < 0.25
+      && (obj.zoom === zoom || allowZoom);
     if (was && (!sameShutState(was, allowSimulZoomPan) || (was.zoom !== zoom && !allowSimulZoomPan))) { lastShutHold = null; return null; }
     const gapMs = was ? (at - was.at) : 0;
     // Allow single late frames up to 200 ms with clamped exposure instead of flashing an unblurred mid-scroll frame.
@@ -1055,7 +1059,7 @@ export function createFluidLoop(deps) {
     fluidShutLog.shut++;
     fluidWas.shut = true;
     if (holding) {
-      lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, W, H, picKind: pic.kind, at, before, open, exposed, taps, px, beats: 0 };
+      lastShutHold = { key: fluidDomainKey, chart: chartKind, uhp: uhpAngle, zoom, cx, cy, W, H, picKind: pic.kind, at, before, open, exposed, taps, px, beats: 0 };
     } else {
       lastShutHold = null;
     }
@@ -1067,6 +1071,8 @@ export function createFluidLoop(deps) {
     return {
       W, H, dpr, chart: deps.getChartKind(), uhpAngle: deps.getUhpAngle(), zoom: zoomVal,
       fitW: disc && typeof disc.fitW === 'function' ? disc.fitW() : undefined,
+      cx: disc && typeof disc.cx === 'function' ? disc.cx() : undefined,
+      cy: disc && typeof disc.cy === 'function' ? disc.cy() : undefined,
       Rpx: disc && typeof disc.Rpx === 'function' ? disc.Rpx() : undefined,
       scaleE: disc ? disc.scaleE : undefined,
       picToDom, dark: deps.isDark(), kind: m.kind,
