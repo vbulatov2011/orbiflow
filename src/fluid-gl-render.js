@@ -960,7 +960,7 @@ export function renderSphericalBranch(ctx, frame) {
   };
   const parentGridS = computeViewportPptGrid(currentDomain, chart, pptGridOptsS);
   let sphereChildOn = false;
-  const sphereFlagOn = !!flag('fluid.sphereZoom');
+  const sphereFlagOn = !!flag('fluid.sphereZoom') && !frame.overlay;
   const existingSphereZoom = ctx.sphereZoomGL;
   const sphereWasActive = !!(existingSphereZoom && existingSphereZoom.isActive());
   const sEnter = sphereChildEnterS;
@@ -1036,6 +1036,7 @@ export function renderSphericalBranch(ctx, frame) {
     simTime,
     targetFbo,
     tier: sphereParentTier,
+    overlay: !!frame.overlay,
   });
   ctx.lastFlowTaps = (ok && shut && typeof sg.lastBlurStats === 'function') ? sg.lastBlurStats() : null;
   ctx.stepNowPx = ctx.lastFlowTaps && ctx.lastFlowTaps.stepPx > 0 ? ctx.lastFlowTaps.stepPx : 0;
@@ -1239,7 +1240,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     const rc = ctx.zoomGL.rect();
     zoomChildOn = eMax < 0.85 * rc.span && Math.abs(rc.originY + 0.5 * rc.span) + currentDomain.stripHalf <= 0.425 * rc.span;
   }
-  beginTwoDBloomScene(ctx, frame, out, currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0);
+  beginTwoDBloomScene(ctx, frame, out, !!(currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0 || frame.overlay));
 
   const invE = currentDomain.inv;
   const invPxX = W / wPx;
@@ -1339,6 +1340,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
     gl.uniform1i(displayEP.u.uDyeRes, DYE_RES);
     gl.uniform2f(displayEP.u.uInvPxScale, invPxX, invPxY);
     gl.uniform1f(displayEP.u.uDark, dark ? 1.0 : 0.0);
+    if (displayEP.u.uOverlay != null) gl.uniform1f(displayEP.u.uOverlay, frame.overlay ? 1.0 : 0.0);
     gl.uniform1i(displayEP.u.uFilter, shutFilter);
     if (displayEP.u.uUseMip !== undefined && displayEP.u.uUseMip !== null) gl.uniform1f(displayEP.u.uUseMip, didMipE ? 1.0 : 0.0);
     if (displayEP.u.uDstLinear !== undefined && displayEP.u.uDstLinear !== null) gl.uniform1f(displayEP.u.uDstLinear, dstLin ? 1.0 : 0.0);
@@ -1439,7 +1441,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
 
       gl.bindFramebuffer(gl.FRAMEBUFFER, shutSharpFbo.fbo);
       ctx.syncViewport(wPx, hPx);
-      if (currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0) {
+      if (currentDomain.frieze || currentDomain.rosette || euclidChartId !== 0 || frame.overlay) {
         gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
       }
@@ -1522,7 +1524,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const shutChartP = euclidChartId !== 0 && frame.useFastShutter && frame.tapCap > 1
         ? ensureEuclidChartShutP(gl, displayEP, needsExposure) : null;
       // (the sheet's four programs, compiled as the chart opens; null until all are linked, and with its flag off)
-      const sheetOn = euclidChartId === 2 && flag('fluid.riemannSheet');
+      const sheetOn = euclidChartId === 2 && !frame.overlay && flag('fluid.riemannSheet');
       const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;
       if (!sheetOn) releaseRiemannSheet(gl, displayEP);
       const warm = shutChartP && (!shutChartP.drawn || (sheetP && !sheetP.drawn)) && !shut && !zooming && !activeMovingTouch;
@@ -1548,6 +1550,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           if (su.uDyeRes != null) gl.uniform1i(su.uDyeRes, DYE_RES);
           if (su.uInvPxScale != null) gl.uniform2f(su.uInvPxScale, invPxX, invPxY);
           if (su.uDark != null) gl.uniform1f(su.uDark, dark ? 1.0 : 0.0);
+          if (su.uOverlay != null) gl.uniform1f(su.uOverlay, frame.overlay ? 1.0 : 0.0);
           if (su.uDyeOnly != null) gl.uniform1i(su.uDyeOnly, ctx.dyeOnly ? 1 : 0);
           if (su.uScaleE != null) gl.uniform1f(su.uScaleE, scaleE);
           if (su.uVi0 != null) gl.uniform4f(su.uVi0, Vi[0], Vi[1], Vi[2], 0);
@@ -1563,7 +1566,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
           // (as light on either ground and on every device: the averaged dye came out up to a fifth too dark, and on the
           //  light ground 5 % of white away. The plan's lever by device and theme, shutterLinearLight, went with the
           //  choice, Sun 13 Dec 2026)
-          if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, 1.0);
+          if (su.uLinearLight != null) gl.uniform1f(su.uLinearLight, frame.overlay ? 0.0 : 1.0);
           if (su.uNoJit != null) gl.uniform1f(su.uNoJit, noJit ? 1.0 : 0.0);
           if (su.uUseMip != null) gl.uniform1f(su.uUseMip, didMipE ? 1.0 : 0.0);
           const zoomGL = ctx.zoomGL;
@@ -1969,6 +1972,7 @@ function bindCommonDisplayHUniforms(ctx, frame, u, shownDyeFbo, meshMode, meshR,
   bindHypScreenUniforms(ctx, frame, u, meshMode, meshR, meshYMax, outW, outH, dprScale);
   gl.uniform1i(u.uDye, shownDyeFbo.attach(0));
   gl.uniform1f(u.uDark, frame.dark ? 1.0 : 0.0);
+  if (u.uOverlay != null) gl.uniform1f(u.uOverlay, frame.overlay ? 1.0 : 0.0);
   gl.uniform1i(u.uDyeRes, ctx.DYE_RES);
   gl.uniform1i(u.uFilter, filterVal);
   if (u.uUseMip != null) gl.uniform1f(u.uUseMip, useMip ? 1.0 : 0.0);

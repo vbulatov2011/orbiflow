@@ -1955,7 +1955,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         // (the bloom's levels, and why it keeps its light: src/plan-fluid.js, `bloomLevels`, of the frame's view)
         renderS.tierR = tierR; renderS.wPx = wPx; renderS.hPx = hPx; renderS.powerVrDR = powerVrDR;
         renderS.tabletHeavyR = tabletHeavyR; renderS.deskHeavyR = deskHeavyR;
-        let bloomLevels = fluidPlan.bloomLevels(devNow, renderS);
+        let bloomLevels = args.overlay ? 0 : fluidPlan.bloomLevels(devNow, renderS);
         const cuspCadenceR = readCuspCadence(args);
         ctx.lastCuspCadence = cuspCadenceR;
         const baseShutScale = 1.0;
@@ -2001,6 +2001,7 @@ export function createFluidGL(overlayCanvas, opts = {}) {
         renderFrame.shut = shut; renderFrame.nTaps = nTaps; renderFrame.shutOpen = shutOpen; renderFrame.shutStep = shutStep;
         renderFrame.turnVal = turnVal; renderFrame.mAlphaR = mAlphaR; renderFrame.fastTouchShut = fastTouchShut;
         renderFrame.shutFilter = shutFilter; renderFrame.bloomLevels = bloomLevels;
+        renderFrame.overlay = !!args.overlay;
         renderFrame.cuspCadenceR = cuspCadenceR; renderFrame.baseShutScale = baseShutScale; renderFrame.leastShutScale = leastShutScale;
         if (kindNow !== 'H' || G?.chartId !== 1) renderFrame.foldDomain = -1;
         if (kindNow === 'S') return renderSphericalBranch(ctx, renderFrame);

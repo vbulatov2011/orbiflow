@@ -141,8 +141,8 @@ export function createPageFidelity(deps) {
     isInTick, isShown2, isShown3, fluidy, activeChart, isRosette,
     getPatZoom, getUhpAngle, getRiemannView, getTimes, fitMain, request, onKnobsRefresh, onTierInvalidate,
   } = deps;
-  // (a drag paints: the Fluid and the Jets with their pencil on, and Draw with any tool but the hand: draw-ui.js)
-  const paintMode = () => !!((fluidy() && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
+  // (a drag paints: the Fluid, the Jets and the Clocks with their pencil on, and Draw with any tool but the hand: draw-ui.js)
+  const paintMode = () => !!(((fluidy() || getFluid()?.hasOverlay?.()) && getFluid()?.isPainting?.()) || deps.isDrawPainting?.());
 
   let skipLog = null, idleSleepCtrl = null, lastActiveAt = 0, idleTicks = 0;
   let fidelityLastZoom = 1, lastGlRendererSeen = '', lastIdleFidelitySampleAt = 0, lastFidZoomAt = -1e9;

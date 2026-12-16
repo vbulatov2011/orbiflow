@@ -97,21 +97,23 @@ float softLight(float part) {
  */
 export const inkBaseGLSL = (fn) => `vec3 ${fn}(vec4 dye, vec3 groundShaded) {
   float inkAmt = clamp(dye.a, 0.0, 1.0);
-  if (inkAmt <= 1e-4) return groundShaded;
+  vec3 bg = uOverlay > 0.5 ? vec3(0.0) : groundShaded;
+  if (inkAmt <= 1e-4) return bg;
   vec3 inkCol = clamp(dye.rgb / inkAmt, 0.0, 1.0);
   if (uDark > 0.5) {
     float lum = dot(inkCol, vec3(0.299, 0.587, 0.114));
     vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum));
-    return mix(groundShaded, litInk, inkAmt);
+    return mix(bg, litInk, inkAmt);
   }
   vec3 jewel = pow(inkCol, vec3(1.18)) * 0.90;
-  return mix(groundShaded, jewel, inkAmt);
+  return mix(bg, jewel, inkAmt);
 }
 `;
 export function inkOverGLSL(fn, dyeOnly) {
   const off = dyeOnly ? ' * reliefOn' : '';
   return `vec4 ${fn}(vec4 dye, vec3 base, vec3 ground, float globeShade, float specMask, float rimSoft, float rimCov) {
   float inkAmt = clamp(dye.a, 0.0, 1.0);
+  if (uOverlay > 0.5 && inkAmt <= 1e-4) return vec4(0.0);
   float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
   float dx = dFdx(relief), dy = dFdy(relief);
   vec3 groundShaded = ground * globeShade;
@@ -127,6 +129,10 @@ ${dyeOnly ? '    float reliefOn = uDyeOnly != 0 ? 0.0 : 1.0;\n' : ''}    vec3 nr
     if (uDark > 0.5) col += vec3(0.16, 0.20, 0.22) * spec * smoothstep(0.08, 0.45, lum) * inkAmt;
     else col += vec3(0.12) * spec * smoothstep(0.06, 0.4, inkAmt);
     col = clamp(col, 0.0, 1.0);
+  }
+  if (uOverlay > 0.5) {
+    float outA = clamp(max(inkAmt, max(col.r, max(col.g, col.b))) * rimSoft * rimCov, 0.0, 1.0);
+    return vec4(col * rimSoft * rimCov, outA);
   }
   col = mix(groundShaded, col, rimSoft);
   return vec4(col * rimCov, rimCov);

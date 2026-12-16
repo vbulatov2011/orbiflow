@@ -157,7 +157,7 @@ function ensureGeoFresh() {
   if (m && m.kind === 'H') {
     const oldPicToDom = fluid ? fluid.captureOldPicToDom() : null;
     refresh(m);
-    if (fluidy() && fluid) fluid.ensureDomain(true, oldPicToDom);
+    if ((fluidy() || (fluid && fluid.hasDomain())) && fluid) fluid.ensureDomain(true, oldPicToDom);
   }
 }
 function ensureLayoutFresh() {
@@ -378,6 +378,7 @@ fluid = createFluidLoop({
   isShown2: patternNeeded,
   isDecomposing: () => decomposing,
   getDisc: () => disc,
+  getClocksView: () => clocksView,
   hitAt: (p, unit) => hitAt(p, unit),
   choose: (item) => choose(item),
   promote: (item) => promote(item),
@@ -545,6 +546,7 @@ const paneBridge = createPaneBridge({
   getFeats: () => feats,
   getPrint: () => print,
   getDisc: () => disc,
+  getClocksView: () => clocksView,
   getTimes: () => times,
   getPatZoom: () => patZoom,
   getLastFrameBlurred: () => (pageLoop ? pageLoop.getLastFrameBlurred() : false),
@@ -1615,7 +1617,8 @@ function schedulePlayWarm(delayMs = 420) {
 const sceneCtrl = createSceneHelper({
   ensureGeoFresh,
   getModel: () => m, getFeats: () => feats, getFeatAt: () => featAt, getPrint: () => print,
-  getDisc: () => disc, getFluid: () => fluid, getTimes: () => times, getCollar: () => collar,
+  getDisc: () => disc,
+  getClocksView: () => clocksView, getFluid: () => fluid, getTimes: () => times, getCollar: () => collar,
   getMoves: () => moves, getMainTab: () => mainTab, getSel: () => sel, getActive: () => active, getPv: () => pv,
   getLodGov: () => pageLoop.lodGov, getGovernor: () => governor,
   getChartKind: () => chartKind, getUhpAngle: () => uhpAngle, getPatZoom: renderZoom,
@@ -1902,7 +1905,7 @@ function flushSlide(moving = true) {
   const oldPicToDom = fluid.captureOldPicToDom();
   refresh(m); geoStale = false;
   if (print.torusMode) pageLoop.torusPrint.reset(print.torusMode, patZoom);
-  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
+  if (fluidy() || fluid.hasDomain()) fluid.ensureDomain(true, oldPicToDom);
   disc.namesMoved(); movedAt = performance.now();
   if (ps.was && ps.before && encode(m) !== ps.was) { probe = { id: ps.id, before: ps.before }; probedSlideId = ps.id; }
   if (!shown3() && moving) layoutStale = true;
@@ -1929,7 +1932,7 @@ function cutNow() {
   pageFidelity.getSkipLog()?.recordEvent('cut', { label: 'apply', cutId: selectedEnds });
   if (oldBase) print.scrollFrame = scrollFrameAfter(before, oldBase, m, tcBase());
   try { print.theta = retie(before, m, print.theta); } catch { /* keep the angles */ }
-  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
+  if (fluidy() || fluid.hasDomain()) fluid.ensureDomain(true, oldPicToDom);
   const view = viewOf();
   phases = planCut(L, view, { x: keyOf(x), y: keyOf(y), id: r.id, toward: stage.eye ? stage.eye() : null }); phaseAt = 0;
   sel = []; pv = null; openCut = r.id;
@@ -1940,7 +1943,7 @@ function joinNow(id) {
   finishMoves(); slid = null; zoomAxis = null; aim.loose = true;
   const oldPicToDom = fluid.captureOldPicToDom();
   doJoin(m, id);
-  if (fluidy()) fluid.ensureDomain(true, oldPicToDom);
+  if (fluidy() || fluid.hasDomain()) fluid.ensureDomain(true, oldPicToDom);
   const view = viewOf();
   phases = planJoin(L, view, id); phaseAt = 0;
   sel = sel.filter((e) => !(e.c !== undefined && e.c === id));
@@ -2218,7 +2221,7 @@ const tcOverlay = createTcOverlay({
   // (under the Clocks and the Scrolls, which have no fluid, a generator is drawn on the surface's own piece)
   canvas: $('tc-over'), getModel: () => m, getDomain: () => tcFluidDomain() || (usesScrollLayout(print.kind) ? tcCardBase() : null), getDisc: () => disc, picToDom: picToDomMatrix,
   getGroup: () => { const b = tcCardBase(); return b ? tcGroup(b) : null; },
-  onChange: () => { dirty2 = true; if (fluid && fluidy()) fluid.setOverlayDirty(true); request('tc-over'); },
+  onChange: () => { dirty2 = true; if (fluid && (fluidy() || fluid.hasOverlay?.())) fluid.setOverlayDirty(true); request('tc-over'); },
 });
 const tcDialog = createTcDialog({
   pop: $('tc-pop'), key: $('print-tc'), back: $('print-tc'), getModel: () => m, getBase: tcCardBase, overlay: tcOverlay,
@@ -2390,6 +2393,7 @@ tcListen((a, how) => {
   // the old offsets until something else moved (his note of Sat 12 Dec 2026, 21:53: "If my animation is stopped ...
   // if I change the generator offsets under time and color, it doesn't actually update them").
   if (!(how && how.rewrite)) { dirty2 = true; if (fluid && fluidy()) fluid.markDirty(); }
+  if (!(how && how.rewrite) && fluid && fluid.isOverlayActive?.()) fluid.ensureDomain(true);
   touch(); request('tc');
 });
 function setPrint(kind, exact = false, { explicit = true, quiet = false } = {}) {

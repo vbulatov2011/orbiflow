@@ -1269,8 +1269,8 @@ export function installPenHover({ $, rootEl, stage2, p2El }) {
     const t = ev.target;
     if (!pictures.includes(t)) { hideRing(); return; }
     if (!ring) { ring = document.createElement('div'); ring.className = 'pen-ring'; ring.setAttribute('aria-hidden', 'true'); ring.hidden = true; document.body.appendChild(ring); }
-    // (the Fluid and the Jets with their pencil on; Draw with any tool but the hand, draw-ui.js)
-    const draws = t !== $('c3') && stage2 && (((stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets') && stage2.dataset.fluidMode === 'draw')
+    // (the Fluid, the Jets and the Clocks with their pencil on; Draw with any tool but the hand, draw-ui.js)
+    const draws = t !== $('c3') && stage2 && (((stage2.dataset.print === 'fluid' || stage2.dataset.print === 'jets' || stage2.dataset.print === 'clocks') && stage2.dataset.fluidMode === 'draw')
       || (stage2.dataset.print === 'draw' && !!stage2.dataset.drawTool && stage2.dataset.drawTool !== 'hand'));
     const act = t.style.cursor === 'pointer' ? 'tap' : draws ? 'draw' : '';
     if (ring.dataset.act !== act) ring.dataset.act = act;

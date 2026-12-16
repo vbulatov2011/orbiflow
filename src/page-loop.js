@@ -1152,8 +1152,11 @@ export function createPageLoop(deps) {
     } else if (!paneBridge.on && !fluidy()) { disc.redrawGL(); }
     lodGov.justRestored = false;
     fstate.drewNonFluid2 = false;
-    for (const c of stage2.querySelectorAll('canvas')) {
-      if (getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height) continue;
+    const canvases = [...stage2.querySelectorAll('canvas')]
+      .filter((c) => !(getComputedStyle(c).visibility === 'hidden' || getComputedStyle(c).display === 'none' || !c.width || !c.height))
+      .map((c, idx) => ({ c, idx, z: Number(getComputedStyle(c).zIndex) || 0 }))
+      .sort((a, b) => (a.z - b.z) || (a.idx - b.idx));
+    for (const { c } of canvases) {
       const r = c.getBoundingClientRect();
       try { g.drawImage(c, (r.left - box.left) * k, (r.top - box.top) * k, r.width * k, r.height * k); } catch { /* a canvas that cannot be read */ }
     }
@@ -1512,6 +1515,27 @@ export function createPageLoop(deps) {
       } else {
         fluid.stepAndRender(ctx.dtSec, ctx.pace, stepOpts);
       }
+      fstate.drewPattern2 = true;
+      fstate.fluidShutNow = fluid.wasShut();
+      if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();
+    } else if (fluid.isOverlayActive?.() && shown2()) {
+      const glide = getGlide();
+      const lastGestureTouch = getLastGestureTouch(), activeTouchPtrs = getActiveTouchPtrs();
+      const playingNow = !!(playCtrl.getPlay() && playCtrl.getPlay().kind === 'go');
+      const paintingNow = !!(fluid.isPainting && fluid.isPainting());
+      const movingTouchNow = !!(lastGestureTouch && !playingNow && !paintingNow && (activeTouchPtrs.size > 0 || disc.moving() || glide));
+      const swipingNow = !!(disc.moving() && !playingNow && !paintingNow && !glide);
+      fluid.stepAndRender(ctx.dtSec, ctx.pace, {
+        deltaH: camAcc.frame.H,
+        deltaE: camAcc.frame.E,
+        prevView: camAcc.frame.prevSphereView,
+        prevPeircePan: camAcc.frame.prevPeircePan,
+        movingTouch: movingTouchNow,
+        swiping: swipingNow,
+        holding: !!disc.holding(),
+        playing: playingNow,
+        painting: paintingNow,
+      });
       fstate.drewPattern2 = true;
       fstate.fluidShutNow = fluid.wasShut();
       if (!pageFidelity.getLastGlRendererSeen()) pageFidelity.syncLateGlDevice();

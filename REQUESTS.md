@@ -3600,7 +3600,7 @@ while a colouring is on.
 where the colouring allows (2). The agent's view: 1, for all six prints and the Clocks at once; it would also answer
 the first half of his note of 18:22.
 
-## Fri 11 Dec 2026, 22:23, spoken: the pencil in the Clocks, its ink in the colour of the nearest scroll (open: not built)
+## Fri 11 Dec 2026, 22:23, spoken: the pencil in the Clocks, its ink in the colour of the nearest scroll (built Wed 16 Dec 2026) · n-1211-222342
 
 > Feedback for OrbiFlow. Extend the drawing functionality to the clocks. So basically, when I have the clocks, I
 > should be able to also draw using turbulence visualization. So basically, the clocks should be similar to
@@ -3631,15 +3631,30 @@ the first half of his note of 18:22.
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?bucketFrom=1797056340000&bucketTo=1797056880000&compact=1&limit=200`
 
 **The class.** The pencil in the Clocks, on every surface and chart the Clocks have, with and without Time + Color:
-a second layer, the Jets' fluid with no jets, under the hand only, drawn over the scrolls and not pushed by them;
-the ink of a stroke in the colour of the scroll nearest to where it is laid, and its copies (the Jets' own rule,
-`26732c4`: every period, in their copies' colours).
+a second layer, the Jets' fluid with no jets and no ground of its own (`seep: 0`, `uOverlay`), under the hand only,
+drawn over the scrolls and not pushed by them; the ink of a stroke in the colour of the scroll nearest to where it
+begins (`clocksView.nearestAt`), and its copies under Time + Color (`strokeEchoes` + `tcRecolour`).
 
-**Not built: open.** Nothing of it is in the page. What it takes: the fluid running while the Clocks are up (the
-Clocks have none: `noFluid()` in `src/page.js`), drawn with no ground of its own over the Clocks' canvas (its
-painter lays its ground under the ink); the nearest scroll's colour from the Clocks' own account of where each
-scroll stands and in what colour; and the cost of the two at once on his iPad, where both are measured this week.
-Taken by nobody on Sat 12 Dec 2026 at 07:20; the session that recorded it had run out of its evening.
+**Built (Wed 16 Dec 2026).**
+- Clocks opens in pan mode (`clocksMode = 'pan'`) with `#draw-btn` shown whenever `fluidDomain` exists, keeping WebGL2
+  fluid resources inactive until Draw is pressed or ink is laid. Tapping `#draw-btn` warms/clears the fluid overlay with
+  `seep: 0`, `jetGrid: null`, `bloomLevels: 0`, stacked above `.clocks` / `#c2` (`z-index: 3`) and composited in `shot()`
+  in CSS `z-index` order (`src/page.css`, `src/page-loop.js`, `src/fluid-loop.js`, `src/page-ui-input.js`, `src/page-fidelity.js`).
+- Added transparent-ground shader mode (`uOverlay`) across `SHADE_FLUID_GLSL`, `inkBaseGLSL`, `inkOverGLSL`,
+  `fluid-gl-render.js`, and `fluid-sphere-gl.js`/`fluid-sphere-shaders.js`/`fluid-sphere-zoom-gl.js` so unpainted pixels
+  return `vec4(0.0)` and painted pixels composite identically over dark and light Clocks grounds.
+- Added `clocksView.nearestAt(lx, ly)` (`src/clocks-view.js`) computing nearest screen-space scroll distance across
+  populated `copies` (H/S/E plane & ring, Peirce tiles, globe/projdisc limb culling) and `drawBall` (Euclidean Riemann/proj).
+  `onPaintStart` reads `nearestAt(localXY[0], localXY[1])` identically across mouse, pen, and touch pointers, preserving
+  active Time + Color copy colours and echoes (`echoBrushSplats`, `feedBrushEchoes`).
+- Verified in `test/clocks-paint.test.js` (4/4 pass) and browser sweep
+  `tools/check/scrolls/clocks-paint-overlay-and-nearest-scroll-colour.mjs` (39/39 pass across mouse, pen, iPad touch,
+  `*632` `tc`, `442`, `333`, `riemann`/`proj`, `3333` `disc`/`uhp`/`klein`, `*642`, `23∞`, `*532`/`432` `globe`/`stereo`/`peirce`,
+  rosettes `6•`/`*5•`, dark/light themes), plus `Scrolls use the Clocks layout` (10/10 pass) and pencil/Fluid/Jets checks.
+
+**Waiting for his look:**
+https://yaroslavvb.github.io/orbiflow/#k=*632&print=clocks&tc=c2.0.1.0_t2.1.0.1 and
+https://yaroslavvb.github.io/orbiflow/#k=442&print=clocks (on his iPad and desktop).
 
 ## Fri 11 Dec 2026, 22:46, spoken: Time + Color in the Jets on `23∞` says "not yet" (built Sat 12 Dec 2026) · n-1211-224624
 

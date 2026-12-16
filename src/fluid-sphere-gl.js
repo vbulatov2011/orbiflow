@@ -1496,7 +1496,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       return true;
     },
 
-    render({ wPx, hPx, W, H, fitW = 0, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, shutter = 0, stepBeforePx = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0 } = {}) {
+    render({ wPx, hPx, W, H, fitW = 0, cx, cy, Rpx, chart = 'globe', zoom = 1, dark = false, picToDom = null, before = null, nTaps = 0, open = 0, exposed = 0, shutter = 0, stepBeforePx = 0, turn = 0, filter = 0, simTime = 0, targetFbo = null, tier = 0, overlay = false } = {}) {
       if (!currentDomain) return false;
       // The part of the way back to `before` the frame is exposed over: the step itself, or less; never beyond it.
       // `exposed` is the caller's word for it (fluid-loop.js, fluidShutter); without one it is read from `open`, how
@@ -1538,7 +1538,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
       // of the whole, which eight bits cannot hold: where the card has no half floats the two passes average the dye,
       // as they did. The one pass (a short turn of the globe, Peirce's chart sliding, and where the sheet cannot be
       // made) keeps no sheet and sums in the shader's own numbers: it has the light on every card.
-      const sheetLight = !!rgba16f;
+      const sheetLight = !!rgba16f && !overlay;
       const bindSphereDisplayBase = (u, prog, light) => {
         gl.useProgram(prog);
         gl.uniform1i(u.uMeshMode, Gs.chartId === 0 ? 1 : 0);
@@ -1552,12 +1552,13 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
         gl.uniform2f(u.uInvPxScale, W / wPx, H / hPx);
         gl.uniformMatrix3fv(u.uPicToDom, false, Vcol);
         gl.uniform1f(u.uDark, dark ? 1.0 : 0.0);
-        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, light ? 1.0 : 0.0);
+        if (u.uOverlay != null) gl.uniform1f(u.uOverlay, overlay ? 1.0 : 0.0);
+        if (u.uLinearLight != null) gl.uniform1f(u.uLinearLight, (light && !overlay) ? 1.0 : 0.0);
       };
       const prepMainOut = () => {
         gl.bindFramebuffer(gl.FRAMEBUFFER, outFbo);
         gl.viewport(0, 0, wPx, hPx);
-        if ((Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+        if (((Gs.chartId === 0 || Gs.chartId === 3 || Gs.chartId === 4) || overlay) && !outFbo) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
       };
       // 2-pass SO(3) shutter on Globe/Stereo (and Peirce rotation when peircePan is stationary):
       // the even average of the dye along the step, from the view of the frame before to this one (30..90 moments)
@@ -1636,6 +1637,7 @@ export function createSphereFluidGL(gl, { isPhone = false, isTouch = false, gpuC
           if (tentPass1P.u.uRmax) gl.uniform1f(tentPass1P.u.uRmax, rMax);
           gl.uniform1i(tentPass1P.u.uGlobe, globe ? 1 : 0);
           if (tentPass1P.u.uDark != null) gl.uniform1f(tentPass1P.u.uDark, dark ? 1.0 : 0.0);
+          if (tentPass1P.u.uOverlay != null) gl.uniform1f(tentPass1P.u.uOverlay, overlay ? 1.0 : 0.0);
           if (tentPass1P.u.uLinearLight != null) gl.uniform1f(tentPass1P.u.uLinearLight, sheetLight ? 1.0 : 0.0);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           countPass();

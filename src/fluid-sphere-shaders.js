@@ -713,6 +713,7 @@ uniform vec2 uSize;
 uniform vec2 uInvPxScale;
 uniform mat3 uPicToDom;
 uniform float uDark;
+uniform float uOverlay;
 uniform int uTaps;
 uniform float uLinearLight;   // 1.0: a moving frame's moments are averaged in linear light (0.0: the dye is, as it was)
 `;
@@ -895,6 +896,7 @@ uniform vec2 uDstInv;
 uniform float uRmax;
 uniform int uGlobe;
 uniform float uDark;
+uniform float uOverlay;
 uniform float uLinearLight;
 out vec4 o;
 ${SPHERE_SHADE_GLSL}

@@ -845,6 +845,7 @@ export function createFluidSphereZoomGL(
       gl.uniform1f(compositeP.u.uHalfR, curHalfR);
       gl.uniform1f(compositeP.u.uBlendWeight, effWeight);
       gl.uniform1f(compositeP.u.uDark, dark ? 1.0 : 0.0);
+      if (compositeP.u.uOverlay != null) gl.uniform1f(compositeP.u.uOverlay, 0.0);
       gl.uniform1f(compositeP.u.uChildDyeRes, DYE_RES);
       gl.uniform1i(compositeP.u.uFilter, filter ? 1 : 0);
       gl.uniform1f(compositeP.u.uSimTime, simTime);

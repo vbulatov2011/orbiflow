@@ -270,6 +270,35 @@ export function clockInk(n, c) {
   return [0.3 * k.a[0] + 0.7 * k.b[0], 0.3 * k.a[1] + 0.7 * k.b[1], 0.3 * k.a[2] + 0.7 * k.b[2]].map((x) => Math.min(1, x));
 }
 
+function ptInPoly(px, py, pts, n) {
+  let inside = false;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const xi = pts[2 * i], yi = pts[2 * i + 1];
+    const xj = pts[2 * j], yj = pts[2 * j + 1];
+    if ((yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+
+function polyDist(px, py, pts, n) {
+  if (n < 3) return Infinity;
+  if (ptInPoly(px, py, pts, n)) return 0;
+  let best2 = Infinity;
+  for (let i = 0, j = n - 1; i < n; j = i++) {
+    const ax = pts[2 * j], ay = pts[2 * j + 1];
+    const bx = pts[2 * i], by = pts[2 * i + 1];
+    const dx = bx - ax, dy = by - ay;
+    const len2 = dx * dx + dy * dy;
+    let t = len2 > 1e-12 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+    if (t < 0) t = 0;
+    else if (t > 1) t = 1;
+    const ex = ax + t * dx - px, ey = ay + t * dy - py;
+    const d2 = ex * ex + ey * ey;
+    if (d2 < best2) best2 = d2;
+  }
+  return Math.sqrt(best2);
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // The smooth outline. Through the points P_0 … P_{n−1} of an outline on the screen goes one closed curve with no
 // corner: between each point and the next an arc that leaves the one along the line from the point before it to the
@@ -1771,6 +1800,140 @@ export function createClocksView(deps) {
           return s ? { x: s[0], y: s[1], px: disc.unitAt ? set.r / disc.unitAt(p) : 0, vi: c.vi } : null;
         }).filter(Boolean) : [],
       };
+    },
+    /** Nearest visible scroll to screen point (lx, ly): { vi, colour, rgb, dist, x, y } or null. */
+    nearestAt: (lx, ly) => {
+      if (!on || !Number.isFinite(lx) || !Number.isFinite(ly)) return null;
+      const size = paneSize(), at = scene(size);
+      if (!at || !set) return null;
+      const { m, disc, F } = at, kind = set.kind;
+      const isBall = m.kind === 'E' && (disc.euclidChart === 'riemann' || disc.euclidChart === 'proj') && typeof disc.euclidGeom === 'function';
+      if (!isBall && (!copies.length || !copyView)) prepare(size);
+      const C = carrier(disc, kind);
+      if (!C) return null;
+      const T = !isBall && copyView ? copyView : F.toPicM;
+      const PM = pmScratch;
+      const inPic = (M) => {
+        for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) PM[3 * i + j] = T[3 * i] * M[j] + T[3 * i + 1] * M[3 + j] + T[3 * i + 2] * M[6 + j];
+        return PM;
+      };
+      const src = set.bodies[3], vn = src.length;
+      const pts = new Float32Array(2 * vn), vis = new Uint8Array(vn);
+      const maxDim = Math.max(size.W, size.H);
+      let bestVi = -1, bestDist = Infinity, bestX = lx, bestY = ly;
+
+      const considerList = (list) => {
+        if (C.peirce) {
+          const Prc = C.peirce, tiles = peirceVisibleTiles(Prc, 3.2 * (PEIRCE_TILE / 2));
+          const place = (q, pu, pv) => {
+            peirceOf(q, zbScratch);
+            const u0 = zbScratch[0], v0 = zbScratch[1];
+            const m0 = Math.round(pu / PEIRCE_TILE), n0 = Math.round(pv / PEIRCE_TILE);
+            let bd = Infinity;
+            for (let dm = -1; dm <= 1; dm++) for (let dn = -1; dn <= 1; dn++) {
+              const mm = m0 + dm, nn = n0 + dn, even = ((mm + nn) & 1) === 0;
+              const u = even ? mm * PEIRCE_TILE + u0 : mm * PEIRCE_TILE - u0;
+              const v = even ? nn * PEIRCE_TILE + v0 : nn * PEIRCE_TILE - v0;
+              const d = (u - pu) * (u - pu) + (v - pv) * (v - pv);
+              if (d < bd) { bd = d; zbScratch[0] = u; zbScratch[1] = v; }
+            }
+          };
+          for (let ci = 0; ci < list.length; ci++) {
+            const c = list[ci];
+            peirceOf((C.space(T, c.p, q3Scratch), q3Scratch), zbScratch);
+            const u0 = zbScratch[0], v0 = zbScratch[1];
+            for (let ti = 0; ti < tiles.length; ti++) {
+              const tl = tiles[ti];
+              const uc = tl.even ? tl.m * PEIRCE_TILE + u0 : tl.m * PEIRCE_TILE - u0;
+              const vc = tl.even ? tl.n * PEIRCE_TILE + v0 : tl.n * PEIRCE_TILE - v0;
+              const sx = Prc.cx + Prc.S * (uc + Prc.ox), sy = Prc.cy - Prc.S * (vc + Prc.oy);
+              const dc = Math.hypot(lx - sx, ly - sy);
+              const bound = Math.max(4, 3.5 * set.r * Prc.S);
+              if (bound <= 0.25 * maxDim && dc - bound > bestDist) continue;
+              const P = inPic(c.M);
+              let pu = uc, pv = vc;
+              for (let i = 0; i < vn; i++) {
+                C.space(P, src[i], q3Scratch);
+                place(q3Scratch, pu, pv);
+                pu = zbScratch[0]; pv = zbScratch[1];
+                pts[2 * i] = Prc.cx + Prc.S * (pu + Prc.ox);
+                pts[2 * i + 1] = Prc.cy - Prc.S * (pv + Prc.oy);
+              }
+              const d = polyDist(lx, ly, pts, vn);
+              if (d < bestDist) { bestDist = d; bestVi = c.vi; bestX = sx; bestY = sy; }
+            }
+          }
+          return;
+        }
+        const behind = kind === 'S' && C.limb && set.r < 1.5 ? -Math.sin(Math.min(1.5, set.r * 1.02)) - 1e-6 : -Infinity;
+        for (let ci = 0; ci < list.length; ci++) {
+          const c = list[ci], st0 = C.put(T, c.p, o4Scratch);
+          if (!st0) continue;
+          if (C.limb && o4Scratch[3] < behind && o4Scratch[3] < -0.25) continue;
+          const sx = o4Scratch[0], sy = o4Scratch[1], px = set.r * o4Scratch[2];
+          if (!(px >= LEAST_PX * 0.5)) continue;
+          const dc = Math.hypot(lx - sx, ly - sy);
+          const bound = Math.max(2, 2.8 * px);
+          if (px <= 0.25 * maxDim && dc - bound > bestDist) continue;
+          if (px < CLOCK_DOT && st0 === 1) {
+            const d = Math.max(0, dc - 0.5 * px);
+            if (d < bestDist) { bestDist = d; bestVi = c.vi; bestX = sx; bestY = sy; }
+            continue;
+          }
+          const P = inPic(c.M);
+          let visCount = 0;
+          for (let i = 0; i < vn; i++) {
+            const st = C.put(P, src[i], o4Scratch);
+            const okPt = st === 1;
+            vis[i] = okPt ? 1 : 0;
+            if (okPt) visCount++;
+            pts[2 * i] = o4Scratch[0]; pts[2 * i + 1] = o4Scratch[1];
+          }
+          let d = Infinity;
+          if (visCount === vn) {
+            d = polyDist(lx, ly, pts, vn);
+          } else if (visCount > 0) {
+            for (let i = 0, j = vn - 1; i < vn; j = i++) {
+              if (vis[i] && vis[j]) {
+                const ax = pts[2 * j], ay = pts[2 * j + 1], bx = pts[2 * i], by = pts[2 * i + 1];
+                const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
+                let t = l2 > 1e-12 ? ((lx - ax) * dx + (ly - ay) * dy) / l2 : 0;
+                if (t < 0) t = 0; else if (t > 1) t = 1;
+                const s = Math.hypot(ax + t * dx - lx, ay + t * dy - ly);
+                if (s < d) d = s;
+              } else if (vis[i]) {
+                const s = Math.hypot(pts[2 * i] - lx, pts[2 * i + 1] - ly);
+                if (s < d) d = s;
+              }
+            }
+          } else if (st0 === 1) {
+            d = Math.max(0, dc - 0.5 * px);
+          }
+          if (d < bestDist) { bestDist = d; bestVi = c.vi; bestX = sx; bestY = sy; }
+        }
+      };
+
+      if (isBall) {
+        let pt = disc.toPoint(lx, ly);
+        if (!pt) {
+          const G = disc.euclidGeom(), dx = lx - G.cx, dy = ly - G.cy, len = Math.hypot(dx, dy) || 1;
+          const r = Math.max(1, (G.Rpx || 100) - 1);
+          pt = disc.toPoint(G.cx + (r * dx) / len, G.cy + (r * dy) / len);
+        }
+        if (pt && pt.p) {
+          const x0 = F.toPiece(pt.p), loc = tcLocate(set.tc, x0);
+          const rad = 3.2 * ((set.span || 0) + set.r);
+          const near = clockCopies(set, (_M, p) => (Math.hypot(p[0] - x0[0], p[1] - x0[1]) <= rad ? 1 : 0), { M: loc.g, vi: loc.vi }, 48);
+          considerList(near);
+          if (bestVi < 0) { bestVi = loc.vi; bestDist = 0; }
+        }
+      } else {
+        considerList(copies);
+      }
+
+      if (bestVi < 0) return null;
+      const colour = clockColour(set, bestVi);
+      return { vi: bestVi, colour, rgb: clockInk(set.n, colour), dist: bestDist, x: bestX, y: bestY };
     },
     /** The Clocks as a row of the pane's painters, of this view's members (clocksPainter, at the end of this file). */
     painter({ setOn }) { return clocksPainter(this, { setOn }); },

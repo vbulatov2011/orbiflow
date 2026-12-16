@@ -456,10 +456,12 @@ vec3 msCascade(vec2 uv, float res, float ppt, float simTime, float activity) {
   return vec3(dir * amp, psi * fade);
 }
 uniform int uDyeOnly;
+uniform float uOverlay;
 vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float globeShade, float specMask, float mag, float lod) {
+  float inkAmt = clamp(dye.a, 0.0, 1.0);
+  if (uOverlay > 0.5 && inkAmt <= 1e-4) return vec4(0.0);
   vec3 ground = dark > 0.5 ? vec3(0.035, 0.055, 0.062) : vec3(0.953, 0.980, 0.973);
   vec3 groundShaded = ground * globeShade;
-  float inkAmt = clamp(dye.a, 0.0, 1.0);
   float relief = max(dot(dye.rgb, vec3(0.299, 0.587, 0.114)), inkAmt * 0.35);
   float dx = dFdx(relief);
   float dy = dFdy(relief);
@@ -483,6 +485,20 @@ vec4 shadeFluidLod(vec4 dye, float dark, float rimCov, float rimSoft, float glob
     float spec = s8 * s8 * s2 * specMask * (1.0 - 0.85 * lodFade) * crowdFade * reliefOn;
     // Subtle gradient-coupled micro-contrast along fine turbulent filaments under magnification
     float gradMag = clamp(length(vec2(dx, dy)) * 14.0, 0.0, 1.0) * mag * (1.0 - lodFade) * reliefOn;
+    if (uOverlay > 0.5) {
+      vec3 overInk;
+      vec3 specCol;
+      if (dark > 0.5) {
+        overInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum) + 0.12 * gradMag);
+        specCol = vec3(0.16, 0.20, 0.22) * spec * (1.0 + 0.35 * mag) * smoothstep(0.08, 0.45, lum) * inkAmt;
+      } else {
+        overInk = pow(inkCol, vec3(1.18)) * (0.90 - 0.05 * gradMag);
+        specCol = vec3(0.12) * spec * (1.0 + 0.35 * mag) * smoothstep(0.06, 0.4, inkAmt);
+      }
+      vec3 litCol = clamp(overInk * inkAmt + specCol, 0.0, 1.0);
+      float outA = clamp(max(inkAmt, max(litCol.r, max(litCol.g, litCol.b))) * rimSoft * rimCov, 0.0, 1.0);
+      return vec4(litCol * rimSoft * rimCov, outA);
+    }
     if (dark > 0.5) {
       vec3 litInk = inkCol * (1.0 + 0.18 * smoothstep(0.15, 0.75, lum) + 0.12 * gradMag);
       col = mix(groundShaded, litInk, inkAmt) + vec3(0.16, 0.20, 0.22) * spec * (1.0 + 0.35 * mag) * smoothstep(0.08, 0.45, lum) * inkAmt;

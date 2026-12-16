@@ -188,10 +188,15 @@ export function createFluidLoop(deps) {
   // Shared Fluid & Jets state
   let fluidMode = 'draw';
   let jetsMode = 'pan'; // the Jets start in pan; draw icon toggles pen mode
-  const inkMode = () => (deps.getPrintKind() === 'jets' ? jetsMode : fluidMode);
-  const penScale = () => (deps.getPrintKind() === 'jets' ? JETS_PEN : 1);
+  let clocksMode = 'pan'; // the Clocks start in pan; draw icon toggles pen mode
+  let hasOverlayInk = false;
+  const inkMode = () => {
+    const k = deps.getPrintKind();
+    return k === 'jets' ? jetsMode : k === 'clocks' ? clocksMode : fluidMode;
+  };
+  const penScale = () => (deps.getPrintKind() === 'jets' || deps.getPrintKind() === 'clocks' ? JETS_PEN : 1);
   const PEN = { ...JETS_PEN_LOOK };                           // (tools may try other numbers: jetsTune({ pen }))
-  const penOf = (push = 1) => (deps.getPrintKind() === 'jets'
+  const penOf = (push = 1) => (deps.getPrintKind() === 'jets' || deps.getPrintKind() === 'clocks'
     ? { radiusScale: JETS_PEN * PEN.reach, forceScale: push * PEN.push, inkScale: PEN.ink < 1 ? PEN.ink : flag('pen.ink'), inkLeastPx: JETS_PEN_LEAST_PX }
     : { radiusScale: 1, forceScale: push });
   let jetsLook = setJetLook('glow');
@@ -335,22 +340,27 @@ export function createFluidLoop(deps) {
     const k = deps.getPrintKind();
     return k === 'fluid' || k === 'jets';
   };
+  const isClocksOverlay = () => deps.getPrintKind() === 'clocks' && !isWaves();
+  const usesFluidLayer = () => isFluidPrint() || isClocksOverlay();
+  const overlayEngaged = () => isClocksOverlay() && (clocksMode === 'draw' || hasOverlayInk);
+  const isOverlayActive = () => isClocksOverlay() && !!fluidDomain && fluidGL.isActive() && (hasOverlayInk || paintHue.size > 0 || pendingPaintMoves.size > 0 || heldPaint.size > 0);
 
   const isJetsOn = () => deps.getPrintKind() === 'jets' && !!fluidDomain && !!jetSet && (jetSet.jets.length > 0 || (jetSet.wells && jetSet.wells.length > 0) || (!!jetSet.rays && jetSet.rays.length > 0) || (!!jetSet.waves && jetSet.sites.length > 0));
 
   function syncFluidUI() {
     const printKind = deps.getPrintKind();
     const isFluid = isFluidPrint() && !!fluidDomain;
+    const isClocks = isClocksOverlay() && !!fluidDomain;
     const isJets = isFluid && printKind === 'jets';
     const curMode = inkMode();
-    lastUiKey = `${printKind}|${isFluid ? 1 : 0}|${curMode}`;
+    lastUiKey = `${printKind}|${isFluid || isClocks ? 1 : 0}|${curMode}`;
     if (stage2) {
       stage2.dataset.print = printKind;
       stage2.dataset.fluidMode = curMode;
       // (which of the two canvases shows: page.css)
       stage2.dataset.programme = isJets && typeof deps.getProgramme === 'function' ? deps.getProgramme() : '';
     }
-    if (fluidBarEl) fluidBarEl.hidden = !isFluid || !pencilHere();          // (the Jets have the pencil too, not pressed until it is; the Ripples have none)
+    if (fluidBarEl) fluidBarEl.hidden = !(isFluid || isClocks) || !pencilHere();          // (the Jets and Clocks have the pencil too, not pressed until it is; the Ripples have none)
     for (const b of fluidBtns) {
       b.setAttribute('aria-pressed', String(b.dataset.fluidMode === curMode));
       if (b.dataset.fluidToggle === undefined) continue;
@@ -364,6 +374,10 @@ export function createFluidLoop(deps) {
         'aria-label',
         isJets && isWaves()
           ? 'The pattern, ripples: a pebble falls on each special place of the surface in turn, and its rings spread over the water at one speed, in the colour of that kind of place. Drag to slide it. With the scissors on, tap a feature to choose it.'
+          : isClocks
+          ? (clocksMode === 'draw'
+            ? 'The pattern, clocks: each scroll sweeps out its time, and you can paint in its colour on top. Drag to paint in the turbulence layer. With the scissors on, tap a feature to choose it.'
+            : 'The pattern, clocks. Drag to slide it. With the scissors on, tap a feature to choose it.')
           : isJets
           ? (jetsMode === 'draw'
             ? 'The pattern, jets: every feature of the surface streams ink into a fluid simulation. Drag to paint more of it. With the scissors on, tap a feature to choose it.'
@@ -386,7 +400,7 @@ export function createFluidLoop(deps) {
    */
   const jetEngineFor = (domain) => ({
     ...JET_ENGINE, viscosity: jetsViscosity, multiscale: jetsMultiscale, dyeOnly: false,
-    seep: domain && (domain.rosette || domain.hasFunnel) ? 0 : JET_ENGINE.seep,
+    seep: (domain && (domain.rosette || domain.hasFunnel)) || isClocksOverlay() ? 0 : JET_ENGINE.seep,
     dyeFade: strokeRound.dyeFade(JET_ENGINE.dyeFade),
   });
   /** What the Fluid print is told beyond its own numbers: the two things the list of prints sets for every ink. */
@@ -394,9 +408,12 @@ export function createFluidLoop(deps) {
 
   const retuningIn = { printKind: '', jetsTuning: null, fluidTuning: null };
   const applyEngineTuning = (reason) => {
-    if (!isFluidPrint()) return;
-    retuningIn.printKind = deps.getPrintKind(); retuningIn.jetsTuning = jetEngineFor(fluidDomain); retuningIn.fluidTuning = fluidTuning();
-    fluidGL.setTuning(engineRetuning(devLoop, retuningIn));
+    if (!usesFluidLayer()) return;
+    if (isClocksOverlay() && !overlayEngaged()) { reqFrame(reason); return; }
+    retuningIn.printKind = isClocksOverlay() ? 'jets' : deps.getPrintKind();
+    retuningIn.jetsTuning = jetEngineFor(fluidDomain); retuningIn.fluidTuning = fluidTuning();
+    const tuned = engineRetuning(devLoop, retuningIn);
+    fluidGL.setTuning(isClocksOverlay() ? { ...tuned, seep: 0 } : tuned);
     fluidNeedsRender = true;
     reqFrame(reason);
   };
@@ -448,14 +465,41 @@ export function createFluidLoop(deps) {
     return jetsLook;
   }
 
+  function activateClocksGL(dom, preserve = false, remapM = null) {
+    if (!dom) return;
+    if (!fluidGL.isActive()) showEngine(true);
+    tuningIn.printKind = 'jets'; tuningIn.jetsTuning = jetEngineFor(dom); tuningIn.fluidTuning = fluidTuning();
+    const tuned = engineTuning(devLoop, tuningIn);
+    fluidGL.setTuning({ ...tuned, seep: 0 });
+    fluidGL.setDomain(dom, {
+      jetGrid: null,
+      preserve: !!(preserve && hasOverlayInk),
+      remapM,
+      burst: false,
+      chart: typeof deps.getChartKind === 'function' ? deps.getChartKind() : undefined,
+    });
+    if (!preserve || !hasOverlayInk) fluidGL.clear();
+  }
+
   function setFluidMode(mode) {
     if (mode !== 'draw' && mode !== 'pan') return;
     if (!pencilHere() && mode === 'draw') return;                           // (water takes no ink, and the Geodesics have no pencil)
     if (mode === inkMode()) { syncFluidUI(); return; }
-    if (deps.getPrintKind() === 'jets') jetsMode = mode; else fluidMode = mode;
+    const k = deps.getPrintKind();
+    if (k === 'jets') jetsMode = mode;
+    else if (k === 'clocks') clocksMode = mode;
+    else fluidMode = mode;
     const disc = deps.getDisc ? deps.getDisc() : null;
-    if (mode === 'draw') { if (disc) disc.stop(); }
-    else { forgetPicks(); paintHue.clear(); pendingPaintMoves.clear(); heldPaint.clear(); }
+    if (mode === 'draw') {
+      if (disc) disc.stop();
+      if (k === 'clocks') {
+        const dom = ensureFluidDomain(false);
+        if (dom && !fluidGL.isActive()) activateClocksGL(dom, false, null);
+      }
+    } else {
+      forgetPicks(); paintHue.clear(); pendingPaintMoves.clear(); heldPaint.clear();
+      if (k === 'clocks' && !hasOverlayInk) showEngine(false);
+    }
     syncFluidUI();
     reqFrame('fluid-mode');
   }
@@ -464,7 +508,7 @@ export function createFluidLoop(deps) {
 
   function captureOldPicToDom() {
     const m = deps.getModel();
-    if (!isFluidPrint() || !m || m.kind !== 'H' || !fluidDomain || fluidDomain.kind !== 'H') return null;
+    if (!usesFluidLayer() || !m || m.kind !== 'H' || !fluidDomain || fluidDomain.kind !== 'H') return null;
     return picToDomMatrix(m, fluidDomain);
   }
 
@@ -500,7 +544,10 @@ export function createFluidLoop(deps) {
     lastDomainRebuildFrame = stepFrame;
     const printKind = deps.getPrintKind();
     jetSet = printKind === 'jets' ? carrySet(jetSet, prebuiltJets || buildSet(m, next)) : null;
-    if (!isWaves()) {
+    if (printKind === 'clocks') {
+      if (overlayEngaged() && !isWaves()) activateClocksGL(next, preserve, remapM);
+      needsSeed = false;
+    } else if (!isWaves()) {
       tuningIn.printKind = printKind; tuningIn.jetsTuning = jetEngineFor(next); tuningIn.fluidTuning = fluidTuning();
       fluidGL.setTuning(engineTuning(devLoop, tuningIn));
       burstIn.printKind = printKind;
@@ -519,7 +566,10 @@ export function createFluidLoop(deps) {
   function emitBrushSplats(splats, rgb, entry, pointerId, isTap) {
     attachBrushSparks(splats, rgb, entry, pointerId, isTap);
     for (const s of splats) fluidGL.queueSplat(s);
-    if (splats.length) brushPending = true;
+    if (splats.length) {
+      brushPending = true;
+      if (isClocksOverlay()) { hasOverlayInk = true; reqFrame('fluid-paint'); }
+    }
     paintSplatCount += splats.length;
     // (the pieces of one stroke of the hand have one number: a stroke is let go whole, stroke-round.js)
     const stroke = entry ? entry.stroke || (entry.stroke = ++strokeNo) : ++strokeNo;
@@ -546,14 +596,19 @@ export function createFluidLoop(deps) {
   const strokeRound = createStrokeRound({ slot0: Math.max(0, SPARK_EMITTERS - BRUSH_SLOTS) });
   let strokeNo = 0;
   function echoBrushSplats(splats, stroke) {
-    if (!isJetsOn() || !fluidDomain || !fluidDomain.tc) return;
+    if (!(isJetsOn() || isClocksOverlay()) || !fluidDomain || !fluidDomain.tc) return;
     const tc = fluidDomain.tc;
     let plan = null;
     try { plan = strokeEchoes(fluidDomain, splats); } catch (e) { plan = null; }
     if (!plan) return;
     const was = strokeRound.cycle;
     strokeRound.add(splats, plan, jetClock, strokePeriod(tc), stroke, (rgb, perm) => tcRecolour(tc.n, rgb, perm));
-    if (strokeRound.cycle !== was) fluidGL.setTuning(jetEngineFor(fluidDomain));
+    if (strokeRound.cycle !== was) {
+      if (isClocksOverlay()) {
+        const tuned = engineTuning(devLoop, { printKind: 'jets', jetsTuning: jetEngineFor(fluidDomain), fluidTuning: fluidTuning() });
+        fluidGL.setTuning({ ...tuned, seep: 0 });
+      } else fluidGL.setTuning(jetEngineFor(fluidDomain));
+    }
   }
   /** The copies and the returns of strokes that fall due by the Jets' clock are laid now (a few a step: stroke-round.js). */
   const feedBrushEchoes = dt => strokeRound.feed(jetClock, (s) => fluidGL.queueSplat(s), dt);
@@ -570,7 +625,7 @@ export function createFluidLoop(deps) {
   function runSliderSlackSlice() {
     slackQueued = false;
     const m = deps.getModel();
-    if (!isFluidPrint() || !engineLive() || !m || !fluidDomain || fluidDomain.kind !== m.kind) {
+    if (!usesFluidLayer() || !engineLive() || !m || !fluidDomain || fluidDomain.kind !== m.kind) {
       clearDeferredDomain();
       return false;
     }
@@ -635,7 +690,7 @@ export function createFluidLoop(deps) {
       const remapM = computeRemapH(fluidDomain, staged.domain, pendingOldPicToDom, staged.newPicToDom);
       commitDomain(m, staged.domain, staged.key, staged.topo, true, remapM, staged.jets);
       const printKind = deps.getPrintKind();
-      const nextUiKey = `${printKind}|${isFluidPrint() && !!fluidDomain ? 1 : 0}|${inkMode()}`;
+      const nextUiKey = `${printKind}|${usesFluidLayer() && !!fluidDomain ? 1 : 0}|${inkMode()}`;
       if (!prevHadDomain || nextUiKey !== lastUiKey) syncFluidUI();
 
       const curKey = domainShapeKey(m);
@@ -672,7 +727,7 @@ export function createFluidLoop(deps) {
 
   function ensureFluidDomain(preserve = false, oldPicToDom = null, opts = null) {
     const m = deps.getModel();
-    if (!isFluidPrint() || !m) return null;
+    if (!usesFluidLayer() || !m) return null;
     const nextKey = domainShapeKey(m);
     if (fluidDomainKey === nextKey && (fluidDomain || !buildFluidDomain(m))) {
       clearDeferredDomain();
@@ -738,7 +793,8 @@ export function createFluidLoop(deps) {
       // as it stands. Taken over in the pieces' own coordinates, a press on fff or o∞ put another picture up in one frame)
       const stood = effectiveOldPicToDom || (keep && sameShapeH(prev, next) ? picToDomMatrix(m, prev) : null);
       const remapM = keep ? computeRemapH(prev, next, stood, null, m) : null;
-      if (!engineLive()) showEngine(true);
+      const engage = !isClocksOverlay() || overlayEngaged();
+      if (engage && !engineLive()) showEngine(true);
       commitDomain(m, next, nextKey, nextTopo, keep, remapM);
       syncFluidUI();
       return next;
@@ -832,6 +888,10 @@ export function createFluidLoop(deps) {
   function feedJets(dt) {
     // (the Ripples: the loop's clock goes on, and that is all. Nothing is laid in the fluid.)
     if (isWaves()) { if (isJetsOn()) { jetClock += dt; if (!wavesHeld) stepWaves(jetSet, dt); } return; }
+    if (isClocksOverlay()) {
+      if (fluidDomain && fluidDomain.tc) { feedBrushEchoes(dt); jetClock += dt; }
+      return;
+    }
     feedSpecks();
     if (!isJetsOn()) return;
     perf.startSpan(spanJetsFeed);
@@ -1038,6 +1098,7 @@ export function createFluidLoop(deps) {
     }
     for (let i = 0; i < (seed ? SEED_STEPS : 1); i++) {
       if (!paused || needsSeed) feedJets(dt);
+      else if (isClocksOverlay() && fluidDomain && fluidDomain.tc) feedBrushEchoes(0);
       fluidGL.setHoldClock(jetClock);                  // ("Time + Color": the period is counted on the jets' clock)
       if (!fluidGL.step(dt, stepOpts)) renderedClock = null;
     }
@@ -1056,7 +1117,8 @@ export function createFluidLoop(deps) {
   function stepAndRender(stepSec, pace = null, frameMotion = null) {
     renderedClock = null;
     lastRenderedShut = false;
-    if (!isFluidPrint() || !fluidDomain || !engineLive()) return false;
+    const clocksOver = isClocksOverlay();
+    if ((!isFluidPrint() && !(clocksOver && (hasOverlayInk || paintHue.size > 0 || pendingPaintMoves.size > 0 || heldPaint.size > 0))) || !fluidDomain || !engineLive()) return false;
     if (!deps.isShown2()) return false;
     if (pendingSlackMs > 0 && typeof perf.addCount === 'function') {
       perf.addCount('fluidDomainSlackMs', pendingSlackMs);
@@ -1148,7 +1210,7 @@ export function createFluidLoop(deps) {
 
     syncPaintShine(readRealNow());
     const frame = buildRenderOpts(r2.width, r2.height, dpr2, pic, curZoom, m, disc, {
-      zooming, movingTouch, playing, painting, motionAlpha, tier: tierNow, dyeOnly: false, ...(shut || {}),
+      zooming, movingTouch, playing, painting, motionAlpha, tier: tierNow, dyeOnly: false, overlay: clocksOver, ...(shut || {}),
     });
     const rendered = fluidGL.render(torusRaster(frame, deps.getTorusCell?.()));
     lastRenderedShut = !!shut && rendered !== false && (fluidGL.wasShut?.() ?? !!fluidGL.stats?.().shut);
@@ -1161,7 +1223,8 @@ export function createFluidLoop(deps) {
   /** Step & redraw for `shot()` snapshot capture. */
   function stepForShot(box, dpr) {
     renderedClock = null;
-    if (!isFluidPrint() || !engineLive()) return;
+    const clocksOver = isClocksOverlay();
+    if ((!isFluidPrint() && !(clocksOver && hasOverlayInk)) || !engineLive()) return;
     ensureFluidDomain(true, null, { force: true });
     if (isWaves()) {
       // (a snapshot reads the canvas in the turn it was drawn in: the moment as it stands, drawn again)
@@ -1175,7 +1238,7 @@ export function createFluidLoop(deps) {
       const disc = deps.getDisc ? deps.getDisc() : null;
       runFluidStep(1 / 60, { dyeOnly: false });
       syncPaintShine(readRealNow());
-      fluidGL.render(buildRenderOpts(box.width, box.height, dpr, picToDomMatrix(m, fluidDomain), disc && Number.isFinite(disc.zoom) ? disc.zoom : 1, m, disc, { dyeOnly: false }));
+      fluidGL.render(buildRenderOpts(box.width, box.height, dpr, picToDomMatrix(m, fluidDomain), disc && Number.isFinite(disc.zoom) ? disc.zoom : 1, m, disc, { dyeOnly: false, overlay: clocksOver }));
       fluidNeedsRender = false;
     }
     fluidGL.redraw();
@@ -1183,10 +1246,12 @@ export function createFluidLoop(deps) {
 
   function resetFluidState({ resetRebuildFrames = false, resetStepClock = false } = {}) {
     renderedClock = null;
+    hasOverlayInk = false;
     forgetPicks();
     paintHue.clear();
     pendingPaintMoves.clear();
     heldPaint.clear();
+    if (fluidGL.isActive()) fluidGL.clear();
     fluidDomain = null;
     fluidDomainKey = '';
     fluidDomainTopo = '';
@@ -1222,6 +1287,15 @@ export function createFluidLoop(deps) {
 
   const enterIn = { dom: null, kind: '' };
   function enterFluidMode(kind, resetState = false, time = null) {
+    if (kind === 'clocks') {
+      clocksMode = 'pan';
+      if (resetState) resetFluidState({ resetRebuildFrames: true, resetStepClock: true });
+      else hasOverlayInk = false;
+      ensureFluidDomain(false);
+      showEngine(false);
+      syncFluidUI();
+      return;
+    }
     if (deps.onPaneOff) deps.onPaneOff();
     const disc = resetState && kind === 'fluid' && deps.getDisc ? deps.getDisc() : null;
     if (disc) disc.stop();
@@ -1237,7 +1311,7 @@ export function createFluidLoop(deps) {
   }
 
   function applyOnLoad(time) {
-    if (isFluidPrint()) enterFluidMode(deps.getPrintKind(), false, time);
+    if (usesFluidLayer()) enterFluidMode(deps.getPrintKind(), false, time);
     else { showEngine(false); syncFluidUI(); }
   }
 
@@ -1248,7 +1322,17 @@ export function createFluidLoop(deps) {
       fluidNeedsRender = true;
       return true;
     }
-    if (wasFluid) {
+    if (kind === 'clocks') {
+      if (wasFluid || fluidDomain || engineLive()) {
+        showEngine(false);
+        resetFluidState();
+      }
+      enterFluidMode('clocks', true);
+      fluidOverlayDirty = true;
+      fluidNeedsRender = true;
+      return false;
+    }
+    if (wasFluid || fluidDomain || engineLive()) {
       showEngine(false);
       resetFluidState();
       fluidOverlayDirty = true;
@@ -1258,7 +1342,7 @@ export function createFluidLoop(deps) {
   }
 
   // ---- Paint callbacks wired to disc.js
-  const isPainting = () => isFluidPrint() && !isWaves() && !!fluidDomain && inkMode() === 'draw';
+  const isPainting = () => usesFluidLayer() && !isWaves() && !!fluidDomain && inkMode() === 'draw';
 
   // Attach directional/radial sparkles to interactive user brush strokes in both Fluid and Jets Draw modes
   // (Hi-Q 2026-12-05 15:35). Respects Tier-2 sparkOff and uses the last 4 emitter slots reserved from Jets.
@@ -1375,7 +1459,7 @@ export function createFluidLoop(deps) {
 
   function applyPaintSegment(fromPt, toPt, pointerId, push = 1) {
     const m = deps.getModel();
-    if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
+    if (!usesFluidLayer() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
     let entry = paintHue.get(pointerId);
@@ -1409,7 +1493,7 @@ export function createFluidLoop(deps) {
   }
 
   function stepHeldPaint(curPic) {
-    if (heldPaint.size === 0 || !isFluidPrint() || inkMode() !== 'draw' || !fluidDomain || !fluidGL.isActive()) return;
+    if (heldPaint.size === 0 || !usesFluidLayer() || inkMode() !== 'draw' || !fluidDomain || !fluidGL.isActive()) return;
     const m = deps.getModel();
     const disc = deps.getDisc ? deps.getDisc() : null;
     if (!m || !disc) return;
@@ -1439,17 +1523,39 @@ export function createFluidLoop(deps) {
     if (before && before.pick) pickDone(pointerId, before, null);
     pendingPaintMoves.delete(pointerId);
     paintStrokeCount++;
-    if (paintStrokeCount % 5 === 0) {
-      paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
+    const clocksOver = isClocksOverlay();
+    if (clocksOver && inkMode() === 'draw') {
+      const m = deps.getModel();
+      if (m) {
+        const dom = ensureFluidDomain(true);
+        if (dom && !fluidGL.isActive()) activateClocksGL(dom, false, null);
+      }
+      const hasXY = Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1]);
+      const near = hasXY && typeof deps.getClocksView === 'function' ? deps.getClocksView()?.nearestAt?.(localXY[0], localXY[1]) : null;
+      if (near && Array.isArray(near.rgb)) {
+        paintHue.set(pointerId, { dark: false, hue: nextPaintHue, ink: near.rgb, picked: true, clockVi: near.vi, clockColour: near.colour });
+        paintLast = near.rgb;
+        pickSeen = near.rgb;
+        pickInk = near.rgb;
+        pickCount++;
+        notePaintShine(pointerId, localXY[0], localXY[1], near.rgb, false);
+      } else {
+        nextPaintHue = (nextPaintHue + 0.19) % 1;
+        paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+      }
     } else {
-      nextPaintHue = (nextPaintHue + 0.19) % 1;
-      paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+      if (paintStrokeCount % 5 === 0) {
+        paintHue.set(pointerId, { dark: true, hue: nextPaintHue });
+      } else {
+        nextPaintHue = (nextPaintHue + 0.19) % 1;
+        paintHue.set(pointerId, { dark: false, hue: nextPaintHue });
+      }
+      // (in the Jets the stroke's colour is the picture's, where it begins; the wheel's is kept for where none can be taken)
+      pickAsk(pointerId, paintHue.get(pointerId), localXY);
     }
-    // (in the Jets the stroke's colour is the picture's, where it begins; the wheel's is kept for where none can be taken)
-    pickAsk(pointerId, paintHue.get(pointerId), localXY);
     if (Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
       const m = deps.getModel();
-      if (isFluidPrint() && m) ensureFluidDomain(true);
+      if (usesFluidLayer() && m) ensureFluidDomain(true);
       const pic = fluidDomain && m ? picToDomMatrix(m, fluidDomain) : null;
       heldPaint.set(pointerId, {
         lx: localXY[0],
@@ -1470,7 +1576,7 @@ export function createFluidLoop(deps) {
 
   function onPaintMove(fromPt, toPt, pointerId, localXY, t) {
     const m = deps.getModel();
-    if (!isFluidPrint() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
+    if (!usesFluidLayer() || inkMode() !== 'draw' || !m || !fluidGL.isActive()) return;
     const h = heldPaint.get(pointerId);
     if (h && Array.isArray(localXY) && Number.isFinite(localXY[0]) && Number.isFinite(localXY[1])) {
       const tNow = Number.isFinite(t) ? t : readRealNow();
@@ -1503,7 +1609,7 @@ export function createFluidLoop(deps) {
     heldPaint.delete(pointerId);
     const entry = paintHue.get(pointerId);
     const m = deps.getModel();
-    const tap = !!(wasTap && !(held && held.trailed) && pt && isFluidPrint() && inkMode() === 'draw' && m);
+    const tap = !!(wasTap && !(held && held.trailed) && pt && usesFluidLayer() && inkMode() === 'draw' && m);
     if (tap && deps.isDecomposing()) {
       const hit = deps.hitAt(pt.p, unit);
       if (hit) { clearPickEntry(entry); paintHue.delete(pointerId); deps.choose(deps.promote(hit)); return; }
@@ -1517,7 +1623,7 @@ export function createFluidLoop(deps) {
   /** A tap's splash: a burst of the stroke's ink where the pencil came down. */
   function splashAt(entry, pointerId, pt, screenXY) {
     const m = deps.getModel();
-    if (!m || !isFluidPrint() || inkMode() !== 'draw' || !fluidGL.isActive()) return;
+    if (!m || !usesFluidLayer() || inkMode() !== 'draw' || !fluidGL.isActive()) return;
     ensureFluidDomain(true);
     if (!fluidDomain) return;
     const rgb = fluidStrokeRgb(entry, false);
@@ -1689,10 +1795,10 @@ export function createFluidLoop(deps) {
   const readShutLog = () => ({ ...fluidShutLog });
 
   return {
-    gl: fluidGL, isFluidPrint, isActive: () => engineLive(), isWaves,
-    isRunning: () => isFluidPrint() && deps.isShown2() && engineLive() &&
-      ((!isPrintPaused() && (isJetsOn() || fluidGL.isAwake())) || needsSeed || brushPending ||
-       pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
+    gl: fluidGL, isFluidPrint, isOverlayActive, hasOverlay: () => isOverlayActive(), isActive: () => engineLive(), isWaves,
+    isRunning: () => (isFluidPrint() || isOverlayActive()) && deps.isShown2() && engineLive() &&
+      ((!isPrintPaused() && (isJetsOn() || fluidGL.isAwake() || (isClocksOverlay() && strokeRound.stats().waiting > 0))) || needsSeed || brushPending ||
+       paintHue.size > 0 || heldPaint.size > 0 || pendingPaintMoves.size > 0 || deferredDomainPending || slackQueued || !!stagedRebuild),
     isJetsOn, isPainting, hasDomain: () => !!fluidDomain, getDomain: () => fluidDomain, getDomainKey: () => fluidDomainKey,
     hasActiveBrush: () => paintHue.size > 0 || heldPaint.size > 0 || pendingPaintMoves.size > 0,
     setHold: (k) => fluidGL.setHold(k), holdStats: () => fluidGL.holdStats(),
