@@ -20,6 +20,12 @@ const SOURCE = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'we
 /** Chrome's own words on his iPad, so that the page takes the paths it takes there (its classes of devices). */
 export const IPAD_AGENT = 'Mozilla/5.0 (iPad; CPU OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/159.0.0.0 Mobile/15E148 Safari/604.1';
 
+// The default sweep follows the menu. An explicit replay can also name
+// prints still understood by saved links but absent from that menu.
+export function sweepPrints(listed, supported, only) {
+  return only ? [...new Set(only)].filter(id => supported.includes(id)) : listed;
+}
+
 /** Why there is no WebKit to be had here, or '' where there is. */
 export const whyNoWebKit = () => (process.platform !== 'darwin' ? 'only on a Mac' : spawnSync('/usr/bin/which', ['swiftc']).status !== 0 ? 'no Swift compiler (xcode-select --install)' : '');
 

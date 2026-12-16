@@ -474,7 +474,9 @@ test('classify reads an orbifold as dictated, a print and a chart into viewHint'
   assert.equal(classify('two to infinity on the surface view').viewHint, '22∞ · 3D');
   assert.equal(classify('the jets on the globe').viewHint, 'jets · globe');
   for (const [s, print] of [['the geodesics', 'geodesics'], ['the clocks print', 'clocks'], ['kagome', 'kagome'], ['the weave', 'weave'],
-    ['pebbles', 'pebbles'], ['the commas', 'commas']]) assert.equal(classify(s).viewParts.print, print, s);
+    ['pebbles', 'pebbles'], ['the commas', 'drops'], ['legacy Commas', 'commas'], ['Still ripples', 'ripples']])
+    assert.equal(classify(s).viewParts.print, print, s);
+  assert.equal(classify('the frame rate drops when I scroll').viewParts.print, null);
   for (const [s, sig] of [['OOF', 'oof'], ['the star dot', '∗•'], ['Star 2.3 Infinity', '∗23∞'], ['two, three, infinity', '23∞'],
     ['star X', '∗×'], ['star star', '∗∗'], ['double O', 'oo']]) assert.equal(sigHint(s), sig, s);
   for (const s of ['version 120', 'it drops to like 37 fps', 'since 2026', 'on the Pixel 10', 'at 60 Hz', 'two fingers', 'star']) {
@@ -675,6 +677,43 @@ test('classify: the device he names', () => {
 
 // ------------------------------------------------------------------------------------------------------------------
 // joinNotes: which episodes, which device
+
+test('Commas names the menu print before the nearest legacy recording and keeps their readings separate', () => {
+  const text = 'Feedback for Orbiflow. I see pops in Commas on 3333 on the iPad.';
+  const old = ep('ipad', T(12, 0), { id: 811, print: 'commas', pops: 21, url: 'k=3333&print=commas' });
+  const menu = ep('ipad', T(11, 59, 20), { id: 812, print: 'drops', url: 'k=3333&print=drops' });
+  for (const episodes of [[old, menu], [menu, old]]) {
+    const n = join1(text, episodes);
+    assert.deepEqual([n.episodeId, n.namedViewParts.print, n.evidenceEpisodes, n.url], [812, 'drops', [812], menu.url]);
+  }
+  for (const other of [{ sig: '444' }, { devKey: 'm5' }, { attended: false }]) {
+    const n = join1(text, [old, { ...menu, ...other }]);
+    assert.deepEqual([n.episodeId, n.namedViewParts.print, n.evidenceEpisodes, n.url], [811, 'commas', [811], old.url]);
+  }
+  assert.equal(join1(text.replace('Commas', 'legacy Commas'), [menu]).caught, 'no-telemetry');
+  const gesture = join1(text + ' I was dragging.', [{ ...old, act: 'drag' }, { ...menu, act: 'play' }]);
+  assert.equal(gesture.episodeId, 811, 'the only drag was on the legacy print');
+  const pinned = label => joinNotes([note(text.replace('Commas', label), T(12, 0), {
+    source: 'typed', reportKind: 'visual', pin: { id: old.id, build: 'abcdef1' },
+  })], [{ ...old, app: 'orbiflow', build: 'abcdef1' }, menu], config, OPTS)[0];
+  assert.equal(pinned('Commas').episodeId, old.id);
+  assert.equal(pinned('Commas #k=3333&print=drops').episodeId, undefined, 'a pin cannot override a literal hash');
+});
+
+test('an explicit print code or title is strict even when a similar print ran nearby', () => {
+  for (const [name, want, other] of [
+    ['Commas #k=3333&print=commas', 'commas', 'drops'], ['Commas #k=3333&print=drops', 'drops', 'commas'],
+    ['Ripples #k=3333&print=ripples', 'ripples', 'waves'], ['print=waves', 'waves', 'ripples'],
+    ['old Commas', 'commas', 'drops'], ['Still ripples', 'ripples', 'waves'], ['Ripples', 'waves', 'ripples'],
+  ]) {
+    const text = `Feedback for Orbiflow. I see pops in ${name}.`;
+    const wrong = ep('m5', T(12, 0), { id: 821, print: other, pops: 15 });
+    const right = ep('m5', T(11, 59, 45), { id: 822, print: want });
+    assert.equal(classify(text).viewParts.print, want, name);
+    assert.equal(join1(text, [wrong]).caught, 'no-telemetry', name);
+    assert.equal(join1(text, [wrong, right]).episodeId, 822, name);
+  }
+});
 
 test('joinNotes: an episode joins when [start, ts] overlaps [t - 6 min, t + 3 min]', () => {
   const t = T(12, 0);

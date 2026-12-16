@@ -3,7 +3,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { IPAD_AGENT, whyNoWebKit } from '../tools/lib/webkit.mjs';
+import { IPAD_AGENT, sweepPrints, whyNoWebKit } from '../tools/lib/webkit.mjs';
+
+test('the WebKit sweep follows the menu unless asked for a print by its saved name', () => {
+  const visible = ['jets', 'scrolls', 'draw'];
+  const supported = [...visible, 'drops', 'waves', 'commas', 'ripples'];
+  assert.deepEqual(sweepPrints(visible, supported, null), visible);
+  assert.deepEqual(sweepPrints(visible, supported, ['drops', 'waves', 'waves']), ['drops', 'waves']);
+  assert.deepEqual(sweepPrints(visible, supported, ['unknown', 'ripples', 'commas']), ['ripples', 'commas']);
+});
 
 test('the view says it is Chrome on his iPad, so the page takes the iPad\'s way', () => {
   assert.match(IPAD_AGENT, /iPad; CPU OS \d+_\d+ .*AppleWebKit.*CriOS\/\d+/);

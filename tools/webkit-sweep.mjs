@@ -15,7 +15,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { openWebKit, whyNoWebKit } from './lib/webkit.mjs';
+import { openWebKit, sweepPrints, whyNoWebKit } from './lib/webkit.mjs';
 import { pick } from './lib/devices.mjs';
 import { servePage } from './lib/serve.mjs';
 
@@ -48,17 +48,21 @@ const inked = (page) => page.evaluate(() => {
 });
 const page = await openWebKit({ device: pick(opt.device)[0], hosts: [new URL(opt.url).hostname] });
 let bad = 0, n = 0;
+const missing = new Set(opt.only);
 for (const sig of opt.sigs) {
   await page.goto(`${opt.url}#k=${encodeURIComponent(sig)}&print=chain`);
   await page.waitForFunction(() => !!(window.orbiflow && window.orbiflow.state && window.orbiflow.state().sig));
-  const { prints, charts } = await page.evaluate(() => {
+  const { prints, supported, charts } = await page.evaluate(() => {
     const O = window.orbiflow, first = O.state().chart, seen = [first];
     for (let i = 0; i < 8; i++) { O.nextView(); const c = O.state().chart; if (c === first) break; seen.push(c); }
-    return { prints: [...new Set([...document.querySelectorAll('.print-opt[data-print]')].filter((b) => !b.hidden && b.getAttribute('aria-disabled') !== 'true').map((b) => b.dataset.print))], charts: seen };
+    const options = [...document.querySelectorAll('.print-opt[data-print]')];
+    const active = options.filter(b => !b.hidden && b.getAttribute('aria-disabled') !== 'true');
+    return { prints: [...new Set(active.map(b => b.dataset.print))], supported: O.state().prints, charts: seen };
   });
+  const selected = sweepPrints(prints, supported, opt.only);
   for (const chart of charts) {
     const row = [];
-    for (const print of prints.filter((p) => !opt.only || opt.only.includes(p))) {
+    for (const print of selected) {
       const notes = [];
       try {
         await page.goto(`${opt.url}#k=${encodeURIComponent(sig)}&print=${print}&chart=${chart}&play=1`);
@@ -68,6 +72,7 @@ for (const sig of opt.sigs) {
         if (at.print !== print) { row.push(`${print} (not here)`); continue; }
         if (at.chart !== chart) notes.push(`the chart is ${at.chart}`);
         const a = await inked(page);
+        missing.delete(print);
         if (!(a.ink > 0.004 && a.colours > 2)) notes.push(`blank (${(100 * a.ink).toFixed(2)} % ink, ${a.colours} colours)`);
         const said = await page.said();
         if (said.length) notes.push(`it said: ${said[0].slice(0, 200)}`);
@@ -83,5 +88,9 @@ for (const sig of opt.sigs) {
 for (const e of page.events()) { console.log(`the view: ${JSON.stringify(e)}`); if (e.event === 'died') bad++; }
 await page.close();
 if (server) server.close();
+if (!n || missing.size) {
+  console.error('No picture checked for ' + ([...missing].join(', ') || 'the requested sweep'));
+  process.exit(1);
+}
 console.log(`${n} pictures in WebKit, ${bad ? `${bad} with a fault` : 'all drawn, nothing said'}`);
 process.exit(bad ? 1 : 0);

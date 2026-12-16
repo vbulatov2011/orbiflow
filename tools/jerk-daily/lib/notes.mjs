@@ -815,7 +815,9 @@ export function sigHint(text) {
 // looking for the action so "drawing on the Draw layer" keeps its verb.
 const DRAW_PRINT = /\bdraw (?:layer|print|pattern|view|mode|visuali[sz]ation)\b/i;
 const RING_SPIN = /\bring (?:is|was|keeps) (?:still |automatically )?(?:spinning|turning|rotating)\b/i;
-// print ids as the telemetry has them ('chain' is the Voronoi chainmail; 'waves' is Ripples)
+// Commas and Ripples name drops and waves in the menu. Older links use
+// commas and ripples for distinct prints. A literal address keeps its ID.
+const PRINT_CODE = /\bprint=(drops|commas|waves|ripples)\b/;
 const PRINT_RULES = [
   ['draw', DRAW_PRINT],
   ['jets', /\bjets?\b|\bjet's\b|\bjuts\b/i],
@@ -823,10 +825,12 @@ const PRINT_RULES = [
   ['weave', /\bweaves?\b/i],
   ['kagome', /\bkagome\b/i],
   ['pebbles', /\bpebbles?\b/i],
+  ['ripples', /\bstill ripples\b/i],
   ['waves', /\bripples\b/i],
   ['geodesics', /\bgeodesics?\b/i],
   ['clocks', /\bclocks?\b/i],
-  ['commas', /\bcommas?\b/i],
+  ['commas', /\b(?:old|legacy|original) commas?\b/i],
+  ['drops', /\bcommas?\b/i],
   ['scrolls', /\bscrolls (?:view|pattern|print|visuali[sz]ation)\b|\b(?:the|under|in|on|using|with|\d{2,}) scrolls\b/i],
   ['pinwheels', /\bpinwheels?\b/i],
   ['rings', /\brings (?:view|pattern|print)\b|\bthe rings\b/i],
@@ -865,7 +869,8 @@ export function viewHintParts(text) {
   if (!chart && (/\bthe ring\b/i.test(text) || RING_SPIN.test(text)) &&
       (sig ? SIGNATURE?.friezeOf(sig) : /\bfrieze\b/i.test(text) || RING_SPIN.test(text))) chart = 'ring';
   // Projective disc has a different telemetry key on the sphere.
-  return { sig, print: firstOf(PRINT_RULES, text), chart: chart === 'proj' && sphericalTriple(sig) ? 'projdisc' : chart };
+  const print = PRINT_CODE.exec(text)?.[1] ?? firstOf(PRINT_RULES, text);
+  return { sig, print, chart: chart === 'proj' && sphericalTriple(sig) ? 'projdisc' : chart };
 }
 
 // "Torus" and "Klein bottle" can name the topology of an ordinary
@@ -2741,6 +2746,10 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       };
     };
     let joined = eps.filter((e) => overlaps(e, a, b, config));
+    // The legacy commas print shares the Commas menu entry. Resolve a
+    // spoken label once, so replay, evidence and later checks use one ID.
+    const oldCommas = c.viewParts.print === 'drops' && !PRINT_CODE.test(n.text)
+      ? { ...c.viewParts, print: 'commas' } : null;
     if (direct) {
       const pin = n.pin;
       const matches = pin && Number.isSafeInteger(pin.id) && pin.id > 0 ? eps.filter(e => e.id === pin.id) : [];
@@ -2754,7 +2763,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       if (!e || !/^[a-f0-9]{7,40}$/.test(pin.build) || e.build !== pin.build || e.app !== 'orbiflow' ||
           (e.pageKey && e.pageKey !== 'orbiflow') ||
           !isHis(e, config) || e.host === 'local' || e.surfaceMixed || telemetry.countedSkips(e, config).whole ||
-          distance(e, n.ts, config) > 30000 || !matchesNamedView(e, c.viewParts, c.deviceSure) ||
+          distance(e, n.ts, config) > 30000 || !matchesNamedView(e, oldCommas && e.print === 'commas' ? oldCommas : c.viewParts, c.deviceSure) ||
           (c.deviceHints.length && !c.deviceHints.includes(e.devKey)) || (model && model !== e.devModel) ||
           (browserHint(n.text) && browserHint(n.text) !== telemetry.browserOf(e)) ||
           (c.surfaceView && surfaceOf(e) !== c.surfaceView) || (c.fringeZoom && fringeScale(e) !== c.fringeZoom) ||
@@ -2793,6 +2802,17 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // only his devices speak for him: the page is public, and a stranger's episode says nothing of what he saw
     const browser = browserHint(n.text);
     let pool = direct ? views : notePool(views, c, browser, config, confirmed, n.ts);
+    if (oldCommas) {
+      // An attended recording of the menu print outranks a nearer old
+      // one. A verified pin names just one recording.
+      const recorded = parts => pool.some(e => active(e) && visibleReading(e) &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || e.devModel === model) &&
+        matchesNamedView(e, parts, c.deviceSure) && (!c.actHint || matchesAction(e, c)));
+      if (direct ? pool[0]?.print === 'commas' : !recorded(c.viewParts) && recorded(oldCommas)) {
+        c.viewParts = oldCommas;
+        c.viewHint = base.hints.view = joinView(oldCommas);
+      }
+    }
     if (problem && !pool.length && views.length !== joined.length) {
       const reason = paneUncertainty(joined[0]);
       const detail = reason && joined.every(e => paneUncertainty(e) === reason) ? '. ' + reason : '';

@@ -19633,3 +19633,60 @@ An endpoint tap can finish from inside the thumb's grab zone. Partial positions 
 No full suite, physical device, overnight run or Safari. The mini used Chromium at the recorded sizes.
 
 **Waiting for his look** on the laptop in [the *642 view at 93.1%](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&tab=surface&unf=0.931).
+
+## Tue 15 Dec 2026, 14:29, spoken · n-1213-100846 · Hub #243 · Retire Commas and Ripples
+
+> Feedback to OrbiFlow: "Get rid of the commas." Uh, I need to get rid of the commas view. I'm not sure why these
+> has not been addressed yet.
+
+**Telemetry**, 14:25 to 14:33 (54 episodes):
+
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5197e72` (Orbiflow), on Spacesheep: `*642` ·
+  drops · uhp, zoom 1, picture 843x843; 4 episodes, 6 skips, 8 pops, ghost 0.5, soft, 58.2 fps (min1s
+  56.8)@120Hz(d2), i95=16.9/iWorst=41.7ms, workMax=21.5ms, hoMax=32.5ms, gpuQ=17.9ms, slowFrames=32, onsetSkips=3,
+  anomalies=6(cold-start-hitch,moderate-ghosting,draw-gap); drag, view
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5197e72` (Orbiflow), on Spacesheep: `*642` ·
+  jets · uhp, zoom 1, picture 775x775; 2 episodes, 7 skips, 1 pop, ghost 0.42, blurry, 53.4 fps (min1s
+  57.5)@120Hz(d2), i95=25.1/iWorst=25.1ms, workMax=21.5ms, hoMax=15.3ms, gpuQ=18.9ms, slowFrames=27, onsetSkips=2,
+  anomalies=1(moderate-ghosting); tc, print-menu
+- Pixel 10 Pro XL · Chrome 159 · PowerVR D-Series DXT-48-1536, build `5197e72` (Orbiflow), on Spacesheep: `*642` ·
+  jets · disc, zoom 1, picture 775x775; 8 episodes, 144 skips, 16 pops, ghost 1.2, 44.2 fps (min1s 3.3)@120Hz(d2),
+  i95=17/iWorst=618.6ms, workMax=618.6ms, hoMax=46.6ms, gpuQ=62.9ms, slowFrames=588, onsetSkips=4, maxStall=618.6ms,
+  anomalies=19(sampled-scene-raised-ground,severe-ghosting,moderate-ghosting); drag, ambient
+- macOS 26 · Chrome 158 · M4 Pro, build `4862ffd` (Orbiflow), on Spacesheep: `*642` · jets · disc, zoom 1, picture
+  3302x1700; 5 episodes, 143 skips, 0 pops, 50 fps (min1s 49.9)@100Hz(d2), i95=20.8/iWorst=21.1ms, workMax=3ms,
+  hoMax=2.7ms; ambient, idle-wake, idle-sleep
+- iPad (M4) · Chrome 159 · GPU, build `4862ffd` (Orbiflow), on GitHub Pages: `*642` · jets · disc, zoom 1, picture
+  2237x1453; 20 episodes, 15 skips, 0 pops, 59.9 fps (min1s 59)@120Hz(d2), i95=16.88/iWorst=25.2ms, workMax=20.26ms,
+  hoMax=11.52ms, slowFrames=21, webkitLate=12, anomalies=9(sampled-scene-raised-ground); ambient (nobody at it)
+- macOS 26 · Chrome 159 · M5 Max, build `4862ffd` (Orbiflow), on GitHub Pages: `*642` · jets · uhp, zoom 1, picture
+  3548x2380; 1 episode, 0 skips, 0 pops, blurry, 60Hz; idle-sleep (nobody at it)
+- and 5 more views
+- Episode 21687 · System CPU pressure unknown (unsupported) · 8 logical cores · 8 GiB reported · 1/2 timers late
+  (max 75 ms) · 519 ms in long tasks
+- Episode 21687 · Longest touch drag response · 65 ms from the first move to submission (45.3 ms to dispatch, 19.7
+  ms after dispatch). Display time unknown.
+- nearest to the note: episode 21687 on Pixel 10 Pro XL, ended 14:29:35, `*642` · drops · uhp, 4 skips and 3 pops in
+  74 frames, 59.2 fps (min1s 58.6)@60Hz, i95=16.8/iWorst=33.4ms, workMax=21.5ms, hoMax=10.6ms, slowFrames=30,
+  onsetSkips=1. His view:
+  https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=drops&marks=0&v=0_-2.6058058085_0.1699720726_-3.0406970476
+  . Replay: `node tools/repro-episode.mjs 21687`
+- the record:
+  `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797373776000&padSec=240&compact=1&limit=200`
+
+The original note of Sun 13 Dec at 10:08 also named Ripples. The earlier draft was paused.
+The recorded print at 14:29 was `drops`, the menu's Commas. The older `commas` address opens
+a different print. Picking the nearest recording of the wrong print could send an investigation
+to the wrong picture.
+
+**The class.** Menu labels and historical link names in notes, saved links and checks. The
+note reader now prefers the menu print for spoken Commas, with a fallback when only the old
+view was attended and a verified pin or an explicit address taking precedence. Ripples maps
+to `waves` and Still ripples to `ripples`. The WebKit sweep can request supported prints
+outside the regular menu. A sweep without pictures or missing a requested print fails.
+
+- Principle 0. Checked similar labels, explicit addresses, the wrong device and gesture, old records and no evidence.
+- Principle 10. Two attribution checks failed before the change and passed afterward. The no-record example still has no reading.
+
+The mini ran 110 focused daily checks. The daily change needs renewed approval for overnight runs
+on devices. No WebKit hardware run or collector writes.

@@ -420,6 +420,11 @@ An inspector link opens the selected `episodeId`. Its `episodeTs` and build
 restrict the surrounding list. `episodes` counts the whole time window.
 A missing match can mean a different browser, gesture or signature.
 
+The spoken menu name Commas identifies `drops`. Use `commas` when the speaker
+explicitly named the old print, a verified pin selects it or only that print
+has an eligible recording. Ripples identifies `waves` and Still ripples
+identifies `ripples`. A literal print code in a link disambiguates these names.
+
 **Replay and other activity.** For an attended, matching gesture within 30 seconds
 of the note, compare its own skips with the baseline. A gesture can end at hide.
 Explain any excluded tail separately. The stricter visibility requirement for
