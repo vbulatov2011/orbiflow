@@ -2081,6 +2081,30 @@ function drawDisplayHPass(
   gl.drawArrays(gl.TRIANGLES, 0, drawVerts);
 }
 
+// In the common disc coordinates the velocity is b + 2ikz - conj(b)z²,
+// plus a radial term r*z. Averaging the dot product over the unit disc
+// cancels the cross terms. The mean squared radius is 1/2 and the mean
+// fourth power 1/3, giving weights 4/3, 2, 1/2 for b, k, r.
+function flowDot(a, r, b, s) {
+  return 8 * (a.br * b.br + a.bi * b.bi) + 12 * a.k * b.k + 3 * r * s;
+}
+
+// The passes can extrapolate only along the current step. Use the part
+// of the preceding travel in that direction. A reversal has none.
+// A mirror crossing alone is harmless: the common reflection cancels
+// in M⁻¹ * before.M, leaving both generators in picture coordinates.
+function previousFlowTravel(ctx, frame, X, radial) {
+  const p = ctx.lastHypFlow;
+  if (!(frame.stepBeforePx > 0) || p.at !== ctx.renderCount - 1 || p.domain !== ctx.domainSeq
+      || p.chart !== frame.G.chartId || p.angle !== frame.uhpAngle) return 0;
+  const dot = flowDot(X, radial, p.X, p.radial);
+  if (!(dot > 0)) return 0;
+  const scale = Math.sqrt(flowDot(X, radial, X, radial) * flowDot(p.X, p.radial, p.X, p.radial));
+  const alignment = dot / scale;
+  if (!(alignment > 1e-12)) return 0;
+  return alignment >= 1 - 1e-12 ? frame.stepBeforePx : alignment * frame.stepBeforePx;
+}
+
 // (what the hyperbolic flow shutter's levers read, filled before each call)
 const flowShortPassesS = { G: null, fastTouchShut: false };
 const flowShortPassesOut = { tabletUhpFlow: false, shortPasses: false };
@@ -2158,11 +2182,12 @@ function renderHyperbolicShutterComposite(
     sPasses.fastTouchShut = frame.fastTouchShut; sPasses.tabletUhpFlow = tabletUhpFlow; sPasses.lowBlur = lowBlur; sPasses.tentTravel = tentTravel; sPasses.shortPasses = shortPasses;
     const fPasses = plan.flowPasses(ctx.dev, sPasses, flowPassesOut);
     let n0 = fPasses.n0, n1 = fPasses.n1, n2 = fPasses.n2;
+    const couldExtend = frame.shutFrames > 1 && frame.stepBeforePx > 0;
+    frame.stepBeforePx = previousFlowTravel(ctx, frame, flowX, radial);
     const soft = softEndOf(ctx, frame, tentTravel), reachT = tentT * (1 + soft);
-    // After rest there is no previous step to expose. Keep the shutter
-    // inside this step but give it the same sample spacing as a soft end.
-    // Short passes already subdivide the first step in flowPasses.
-    if (soft > 0 || (!shortPasses && tentTravel > n1 * n2 * TAP_PITCH_PX)) {
+    // Keep the sample spacing through a reversal, even on a long swipe.
+    // The first swipe after rest keeps the touch budget of flowPasses.
+    if (soft > 0 || ((!shortPasses || couldExtend) && tentTravel > n0 * n1 * n2 * TAP_PITCH_PX)) {
       ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravel * (1 + soft), shortPasses));
     }
     const passes = n0 > 1 ? 3 : 2;
@@ -2225,6 +2250,13 @@ function renderHyperbolicShutterComposite(
     }
     runFlowPass(dst.fbo, shutW, shutH, src, srgbF, srgbF, 0.0, n1, -0.5 * span1, 0.5 * span1);
     runFlowPass(mainOutFbo, wPx, hPx, dst, srgbF, 0.0, 1.0, n2, 0, reachT, soft);
+    const history = ctx.lastHypFlow;
+    history.at = ctx.renderCount;
+    history.domain = ctx.domainSeq;
+    history.chart = G.chartId;
+    history.angle = frame.uhpAngle;
+    history.X = flowX;
+    history.radial = radial;
     if (ctx.perfHooks && typeof ctx.perfHooks.addCount === 'function') ctx.perfHooks.addCount('fboPasses', passes);
   } else {
     ctx.lastFlowTaps = shut ? {

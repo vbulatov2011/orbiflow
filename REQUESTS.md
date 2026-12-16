@@ -21335,3 +21335,22 @@ Previously `pathCan` enabled `dir` only on flat Euclidean wallpapers and omitted
 - Principle 11. 227 focused unit checks passed after the fixture repair. One WebKit guard skipped. The four browser sections passed 31 of 32 after the corrected mask, with the known Jets well-count and grid check still on the baseline. No full gate, Safari or physical mobile. Compare cold visits separately from later drags once the new build has real use.
 
 **Waiting for his look** · Pixel 10, open [∗642 Jets](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1) and drag as it starts.
+
+## Wed 16 Dec 2026 · Hub #267 · Stop the Jets trail at a reversal
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Class.** On 1e335d3 the Pixel 10 had 17 ∗642 Jets drags with 81 skips and 48 pops in 3,903 frames (20.75 and 12.30 per thousand). All 1,872 moving frames had a shutter, yet 74 were flagged. In 22 of the 23 retained warnings the previous step was less than half as long, including ten with no previous travel. These resemble the M5 3333 findings above. The stored distances cannot establish the direction of those steps. Replaying a hand turning back exposed a specific error.
+
+**Meter first.** 57b8d841 reconstructs the light from the matrices and weights handed to the shader, independent of the reported exposure length. On 27 exact reversals the old shutter put half the light past the point where the camera turned, on a path it never took. The old limit considered only distance. The new limit also measures how much the previous direction agrees with this one. It tapers the extension on a bend and removes it on a reversal. It approximates a curve by a shorter straight continuation. The chart and domain must still match.
+
+- Principle 0. Two axes of translation and one spin across disc, Klein and upper half-plane, each on phone, tablet and desktop profiles. This change covers the hyperbolic fluid passes. Other prints and geometries were not changed.
+- Principle 2. An identical back-and-forth pointer stroke produced the same sequence of camera step lengths in Chromium at Pixel 10 and laptop frame sizes. No added gesture smoothing.
+- Principle 3. Reconstructed light past the turn fell from 50% to 0% for all 27 cases. A steady next step can again use the whole trail. Checked a 60-degree turn, a right angle and a change from translation to rotation.
+- Principle 4. Direction uses the common disc velocity field. The cap is in the chart's own CSS pixels. Checked the 1.35 px spacing target up to the texture sampling limit when a soft exposure turns back.
+- Principle 7. A common reflection of the two camera poses cancels during a mirror crossing. Checked both the matrices and a drag across ∗642.
+- Principle 8. One previous motion per fluid engine. No additional GPU pass or target. Retained the fixed read budget on the initial touch step and the single-step setting.
+- Principle 10. In the pointer replay, one 13 px return on ∗642 and a 30.5 px return on 3333 now report one exposed step instead of two. No shader started during either stroke. The warning threshold is unchanged. A sudden acceleration can still register a hard edge, so the count alone will not prove this ghost has gone.
+- Principle 11. Mini, 154 focused unit checks on the final batch, including 19 shutter checks also run on M5. Verified 80 Chromium stills at five screen sizes in both themes for layout. The final swipe and half-plane sections passed 7 of 7. Physical phones, iPads, Safari and full gate not tried. Compare later gestures against the same surface, device and direction changes.
+
+**Waiting for his look** · Reverse a drag in [∗642 Jets on Pixel 10](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1) or [3333 Jets on M5](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=2.63392_0_0&print=jets).

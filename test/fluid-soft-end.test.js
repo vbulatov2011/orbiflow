@@ -312,7 +312,7 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         return f.stats().flowTaps;
       };
       const rest = () => assert.equal(f.render({ W, H, dpr: 2, chart, picToDom: { kind: 'H', M: I3, flip: false }, before: null, open: 0, taps: 0 }), true);
-      const held = (S, ft, soft, label, exposed = 1) => {
+      const held = (S, ft, soft, label, exposed = 1, changedDirection = false) => {
         const flow = draws.filter((d) => d.src.includes('uTapsMat') && d.u.uTapsMat), counts = ft.n0 > 1 ? [ft.n0, ft.n1, ft.n2] : [ft.n1, ft.n2];
         assert.deepEqual(flow.map((d) => d.u.uTaps), counts, `${label}: a pass for each count`);
         for (const d of flow.slice(0, -1)) assert.ok(!(d.u.uShaped > 0.5), `${label}: the passes before the last are even`);
@@ -330,7 +330,8 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         assert.ok(Math.abs(ft.steps - reach) < 1e-9, `${label}: and how many steps long the exposure is (${ft.steps})`);
         // (the greatest step in the picture, 2500 px a frame at the edge of a tablet's half-plane in the fast drag, is more
         //  than the passes reach at that distance: there they are full)
-        if (soft > 0) assert.ok((ft.tentTravel * reach / all <= TAP_PITCH_PX + 1e-6 || (ft.n0 === 20 && ft.n1 === 20)) && ft.n2 % 2 === 0, `${label}: ${(ft.tentTravel * reach / all).toFixed(2)} px apart, ${shown(ft)}`);
+        if (soft > 0 || changedDirection) assert.ok(ft.tentTravel * reach / all <= TAP_PITCH_PX + 1e-6 || (ft.n0 === 20 && ft.n1 === 20), `${label}: ${(ft.tentTravel * reach / all).toFixed(2)} px apart, ${shown(ft)}`);
+        if (soft > 0) assert.equal(ft.n2 % 2, 0);
       };
       // (in the half-plane the step is the greatest in the picture too, and its edges go many times as far as its middle)
       const shortened = boost(0.4, 0.3);
@@ -380,6 +381,39 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         draw(S);
         assert.ok(Math.abs(lightBeyondStep(draws, chart, S) - 0.5) < 0.02, device + ' ' + chart);
       }
+      for (const make of [a => boost(a, 0), a => boost(a, 1.1), spin]) {
+        rest();
+        draw(make(0.3));
+        const back = make(-0.3), ft = draw(back);
+        const beyond = lightBeyondStep(draws, chart, back);
+        assert.equal(beyond, 0, device + ' ' + chart + ' reversal');
+        assert.equal(ft.prevTravel, 0);
+        held(back, ft, 0, 'reversal', 1, true);
+        assert.ok(draw(back).steps > 1.9, 'the return now has its own past');
+      }
+      for (const angle of [0, Math.PI / 3, Math.PI / 2, Math.PI]) {
+        rest();
+        const prior = draw(boost(0.12, 0));
+        const S = boost(0.4, angle), changed = draw(S);
+        const along = angle < Math.PI / 2 ? prior.tentTravel * Math.cos(angle) : 0;
+        assert.ok(Math.abs(changed.prevTravel - along) < 1e-7);
+        held(S, changed, softEnd(changed.tentTravel, 2, along, Math.min(W, H)), 'pan with a bend');
+      }
+      const slide = boost(0.3, 0), reflection = [-1, 0, 0, 0, 1, 0, 0, 0, 1];
+      draw(slide);
+      const across = draw(slide, {
+        picToDom: { kind: 'H', M: reflection, flip: true },
+        before: { kind: 'H', M: mul(reflection, slide), flip: true },
+      });
+      assert.ok(across.steps > 1.9, 'a reflection of both endpoints preserves the trail');
+      draw(slide);
+      assert.equal(draw(spin(0.3)).prevTravel, 0, 'a pan cannot extend a rotation');
+      draw(slide);
+      assert.equal(draw(slide, { chart: chart === 'disc' ? 'klein' : 'disc' }).prevTravel, 0);
+      draw(slide);
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('*642'))), { preserve: false, burst: false });
+      assert.equal(draw(slide).prevTravel, 0, 'a new domain starts its own trail');
+      f.setDomain(buildFluidDomain(makeModel(parseSignature('3333'))), { preserve: false, burst: false });
       // One physical step must cover the same distance at either setting.
       // A desktop used to halve a two-step chord, nearly zero at a half turn.
       for (const S of [spin(Math.PI - 1e-5), spin(1e-5 - Math.PI), boost(1.1, 2)]) {
@@ -395,7 +429,12 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         held(S, steady, softEnd(steady.tentTravel, 2, two.tentTravel, Math.min(W, H)), label);
         assert.equal(steady.tentTravel, one.tentTravel, label);
       }
-      for (const [way, S] of [['a drag', boost(0.4, 0.3)], ['a drag the other way', boost(-0.4, 1.2)], ['a slow drag', boost(slowly, 0)], ['a fast drag', boost(1.1, 2)], ['a turn', spin(0.3)], ['a slow turn', spin(slowly)]]) {
+      // Last column is the positive projection of an earlier +x pan.
+      for (const [way, S, share] of [
+        ['a drag', boost(0.4, 0.3), Math.cos(0.3)], ['a drag the other way', boost(-0.4, 1.2), 0],
+        ['a slow drag', boost(slowly, 0), 1], ['a fast drag', boost(1.1, 2), 0],
+        ['a turn', spin(0.3), 0], ['a slow turn', spin(slowly), 0],
+      ]) {
         const label = `${device}, ${chart}, ${way}`;
         rest();
         draw(S);                                                     // (the first frame after rest)
@@ -412,7 +451,10 @@ test('the hyperbolic charts: the passes\' moments and the last one\'s weights ma
         for (const shutter of [1, 0, undefined]) { draw(S); held(S, draw(S, { shutter }), 0, `${label}, a shutter of ${shutter}`); }
         // and no further back than the picture really came
         draw(chart === 'uhp' ? boost(0.12, 0) : boost(0.1, 0));
-        const slow = f.stats().flowTaps.tentTravel, up = draw(S), cut = softEnd(up.tentTravel, 2, slow, Math.min(W, H));
+        const slow = f.stats().flowTaps.tentTravel, up = draw(S);
+        const along = slow * share;
+        assert.ok(Math.abs(up.prevTravel - along) < 1e-7);
+        const cut = softEnd(up.tentTravel, 2, along, Math.min(W, H));
         held(S, up, cut, `${label}, from a step of ${slow.toFixed(0)} px`);
         assert.ok(cut <= slow / up.tentTravel + 1e-9);
       }
