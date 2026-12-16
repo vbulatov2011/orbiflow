@@ -1,3 +1,4 @@
+import { MENU_IDS, MENU_LABELS } from '../helpers/print-menu.mjs';
 import {
   base, section, browser, errors, ok, waitFrames, aboutRest, openBare, open, state, pickPrint, rest, inked,
 } from '../harness.mjs';
@@ -23,7 +24,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
   };
   // (the Geodesics stood at its foot from Wed 9 Dec 2026, his note of Tue 8 Dec, 22:40, "add it to the list of patterns",
   //  to Fri 11 Dec, his note of 12:09, "I can get rid of the geodesics")
-  const LIST = 'jets chain scrolls drops weave pebbles waves clocks draw', NAMES = 'Jets, Voronoi, Scrolls, Commas, Weave, Pebbles, Ripples, Clocks, Draw';
+  const LIST = MENU_IDS.join(' '), NAMES = MENU_LABELS.join(', ');
 
   // -- the page with no address
   const { ctx, page: P } = await open(desk, '', true, true);
@@ -40,7 +41,7 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
     await P.click('#print-pick'); await P.waitForFunction(() => !document.getElementById('print-menu').hidden); await waitFrames(P, 2);
     const g = await P.evaluate(() => { const m = document.getElementById('print-menu').getBoundingClientRect(); const o = [...document.querySelectorAll('#print-menu .print-opt')].filter((b) => !b.hidden).map((b) => { const r = b.getBoundingClientRect(); return { k: b.dataset.print, y: r.top, h: r.height }; }); return { top: o.map((x) => x.k).join(' '), rising: o.every((x, i) => !i || x.y > o[i - 1].y), least: Math.min(...o.map((x) => x.h)), inside: m.top >= 0 && m.left >= 0 && m.right <= innerWidth + 0.5 && m.bottom <= innerHeight + 0.5, focus: document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.print : '' }; });
     await P.keyboard.press('Escape'); await waitFrames(P, 2);
-    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Scrolls, Commas, Weave and Pebbles; the Fluid is not in it, nor the Pinwheels since Sun 6 Dec 2026 ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
+    ok(l0.values === LIST && l0.names === NAMES && g.top === LIST && g.rising && g.inside && g.focus === 'jets', 'the list of prints has the Jets at its head, then Voronoi, Scrolls, Weave, Pebbles, Clocks and Draw; the Fluid is not in it, nor the Pinwheels since Sun 6 Dec 2026 ("rearrange it so jets is at the top, and ... get rid of the ... other one")', `(${l0.names}; opened by its key, the one in focus is ${g.focus})`);
   }
 
   // -- a surface typed, and one picked from the book, comes up in the Jets
@@ -94,10 +95,10 @@ section('his note of Sat 5 Dec 2026, 16:31: the page opens in the Jets, the Jets
       await jetsUp(A);
       const s = await state(A), l = await listOf(A);
       got.push([hash, s.print, want, l.ticked === want && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address), l.values.replace(/ ?[a-z]+:no/g, '').trim()]);
-      if (hash === 'k=3333') { const t = await type(A, '237', '237'); got.push(['typed 237 after it', t.print, 'jets', /(^|&)print=jets(&|$)/.test(t.address), '']); }
+      if (hash === 'k=3333') { const t = await type(A, '237', '237'); got.push(['typed 237 after it', t.print, 'jets', /(^|&)print=jets(&|$)/.test(t.address), (await listOf(A)).values]); }
       await ac.close();
     }
-    ok(got.every(([, p, want, fine]) => p === want && fine), 'an address that names no print opens in the print the page opens in, the Jets (a hyperbolic surface, a sphere, a frieze, a rosette), with that print ticked and named in the address the page then writes; a surface typed on such a page comes up in the Jets too', `(${got.map(([h, p]) => `${h}: ${p}`).join('; ')})`);
+    ok(got.every(([hash, p, want, fine, menu]) => p === want && fine && menu === (hash === 'k=5.' ? 'jets scrolls clocks draw' : LIST)), 'an address that names no print opens in the print the page opens in, the Jets (a hyperbolic surface, a sphere, a frieze, a rosette), with that print ticked and named in the address the page then writes; a surface typed on such a page comes up in the Jets too', `(${got.map(([h, p]) => `${h}: ${p}`).join('; ')})`);
   }
 
   // -- the Fluid: off the list, and still shown by an address that names it, which puts its name back in the list

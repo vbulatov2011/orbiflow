@@ -640,15 +640,12 @@ function builtShaders() {
   }
 }
 
-test('the page lists Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
+test('saved links still open Ripples, the fluid\'s loop runs it as a programme with a renderer of its own, and an address names it', () => {
   const js = read('src/page.js') + '\n' + read('src/page-ui-input.js'), html = read('src/page.template.html'), css = read('src/page.css'), gl = read('src/waves-gl.js');
   assert.ok(js.includes("'fluid', 'jets', 'waves', 'clocks', 'draw'];"), 'a print of the page');
-  assert.match(html, /<button class="print-opt"[^>]*data-print="waves"[^>]*>.*<span class="print-name">Ripples<\/span><\/button>/, 'in the list of prints, by the name he gave it');
-  // (the Geodesics stood between the Pebbles and the Ripples until Fri 11 Dec 2026, when they left the list)
-  assert.ok(html.indexOf('data-print="waves"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="pebbles"') > 0 && html.indexOf('data-print="waves"') < html.indexOf('data-print="clocks"') && html.indexOf('data-print="waves"') < html.indexOf('id="print-visc"'), 'after the Pebbles, before the Clocks and what tunes the Jets');
+  assert.doesNotMatch(html, /data-print="waves"/, 'Ripples is available only through an explicit selection');
   assert.ok(js.includes("const isWavesPrint = (kind) => kind === 'waves';") && js.includes("const enginePrint = (kind) => (isWavesPrint(kind) ? 'jets' : kind);"), 'it has the Jets\' place on the page');
   assert.ok(js.includes("getProgramme: () => (isWavesPrint(print.kind) ? 'waves' : 'jets'),"));
-  assert.ok(js.includes("k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples'"), 'the older print of rings drawn still is listed under another name where an address opens it');
   ripplesInTheLoop();
   assert.ok(css.includes('.stage:not([data-programme="waves"]) > .waves-gl, .stage:not([data-print="jets"]) > .waves-gl { visibility: hidden; pointer-events: none; }') && css.includes('.stage[data-programme="waves"] > .fluid-gl { visibility: hidden; pointer-events: none; }'), 'and the other canvas is out of sight');
   assert.ok(gl.includes("canvas.className = 'waves-gl';") && gl.includes('overlayCanvas.parentElement.insertBefore(canvas, overlayCanvas)'), 'its canvas stands under the page\'s marks');

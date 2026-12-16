@@ -1,3 +1,4 @@
+import { pick as pickDevices } from '../../lib/devices.mjs';
 import {
   section, errors, ok, waitFrames, openBare, open, state, entryOf, checkedPrint, snap, diff, inked,
 } from '../harness.mjs';
@@ -44,15 +45,31 @@ section('the print is chosen from a list: weave, addresses, phone', async () => 
   }
   await lc.close();
   {
-    let bad = '';
-    for (const [hash, want] of [['k=2345&print=weave', 'weave'], ['k=2345&print=ripples', 'ripples'], ['k=2345&print=pebbles', 'pebbles'], ['k=2345&print=rings', 'rings'], ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'], ['k=3333&cuts=1', 'jets'], ['k=3333&print=zebra', 'jets']]) {
-      const { ctx: ac, page: A } = await openBare({ viewport: { width: 1000, height: 800 } }, hash, false);
-      await A.waitForFunction((want) => window.orbiflow.state().print === want, want, { timeout: 15000 }).catch(() => null);
-      const s = await state(A);
-      if (!(s.print === want && (await checkedPrint(A)) === entryOf(want) && !/cuts=/.test(s.address) && new RegExp('(^|&)print=' + want + '(&|$)').test(s.address))) bad += ` ${hash}: ${s.print}, ${s.address}`;
+    let bad = '', badCut = '';
+    const viewport = pickDevices('laptop')[0].viewport;
+    // Test what a new visitor sees before entering Cut mode. Since n-1214-100316,
+    // Cut defaults to Pebbles only when there is no recognized explicit print.
+    const cases = [
+      ...['weave', 'ripples', 'pebbles', 'rings', 'drops', 'waves'].map(id => ['k=2345&print=' + id, id]),
+      ['k=3333&print=commas&cuts=1', 'commas'], ['k=3333&print=chain', 'chain'],
+      ['k=3333&cuts=1', null], ['k=3333&print=zebra', null],
+    ];
+    for (const [hash, named] of cases) {
+      const { ctx: ac, page: A } = await openBare({ viewport }, hash);
+      const mismatch = async (want, cut) => {
+        await waitFrames(A, 2);
+        const s = await state(A);
+        return s.dec === cut && s.print === want && (await checkedPrint(A)) === entryOf(want)
+          && !/cuts=/.test(s.address) && new URLSearchParams(s.address).get('print') === want
+          ? '' : ' ' + hash + ': ' + s.print + ', ' + s.address;
+      };
+      bad += await mismatch(named || 'jets', false);
+      await A.evaluate(() => window.orbiflow.setDecompose(true));
+      badCut += await mismatch(named || 'pebbles', true);
       await ac.close();
     }
     ok(!bad, 'a page opened on an address that names a print is in that print; older addresses (print=commas, cuts=1) open as they did, with no lines for the cuts; an address that names no print, or one the page does not know, opens in the page\'s own print, the Jets; and the address the page writes names its print', bad);
+    ok(!badCut, 'Cut opens in Pebbles when no print is named and respects every explicit print, including saved links', badCut);
   }
   {
     const { ctx: pc, page: Ph } = await open({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true }, 'k=2345&print=ripples', true);

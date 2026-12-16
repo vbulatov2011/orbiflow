@@ -286,31 +286,12 @@ test('all 75 orbifolds in data/supported-surfaces.json wire all 9 prints cleanly
 
 test('page.template.html and page.js expose print options compatible with all the PRINTS', () => {
   const pageHtml = fs.readFileSync(new URL('../src/page.template.html', import.meta.url), 'utf8');
-  // (the page's list: the Jets at its head, then the five prints made of the surface's own cells and bands. The Fluid
-  // left it on Sat 5 Dec 2026, at his note of 16:31, "rearrange it so jets is at the top, and I can get rid of the ...
-  // other one"; Rings and Ripples had left on Wed 2 Dec. An address that names one of those three still shows it, and
-  // page.js then puts its name back in the list: `listed`.)
+  // The menu and the link vocabulary differ. Keep the retired prints in
+  // the geometry sweep above and verify the actual choices here.
   const inList = [...pageHtml.matchAll(/class="print-opt"[^>]*data-print="([a-z]+)"/g)].map((m) => m[1]);
-  // (the Kagome weave is under the Weave's entry since Sun 6 Dec 2026, his note of Sat 5 Dec, 22:22: "merge the weave
-  // and Kagome ... together. When Kagome is available, just use that. Just call it weave". An address still names it.)
-  // (Scrolls, Pinwheels and the comma with an edge stand where the commas stood since Sun 6 Dec 2026, his note of
-  // Sat 5 Dec, 22:23: "some other pattern to use instead of commas ... a couple of choices". The entry of the edged
-  // comma, data-print="drops", keeps the name Commas; the old commas are shown where an address names them.)
-  // (the Pinwheels left the list that afternoon, his note of 15:52: "Get rid of the pinwheels category. It's not
-  // that informative". The print is still one of the page's: an address names it, and the sweep above draws it.)
-  // (the Geodesics came to the foot of the list on Wed 9 Dec 2026, his note of Tue 8 Dec, 22:40: "another interesting
-  // parameterized pattern ... add it to the list of patterns")
-  // (and the Ripples after them that day, his note: "Add a new pattern called "Ripples"". The entry's name is
-  // Ripples and its print is `waves`: `ripples` is the older print of rings drawn still, which an address still opens.)
-  // (and the Geodesics left the list on Fri 11 Dec 2026, his note of 12:09: "I can get rid of the geodesics. Geodesics
-  // looks kind of weird", and the page that afternoon, at his word: "remove geodesics".)
-  // (and Draw came to its foot on Sun 13 Dec 2026, his note of Sat 12 Dec, 19:51: "I want another, layer in the
-  // patterns view called Draw ... the drawing, it should just be called Draw". What it draws is his, so no builder
-  // above has a part for it: test/draw-geom.test.js and test/draw-motion.test.js sweep it over the catalogue.)
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'drops', 'weave', 'pebbles', 'waves', 'clocks', 'draw'], 'page.template.html lists the Jets first, no Fluid, two prints of figures where the commas stood (Scrolls, and the comma with an edge; no Pinwheels), one entry for the two weaves, no Geodesics, and Draw at its foot');
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'weave', 'pebbles', 'clocks', 'draw']);
   assert.match(pageHtml, /data-print="draw"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Draw</, 'by the name he gave it');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
-  assert.match(pageHtml, /data-print="drops"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Commas</, 'the entry of the comma with an edge is named Commas');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');
   assert.equal((pageHtml.match(/class="print-opt"[^>]*aria-checked="true"/g) || []).length, 1, 'one print is ticked in the template');
   assert.match(pageHtml, /class="print-opt"[^>]*data-print="jets"[^>]*aria-checked="true"/, 'and it is the Jets, what the page opens in');
@@ -318,7 +299,6 @@ test('page.template.html and page.js expose print options compatible with all th
     .map((f) => fs.readFileSync(new URL(f, import.meta.url), 'utf8')).join('\n');
   assert.match(pageJs, /function listed\(kind\) \{\s*\n\s*if \(!PRINTS\.includes\(kind\)\) return;/, 'page.js still lists a print an address names');
   assert.match(pageJs, /const PRINTS = \['chain', 'commas', \.\.\.MOTIFS, 'weave', 'kagome', \.\.\.CELL_PRINTS, 'fluid', 'jets', 'waves', 'clocks', 'draw'\];/, 'and still knows the Fluid, the Ripples, and the old commas (and the Clocks, which came on Fri 11 Dec 2026, and Draw, on Sun 13 Dec), and no Geodesics');
-  assert.match(pageHtml, /data-print="waves"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Ripples</, 'the entry of the print of pebbles and water is named Ripples');
   assert.match(pageJs, /const entryOf = \(kind\) => \(kind === 'kagome' \? 'weave' : kind === 'commas' \? 'drops' : kind\);/, 'the Kagome weave is listed under the Weave, the old commas under the Commas');
   assert.match(pageJs, /const FIGURE_PRINT = MOTIFS\[0\];/, 'a frieze, and a rosette without a fluid, open in the first print of figures');
   assert.match(pageJs, /print\.kind !== 'commas' \|\| cusped\(m\.st\) \|\| funnelled\(m\.st\)\) \{ paneOff\(\); return null; \}/, 'only the old commas are handed to the pane of Two features, two handles: every print of figures is drawn by the page itself');

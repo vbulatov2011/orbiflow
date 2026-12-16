@@ -1,3 +1,4 @@
+import { MENU_LABELS } from '../helpers/print-menu.mjs';
 import {
   section, ok, waitFrames, aboutRest, open, state, pickPrint, pickWeave, checkedPrint, scissors, rest, pick, discAt,
   spikeAt,
@@ -33,7 +34,7 @@ section('the picture first: phone', async () => {
       r2: (() => { const fld = document.querySelector('.custom-field').getBoundingClientRect(); return { w: r2.width, h: r2.height, svg: !!b2.querySelector('svg'), text: b2.textContent.trim(), label: b2.getAttribute('aria-label'), inRow: r2.bottom <= m.top + 0.5 && r2.left >= fld.right && r2.top < fld.bottom && r2.bottom > fld.top && Math.abs((r2.top + r2.bottom) / 2 - (fld.top + fld.bottom) / 2) <= 2 }; })() };
   });
   ok(g.tabs === 'Pattern:true Surface:false' && g.dec === 'scissors:false' && g.decGone && g.under && g.order && Math.min(...g.tall) >= 36, 'Pattern and Surface are under the picture, at the left of one bar; at its far end the print and the ⓘ, each large enough to tap; the scissors are not in it while the pattern is up (his ask, Fri 4 Dec 2026)', `(${g.tabs} ${g.dec}; ${g.tall.join(', ')} px tall)`);
-  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Ripples|Clocks|Draw', 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
+  ok(g.pickTag === 'BUTTON' && g.popup === 'menu' && g.menuHidden && g.iconSvg && !g.iconText && g.iconW <= 44 && g.hit === 'print-pick' && g.opts === MENU_LABELS.join('|'), 'the print is behind an icon button in the bar that opens the custom print popover menu', `(the icon is ${Math.round(g.iconW)} px wide; the menu: ${g.opts})`);
   await pick(P, '3333'); await rest(P);
   await pickWeave(P); await waitFrames(P, 2);
   st = await state(P);

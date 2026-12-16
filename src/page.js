@@ -184,7 +184,7 @@ const PRINTS = ['chain', 'commas', ...MOTIFS, 'weave', 'kagome', ...CELL_PRINTS,
 // weird", then his word that afternoon, "remove geodesics". An address that still names it opens the surface's own
 // print, as any print the page does not know.)
 /**
- * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). The list calls it Ripples and an address `waves`:
+ * The Ripples print (`waves.js`; his note of Wed 9 Dec 2026, 09:14). Links still open it as `waves` after its removal from the menu.
  * `ripples` is an older print's (prints.js: rings about every feature, drawn still), which left the list on 2 Dec
  * and which an address still opens. It has the Jets' place on the page (the marks over it, the picture's own
  * motion) and a renderer of its own (`waves-gl.js`), with marks on by default.

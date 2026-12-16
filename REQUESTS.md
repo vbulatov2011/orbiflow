@@ -19690,3 +19690,24 @@ outside the regular menu. A sweep without pictures or missing a requested print 
 
 The mini ran 110 focused daily checks. The daily change needs renewed approval for overnight runs
 on devices. No WebKit hardware run or collector writes.
+
+**The menu (n-1213-100846, repeated Tue 15 Dec 14:29).** Seven regular prints remain.
+Commas and Ripples appear only when opened as the current print from a link. Pebbles stays.
+Grouping Scrolls with Clocks and adjusting the spacing of Pebbles still need separate work.
+
+- Principle 0. Checked the regular list and all four saved print keys, including the older pair.
+- Principle 1. The saved choice is checked when open and leaves the menu on switching away.
+- Principle 2. Opened the picker and chose Pebbles at the recorded phone width. No physical touch run.
+- Principle 4. Inspected 80 stills over five simulated device classes and two themes. Measured Play at 100 CSS px/s in both charts.
+- Principle 5. Checked that switching surfaces keeps the selected print.
+- Principle 6. Checked that choosing a visible replacement closes the picker.
+- Principle 7. Explicit links keep their print. A fresh page starts on Jets and Cut selects Pebbles.
+- Principle 9. Checked the displayed names of Commas, Ripples and Still ripples.
+- Principle 10. The note reader tests distinguish the current and older print keys.
+- Principle 11. Reopened the reported half-plane in Chromium at the recorded Pixel 10 width on the mini.
+
+Two browser checks now follow the more recent instructions about Cut (n-1214-100316) and speed
+(n-1214-204449). The focused reruns passed. Review the old browser baseline entries at the next
+whole run. No change to Play speed or to the drawing of the saved prints.
+
+**Waiting for his look** on the Pixel 10 at [the reported half-plane](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&chart=uhp&print=drops&marks=0&v=0_-2.6058058085_0.1699720726_-3.0406970476).

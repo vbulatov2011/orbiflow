@@ -1,3 +1,4 @@
+import { MENU_IDS, MENU_LABELS } from '../helpers/print-menu.mjs';
 import {
   section, ok, waitFrames, settled, open, state, pickPrint, entryOf, checkedPrint, rest, snap, diff, inked, setRange,
 } from '../harness.mjs';
@@ -8,8 +9,9 @@ section('the print is chosen from a list: prints and cuts', async () => {
   const ls = await state(L);
   const kinds = ls.prints || [];
   const names = await L.locator('#print-menu .print-opt .print-name').allTextContents(), values = await L.evaluate(() => [...document.querySelectorAll('#print-menu .print-opt')].map((x) => x.dataset.print));
-  ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
-  ok(values.join() === 'jets,chain,scrolls,drops,weave,pebbles,waves,clocks,draw' && ls.listed.join() === values.join() && (await L.getAttribute('#print-pick', 'aria-label')), 'the list holds nine prints, the Jets at its head and at its foot the Ripples, which came on Wed 9 Dec 2026, the Clocks, which came on Fri 11 Dec, and Draw, which came on Sun 13 Dec (the Geodesics came with the Ripples and left it on Fri 11 Dec: "I can get rid of the geodesics. Geodesics looks kind of weird"; Rings and Ripples left it on 2 Dec; Kagome came after the Weave on 3 Dec and went under the Weave\'s entry on 6 Dec; the Jets came on 4 Dec and went to its head on 5 Dec, when the Fluid left it; Scrolls, Pinwheels and the edged Commas took the place of the commas on 6 Dec, and the Pinwheels left it that afternoon: "Get rid of the pinwheels category. It\'s not that informative"), and says what it is to a screen reader', `(${values.join(', ')})`);
+  ok(ls.print === 'chain' && (await checkedPrint(L)) === 'chain' && names[values.indexOf('chain')] === 'Voronoi' && kinds[0] === 'chain' && kinds.includes('commas') && names.includes('Weave') && ['weave', 'pebbles', 'rings', 'ripples', 'drops', 'waves'].every((k) => kinds.includes(k)), 'the head of the picture names its print, "Voronoi", and the icon opens a menu; the page can still draw rings and ripples', `(${names.join(', ')})`);
+  ok(values.join() === MENU_IDS.join() && ls.listed.join() === values.join() && names.join() === MENU_LABELS.join() && (await L.getAttribute('#print-pick', 'aria-label')),
+    'the seven default prints are in order, with the same menu in page state and a label for screen readers', `(${values.join(', ')})`);
   let allDrawn = true, why = '';
   const glUsed = {};
   for (const k of kinds) {
@@ -22,11 +24,13 @@ section('the print is chosen from a list: prints and cuts', async () => {
     if (k === 'clocks') await L.evaluate(() => window.orbiflow.clocks(0.25));
     await snap(L, 'pr_' + k);
     if (k === 'clocks') await L.evaluate(() => window.orbiflow.clocks(null));
-    const s = await state(L), good = s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === entryOf(k);
+    const s = await state(L);
+    const linked = s.listed.filter((id) => id === 'drops' || id === 'waves').join();
+    const good = linked === (['drops', 'waves'].includes(entryOf(k)) ? entryOf(k) : '') && s.print === k && new RegExp('&print=' + k + '(&|$)').test(s.address) && (k === 'commas' || !s.pane) && (await inked(L, 'c2')) > 6 && (await checkedPrint(L)) === entryOf(k);
     glUsed[k] = !!s.chainGL;
-    if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}`; }
+    if (!good) { allDrawn = false; why += ` ${k}: ${s.print}, ${s.address}, menu ${s.listed.join()}`; }
   }
-  ok(allDrawn, 'every print, chosen from the list (the two weaves by name: one entry holds both), is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
+  ok(allDrawn, 'every print, chosen from the list or by name, is drawn, and the address names it (the chainmail too, since Sat 5 Dec 2026)', why);
   ok(!glUsed.chain || (glUsed.rings && glUsed.pebbles && glUsed.ripples && glUsed.weave && !glUsed.commas), 'rings, pebbles, ripples and the weave share WebGL2 rendering with chainmail while pane-drawn commas stay off chain-gl', `(chain=${glUsed.chain}, rings=${glUsed.rings}, pebbles=${glUsed.pebbles}, ripples=${glUsed.ripples}, weave=${glUsed.weave}, commas=${glUsed.commas})`);
   let least = 1, which = '';
   for (let i = 0; i < kinds.length; i++) for (let j = i + 1; j < kinds.length; j++) { const d = await diff(L, 'pr_' + kinds[i], 'pr_' + kinds[j]); if (d < least) { least = d; which = kinds[i] + ' and ' + kinds[j]; } }

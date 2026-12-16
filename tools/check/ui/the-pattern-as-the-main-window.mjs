@@ -1,3 +1,4 @@
+import { MENU_IDS } from '../helpers/print-menu.mjs';
 import { section, ok, waitFrames, open, state, rest, inked } from '../harness.mjs';
 
 // ---- the pattern as the main window
@@ -69,10 +70,10 @@ section('the pattern as the main window', async () => {
   const to = async (h) => { await W.evaluate((h) => { location.hash = h; }, h); await waitFrames(W, 3); await rest(W); };
   await to('k=2345&print=rings');
   const pr = await W.evaluate(() => ({ print: window.orbiflow.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === 'jets,chain,scrolls,drops,weave,pebbles,waves,clocks,draw,rings' && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
+  ok(pr.print === 'rings' && pr.value === 'rings' && pr.listed === [...MENU_IDS, 'rings'].join() && (await inked(W, 'c2')) > 12, 'an address that names Rings, which has left the list, still shows the rings, and the list then names them', `(${pr.listed})`);
   await to('k=2345&print=pinwheels');
   const pw = await W.evaluate(() => ({ print: window.orbiflow.state().print, value: (document.querySelector('#print-menu .print-opt[aria-checked="true"]') || {}).dataset?.print || '', listed: [...document.querySelectorAll('#print-menu .print-opt')].map((o) => o.dataset.print).join() }));
-  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === 'jets,chain,scrolls,drops,weave,pebbles,waves,clocks,draw,rings,pinwheels' && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
+  ok(pw.print === 'pinwheels' && pw.value === 'pinwheels' && pw.listed === [...MENU_IDS, 'rings', 'pinwheels'].join() && (await inked(W, 'c2')) > 12, 'and so with the Pinwheels, which left the list on Sun 6 Dec 2026 ("Get rid of the pinwheels category"): an address that names them still shows them, and the list then names them', `(${pw.listed})`);
   const woven = async (h) => { await to(h); await W.waitForFunction(() => !!window.orbiflow.weave()); return W.evaluate(() => {
     const w = window.orbiflow.weave(), hex = (t) => { const m = String(t).match(/\d+/g); return /^#/.test(t) ? t.toUpperCase() : m ? '#' + m.slice(0, 3).map((x) => Number(x).toString(16).padStart(2, '0')).join('').toUpperCase() : ''; };
     const mir = window.orbiflow.state().cuts.find((c) => c.mir !== undefined);

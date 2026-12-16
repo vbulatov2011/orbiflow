@@ -84,12 +84,12 @@ section('his note of Sat 5 Dec 2026, 16:22: a touch screen on its side has the p
   await toPattern(P);
   await listUp(P);
   const e = await lay(P);
-  await choose(P, 'drops');
+  await choose(P, 'pebbles');
   const e2 = await lay(P);
   // (the scissors are on here, and the column is full of what is pressed; without them the list opens under the bar:
   // the section of the cards and the lists at his wide screens)
-  ok(e.dec && e.menu.shown && Math.abs(e.menu.y - e.bar.y) < 1.5 && e.menu.r <= e.slot.r + 0.5 && e.menu.r >= e.slot.r - 16 && inSight(e, e.menu) && inSight(e, e.opt) && viscIn(e) && e2.print === 'drops' && !e2.menu.shown,
-    'on the tablet with the scissors on the list of prints stands beside the column, over the picture\'s right edge, from the bar down and inside the screen, all its prints in sight; a tap on Commas chooses them and the list closes',
+  ok(e.dec && e.menu.shown && Math.abs(e.menu.y - e.bar.y) < 1.5 && e.menu.r <= e.slot.r + 0.5 && e.menu.r >= e.slot.r - 16 && inSight(e, e.menu) && inSight(e, e.opt) && viscIn(e) && e2.print === 'pebbles' && !e2.menu.shown,
+    'on the tablet with the scissors on the list of prints stands beside the column, over the picture\'s right edge, from the bar down and inside the screen, all its prints in sight; a tap on Pebbles chooses them and the list closes',
     `(the list at ${R(e.menu.x)}, ${R(e.menu.y)}, ${R(e.menu.w)} × ${R(e.menu.h)} px; the bar from ${R(e.bar.y)} to ${R(e.bar.b)}; its last print to ${e.opt ? R(e.opt.b) : '?'}${e.visc && e.visc.shown ? ', the Viscosity line to ' + R(e.visc.b) : ''})`);
 
   // -- the whole screen, and back

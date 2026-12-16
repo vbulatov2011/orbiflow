@@ -967,9 +967,10 @@ export function createPrintMenuUI(deps) {
   function printOpts() {
     return printMenuEl ? [...printMenuEl.querySelectorAll('.print-opt')] : [];
   }
-  // (a print that an address opens and the list does not name is listed under its own word. The older print of
-  // rings drawn still is `ripples` to an address; the list's Ripples is the print of pebbles and water, `waves`.)
-  const nameOfPrint = (k) => (k === 'ripples' ? 'Still ripples' : k === 'waves' ? 'Ripples' : k[0].toUpperCase() + k.slice(1));
+  // A saved link still identifies its current print. Leave no extra choice
+  // behind once the visitor switches away (13 Dec 10:08, 15 Dec 14:29).
+  const linkLabels = new Map([['drops', 'Commas'], ['waves', 'Ripples']]);
+  const nameOfPrint = (k) => linkLabels.get(k) ?? (k === 'ripples' ? 'Still ripples' : k[0].toUpperCase() + k.slice(1));
   function listed(kind) {
     if (!PRINTS.includes(kind)) return;
     const entry = entryOf(kind);
@@ -993,7 +994,16 @@ export function createPrintMenuUI(deps) {
       printPickBtn.title = isBad ? 'Bad orbifold: no pattern print' : 'The pattern drawn: choose another';
     }
     if (isBad) closePrintMenu(false);
-    for (const b of printOpts()) { b.setAttribute('aria-checked', String(b.dataset.print === entryOf(print.kind))); b.hidden = noPrintOn(m, b.dataset.print); }
+    const selected = entryOf(print.kind);
+    for (const b of printOpts()) {
+      const kind = b.dataset.print;
+      if (kind !== selected && linkLabels.has(kind)) {
+        b.remove();
+        continue;
+      }
+      b.setAttribute('aria-checked', String(kind === selected));
+      b.hidden = noPrintOn(m, kind);
+    }
     if (printViscEl) {
       printViscEl.hidden = isBad || print.kind !== 'jets';
       syncViscosityUI();

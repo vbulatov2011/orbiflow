@@ -1,3 +1,4 @@
+import { MENU_IDS } from '../helpers/print-menu.mjs';
 import { section, ok, waitFrames, settled, open } from '../harness.mjs';
 
 section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which has an animation component ... much simpler animation ... like the bucket slowly filling up, and then emptying from the other side ... add another layer that\'s there specifically to illustrate animation symmetry"): the Clocks print, a scroll in every copy of the surface\'s piece, which has an assignment\'s law exactly', async () => {
@@ -75,9 +76,9 @@ section('his note of Fri 11 Dec 2026 ("another pattern in addition to jets which
   await press(D, '#print-menu .print-opt[data-print="clocks"]', 8);
   await D.waitForFunction(() => window.orbiflow.clocks().on && window.orbiflow.clocks().drawn > 0, null, { timeout: 8000 }).catch(() => null);
   const a = await clk(D);
-  ok(a0.listed[0] === 'jets:Jets' && a0.listed[a0.listed.length - 2] === 'clocks:Clocks' && a0.listed[a0.listed.length - 1] === 'draw:Draw' && a0.listed.length === 9 && a.print === 'clocks' && /(^|&)print=clocks(&|$)/.test(a.address) && a.on && a.canvas && !a.fluid
+  ok(a0.listed[0] === 'jets:Jets' && a0.listed[a0.listed.length - 2] === 'clocks:Clocks' && a0.listed[a0.listed.length - 1] === 'draw:Draw' && a0.listed.length === MENU_IDS.length && a.print === 'clocks' && /(^|&)print=clocks(&|$)/.test(a.address) && a.on && a.canvas && !a.fluid
       && a.copies > 50 && a.drawn > 40 && a.index === 1 && a.classes.length === 1 && a.problem === '' && a.body > 200,
-    'the list of prints has "Clocks" next to its foot, the eighth of its nine (Draw came under it on Sun 13 Dec 2026); chosen, the page draws a scroll in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
+    'the list of prints has "Clocks" next to its foot, just above Draw; chosen, the page draws a scroll in every copy of the surface\'s piece on a canvas of its own (no fluid), all of one kind while no assignment is on, and the address says print=clocks',
     `(${a0.listed.slice(-3).join(', ')}; ${a.copies} copies, ${a.drawn} drawn; ${a.classes.length} kind; ${R(a.ms)} ms a frame; ${a.address})`);
 
   // -- the animation: the bucket fills from nothing in the first half of the period and empties in the second, and it runs

@@ -1,4 +1,6 @@
+import { readPace } from '../helpers/play-pace.mjs';
 import { section, errors, ok, waitFrames, openBare, open, pickPrint, rest } from '../harness.mjs';
+import { MENU_IDS, MENU_LABELS } from '../helpers/print-menu.mjs';
 
 // ---- his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print he chose stays, a rosette's centre is tied to the middle, the top line goes at Command+D, the half-plane's slide is slower
 section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the next surface, a rosette\'s centre is tied to the middle, Command+D puts the top line away, the half-plane slides slower', async () => {
@@ -66,6 +68,31 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
     const f2 = await up(P);
     ok(f0.print === 'scrolls' && f1.print === 'jets' && f2.print === 'chain',
       'with the chainmail wanted, a frieze put into the bar (k=22i) has its Scrolls and a rosette (k=3.) its Jets, neither having a chainmail; the surface after them (k=2222) is in the chainmail again', `(22∞: ${f0.print}; 3•: ${f1.print}; 2222: ${f2.print})`);
+    // n-1213-100846. A link-only print stays identifiable through a surface change.
+    // Its temporary row goes away as soon as another print is chosen.
+    const menu = () => P.evaluate(() => {
+      const rows = [...document.querySelectorAll('#print-menu .print-opt:not([hidden])')];
+      return {
+        ids: rows.map((b) => b.dataset.print).join(),
+        labels: rows.map((b) => b.querySelector('.print-name').textContent.trim()).join(),
+        checked: rows.filter((b) => b.getAttribute('aria-checked') === 'true').map((b) => b.dataset.print).join(),
+      };
+    });
+    const wrong = [];
+    for (const [id, name] of [['drops', 'Commas'], ['waves', 'Ripples']]) {
+      await P.evaluate((k) => { location.hash = 'k=3333&print=' + k; }, id);
+      await P.waitForFunction((k) => window.orbiflow.state().print === k, id);
+      for (const sig of ['3333', '2222']) {
+        if (sig === '2222') await type(P, sig, sig);
+        const s = await up(P), m = await menu();
+        if (s.sig !== sig || s.print !== id || !named(s.address, id) || m.checked !== id
+          || m.ids !== [...MENU_IDS, id].join() || m.labels !== [...MENU_LABELS, name].join()) wrong.push(`${sig} ${id}: ${s.address}, ${m.labels}, checked ${m.checked}`);
+      }
+      await pickPrint(P, 'pebbles');
+      const s = await up(P), m = await menu();
+      if (s.print !== 'pebbles' || m.checked !== 'pebbles' || m.ids !== MENU_IDS.join() || m.labels !== MENU_LABELS.join()) wrong.push(`after ${id}: ${m.labels}, checked ${m.checked}`);
+    }
+    ok(!wrong.length, 'Commas and Ripples links keep one checked row across surfaces. Choosing Pebbles restores the default menu.', wrong.join(' | '));
     await ctx.close();
 
     // (the address the page wrote opens anew on the very print it names)
@@ -193,19 +220,21 @@ section('his notes of Sat 5 Dec 2026, 17:19 to 17:30: the print stays with the n
     await ctx.close();
   }
 
-  // -- 17:30: "The half plane view I see at star six four two ... It's too fast. Needs to be maybe thirty percent slower"
+  // The Dec 14 screen-speed rule (n-1214-204449) superseded the old
+  // per-chart world speeds. Retain the Dec 5 case and the live chart switch.
   {
     const { ctx, page: P } = await open(desk, 'k=*642&print=commas&chart=uhp', true, true);
     await rest(P);
-    await P.evaluate(() => window.orbiflow.goOn(true)); await P.waitForTimeout(300);
-    const half = await P.evaluate(() => ({ chart: window.orbiflow.state().chart, v: (window.orbiflow.play() || {}).v }));
-    await P.evaluate(() => window.orbiflow.goOn(false)); await rest(P);
-    await P.evaluate(() => window.orbiflow.setChart('disc')); await rest(P);
-    await P.evaluate(() => window.orbiflow.goOn(true)); await P.waitForTimeout(300);
-    const discV = await P.evaluate(() => (window.orbiflow.play() || {}).v);
-    await P.evaluate(() => window.orbiflow.goOn(false)); await rest(P);
-    ok(half.chart === 'uhp' && Math.abs(half.v - 0.45 * 0.45) < 1e-9 && Math.abs(discV - 0.45) < 1e-9 && Math.abs(half.v / (0.45 * 0.65) - 0.7) < 0.01,
-      'the slide that goes on is 0.7 as fast in the half-plane as it was there (∗642: 0.2025 units a second, where it was 0.2925), and in the disc as fast as it was (0.45)', `(half-plane ${half.v}, disc ${discV})`);
+    const half = await readPace(P);
+    await rest(P);
+    await P.evaluate(() => window.orbiflow.setChart('disc'));
+    await rest(P);
+    const disc = await readPace(P);
+    ok(half.chart === 'uhp' && disc.chart === 'disc'
+      && [half, disc].every(p => p.print === 'commas' && Math.abs(p.pxPerSec - 100) < 1.5)
+      && Math.abs(half.pxPerSec - disc.pxPerSec) < 1.5,
+      'Play on the saved ∗642 Commas view keeps 100 CSS pixels per second across the half-plane and disc',
+      `(half-plane ${half.pxPerSec}, disc ${disc.pxPerSec})`);
     await ctx.close();
   }
   ok(errors.length === err0, 'no error was logged', errors.slice(err0).join(' | '));

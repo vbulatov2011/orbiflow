@@ -1,3 +1,4 @@
+import { MENU_LABELS } from '../helpers/print-menu.mjs';
 import { section, errors, ok, waitFrames, openBare, rest, inked } from '../harness.mjs';
 
 // His voice note of Fri 11 Dec 2026, 12:09:09, spoken on his iPad with 23∞ up. The page's own record has him in the
@@ -7,7 +8,7 @@ import { section, errors, ok, waitFrames, openBare, rest, inked } from '../harne
 // more: an address that names it opens the surface's own print, as one that names any print the page does not know.
 section('his note of Fri 11 Dec 2026, 12:09 ("I can get rid of the geodesics. Geodesics looks kind of weird.") and his word that afternoon, "remove geodesics": the Geodesics are in no list of prints, on a desk, a tablet or a phone; the page does not know them, and an address that names them opens the surface\'s own print', async () => {
   const err0 = errors.length;
-  const WANT = 'Jets|Voronoi|Scrolls|Commas|Weave|Pebbles|Ripples|Clocks|Draw';
+  const WANT = MENU_LABELS.join('|');
   const listOf = (pg) => pg.evaluate(() => {
     const m = document.getElementById('print-menu'), o = [...m.querySelectorAll('.print-opt')], up = o.filter((b) => !b.hidden);
     return { all: o.map((b) => b.dataset.print).join(), names: up.map((b) => b.querySelector('.print-name').textContent.trim()).join('|'), ticked: (o.find((b) => b.getAttribute('aria-checked') === 'true') || { dataset: {} }).dataset.print || '',
@@ -29,18 +30,18 @@ section('his note of Fri 11 Dec 2026, 12:09 ("I can get rid of the geodesics. Ge
     await ctx.close();
   }
   ok(seen.every((l) => l.names === WANT && !/geodesics/.test(l.all) && l.shown),
-    'the list of prints holds the same nine on a desk, on a tablet on its side and on a phone, all in sight, and no Geodesics among them',
+    'the list of prints holds the same seven on a desk, on a tablet on its side and on a phone, all in sight, and no Geodesics among them',
     `(${seen.map((l) => `${l.name}: ${l.names}${l.shown ? '' : ', not all in sight'}`).join('; ')})`);
   ok(seen.every((l) => !(l.prints || []).includes('geodesics')), 'and the page does not know the print', `(${(seen[0].prints || []).join(' ')})`);
 
-  // (an address of before, that names them: the surface's own print comes up, and the list is the same eight)
+  // (an address of before, that names them: the surface's own print comes up, and the list is the same seven)
   const { ctx, page: A } = await openBare({ viewport: { width: 1280, height: 800 }, colorScheme: 'dark' }, 'k=3333&print=geodesics');
   await rest(A);
   await A.waitForFunction(() => window.orbiflow.fluid().ready && !!window.orbiflow.jets(), null, { timeout: 20000 }).catch(() => null);
   await A.click('#print-pick'); await waitFrames(A, 4);
   const a = await listOf(A), lit = await inked(A, 'c2');
   ok(a.print === 'jets' && /(^|&)print=jets(&|$)/.test(a.address) && !/geodesics/.test(a.address) && a.names === WANT && a.ticked === 'jets' && a.shown && lit > 6,
-    'an address of before that names the Geodesics opens the surface\'s own print, the Jets on 3333, lit; the address names the Jets, and the list is the same nine',
+    'an address of before that names the Geodesics opens the surface\'s own print, the Jets on 3333, lit; the address names the Jets, and the list is the same seven',
     `(${a.print}; ${a.address}; ${a.names}; ticked ${a.ticked}; ink ${lit})`);
   await ctx.close();
   ok(errors.length === err0, 'no error on the page through it', errors.slice(err0, err0 + 4).join(' | '));
