@@ -29,7 +29,7 @@ export const ROSETTE_INK_OUT = 0.035;
 /** How long the spark in the slot `i` lives, as a part of the engine's `life` (the shaders say the same). */
 export const sparkLifePart = (i) => 0.55 + 0.9 * ((i * 0.6180339887) % 1);
 /** The sparks' look as the engine opens with it (setSparkLook says what each number is). */
-export const SPARK_LOOK = { life: 1.6, tau: 0.25, size: 1, trail: 0.7, halo: 0.2, show: 1 };
+export const SPARK_LOOK = { life: 1.0, tau: 0.25, size: 0.88, trail: 0.45, halo: 0.08, show: 1 };
 /** How long the sparks take to leave the picture when the quality takes them out, and to come back with it (s). */
 const SPARK_LEAVE = 0.6;
 
@@ -292,6 +292,8 @@ export function createSparkSystem(deps) {
       const det = Math.abs(ta * td - tb * tc);
       const q = 0.5 * (ta * ta + tb * tb + tc * tc + td * td);
       const sigma = Math.sqrt(Math.max(1e-14, q - Math.sqrt(Math.max(0, q * q - det * det))));
+      const max = typeof gl.blendEquation === 'function' && gl.MAX !== undefined;
+      if (max) gl.blendEquation(gl.MAX);
       gl.blendFunc(gl.ONE, gl.ONE);
       gl.useProgram(p.prog);
       gl.uniform1i(p.u.uState, sparkStateFbo.read.attach(0));
@@ -308,12 +310,10 @@ export function createSparkSystem(deps) {
         gl.drawArrays(gl.POINTS, off, n);
       };
       if (alive) {
-        if (sparkHalo > 0) drawPts(0, SPARK_N, 3.5 * sparkSize, sparkHalo);
+        if (sparkHalo > 0) drawPts(0, SPARK_N, 2.2 * sparkSize, sparkHalo);
         drawPts(0, SPARK_N, sparkSize, 1);
       }
       if (specks) {
-        const max = typeof gl.blendEquation === 'function' && gl.MAX !== undefined;
-        if (max) gl.blendEquation(gl.MAX);
         gl.uniform1f(p.u.uSpecks, speckWant);
         gl.uniform1f(p.u.uSpeckLife, speckLife);
         gl.uniform4f(p.u.uSpeckTint, speckTint[0], speckTint[1], speckTint[2], speckRest);
@@ -322,8 +322,8 @@ export function createSparkSystem(deps) {
         if (speckHalo > 0) { gl.uniform1f(p.u.uSpeckHalo, 1); drawPts(SPARK_N, speckN, 4, speckHalo); }
         gl.uniform1f(p.u.uSpeckHalo, 0);
         drawPts(SPARK_N, speckN, 1, 1);
-        if (max) gl.blendEquation(gl.FUNC_ADD);
       }
+      if (max) gl.blendEquation(gl.FUNC_ADD);
     }
     gl.disable(gl.BLEND);
     if (perfHooks && typeof perfHooks.addCount === 'function') perfHooks.addCount('fboPasses', 1);

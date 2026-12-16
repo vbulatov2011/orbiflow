@@ -4977,3 +4977,40 @@ test('hyperbolic Jets keep their rim and periodic cusp filters during a swipe, a
     }
   }
 });
+
+test('toned sparks use gl.MAX blending, sparser brush emitters, and bounded compositing while preserving zoom-window ink', async () => {
+  const { SPARK_SHADERS, SPARK_EMITTERS, SPARK_LOOK } = await import('../src/fluid-gl.js');
+  assert.ok(SPARK_LOOK.life <= 1.2 && SPARK_LOOK.size > 0 && SPARK_LOOK.size < 1 && SPARK_LOOK.trail <= 0.55 && SPARK_LOOK.halo > 0 && SPARK_LOOK.halo <= 0.12);
+  const V = SPARK_SHADERS.SPARK_DRAW_VS;
+  assert.ok(V.includes(`e >= ${SPARK_EMITTERS - 4}`), 'SPARK_DRAW_VS identifies brush emitters separately from jets');
+  assert.ok(V.includes('mod(slot, 3.0)'), 'SPARK_DRAW_VS thins dense brush stroke sparkles');
+  assert.ok(/if \(gl_VertexID >= uSpeckFrom\) \{[\s\S]*?return;\s*\}/.test(V), 'specks keep their own branch above sparks');
+
+  const env = createMockWebGL2Env({ fboFloatComplete: true });
+  try {
+    resetFlags();
+    const gl = env.gl;
+    gl.MAX = 0x8008;
+    gl.FUNC_ADD = 0x8006;
+    const eqCalls = [];
+    const origEq = gl.blendEquation;
+    gl.blendEquation = (mode) => { eqCalls.push(mode); if (origEq) origEq.call(gl, mode); };
+    const f = createFluidGL(env.overlayCanvas);
+    f.setVisible(true);
+    const m = makeModel(parseSignature('3333')), dom = buildFluidDomain(m);
+    f.setDomain(dom, { preserve: false, burst: false });
+    f.queueSplat({ kind: 'H', copies: [{ q: [0, 0, 1], v: [1, 0] }], color: [0.1, 0.5, 0.8], radius: 0.08, dyeRadius: 0.06, sparks: 6, sparkFrom: SPARK_EMITTERS - 1, sparkTint: [0.6, 0.8, 0.9] });
+    f.step(1 / 60);
+    assert.ok(eqCalls.includes(gl.MAX), 'spark draw pass switches to gl.MAX to prevent additive whiteout');
+    assert.equal(eqCalls.at(-1), gl.FUNC_ADD, 'blend equation is restored to gl.FUNC_ADD after spark/speck draws');
+    assert.equal(f.stats().sparks.born, 6);
+    assert.equal(f.stats().sparks.alive, 6);
+    assert.equal(f.setSparkLook({ show: 0 }).show, 0);
+    assert.equal(f.setSparkLook({ show: 1 }).show, 1);
+    f.render({ W: 1100, H: 900, dpr: 2, chart: 'disc', zoom: 2.2, dark: true, picToDom: picToDomMatrix(m, dom) });
+    assert.ok(FLUID_SHADERS.DISPLAY_H_FS.includes('uniform sampler2D uHypSpark;'), 'zoom window retains uHypSpark compositing');
+  } finally {
+    resetFlags();
+    env.restore();
+  }
+});

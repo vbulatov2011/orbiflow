@@ -313,10 +313,13 @@ void main() {
   float slot = float(gl_VertexID), life = uLife * (0.55 + 0.9 * fract(slot * 0.6180339887));
   vWhole = 0.3;
   if (s.z >= life) return;
-  float a = s.z / life, r3 = fract(slot * 0.5698402910);
-  float b = smoothstep(0.0, 0.04, a) * pow(1.0 - a, 1.15) * (0.78 + 0.22 * sin(31.0 * s.z + 40.0 * r3));
   int e = int(mod(floor(s.w / 8.0), 64.0) + 0.5);
-  emitParticle(uRad[e] * uScale * (0.75 + 0.6 * r3), s.xy, uMode == 0 ? uvToZ(s.xy, uDomCenter, uDomHalf) : vec2(0.0), vec4(uTint[e].rgb, 1.0) * (uGain * b));
+  bool brush = e >= ${SPARK_EMITTERS - 4};
+  if (brush && mod(slot, 3.0) > 0.5) return;
+  float a = s.z / life, r3 = fract(slot * 0.5698402910);
+  float b = smoothstep(0.0, 0.04, a) * pow(1.0 - a, 1.25) * (0.78 + 0.22 * sin(31.0 * s.z + 40.0 * r3));
+  float tone = (brush ? 0.38 : 0.55) * uGain * b;
+  emitParticle(uRad[e] * uScale * (brush ? 0.78 : 1.0) * (0.75 + 0.6 * r3), s.xy, uMode == 0 ? uvToZ(s.xy, uDomCenter, uDomHalf) : vec2(0.0), vec4(uTint[e].rgb, 1.0) * tone);
 }`;
 
 export const SPARK_DRAW_FS = GLSL_HDR + `
