@@ -3313,6 +3313,58 @@ test('fidelity-gl flushPbo=false skips gl.flush(), skipStats=true halves readPix
   assert.equal(flushes, 0, 'flushPbo=false suppresses mid-frame gl.flush()');
 });
 
+test('733 Jets needs repeated central loss of detail and coarse flow at that same location', () => {
+  const gl = createMockWebGL2();
+  let now = 40000;
+  const t = createFidelityTracker({ nowFn: () => now, spatialStats: true });
+  assert.equal(t.attachGL(gl, { id: 1 }), true);
+  const texture = { id: 66 };
+  const metrics = {
+    source: 'fluid-h', ppt: 1.251, simPpt: 10.01, centerSimPpt: 10.01,
+    simRes: 160, dyeRes: 1024, displayFilter: 'catmull', childActive: true, childBlend: 1,
+    canvasW: 3230, canvasH: 1926,
+  };
+  const view = { isHyperbolicDisc: true, discMask: [0.323, 0.542, 1], moving: true, speedPx: 4, flowPx: 0 };
+  const sample = (change, opts, center = 9.5) => {
+    t.sampleMetrics({ ...metrics, ...change });
+    // 4×4 pre-bloom summary, matching the reported image. Luma deviation
+    // includes the gradient term. No screenshot or location is required.
+    const stats = new Uint8Array(64);
+    for (let i = 0; i < 16; ++i) {
+      const inner = [5, 6, 9, 10].includes(i);
+      stats.set([i % 2 ? 96 : 80, 77, Math.floor((inner ? center : 16.5) + i % 2 * 0.5), 100], i * 4);
+    }
+    now += 120;
+    gl.pushPboPayload(makeFakePboBytes({ l: 0, hf: 0, c: 0 }));
+    gl.pushPboPayload(stats);
+    t.sampleFrame(texture, 3230, 1926, { ...view, ...opts });
+    now += 16;
+    t.pollReadback(now);
+  };
+  t.sampleMetrics(metrics);
+  assert.equal(t.grade(), 'sharp');
+  t.sampleFrame(texture, 3230, 1926, view);
+  for (let i = 0; i < 3; ++i) sample({ centerSimPpt: 8.01 });
+  assert.equal(t.grade(), 'sharp', 'coarse rim alone cannot downgrade the disc');
+  for (let i = 0; i < 3; ++i) sample({}, { shuttering: true });
+  assert.equal(t.grade(), 'sharp');
+  sample(); sample();
+  assert.equal(t.grade(), 'sharp');
+  sample();
+  const { spatial, anomalies, grade } = t.get();
+  assert.ok(Math.abs(spatial.centerSharpness - 0.037) < 0.002);
+  assert.ok(Math.abs(spatial.edgeSharpness - 0.065) < 0.002);
+  assert.ok(Math.abs(spatial.centerBlurRatio - 0.576) < 0.01);
+  assert.ok(Math.abs(spatial.imgSharpness - 0.164) < 0.01);
+  assert.ok(Math.abs(spatial.lumaStd - 0.154) < 0.01);
+  assert.equal(grade, 'blurry');
+  assert.equal(anomalies.filter(a => a.kind === 'center-pixelated').length, 1);
+  sample({}, {}, 17);
+  assert.equal(t.grade(), 'sharp', 'good measured detail clears the warning despite coarse flow');
+  for (let i = 0; i < 3; ++i) sample({ centerSimPpt: 3.75, simPpt: 5.5 });
+  assert.equal(t.grade(), 'sharp', 'smooth dye on a fine grid is allowed');
+});
+
 test('fidGrade vs fidPpt reconciliation: Catmull dye ppt<=1.25 stays sharp without center-pixelated spam while deep unrefined zoom still flags blur', () => {
   const w = 32, h = 32;
   const smoothDye = new Uint8Array(w * h * 4);

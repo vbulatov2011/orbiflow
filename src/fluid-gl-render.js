@@ -613,6 +613,8 @@ function setFidelityOut(out, grid, parentGrid, childActive, childSpan, W, H) {
   out.fidelityWorstPpt = grid.worstPpt;
   out.fidelityPpt = grid.worstPpt;
   out.fidelityParentWorstPpt = parentGrid.worstPpt;
+  out.fidelitySimPpt = grid.simPpt;
+  out.fidelityCenterSimPpt = grid.centerSimPpt;
 }
 
 function setMeshUniforms(gl, u, cx, cy, W, H, meshMode, meshR, meshYMax) {
@@ -849,7 +851,8 @@ function recordRenderTransitionsAndMetrics(
   centerPpt,
   worstPpt,
   source,
-  parentWorstPpt = worstPpt
+  parentWorstPpt = worstPpt,
+  simPpt = null
 ) {
   const { W, H, wPx, hPx, tierR, activeDrs } = frame;
   const { prevRenderInfo, pendingTransitions } = ctx;
@@ -883,7 +886,7 @@ function recordRenderTransitionsAndMetrics(
     centerPpt,
     worstPpt,
     parentWorstPpt: pWorst,
-    simPpt: effWorstForSim * (dyeRes / Math.max(32, simRes)),
+    simPpt: simPpt ?? effWorstForSim * (dyeRes / Math.max(32, simRes)),
     canvasUpscale,
     simRes,
     dyeRes,
@@ -2201,9 +2204,9 @@ export function renderHyperbolicBranch(ctx, frame, out) {
   const hChildActive = !!(hypChildOn && hypZoomGL && hypZoomGL.isActive() && isChildActiveNow(ctx.prevRenderInfo.childActive, hChildBlendRaw));
   const fidelityGridH = hChildActive
     ? computeViewportPptGrid(currentDomain, chart, {
-        W, H, zoom, uhpAngle, dpr: curDpr, dyeRes: DYE_RES, M, maxFoldSteps: ctx.MAX_FOLD_STEPS,
+        W, H, zoom, uhpAngle, dpr: curDpr, dyeRes: DYE_RES, simRes: ctx.SIM_RES, M, maxFoldSteps: ctx.MAX_FOLD_STEPS,
         hypChild: {
-          active: true, halfR: hypZoomGL.halfR(), dyeRes: hypZoomGL.dyeRes, blendWeight: hChildBlendRaw,
+          active: true, halfR: hypZoomGL.halfR(), dyeRes: hypZoomGL.dyeRes, simRes: hypZoomGL.simRes, blendWeight: hChildBlendRaw,
           invC: typeof hypZoomGL.childInvC === 'function' ? hypZoomGL.childInvC() : hypPlan.Cinv,
         },
       })
@@ -2274,8 +2277,10 @@ export function finishTwoDRender(ctx, frame, out) {
     out.fidelityCenterPpt,
     out.fidelityWorstPpt,
     kindNow === 'H' ? 'fluid-h' : 'fluid-e',
-    out.fidelityParentWorstPpt
+    out.fidelityParentWorstPpt,
+    out.fidelitySimPpt
   );
+  if (out.fidelityCenterSimPpt > 0) ctx.lastFidelityMetrics.centerSimPpt = out.fidelityCenterSimPpt;
 
   gl.bindVertexArray(null);
   gl.activeTexture(gl.TEXTURE0);

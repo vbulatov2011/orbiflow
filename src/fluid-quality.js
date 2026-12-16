@@ -303,7 +303,7 @@ export function sampleUhpFold(G, M, walls, wallCount, inradiusCosh, maxSteps, pe
   return sample;
 }
 
-function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild = null) {
+function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild, flow) {
   let qPic = null;
   let screenPxPerHyp = 0;
   if (G.chartId === 1) {
@@ -350,6 +350,7 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
   }
   const texHypParent = (2 * texDisc) / oneMinusZDom2;
   const parentPpt = texHypParent * screenPxPerHyp;
+  if (flow) flow.ppt = parentPpt * flow.parent;
 
   if (hypChild && hypChild.active && hypChild.halfR > 0 && hypChild.dyeRes > 0) {
     const qChild = hypChild.invC ? apply3(hypChild.invC, qPic) : qPic;
@@ -357,11 +358,16 @@ function sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypCh
     const inv = 1 / (1 + Math.max(1, qz));
     const zcx = qChild[0] * inv;
     const zcy = qChild[1] * inv;
-    if (Math.abs(zcx) <= hypChild.halfR * 0.96 && Math.abs(zcy) <= hypChild.halfR * 0.96) {
+    const extent = Math.max(Math.abs(zcx), Math.abs(zcy));
+    if (extent < hypChild.halfR) {
       const lamChild = 2 / Math.max(0.08, 1 - (zcx * zcx + zcy * zcy));
       const texHypChild = ((2 * hypChild.halfR) / hypChild.dyeRes) * lamChild;
       const childPpt = texHypChild * screenPxPerHyp;
-      return blendWithChildPpt(parentPpt, childPpt, hypChild.blendWeight ?? 1);
+      // applyHypChild uses the same quintic edge as the sphere. A coarse
+      // window can displace finer parent samples where the view shrinks.
+      const weight = sphereDyeCoverage(extent / (2 * hypChild.halfR), hypChild.blendWeight ?? 1);
+      if (flow) flow.ppt += (childPpt * flow.child - flow.ppt) * weight;
+      return parentPpt + (childPpt - parentPpt) * weight;
     }
   }
   return parentPpt;
@@ -403,7 +409,9 @@ export function sphereDyeCoverage(uvRadius, blend) {
  * or E (`plane`, `frieze`, `proj`, `ring`, `riemann`) chart.
  *
  * Accepts optional active child patch descriptors (`opts.hypChild`, `opts.euclidChild`, `opts.sphereChild`)
- * so `worstPpt` reflects effective composite sharpness (`min(parentPpt, childPpt)` inside active child patch).
+ * so `worstPpt` reflects the composite. For H, supplying both `simRes` values
+ * measures the velocity lattice used to advect dye in the same projection walk.
+ * In one-scale mode that lattice resamples the parent flow.
  * Returns `{ centerPpt, worstPpt, samples }` where `worstPpt = max(centerPpt, p95(samples))`.
  * Supply the actual dyeFaceRes to also measure the displayed sphere dye in CSS
  * pixels. Keep it independent of the nominal grid used to allocate zoom windows.
@@ -555,9 +563,12 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
   const walls = domain && Array.isArray(domain.walls) ? domain.walls : null;
   const maxFoldSteps = Number.isFinite(opts.maxFoldSteps) ? opts.maxFoldSteps : 24;
   const hypChild = opts.hypChild || null;
-
-  const rawCenter = sampleHyperbolicPptAt(G.cx, G.chartId === 1 ? (G.y0 - G.S) : G.cy, G, M, walls, maxFoldSteps, texDisc, hypChild);
+  const flow = opts.simRes > 0 && hypChild?.active && hypChild.simRes > 0
+    ? { parent: dyeRes / opts.simRes, child: hypChild.dyeRes / hypChild.simRes, ppt: 0, samples: [] }
+    : null;
+  const rawCenter = sampleHyperbolicPptAt(G.cx, G.chartId === 1 ? (G.y0 - G.S) : G.cy, G, M, walls, maxFoldSteps, texDisc, hypChild, flow);
   const centerPpt = (rawCenter !== null ? rawCenter : (texDisc * 2 * G.originScale)) * dpr;
+  const centerFlow = flow?.ppt;
 
   const yTop = 4, yBot = G.chartId === 1 ? Math.max(8, Math.min(H - 4, G.y0 - 4)) : 0;
   for (let iy = 0; iy < gridN; iy++) {
@@ -572,11 +583,18 @@ export function computeViewportPptGrid(domain, chart, opts = {}) {
         sx = G.cx + ux * G.Rpx; sy = G.cy - uy * G.Rpx;
         if (sx < 0 || sx > W || sy < 0 || sy > H) continue;
       }
-      const val = sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild);
-      if (val !== null) samples.push({ sx, sy, ppt: val * dpr });
+      const val = sampleHyperbolicPptAt(sx, sy, G, M, walls, maxFoldSteps, texDisc, hypChild, flow);
+      if (val === null) continue;
+      samples.push({ sx, sy, ppt: val * dpr });
+      if (flow) flow.samples.push(flow.ppt);
     }
   }
-  return { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
+  const grid = { centerPpt, worstPpt: Math.max(centerPpt, computePercentile95(samples.map((s) => s.ppt))), samples };
+  if (flow) {
+    grid.centerSimPpt = dpr * centerFlow;
+    grid.simPpt = Math.max(grid.centerSimPpt, dpr * computePercentile95(flow.samples));
+  }
+  return grid;
 }
 
 /**

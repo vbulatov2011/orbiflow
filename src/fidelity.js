@@ -12,6 +12,7 @@ import { readUhpFold } from './uhp-fold.js';
 export { FIDELITY_SHADERS, computePerceptualGhosting, analyzePixelGrid, computeCameraFidelityMotion } from './fidelity-math.js';
 
 const SHARP_MAX = 1.65;
+const COARSE_FLOW_PX = 9.5;
 const SOFT_MAX = 2.60;
 const GRADE_HYST = 0.15;
 const MIN_INK_STEP = 0.014;
@@ -184,6 +185,7 @@ export function createFidelityTracker({
   }
 
   let grade = 'sharp', empiricalBlurGrade = null, ppt = null, pptEma = null, worstPpt = null, curWorstPpt = null, simPpt = null;
+  let centerSimPpt = null;
   let canvasUpscale = 1, hadValidPpt = false, simRes = 0, dyeRes = 0, drsScale = 1, canvasW = 0, canvasH = 0;
   let displayFilter = '', bloomLevels = 0, childActive = false, childSpan = 0, childBlend = 0, filamentSharpness = null;
   let source = '', readbacks = 0, lastScore = 0, maxScore = 0, maxDL = 0, maxDHF = 0, maxDFine = 0;
@@ -394,7 +396,7 @@ export function createFidelityTracker({
     const larger = Math.max(1, Math.min(canvasW, canvasH) / FINE_AT_PX);
     const catmullDyeSharp = displayFilter === 'catmull'
       && physPpt !== null && physPpt <= SHARP_MAX
-      && (simPpt === null || simPpt <= 9.5)
+      && (simPpt === null || simPpt <= COARSE_FLOW_PX)
       && !(Number.isFinite(st.imgSharpness) && st.imgSharpness > 0 && st.imgSharpness * larger < 0.11);
     const simRefined = childCoveredSharp || catmullDyeSharp;
     const simMismatch = simPpt !== null && simPpt > (isSphereSrcNow ? 3.0 : 3.2) && !simRefined && grade !== 'blurry';
@@ -409,7 +411,16 @@ export function createFidelityTracker({
     } else if (!shutterActive) uhpTopBlurStreak = 0;
 
     const centerRatioLimit = (physPpt !== null && physPpt <= SHARP_MAX && !simMismatch && !physMismatch) ? 0.45 : 0.52;
-    const centerPixelated = st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < centerRatioLimit;
+    // A hyperbolic disc naturally packs more edges toward its rim. Only
+    // grade its center when both a coarse advection lattice there and
+    // repeated low absolute detail support that comparison. A running
+    // fluid sets "moving" even while the observer is at rest.
+    const softDisc = meta?.isHyperbolicDisc && srcName === 'fluid-h' && childActive && childBlend >= 0.9
+      && centerSimPpt > COARSE_FLOW_PX && !meta.zooming && !meta.sliding && !meta.blurActive
+      && !(meta.flowPx > 0.25) && !motionSoft
+      && st.centerSharpness > 0 && st.centerSharpness * larger < 0.05
+      && st.edgeSharpness >= 0.05 && st.centerBlurRatio < 2 / 3 && st.imgSharpness * larger < 0.34;
+    const centerPixelated = softDisc || (st.edgeSharpness >= 0.05 && st.centerBlurRatio > 0 && st.centerBlurRatio < centerRatioLimit);
     const nativeFluidSharp = isFluidSrc && physPpt !== null && physPpt <= SHARP_MAX && !physMismatch && !simMismatch;
     const globalSharpnessThreshold = nativeFluidSharp ? 0.34 : ((simMismatch || physMismatch) ? 0.55 : 0.45);
     const lowLap = Number.isFinite(st.lapSharpness) && st.lapSharpness < 0.28 && !(nativeFluidSharp && st.centerBlurRatio >= 0.75);
@@ -425,7 +436,7 @@ export function createFidelityTracker({
     const unrefinedPixelation = effUnrefinedPpt > 2.2 && globalBlurry;
     const canEmitCenterPixelated = !crispSmallPpt && (degradedCenterRatio || unrefinedPixelation);
 
-    if (!shutterActive && !meta?.isHyperbolicDisc && !isLightSparseGround && st.lumaStd >= 0.04 && (grade === 'sharp' || simMismatch || physMismatch) && !crispSmallPpt && (centerPixelated || globalBlurry)) {
+    if (!shutterActive && (!meta?.isHyperbolicDisc || softDisc) && !isLightSparseGround && st.lumaStd >= 0.04 && (grade === 'sharp' || simMismatch || physMismatch) && !crispSmallPpt && (centerPixelated || globalBlurry)) {
       centerBlurStreak += 1;
       const fastBlur = (isSphereSrcNow && simMismatch && st.imgSharpness < 0.35) || (physMismatch && st.imgSharpness < 0.30);
       const childBlurMismatch = childActive && (centerPixelated || physMismatch || simMismatch);
@@ -446,7 +457,7 @@ export function createFidelityTracker({
       } else if (!(simMismatch || physMismatch || childBlurMismatch || fluidEmpiricalBlur) && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
     } else if (!shutterActive) {
       centerBlurStreak = 0;
-      if ((crispSmallPpt || (!centerPixelated && !globalBlurry)) && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
+      if ((meta?.isHyperbolicDisc || crispSmallPpt || (!centerPixelated && !globalBlurry)) && st.lumaStd >= 0.04 && uhpTopBlurStreak < 3) empiricalBlurGrade = null;
     }
 
     if (uhpTopBlurStreak >= 3 && (GRADE_RANK[empiricalBlurGrade] || 0) < GRADE_RANK.soft) empiricalBlurGrade = 'soft';
@@ -789,7 +800,7 @@ export function createFidelityTracker({
   }
 
   function sampleMetrics({
-    ppt: rawPpt = null, worstPpt: rawWorstPpt = null, simPpt: rawSimPpt = null, canvasUpscale: rawUpscale = 1,
+    ppt: rawPpt = null, worstPpt: rawWorstPpt = null, simPpt: rawSimPpt = null, centerSimPpt: rawCenterSimPpt = null, canvasUpscale: rawUpscale = 1,
     source: src = '', simRes: sRes = 0, dyeRes: dRes = 0, drsScale: dScale = 1, canvasW: cW = 0, canvasH: cH = 0,
     displayFilter: dFilter = '', bloomLevels: bLevels = 0, childActive: cActive = false, childSpan: cSpan = 0,
     childBlend: cBlend = 0, filamentSharpness: filSharp = null,
@@ -828,6 +839,7 @@ export function createFidelityTracker({
     displayFilter = String(dFilter || '');
     bloomLevels = Number.isFinite(bLevels) && bLevels >= 0 ? Math.round(bLevels) : 0;
     simPpt = rawSimPpt !== null && Number.isFinite(rawSimPpt) && rawSimPpt > 0 ? rawSimPpt : null;
+    centerSimPpt = Number.isFinite(rawCenterSimPpt) && rawCenterSimPpt > 0 ? rawCenterSimPpt : null;
     canvasUpscale = Number.isFinite(rawUpscale) && rawUpscale >= 1 ? rawUpscale : 1;
     childActive = Boolean(cActive);
     childSpan = Number.isFinite(cSpan) ? cSpan : 0; childBlend = Number.isFinite(cBlend) ? cBlend : 0;
@@ -1368,7 +1380,7 @@ export function createFidelityTracker({
     lastAnomalyAt.clear();
     blankStreak = whiteSwathStreak = seamStreak = 0;
     reportWorstPpt = null;
-    ppt = pptEma = worstPpt = curWorstPpt = simPpt = empiricalBlurGrade = null;
+    ppt = pptEma = worstPpt = curWorstPpt = simPpt = centerSimPpt = empiricalBlurGrade = null;
     dyeFootprintCssPx = peakDyeFootprintCssPx = null;
     regionPpt = null; peakRegionPpt = {};
     worstFold = null;

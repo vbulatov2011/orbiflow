@@ -20418,3 +20418,12 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 11. Chromium at the laptop, iPad and Pixel 10 sizes on the mini. No physical device or Safari verification. The tracker and dashboard can now distinguish missing evidence from a clean return. The new daily device code needs his approval before it can run.
 
 **Waiting for his look** · M5, M4 iPad and Pixel 10 at the four views above.
+
+## Tue 15 Dec 2026 · n-1215-230832 · Soft Jets near a sevenfold center · Hub #272
+
+<!-- orbiflow-report visual 2026-12-15T23:08:32-08:00 25057 1cb36b9 -->
+> looks extremely blurry. Check if the solver is correct and if not fix it. Maybe the periodic solver needs to have an improvement.
+
+[733 Jets, three phases at 1.154×](https://yaroslavvb.github.io/orbiflow/#k=733&p=012&c=&print=jets&tc=c3.0.1_t3.0.1&v=0_-1.9472213641_0.5929975752_0.020598347&z=1.154&eye=-0.256_-0.924_1_0.547) · M5 Chrome · `node tools/repro-episode.mjs 25057`. The 23:08:32 screenshot falls inside this exact-camera visit on 1cb36b9. No skips, pops, dropped steps or shutter blur. Both clocks advanced 240 steps in four seconds. The disc is hyperbolic. The 6-wall time-and-color cover uses a 160² velocity solve with 1024² dye, then a 192² velocity resampling grid and 1536² dye in the active detail window. At 3230 × 1926, Catmull sampling at full render scale reported 1.251 pixels per dye texel. The center measured 0.037 versus 0.065 around it. The old grade was sharp.
+
+**Meter first.** The old code multiplied fine dye pitch by the parent grid ratio and reported 8.01 pixels per velocity sample. The fine grid was at 10.01. Measure the flow grid separately, including the feathered boundary of the window. A coarse grid together with repeated weak central readings during a stationary view can now flag the problem. A smooth area or a detailed rim by itself cannot.

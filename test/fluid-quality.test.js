@@ -256,6 +256,28 @@ test('euclid-3views adaptive grid upgrades and child plan helpers', () => {
   assert.ok(withChild.worstPpt < parentOnly.worstPpt * 0.7, `UHP child slashes worstPpt (${parentOnly.worstPpt.toFixed(2)} -> ${withChild.worstPpt.toFixed(2)})`);
 });
 
+test('733 Jets disc measures the velocity samples driving the fine dye, including when the parent is finer', () => {
+  const measure = (chart, blendWeight, simRes, dyeRes = 1536) => computeViewportPptGrid(
+    { kind: 'H', domHalf: [0.55, 0.55], walls: [] }, chart, {
+      W: 1615, H: 963, dpr: 2, zoom: 1.154, simRes: 160, dyeRes: 1024,
+      hypChild: { active: true, halfR: 0.92, dyeRes, simRes, blendWeight },
+    });
+  const seen = measure('disc', 1, 192);
+  const diameter = 0.94 * 1926 * 1.154;
+  assert.ok(Math.abs(seen.centerPpt - diameter * 0.92 / 1536) < 1e-9);
+  assert.ok(Math.abs(seen.centerSimPpt - diameter * 0.92 / 192) < 1e-9);
+  assert.ok(seen.centerSimPpt > 10 && seen.simPpt >= seen.centerSimPpt);
+  assert.ok(seen.centerPpt * 1024 / 160 < 8.1, 'the old estimate used the parent ratio');
+  for (const chart of ['disc', 'klein', 'uhp']) {
+    const parent = measure(chart, 0, 192), child = measure(chart, 1, 192);
+    const half = measure(chart, 0.5, 192);
+    assert.ok(Math.abs(half.centerSimPpt - (parent.centerSimPpt + child.centerSimPpt) / 2) < 1e-9);
+    assert.equal(measure(chart, 1, 192, 768).centerSimPpt, child.centerSimPpt);
+    assert.ok(Math.abs(measure(chart, 1, 512).centerSimPpt - child.centerSimPpt * 192 / 512) < 1e-9);
+    assert.equal(measure(chart, 1, 512).centerPpt, child.centerPpt);
+  }
+});
+
 test('resolveViscosityTuning preserves Dec 5 defaults at 0.5, keeps Jets cascade 0, and scales grid smoothing cleanly', () => {
   const def = resolveViscosityTuning({ velFade: 0.992, curl: 6, viscosity: 0.5, simRes: 160 });
   assert.equal(def.viscosity, 0.5);

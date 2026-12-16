@@ -12,7 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { ONE_SCALE, MULTISCALE_DEFAULT } from '../src/fluid-quality.js';
+import { ONE_SCALE, MULTISCALE_DEFAULT, computeViewportPptGrid } from '../src/fluid-quality.js';
 import { buildSampleCrispGLSL, buildDyeAnchorBlock } from '../src/fluid-zoom-core.js';
 import { createFluidGL } from '../src/fluid-gl.js';
 import { createFluidZoomGL, ZOOM_SHADERS } from '../src/fluid-zoom-gl.js';
@@ -448,7 +448,15 @@ test('one-scale deep zoom (multi=0, zoom=6 on 3333) runs 2560 MacCormack child d
     assert.ok(splatViewports.length >= 1 && splatViewports.every((w) => w >= 2048),
       `multiscale=false lays child dye splats directly at native child dyeRes instead of 512 coarse splat (got ${splatViewports.join(',')})`);
     assert.ok(fid.ppt <= 1.0, `zoom=6 child dye ppt=${fid.ppt} stays razor-sharp (<= 1.0)`);
-    assert.ok(fid.simPpt < 6.0, `zoom=6 blended simPpt=${fid.simPpt} reflects 320 child sim grid (< 6.0 instead of 31.3)`);
+    // One scale transports the independent parent velocity to a 192²
+    // window. Its 2560² dye alone does not determine the velocity pitch.
+    const parent = computeViewportPptGrid(d3333, 'disc', {
+      W: 960, H: 700, dpr: 2, zoom: 6, dyeRes: st.simRes, M: M.M, maxFoldSteps: st.maxFoldSteps,
+    }).centerPpt;
+    const child = 0.94 * 700 * 6 * fid.childSpan / 192;
+    const expected = parent + (child - parent) * fid.childBlend;
+    assert.ok(Math.abs(fid.centerSimPpt - expected) < 1e-6, `center flow ${fid.centerSimPpt} vs ${expected}`);
+    assert.ok(fid.simPpt >= fid.centerSimPpt && fid.simPpt < 31.3, 'the child refines projected spacing');
   } finally {
     resetFlags();
     if (prevDoc === undefined) delete globalThis.document; else globalThis.document = prevDoc;
