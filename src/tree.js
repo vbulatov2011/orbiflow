@@ -512,6 +512,7 @@ export function geometry(st) {
       st, elementary: st.elementary, len: st.cuts[1].len, hex: [], nb: [], M: [st.view.slice()],
       sides: {}, home: [], corner: [], glueOf: {}, C: [], Ci: [], hc: [], open: null,
       cam: I3.slice(), camEpoch: 0, camPrev: null, _expectedView: st.view.slice(), _expectedRoot: 0,
+      _cutsVer: st._cutsVer || 0,
     };
   }
   const { sides, home, corner } = incidence(st);
@@ -570,7 +571,7 @@ export function geometry(st) {
     };
   });
   const cuffs = st.pants.map((p) => { const a = []; p.forEach((e, i) => { if (e.c !== undefined && st.cuts[e.c].open) a.push(i); }); return a.length ? a : null; });
-  return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc, open: cuffs.some(Boolean) ? cuffs : null, cam: I3.slice(), camEpoch: 0, camPrev: null, _expectedView: st.view.slice(), _expectedRoot: st.root };
+  return { st, hex, nb, M, sides, home, corner, glueOf, C, Ci, hc, open: cuffs.some(Boolean) ? cuffs : null, cam: I3.slice(), camEpoch: 0, camPrev: null, _expectedView: st.view.slice(), _expectedRoot: st.root, _cutsVer: st._cutsVer || 0 };
 }
 
 export function reposition(geo, st) {
@@ -2343,20 +2344,35 @@ export function advanceStar238cPerm(st, geo, oldView, newView) {
 export function setTwist(st, c, tw) {
   if (!st.cuts[c] || isMirror(st, c) || isCross(st, c) || isArc(st, c) || st.elementary) return st;
   st.cuts[c].tw = Math.max(-TW_HALF, Math.min(TW_HALF, tw));
+  st._cutsVer = (st._cutsVer || 0) + 1;
   return st;
 }
 
 /** Set a cut's length. If the standing pair of pants has that cut, the cut's line stays where it is. */
 export function setLength(st, c, len) {
   len = Math.max(LEN_FLOOR, Math.min(LEN_CEIL, len));
-  if (st.elementary || !st.pants.length) { st.cuts[c].len = len; return st; }
+  if (st.elementary || !st.pants.length) {
+    if (st.cuts[c]) st.cuts[c].len = len;
+    st._cutsVer = (st._cutsVer || 0) + 1;
+    return st;
+  }
   const i = st.pants[st.root].findIndex((e) => e.c === Number(c) || e.c === c);
-  if (i < 0) { st.cuts[c].len = len; return st; }
+  if (i < 0) {
+    if (st.cuts[c]) st.cuts[c].len = len;
+    st._cutsVer = (st._cutsVer || 0) + 1;
+    return st;
+  }
   const before = hexagon(st.pants[st.root].map((e) => endSpec(st, e))).end[i].K;
   st.cuts[c].len = len;
   const after = hexagon(st.pants[st.root].map((e) => endSpec(st, e))).end[i].K;
   st.view = mulAll(st.view, before, inv(after));
+  st._cutsVer = (st._cutsVer || 0) + 1;
   return st;
+}
+
+/** True when deferred cut changes mutated m.st.cuts without refreshing m.geo yet. */
+export function isGeoStale(m) {
+  return !!(m && m.st && m.geo && (m.st._cutsVer || 0) !== (m.geo._cutsVer || 0));
 }
 
 /** Move the picture: the motion V is applied to everything. */

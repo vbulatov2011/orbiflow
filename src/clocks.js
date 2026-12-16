@@ -583,6 +583,43 @@ export function buildClocks(grp, tc = null, flat = null, open = false) {
     : grp.faces.map((M) => ({ g: Array.from(M), gInv: invIso(kind, M), w: fixOf(kind)(apply3(M, p0)), vi: 0 }));
   const on = !!(tc && tc.walls && tc.walls.length === grp.faces.length);
   const N = on ? tc.N : 1, vals = on ? tc.vals : [{ p: [0], t: 0 }], mulTab = on ? tc.mul : new Int16Array([0]);
+  // Distant BFS walls in hyperbolic multi-cut pieces can accumulate floating-point drift along opposite paths so
+  // w_i * w_j drifts noticeably from I, turning finite/discrete walks into overlapping ghost copies. Enforce
+  // exact Minkowski-orthonormal inverse pairing among approximate-inverse wall pairs.
+  if (kind === 'H' && walls.length) {
+    const used = new Uint8Array(walls.length);
+    const fixH = fixOf('H');
+    const nearI = (P) => {
+      if (P[8] >= 1.05 || Math.abs(P[0] + P[4] + P[8] - 3) >= 0.02) return false;
+      for (let k = 0; k < 9; k++) if (Math.abs(P[k] - I3[k]) >= 0.15) return false;
+      return true;
+    };
+    for (let i = 0; i < walls.length; i++) {
+      if (nearI(mul3(walls[i].g, walls[i].g)) && (!on || mulTab[walls[i].vi * N + walls[i].vi] === 0)) used[i] = 1;
+    }
+    for (let i = 0; i < walls.length; i++) {
+      if (used[i]) continue;
+      let bestJ = -1, bestT = 1.05;
+      for (let j = i + 1; j < walls.length; j++) {
+        if (used[j]) continue;
+        if (on && mulTab[walls[i].vi * N + walls[j].vi] !== 0) continue;
+        const P = mul3(walls[i].g, walls[j].g);
+        if (P[8] < bestT && nearI(P)) { bestT = P[8]; bestJ = j; }
+      }
+      if (bestJ >= 0) {
+        used[i] = used[bestJ] = 1;
+        const wi = walls[i], wj = walls[bestJ];
+        const keepI = wi.g[8] <= wj.g[8];
+        const src = keepI ? wi : wj, dst = keepI ? wj : wi;
+        src.g = tidyH(src.g);
+        src.w = fixH(apply3(src.g, p0));
+        dst.g = invIso('H', src.g);
+        dst.gInv = src.g.slice();
+        dst.w = fixH(apply3(dst.g, p0));
+        src.gInv = dst.g.slice();
+      }
+    }
+  }
   const edge = kind === 'E' && flat && flat.frieze && flat.stripHalf > 0 ? (x) => flat.stripHalf - Math.abs(x[1]) : null;
   const most = kind === 'S' ? CLOCK_SPHERE_MOST : kind === 'H' ? CLOCK_HYP_MOST : Infinity;
   const turn = flat?.scrollAngle || 0;
@@ -659,7 +696,10 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null, p
   // twice the room apart. Differences in x,y bound the intrinsic distance
   // from above, so a tenth of the room still separates distinct copies.
   const tol = kind === 'E' ? 1e-5 * (set.scale || 1) : kind === 'H' && set.room > 0 ? 0.1 * Math.min(1, set.room) : 1e-5;
-  const cell = 8 * tol, invCell = 1 / cell, sphere = kind === 'S';
+  const hyp = kind === 'H', sphere = kind === 'S';
+  const margin = hyp ? 0.5 * tol : tol;
+  const cell = 8 * margin, invCell = 1 / cell;
+  const hTol = hyp ? 4 * Math.pow(Math.sinh(0.5 * tol), 2) : 0;
   // A table of the places met, by cells of eight tolerances. A cell's key is a number (the walk is made while the
   // picture is dragged: a key written out as text, nine of them a look, was most of its time). A point within a
   // tolerance of a cell's side is looked for in the cell beyond that side too.
@@ -703,14 +743,15 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null, p
   }
   const seen = cache ? cache.seen : new Map();
   const visit = {}, taken = new Set();
-  const edge = 0.5 - tol * invCell;
+  const edge = 0.5 - margin * invCell;
   /**
    * The entry of the place (x, y, z) in the table, or null if there is none; with `add`, the place is then entered
    * (and null still given: it was not there). The walk is made while the picture is dragged: a place met before,
    * which two in three are, costs this one look and nothing more.
    */
   const look = (x, y, z, add) => {
-    const fx = x * invCell, fy = y * invCell, fz = sphere ? z * invCell : 0;
+    const d = hyp ? 1 / (1 + z) : 1;
+    const fx = x * d * invCell, fy = y * d * invCell, fz = sphere ? z * invCell : 0;
     const ix = Math.round(fx), iy = Math.round(fy), iz = sphere ? Math.round(fz) : 0;
     const dx = fx - ix, dy = fy - iy, dz = sphere ? fz - iz : 0;
     const ax = dx > edge ? 1 : dx < -edge ? -1 : 0;
@@ -720,13 +761,19 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null, p
     if ((ax | ay | az) === 0) {
       for (let s = seen.get(k0); s; s = s.next) {
         const sp = s.p;
-        if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
+        if (hyp) {
+          const rx = sp[0] - x, ry = sp[1] - y, rz = sp[2] - z;
+          if (rx * rx + ry * ry - rz * rz <= hTol) return s;
+        } else if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
       }
     } else {
       for (let a = 0; a <= (ax ? 1 : 0); a++) for (let b = 0; b <= (ay ? 1 : 0); b++) for (let c = 0; c <= (az ? 1 : 0); c++) {
         for (let s = seen.get(keyOf(ix + a * ax, iy + b * ay, iz + c * az)); s; s = s.next) {
           const sp = s.p;
-          if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
+          if (hyp) {
+            const rx = sp[0] - x, ry = sp[1] - y, rz = sp[2] - z;
+            if (rx * rx + ry * ry - rz * rz <= hTol) return s;
+          } else if (Math.abs(sp[0] - x) < tol && Math.abs(sp[1] - y) < tol && Math.abs(sp[2] - z) < tol) return s;
         }
       }
     }
@@ -766,7 +813,7 @@ export function clockCopies(set, keep, seed = null, most = 3000, cache = null, p
     const r1 = rankOf(keep(first.M, p1));
     push(first.M, first.vi, p1, e, r1 > 0 ? r1 : Infinity, seq++, !(r1 > 0));
   }
-  const walls = set.walls, wLen = walls.length, hyp = kind === 'H', flat = kind === 'E', mulTab = set.mul;
+  const walls = set.walls, wLen = walls.length, flat = kind === 'E', mulTab = set.mul;
   while (hLen && out.length < most && asked < 6 * most) {
     // Pop max entry from parallel-array heap
     const C = hM[0], curVi = hVi[0], curP = hP[0], curE = hE[0], curRank = hRank[0], curLeft = hLeft[0];

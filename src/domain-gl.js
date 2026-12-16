@@ -5,7 +5,7 @@
 import { WALL_UBO_GLSL, RIEMANN_GLSL } from './fluid-shaders-common.js';
 import { defineFlag, flag } from './flags.js';
 import { I3 } from './hyp.js';
-import { geometry } from './tree.js';
+import { geometry, isGeoStale } from './tree.js';
 import { featuresOf } from './model.js';
 import { chartGeomAt } from './chart.js';
 import { euclidChartGeom, euclidSubtype, defaultRiemannView } from './euclid-chart.js';
@@ -1318,13 +1318,16 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
     return fallbackSlot;
   }
 
+  const freshModel = (m) => (m && isGeoStale(m) ? { ...m, geo: geometry(m.st) } : m);
+
   function resolveDomain(opts) {
     if (opts.domain) return opts.domain;
-    if (!opts.model) return null;
-    const key = domainShapeKey(opts.model);
+    const m = freshModel(opts.model);
+    if (!m) return null;
+    const key = domainShapeKey(m);
     let dom = domainMemo.get(key);
     if (!dom) {
-      dom = buildFluidDomain(opts.model);
+      dom = buildFluidDomain(m);
       if (dom) {
         if (domainMemo.size >= 16) {
           const oldest = domainMemo.keys().next().value;
@@ -1338,7 +1341,8 @@ export function createDomainGLPass(gl, emptyVao, chainGL = null) {
 
   function resolvePicToDom(opts, domain) {
     if (opts.picToDom) return opts.picToDom;
-    if (opts.model && domain) return picToDomMatrix(opts.model, domain);
+    const m = freshModel(opts.model);
+    if (m && domain) return picToDomMatrix(m, domain);
     return null;
   }
 

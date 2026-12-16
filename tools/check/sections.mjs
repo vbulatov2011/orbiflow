@@ -26,6 +26,7 @@ export const FILES = [
   'ui/the-print-is-chosen-from-a-list-prints-and-cuts.mjs',
   'ui/the-cut-button-is-gray-where-no-cut-can-be-made.mjs',
   'scrolls/scrolls-use-the-clocks-layout-and-stay-full-sat-12-dec-16-33.mjs',
+  'scrolls/no-popping-cells-on-multi-cut-sliders.mjs',
   'ripples/pebbles-meet-their-curved-rims-after-a-chart-change-sat-12.mjs',
   'pane/the-prints-of-figures-scrolls-pinwheels-commas.mjs',
   'ripples/the-print-is-chosen-from-a-list-weave-addresses-phone.mjs',

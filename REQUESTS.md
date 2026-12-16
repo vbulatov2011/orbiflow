@@ -6999,7 +6999,9 @@ Other hyperbolic views still split the work across frames, starting the search a
 
 **Phone comparison.** Two eight-second Length trials on the physical Pixel 9 Pro XL with xx Ripples, via Android input. Each build drew 508 frames with 496 comparable to Android. On fa60be5, before the scheduling change, 15 counted skips covered all 15 late presentations. On 997fa4d, 16 counted skips covered all 17. Neither lost a buffer. Returned to Home after each. This verifies the counter on that phone. It does not show a speed gain. The measured improvement is how closely the changing shape follows the slider between frames.
 
-**Waiting for his look** at [3333 Voronoi on a short cut](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=0.6_0_1&print=chain&marks=0) on the screen where he saw it. No device named.
+**Multi-cut Clocks and deferred-slider fix (with `n-1214-210921`).** Fixed deferred cut sliders (`setTw`/`setLen` with `defer=true`) reading stale `m.geo` in `clocksView` and `domain-gl` while `m.st.cuts` had already advanced, and fixed distant hyperbolic BFS wall drift plus hyperboloid-box deduplication in `src/clocks.js` (`buildClocks`, `clockCopies`). See `n-1214-210921` for the sweep and meter counts.
+
+**Waiting for his look** at [3333 Voronoi on a short cut](https://yaroslavvb.github.io/orbiflow/#k=3333&p=01a.a23&c=0.6_0_1&print=chain&marks=0) and [77777777 Clocks Twist](https://yaroslavvb.github.io/orbiflow/#k=77777777&p=01a.a2b.b3c.c4d.d5e.e67&c=4.77547_-0.003_1/6.00239_0_0/6.34938_0_0/6.00239_0_0/4.77547_0_0&sf=0_0_0_1&v=0_2.1418065967_0.7421815902_-2.7028842225&print=clocks&chart=disc&marks=0) on the Pixel 10 Pro XL and devices where he saw it.
 
 ## A continuous picture at the edge and through a change of scale
 
@@ -17938,7 +17940,20 @@ lower pressure even when its saved reading was absent.
 - the record:
   `https://fn-telemetry.mathornament.workers.dev/api/episodes?around=1797311361000&padSec=240&compact=1&limit=200`
 
-**Link to telemetry.** The signature as spoken is uncertain. A nearby slide on 77777777 Clocks in episode 18105 ended about three seconds before the note. This is a lead for investigation only. The motion still needs verification.
+**Link to telemetry.** Confirmed on episode 18105 (Pixel 10 Pro XL, build `637b75e`, `77777777` Clocks disc, Twist `-0.003 -> -0.297`): 12 `local-figure-pop` events (`13.1..57.9` px jumps, `1..2` lost/gained copies).
+
+**Built (closes this note and the Clocks/slider class of `n-1205-222544`).**
+Two distinct bugs caused multi-cut slider pops and copy bursts:
+1. Deferred slider updates (`setTwist`/`setLength` with `defer=true` in `src/tree.js`) mutated `m.st.cuts` before `flushSlide()` rebuilt `m.geo`. When `clocksView` or `domain-gl` ran before `refresh(m)`, `domainShapeKey(m)` read the new `m.st.cuts` while geometry read stale `m.geo`, poisoning `scrollMemo` / `tcBaseMemo` / `domainMemo` with mismatched `set.q`, `T`, and `walls`. Added `_cutsVer` staleness tracking (`isGeoStale(m)`) in `src/tree.js`, skipped `tick()`/`draw()`/`scene()` draws while `isGeoStale(m)` is true in `src/clocks-view.js`, and computed fresh `geometry(m.st)` in `src/domain-gl.js` (`resolveDomain`, `resolvePicToDom`).
+2. On distant hyperbolic BFS walls (`z ~ 1422` on `77777777` `len=1.57`), opposite-path floating-point drift left `w_i * w_j` off identity (`maxErr ~ 0.081`) and Euclidean hyperboloid boxing (`|sp - p| < tol`) failed at large `z` (`len=2.06` exploded to 520 phantom copies; `len=1.57` hit 631 copies / 168 drawn). `buildClocks` (`src/clocks.js`) now enforces exact Minkowski-orthonormal inverse pairing via `tidyH` + `invIso('H', ...)` on non-involution inverse pairs, and `clockCopies` hashes Poincaré disc coordinates `(x/(1+z), y/(1+z))` with exact Minkowski norm difference `dx^2 + dy^2 - dz^2 <= 4 sinh^2(tol/2)`.
+
+**Checklist (Design Principles 0–11):**
+- 0. Swept multi-cut peers (`77777777`, `3333`, `22222`, `oooo`, `*22*`, `off`, `oof`, `ffff`) across Twist & Length sliders, Pattern prints (`clocks`, `scrolls`, `pebbles`, `chain`, `jets`, `waves`), and hyperbolic charts (`disc`, `uhp`, `klein`) in headless Chromium at `pixel-10` and `ipad-chrome` sizes; `local-figure-pop` and `clocks.pops`/`clocks.lost` dropped to 0 across all 20 swept cases, and `77777777` `len=1.50..2.20` copies dropped from 631/520 to 7–79 (`pixel-10`).
+- 1–5. Copy placement, scroll layout, and hyperbolic wall pairing preserve exact group invariants and `*732` rim coverage (`test/clocks.test.js` 34/34 passing).
+- 6–8. Added no new timers, storage, or telemetry paths (`test/collector-guard.test.js` passing); before/after stills inspected on Pixel 10 (`4 -> 0` pops).
+- 9–11. Verified in headless Chromium (not physical Pixel 10 hardware or WebKit); closing requires his confirmation on Pixel 10 Pro XL after deploy.
+
+**Waiting for his look** at [77777777 Clocks disc Twist](https://yaroslavvb.github.io/orbiflow/#k=77777777&p=01a.a2b.b3c.c4d.d5e.e67&c=4.77547_-0.003_1/6.00239_0_0/6.34938_0_0/6.00239_0_0/4.77547_0_0&sf=0_0_0_1&v=0_2.1418065967_0.7421815902_-2.7028842225&print=clocks&chart=disc&marks=0) on the Pixel 10 Pro XL.
 
 ## Tue 15 Dec 2026 · Hub #158 · Open the episode behind a visual note
 

@@ -23,6 +23,7 @@
 import { apply3, mul3, invIso } from './tc-group.js';
 import { createFigureAudit } from './figure-pop.js';
 import { tcGroup, tcLocate, tcViewInto } from './tc-kernel.js';
+import { isGeoStale } from './tree.js';
 import { tcInk } from './jets.js';
 import { projectInto } from './chart.js';
 import { projectSphereInto, s2ToPeirce, peirceVisibleTiles, PEIRCE_TILE, PEIRCE_K } from './sphere-chart.js';
@@ -556,6 +557,7 @@ export function createClocksView(deps) {
     const m = deps.getModel(), disc = deps.getDisc();
     last = { copies: 0, drawn: 0, dots: 0, ms: 0, classes: [], kind: m ? m.kind : null, problem: '', pops, baked: baked > 0 };
     if (!on || !m || !disc || m.kind === 'B' || !(W > 2) || !(H > 2)) return null;
+    if (isGeoStale(m)) { last.problem = 'stale geo'; return null; }
     const base = deps.getBase();
     if (!base || base.kind !== m.kind) return null;
     const grp = tcGroup(base);
@@ -1523,6 +1525,7 @@ export function createClocksView(deps) {
 
   /** One frame on the canvas here. */
   function draw() {
+    if (isGeoStale(deps.getModel?.())) { last = { ...last, problem: 'stale geo' }; return; }
     lastDrawAt = clock();
     const size = paneSize(), had = ball.isShown();
     if (drawBall(size)) {
@@ -1681,12 +1684,13 @@ export function createClocksView(deps) {
     // Only skip this tick when sync() already drew in the *same* animation frame (not a prior frame
     // where loop ran after tick in ahead.js's flush, which otherwise drops a frame when zooming/motion stops: n-1212-195919).
     const frameT = clock(), hasTimeline = typeof document !== 'undefined' && document.timeline && typeof document.timeline.currentTime === 'number';
+    const stale = isGeoStale(deps.getModel?.());
     if (hasTimeline ? frameT === syncedAt : Math.abs(frameT - syncedAt) < 4) { syncedAt = -Infinity; idleAnimating = false; }
     else if (baked > 0) {
       // (the pane has not drawn for a while: it is asked for its sharp picture, and the scrolls come back with it, in
       // sync(). They are not drawn here over the pane's blurred picture of them. Only if it does not come at all.)
-      if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (now() - baked > 4 * BAKED_MOST) draw(); }
-    } else if (!still && held === null && deps.isShown?.() !== false && !deps.paneAnimating?.()) {
+      if (now() - baked > BAKED_MOST) { if (deps.redraw) deps.redraw(); if (!stale && now() - baked > 4 * BAKED_MOST) draw(); }
+    } else if (!stale && !still && held === null && deps.isShown?.() !== false && !deps.paneAnimating?.()) {
       // The colour has its own animation loop while the pattern stands still. It draws in the frames
       // that are pictures by the page's pacer. Never gate sync(), an explicit seek, or recovery of the
       // sharp picture above.

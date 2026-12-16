@@ -15,7 +15,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { makeModel, setLen, setTw } from '../src/model.js';
+import { makeModel, setLen, setTw, decode } from '../src/model.js';
+import { isGeoStale } from '../src/tree.js';
 import { baseFluidDomain, picToDomMatrix, tcPlanOn, tcSigOf, tcSetRetryMs } from '../src/fluid-domain.js';
 import { apply as applyH, inv as invH } from '../src/hyp.js';
 import { tcSet, tcClear, tcParse, tcInfo, tcImages, tcGet } from '../src/tc-store.js';
@@ -1137,5 +1138,95 @@ test('Clocks tick does not drop a frame after sync() stops or on NAME_REST while
     view.sync();
     tick(timeline.currentTime);
     assert.equal(clears, beforeSame + 1, `${hz} Hz: sync() before tick() in same frame draws exactly once`);
+  }
+});
+
+test('clocksView and isGeoStale skip getBase() and drawing while deferred slider edits leave m.geo stale (n-1205-222544, n-1214-210921)', async (t) => {
+  const { createClocksView } = await import('../src/clocks-view.js');
+  const m = decode('k=77777777&p=01a.a2b.b3c.c4d.d5e.e67&c=4.77547_-0.003_1/6.00239_0_0/6.34938_0_0/6.00239_0_0/4.77547_0_0&sf=0_0_0_1&v=0_2.1418065967_0.7421815902_-2.7028842225');
+  assert.ok(m, 'decoded 77777777 model');
+  assert.equal(isGeoStale(m), false);
+  const timeline = { currentTime: 2000 };
+  let tick, clears = 0, baseCalls = 0;
+  const ctx = { save() {}, restore() {}, setTransform() {}, beginPath() {}, fill() {}, moveTo() {}, lineTo() {},
+    closePath() {}, arc() {}, bezierCurveTo() {}, stroke() {}, drawImage() {}, clearRect() { clears++; } };
+  const layer = () => ({ getContext: () => ({ ...ctx, clearRect() {} }) });
+  for (const [key, value] of Object.entries({
+    document: { timeline, createElement: layer }, requestAnimationFrame: (fn) => { tick = fn; return 1; },
+  })) {
+    const old = globalThis[key];
+    t.after(() => { if (old === undefined) delete globalThis[key]; else globalThis[key] = old; });
+    globalThis[key] = value;
+  }
+  const disc = {
+    chart: 'disc', rect: () => ({ width: 412, height: 412 }), hypGeom: () => ({ cx: 206, cy: 206, Rpx: 190 }),
+    unitAt: () => 0.01, toScreen: (p) => [206 + 190 * p[0], 206 - 190 * p[1]], toPoint: () => null,
+  };
+  let base = baseFluidDomain(m);
+  const view = createClocksView({
+    canvas: { getContext: () => ctx }, getModel: () => m,
+    getBase: () => { baseCalls++; return base; }, getPlan: () => null,
+    getDisc: () => disc, isShown: () => true, paneAnimating: () => false,
+    foldedToPiece: () => [1, 0, 0, 0, 1, 0, 0, 0, 1],
+  });
+  view.setOn(true);
+  view.sync();
+  assert.equal(clears, 1);
+  assert.ok(baseCalls >= 1);
+
+  const cid = Object.keys(m.st.cuts)[0];
+  // Defer Twist mutation without rebuilding m.geo: tick() and sync() must NOT read getBase() or draw.
+  setTw(m, cid, -0.15, true);
+  assert.equal(isGeoStale(m), true);
+  const callsBefore = baseCalls, clearsBefore = clears;
+  timeline.currentTime += 16.67;
+  tick(timeline.currentTime);
+  view.sync();
+  assert.equal(baseCalls, callsBefore, 'getBase() must not be called with stale m.geo');
+  assert.equal(clears, clearsBefore, 'stale m.geo must not clear or redraw');
+  assert.equal(view.state().problem, 'stale geo');
+
+  // Once non-deferred cut update refreshes m.geo, isGeoStale clears and normal sync draws again.
+  setTw(m, cid, -0.15, false);
+  base = baseFluidDomain(m);
+  assert.equal(isGeoStale(m), false);
+  view.sync();
+  assert.equal(clears, clearsBefore + 1, 'fresh m.geo resumes drawing');
+  assert.equal(view.state().problem, '');
+});
+
+test('distant BFS walls pair as exact inverses and Poincare-disc dedup avoids phantom copies across 77777777 and multi-cut peers (n-1214-210921)', () => {
+  const m7 = decode('k=77777777&p=01a.a2b.b3c.c4d.d5e.e67&c=4.77547_-0.003_1/6.00239_0_0/6.34938_0_0/6.00239_0_0/4.77547_0_0&sf=0_0_0_1&v=0_2.1418065967_0.7421815902_-2.7028842225');
+  const cid = Object.keys(m7.st.cuts)[0];
+  for (const len of [1.50, 1.57, 2.06, 2.13, 2.20]) {
+    setLen(m7, cid, len, false);
+    const base = baseFluidDomain(m7);
+    const grp = tcGroup(base);
+    const set = buildClocks(grp, null, null, false);
+    assert.ok(set, `77777777 len=${len}: buildClocks succeeds`);
+    // Every wall with an inverse partner must multiply to I within numerical precision.
+    for (let i = 0; i < set.walls.length; i++) {
+      let minErr = Infinity;
+      for (let j = 0; j < set.walls.length; j++) {
+        const P = mul3(set.walls[i].g, set.walls[j].g);
+        const err = Math.max(...P.map((v, k) => Math.abs(v - (k % 4 === 0 ? 1 : 0))));
+        if (err < minErr) minErr = err;
+      }
+      if (minErr < 0.2) assert.ok(minErr < 1e-3, `77777777 len=${len} wall ${i}: inverse drift ${minErr} < 1e-3`);
+    }
+    const copies = clockCopies(set, (_M, p) => (p[2] <= 20 ? 1 / p[2] : 0), null, 1000);
+    assert.ok(copies.length > 0 && copies.length < 200, `77777777 len=${len}: bounded copies (${copies.length})`);
+    for (let i = 0; i < copies.length; i++) {
+      for (let j = i + 1; j < copies.length; j++) {
+        const dx = copies[i].p[0] - copies[j].p[0], dy = copies[i].p[1] - copies[j].p[1], dz = copies[i].p[2] - copies[j].p[2];
+        const minSpan = 2 * Math.sinh(0.04 * Math.min(1, set.room));
+        assert.ok(dx * dx + dy * dy - dz * dz > minSpan * minSpan, `77777777 len=${len}: no overlapping duplicate copies`);
+      }
+    }
+  }
+  for (const sig of ['3333', '22222', 'oooo', '*22*', 'off', 'oof', 'ffff']) {
+    const { set } = lay(sig);
+    const copies = clockCopies(set, (_M, p) => (p[2] <= 12 ? 1 / p[2] : 0), null, 600);
+    assert.ok(copies.length > 0 && copies.length <= 600, `${sig}: finite bounded clockCopies (${copies.length})`);
   }
 });
