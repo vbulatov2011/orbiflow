@@ -20,6 +20,7 @@
 //      next frame even out. It costs nothing: the same eight moments. The two passes are as they were.
 
 import { so21ToPSU } from '../psu.js';
+import { compileProgramBatch } from '../../gl-utils.js';
 import { createRhythm } from '../../rhythm.js';
 
 export const STANDARD_HZ = [24, 30, 48, 50, 60, 72, 75, 90, 100, 120, 144, 165, 180, 200, 240, 360];
@@ -882,44 +883,6 @@ void main() {
 // px each way. Any three-by-three pixels have nine values spread over the whole stretch, which is what turns a comb of
 // copies into an even smear. (Its JavaScript twin, for tests that were never written, went on Sun 13 Dec 2026, lm-03.)
 
-function compileFlowProgram(gl, fsSrc) {
-  const vs = gl.createShader(gl.VERTEX_SHADER);
-  gl.shaderSource(vs, FLOW_VS);
-  gl.compileShader(vs);
-  if (!gl.getShaderParameter(vs, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(vs) || 'flow vs compile error';
-    gl.deleteShader(vs);
-    throw new Error(log);
-  }
-  const fs = gl.createShader(gl.FRAGMENT_SHADER);
-  gl.shaderSource(fs, fsSrc);
-  gl.compileShader(fs);
-  if (!gl.getShaderParameter(fs, gl.COMPILE_STATUS)) {
-    const log = gl.getShaderInfoLog(fs) || 'flow fs compile error';
-    gl.deleteShader(vs);
-    gl.deleteShader(fs);
-    throw new Error(log);
-  }
-  const prog = gl.createProgram();
-  gl.attachShader(prog, vs);
-  gl.attachShader(prog, fs);
-  gl.linkProgram(prog);
-  gl.deleteShader(vs);
-  gl.deleteShader(fs);
-  if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
-    const log = gl.getProgramInfoLog(prog) || 'flow link error';
-    gl.deleteProgram(prog);
-    throw new Error(log);
-  }
-  const locs = {};
-  const count = gl.getProgramParameter(prog, gl.ACTIVE_UNIFORMS);
-  for (let i = 0; i < count; i++) {
-    const info = gl.getActiveUniform(prog, i);
-    if (info) locs[info.name] = gl.getUniformLocation(prog, info.name);
-  }
-  return { prog, u: locs };
-}
-
 /**
  * Shared 2-pass WebGL2 flow-blur post-processor attached to an existing WebGL2 context.
  * Supports:
@@ -1005,9 +968,12 @@ export function createFlowBlurPass(gl) {
   }
 
   function init() {
-    hypP = compileFlowProgram(gl, FLOW_HYP_FS);
-    planeP = compileFlowProgram(gl, FLOW_PLANE_FS);
-    sphereP = compileFlowProgram(gl, FLOW_SPHERE_FS);
+    // Let the driver link all three shutters before the first status read.
+    [hypP, planeP, sphereP] = compileProgramBatch(gl, [
+      [FLOW_VS, FLOW_HYP_FS, { label: 'flow-hyp' }],
+      [FLOW_VS, FLOW_PLANE_FS, { label: 'flow-plane' }],
+      [FLOW_VS, FLOW_SPHERE_FS, { label: 'flow-sphere' }],
+    ]);
     vao = gl.createVertexArray();
     slots.length = 0;
     uploadSlots.length = 0;

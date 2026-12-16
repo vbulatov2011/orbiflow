@@ -393,6 +393,33 @@ test('attachGL handles missing WebGL2 / PBO gracefully and disposes cleanly', ()
   assert.equal(gl.stats.buffersDeleted, 3);
 });
 
+test('the first picture submits all meter shaders before waiting for a link', () => {
+  for (const useSpatialStats of [false, true]) {
+    const gl = createMockWebGL2(), param = gl.getProgramParameter;
+    const pipe = createFidelityGL({ useSpatialStats });
+    const waits = [];
+    let links = 0;
+    gl.linkProgram = () => { links++; };
+    gl.getProgramParameter = (p, key) => {
+      if (key === gl.LINK_STATUS) waits.push(links);
+      return param(p, key);
+    };
+    assert.equal(pipe.attachGL(gl, {}), true);
+    assert.deepEqual(waits, useSpatialStats ? [3, 3, 3] : [2, 2]);
+    pipe.disposeGL();
+    assert.equal(gl.stats.programsDeleted, links);
+  }
+});
+
+test('an allocation failure midway through meter setup releases earlier programs', () => {
+  const gl = createMockWebGL2(), create = gl.createProgram;
+  gl.createProgram = () => gl.stats.programsCreated === 1 ? null : create();
+  const pipe = createFidelityGL({ useSpatialStats: true });
+  assert.equal(pipe.attachGL(gl, {}), false);
+  assert.equal(gl.stats.programsCreated, 1);
+  assert.equal(gl.stats.programsDeleted, 1);
+});
+
 test('async PBO pipeline: zero sync readPixels, motion-dampened pop scoring, refractory debounce, and causeHint', () => {
   let now = 1000;
   const t = createFidelityTracker({ nowFn: () => now });
@@ -4229,6 +4256,22 @@ test('Ripples/waves self-animation drifts suppress steady rim/luma/thickness pop
   now += 300;
   tracker.sampleCanvasPixels(blank, w, h, { t: now, source: 'waves', renderPath: 'waves-gl', moving: false });
   assert.ok(pops.some((p) => p.kind === 'blank-pop'), 'blank frame on waves must still emit blank-pop');
+});
+
+test('a steady dye pair prepares the optional Time + Color program before the first offset', () => {
+  const gl = createMockWebGL2(), pipe = createFidelityGL({ useSpatialStats: true });
+  gl.uniform4fv = () => {};
+  assert.ok(pipe.attachGL(gl, {}));
+  const before = gl.stats.programsCreated;
+  const patch = { w: 640, h: 960, pitch: 4, receive() {} };
+  assert.ok(pipe.sampleDye({}, 640, 960, patch));
+  assert.ok(pipe.sampleDye({}, 640, 960, patch));
+  pipe.pollReadback(100);
+  assert.equal(gl.stats.programsCreated, before + 1);
+  assert.ok(pipe.sampleDye({}, 640, 960, { tcPoints: new Float32Array(256), receive() {} }));
+  assert.equal(gl.stats.programsCreated, before + 1);
+  pipe.disposeGL();
+  assert.equal(gl.stats.programsDeleted, before + 1);
 });
 
 test('Time + Color sparsely samples after link, uses two slots, and retains independent bytes', () => {

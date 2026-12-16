@@ -547,24 +547,41 @@ function ensureEuclidChartShutP(gl, display, exposing) {
     if (!item) {
       const ready = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
       const stage = stageProgramSpec(gl, [DISPLAY_VS, E_CHART_SHUT_FS, false]);
-      const upStage = stageProgramSpec(gl, [DISPLAY_VS, RIEM_UPSAMPLE_FS, false]);
-      item = { stage, upStage, ready };
+      item = { stage, ready };
       euclidChartShutCache.set(display, item);
       // At rest even a driver without a completion query gets a frame
       // to link. A view already in motion needs the full exposure now.
       if (!exposing) return null;
     }
-    if (item.ready != null && (!gl.getProgramParameter(item.stage.prog, item.ready) || !gl.getProgramParameter(item.upStage.prog, item.ready))) return null;
+    if (item.ready != null && !gl.getProgramParameter(item.stage.prog, item.ready)) return null;
     const program = finalizeStagedProgram(gl, item.stage);
-    program.up = finalizeStagedProgram(gl, item.upStage);
     program.fastFbo = null;
     euclidChartShutCache.set(display, program);
     return program;
   } catch {
-    if (item?.stage) cleanupStagedPrograms(gl, [item.stage, item.upStage].filter(Boolean));
+    if (item?.stage) cleanupStagedPrograms(gl, [item.stage]);
     euclidChartShutCache.set(display, null);
     return null;
   }
+}
+
+// Only fast Riemann moves need the upsampler. While it links, the
+// projected shutter can already expose the full-resolution picture.
+function warmRiemUpsampler(gl, program) {
+  if (program.up !== undefined) return;
+  try {
+    if (!program.upStage) {
+      program.upReady = gl.getExtension('KHR_parallel_shader_compile')?.COMPLETION_STATUS_KHR;
+      program.upStage = stageProgramSpec(gl, [DISPLAY_VS, RIEM_UPSAMPLE_FS, false]);
+      return;
+    }
+    if (program.upReady != null && !gl.getProgramParameter(program.upStage.prog, program.upReady)) return;
+    program.up = finalizeStagedProgram(gl, program.upStage);
+  } catch {
+    cleanupStagedPrograms(gl, [program.upStage]);
+    program.up = null;
+  }
+  program.upStage = null;
 }
 
 function ensureRiemFastFbo(ctx, shutChartP, sw, sh) {
@@ -748,6 +765,13 @@ function startParallelBgChild(ctx, existing, ensureFn) {
   }
 }
 
+// The larger batch shortens the wait for the first globe or projected
+// Euclidean zoom on tablets. It cost a six-program burst on the first
+// frame of a hyperbolic surface switched into during Play.
+function childWarmBudget(ctx) {
+  return ctx.hasParallelCompile && !ctx.dev.isPhone && ctx.currentDomain.kind !== 'H' ? 6 : 1;
+}
+
 const childStaggeredBuildS = { hasParallelCompile: false };
 const childWarmPollS = { hasParallelCompile: false };
 function ensureAndWarmChild(ctx, existing, ensureFn) {
@@ -756,7 +780,7 @@ function ensureAndWarmChild(ctx, existing, ensureFn) {
   if (z && !z.isReady()) {
     childWarmPollS.hasParallelCompile = ctx.hasParallelCompile;
     if (plan.childWarmPoll(ctx.dev, childWarmPollS)) z.pollReady();
-    else z.warmStep(ctx.hasParallelCompile && !ctx.dev.isPhone ? 6 : 1);
+    else z.warmStep(childWarmBudget(ctx));
   }
   return z;
 }
@@ -799,7 +823,7 @@ function warmIdleChild(ctx, existing, ensureFn, canWarm, allowShut, zooming, act
     if (z && (!z.isReady() || (typeof z.isSplatReady === 'function' && !z.isSplatReady()))) {
       idleWarmPollS.hasParallelCompile = hasParallelCompile;
       if (plan.idleWarmPoll(ctx.dev, idleWarmPollS)) z.pollReady();
-      else z.warmStep(ctx.hasParallelCompile && !ctx.dev.isPhone ? 6 : 1);
+      else z.warmStep(childWarmBudget(ctx));
     }
   }
 }
@@ -1548,10 +1572,15 @@ export function renderEuclideanBranch(ctx, frame, out) {
       sTaps.currentDomain = currentDomain; sTaps.flowTravelE = flowTravelE;
       const fTaps = plan.flatFlowTaps(ctx.dev, sTaps, flatFlowTapsOut);
       let n0 = 1, n1 = fTaps.n1, n2 = fTaps.n2;
-      // A fast frame's exposure gets a soft end behind the step (softEndOf), as long as a turn's cap leaves room for it.
+      // Do not extend beyond a reversal. When the end disappears, keep
+      // enough samples for the step itself, as on the hyperbolic shutter.
+      const couldExtend = frame.shutFrames > 1 && frame.stepBeforePx > 0;
+      frame.stepBeforePx = prevTravel;
       const soft = Math.max(0, Math.min(softEndOf(ctx, frame, tentTravelE), sweepStepsE / Math.max(1e-6, T) - 1));
       const reachE = T * (1 + soft);
-      if (soft > 0) ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravelE * (1 + soft), fTaps.few));
+      if (soft > 0 || (couldExtend && tentTravelE > n1 * n2 * TAP_PITCH_PX)) {
+        ({ n0, n1, n2 } = softFlowPlan({ n1, n2 }, tentTravelE * (1 + soft), fTaps.few));
+      }
       const passesE = n0 > 1 ? 3 : 2, momentsE = n0 * n1 * n2;
       // (the plan's jitter is of its n1 * n2 moments; where the soft end changed them, the same rule of the moments taken)
       const useJitE = soft > 0 ? !!(currentDomain.rosette && flowTravelE > momentsE * 0.9) : fTaps.useJitE;
@@ -1646,6 +1675,7 @@ export function renderEuclideanBranch(ctx, frame, out) {
       const shutChartP = euclidChartId !== 0 && frame.useFastShutter && frame.tapCap > 1
         ? ensureEuclidChartShutP(gl, displayEP, needsExposure) : null;
       // (the sheet's four programs, compiled as the chart opens; null until all are linked, and with its flag off)
+      if (shutChartP && euclidChartId === 2) warmRiemUpsampler(gl, shutChartP);
       const sheetOn = euclidChartId === 2 && !frame.overlay && flag('fluid.riemannSheet');
       const sheetP = shutChartP && sheetOn ? ensureRiemannSheetP(gl, displayEP) : null;
       if (!sheetOn) releaseRiemannSheet(gl, displayEP);

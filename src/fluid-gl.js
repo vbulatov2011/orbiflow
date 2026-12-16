@@ -558,19 +558,24 @@ export function createFluidGL(overlayCanvas, opts = {}) {
 
   function warmCorePendingStep() {
     if (!gl || !ready || lost || !hasParallelCompile) return false;
-    if (stageCorePending()) return true;
+    // Resting Jets still draws every frame. Give the current plane's
+    // shutter priority, and spread the other geometry over idle frames
+    // just as during Play. A switch still requests its own set at once.
     let linkedKey = null;
-    for (let i = corePending.length - 1; i >= 0; i--) {
-      const item = corePending[i];
-      if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
-      corePending.splice(i, 1);
-      if (takeStagedItem(item.st, item.assign)) linkedKey = item.key;
-      break;
-    }
-    if (!linkedKey && lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
+    if (lazyFlowPlanePending && gl.getProgramParameter(lazyFlowPlanePending.prog, parallelExt.COMPLETION_STATUS_KHR)) {
       const st = lazyFlowPlanePending;
       lazyFlowPlanePending = null;
       if (takeStagedItem(st, (p) => { flowPlaneFastP = p; })) linkedKey = 'flowPlaneFastP';
+    }
+    if (!linkedKey && stageOnePending()) return true;
+    if (!linkedKey) {
+      for (let i = corePending.length - 1; i >= 0; i--) {
+        const item = corePending[i];
+        if (!gl.getProgramParameter(item.st.prog, parallelExt.COMPLETION_STATUS_KHR)) continue;
+        corePending.splice(i, 1);
+        if (takeStagedItem(item.st, item.assign)) linkedKey = item.key;
+        break;
+      }
     }
     if (bloomPass && typeof bloomPass.pollReady === 'function') {
       bloomPass.pollReady();

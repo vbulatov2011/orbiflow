@@ -733,7 +733,9 @@ export function createPageMeter(deps) {
         return;
       }
       if (loop.isActive()) {
-        later('fidelity.readback', () => runFidelityReadback(false), 2.0);
+        // A true result means we polled. Returning it to later() would
+        // request another slice even though this timer owns the retry.
+        later('fidelity.readback', () => { runFidelityReadback(false); }, 2.0);
         scheduleFidelityReadback(false);
         return;
       }
@@ -887,7 +889,8 @@ export function createPageMeter(deps) {
       // At 120 Hz the meter waits for a beat with no draw. During slow Play every
       // callback can need a draw, so that beat may never come. After timing the
       // frame, service just the overdue meter. Keep expensive probes deferred.
-      if (!toplineOff && (isolatedSkip || at - lastMeterRefresh >= METER_MAX_AGE_MS) && loop.cancelLater('meter.paint')) paintLatencyTask();
+      if (!toplineOff && (isolatedSkip || at - lastMeterRefresh >= METER_MAX_AGE_MS) &&
+          !isFrameHandoverPending() && loop.cancelLater('meter.paint')) paintLatencyTask();
     },
   });
 

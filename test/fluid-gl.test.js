@@ -4950,7 +4950,7 @@ test('touch Jets defer other surfaces during a gesture and only request fallback
   }
 });
 
-test('under Play the programs of the other geometry are begun too, one in a frame, and a change of surface makes none of them', () => {
+for (const playing of [true, false]) test(`${playing ? 'under Play' : 'at rest'} the other geometry warms one program per frame before a surface change`, () => {
   for (const [from, to] of [['632', '3333'], ['3333', '632']]) {
     const env = createMockWebGL2Env(), param = env.gl.getProgramParameter;
     env.gl.getExtension = (name) => (name === 'KHR_parallel_shader_compile' ? { COMPLETION_STATUS_KHR: 0x91b1 } : {});
@@ -4962,21 +4962,24 @@ test('under Play the programs of the other geometry are begun too, one in a fram
       const f = createFluidGL(env.overlayCanvas);
       f.setVisible(true);
       f.setDomain(sides[0].dom, { preserve: false, burst: false });
-      const play = ({ dom, at }) => {
+      const draw = ({ dom, at }, inMotion) => {
         const was = env.events.programsCompiled, before = dom.kind === 'E' ? { ...at, Vi: at.Vi.map((v, i) => (i === 2 ? v + 0.02 : v)) } : at;
-        f.step(1 / 60, { playing: true });
-        f.render({ W: 600, H: 450, dpr: 1, chart: dom.kind === 'E' ? 'plane' : 'disc', picToDom: at, before, open: 2, taps: 8, exposed: 1, playing: true });
+        f.step(1 / 60, { playing: inMotion });
+        f.render({ W: 600, H: 450, dpr: 1, chart: dom.kind === 'E' ? 'plane' : 'disc', picToDom: at, ...(inMotion ? { before, open: 2, taps: 8, exposed: 1, playing: true } : {}) });
         return env.events.programsCompiled - was;
       };
-      const made = Array.from({ length: 20 }, () => play(sides[0]));
-      assert.ok(f.stats().shutFrames >= 19, `${from}: no frame of it was at rest`);
+      const made = Array.from({ length: 20 }, () => draw(sides[0], playing));
+      if (playing) assert.ok(f.stats().shutFrames >= 19, `${from}: no frame of it was at rest`);
+      else assert.equal(f.stats().shutFrames, 0);
       assert.ok(made.reduce((n, x) => n + x, 0) >= 2 && Math.max(...made.slice(1)) <= 1, `${from}: one program in a frame at most (${made.join(' ')})`);
       const was = env.events.programsCompiled;
       f.setDomain(sides[1].dom, { preserve: false, burst: false });
       // (the plane's own fast shutter is the plane's alone, and is begun when one comes)
       const own = sides[1].dom.kind === 'E' ? 1 : 0;
       assert.ok(env.events.programsCompiled - was <= own, `${from} to ${to}: ${env.events.programsCompiled - was} programs in the frame of the change`);
-      assert.equal(play(sides[1]), 0, `${to}: nor in the frame after it`);
+      // The first moving frame must be ready. At rest the newly eligible
+      // Time + Color table can start in the background on an H surface.
+      assert.equal(draw(sides[1], true), 0, `${to}: nor in the frame after it`);
     } finally {
       resetFlags();
       env.restore();

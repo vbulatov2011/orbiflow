@@ -220,6 +220,24 @@ test('loop.js later() runs post-frame after onFrameEnd, deduplicates keys, and r
   }
 });
 
+test('a pending GPU poll gets one slice per turn even when the clock stands still', () => {
+  const h = makeHarness(0), lp = createFrameLoop(h.opts);
+  try {
+    const events = [];
+    let polls = 0;
+    lp.later('readback', () => {
+      events.push('poll');
+      return ++polls < 5;
+    });
+    lp.later('meter', () => { events.push('paint'); });
+    h.flushFrameEnd();
+    assert.deepEqual(events, ['poll', 'paint']);
+    assert.equal(lp.stats().slackPending, 1);
+  } finally {
+    lp.close();
+  }
+});
+
 test('loop.js later() supports continuation slices returning true', async () => {
   const h = makeHarness(0);
   const lp = createFrameLoop({ ...h.opts, perf: createPerf({ now: h.now }) });

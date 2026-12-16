@@ -21646,3 +21646,24 @@ Two M5 visits had the exact hash before the report. A later one also had the cut
 - Principle 11. Mini passed 171 units and 19 browser checks across four sections. No full suite, physical iPad, Pixel or Safari run. Awaiting comparable live visits.
 
 **Waiting for his look** · iPad [∗2223 Jets](https://yaroslavvb.github.io/orbiflow/#k=*2223&p=k0-k1-c1.c1-k2-k3&c=1.31696_0_1_a0&print=jets&tc=g1_c2.0.0.1&v=1_2.6373845543_0.4965670981_0.8282368727&dec=0&rate=2.46&dir=orbit.2).
+
+## Wed 16 Dec 2026 · Hub #267 · Waiting on the GPU, switching surfaces and reversing a pan
+
+> continue working to reduce skips
+
+> as part of goal, also investiage/fix sources of ghosting. Use telemetry to narrow down to important cases
+
+**Where to look.** On M5, ∗442 Jets opening on dcb2282 (26814) lost 7 of 113 frames, 61.95 per thousand. Six had a GPU backlog and one a late handover. The ∗632 opening on a77ba4c (26761) lost 10 of 104, 96.15 per thousand. Neither had a pop. A ∗2223 drag on dcb2282 (26829) spent 7.8 ms between arrival and handover. The old reports cannot tell how much of that time went to a queued job.
+
+**What ran twice.** A reading of the GPU fence returned true when the meter had checked it. The frame loop took true to mean that the job needed another turn. It could run it again and again immediately. With time held still for a test, the page could not advance to the next frame. The timer now owns the retry and the loop takes a bounded batch. A queued job and an overdue meter update both yield to a draw already waiting for its turn.
+
+- Principle 0. Covered continuous drawing, an idle beat, coming to rest, a stalled clock, switches in both directions between plane and disc, all 17 wallpaper groups, a rosette and a frieze ring.
+- Principle 2. Held the same camera input through a bend, a reversal, resuming travel and a pause. The change is downstream of the gesture.
+- Principle 3. The multi-pass plane and ring shutters measure the preceding motion along this step, including the spin about the viewport. A 66.75 px reversal had sampled 133.5 px. It now covers just 66.75 px. A same-direction step can still use the full tail.
+- Principle 4. Checked the actual offsets and number of samples on 561 mock frames at laptop, iPad Chrome and Pixel 10 dimensions, including 150 px diagonal returns. The spacing stayed within 1.35 CSS px. Checked the turn on 6• and the ∗22i ring too.
+- Principle 7. Original addresses still place all 72 ∗632 and 96 ∗2223 jets. No changes to camera state, simulation rate or ghost warning thresholds. The Riemann shutter can expose at full resolution until its optional upsampler links.
+- Principle 8. In a 3.1 second instrumented mini Chromium comparison on 442 Riemann, the old timer and drain repeated the readback job in 119 of 145 turns containing it, up to 1,855 calls in one turn. The new code repeated in 0 of 32, maximum one call. The 60 Hz test with an 8 ms job went from an 8.5 to a 0.5 ms handover. All 72 pacer traces matched. In the M5 ∗442 and ∗632 startup probes, spreading background programs cut the following frame's submissions from 11 to 5. The opening still submitted 55, with no clear gain in total load time.
+- Principle 10. Meter commit fd54945a reports the usable previous travel before changing the exposure. M5 ∗632 wheel 26775 on a77ba4c had 1 skip and 0 pops in 2,214 frames, 0.45 and 0 per thousand. In a guarded M5 replay against 287296e0 all 117 moving frames had exposure both ways and the four acceleration warnings remained. Episodes 26797 and 26801 had zero warnings both ways. Skips in these three single replays were 2, 1, 2 before and 3, 1, 3 after. No measured wheel improvement from this sample.
+- Principle 11. Mini passed 301 focused units. Eight browser sections across the batch left one known failure, a first-turn shader link on five non-Jets Riemann prints. The surface-switch check now measured one program each way under Play. The first time offset uses the ink probe prepared during a fixed-view sample. Its previously failing check passed, ready to retire in the next full gate. Inspected 80 layout stills in both themes, with three non-Jets prints blank at capture on both revisions. No full gate, physical phones, iPads or Safari in this pass. Await matching visits on the new build. The next separate hotspot is the ∗2223 Clocks wheel with Time + Color.
+
+**Waiting for his look** · M5 [∗442 Jets](https://yaroslavvb.github.io/orbiflow/#k=*442&print=jets&tc=p4.1032.2301.0321_t2.1.1.1) and [∗632 Jets](https://yaroslavvb.github.io/orbiflow/#k=*632&print=jets&tc=g1_p4.1032.2301_t2.0.1).

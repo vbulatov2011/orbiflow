@@ -208,17 +208,19 @@ export function createFrameLoop(initialOpts = {}) {
     const allowOne = raf && expiredSlots >= 2;
     slackDeadline = Infinity;
     if (!slackQueue.length) return;
-    const tStart = now();
+    // A continuation belongs to a later turn. Bound the drain even when
+    // a fast poll sees the same clock value and GPU fence on every call.
+    const tStart = now(), queued = slackQueue.length;
     let ran = 0;
-    while (slackQueue.length > 0) {
+    while (ran < queued && slackQueue.length > 0) {
       const item = slackQueue[0];
       const limit = Number.isFinite(item.budgetMs) && item.budgetMs > 0 ? item.budgetMs : defaultSlackBudgetMs;
       const at = now(), elapsed = at - tStart;
       if (ran > 0 && elapsed >= limit) break;
-      // An old spare beat can be rescued *inside* the next rAF. Its task
-      // then runs ahead of the draw. Leave a millisecond for dispatch,
-      // including jobs that do not consult their remaining slice.
-      if (at >= deadline || ((deadline !== Infinity || allowOne) && isFrameHandoverPending())) {
+      // The previous frame's end task can arrive after the browser has
+      // already queued the next draw, even at 60 Hz with no spare beat.
+      // Leave the work in the queue until that draw has had its turn.
+      if (at >= deadline || (raf && isFrameHandoverPending())) {
         if (!ran && deadline !== Infinity) expiredSlots++;
         break;
       }
@@ -378,8 +380,9 @@ export function createFrameLoop(initialOpts = {}) {
         }
       }
       if (slackQueue.length > 0 && (slackWaitingNextFrame || isMultiBeatPacing())) {
-        if (!raf || (plan && plan.keepGoing && isMultiBeatPacing())) {
-          scheduleSlack(raf ? t : undefined);
+        const paced = isMultiBeatPacing();
+        if (!raf || !paced || plan?.keepGoing) {
+          scheduleSlack(raf && paced ? t : undefined);
         }
       }
       return;

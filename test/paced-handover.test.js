@@ -98,6 +98,34 @@ test('fast wheel on a 120 Hz screen keeps its 60 draw beats when a paced task st
   assert.deepEqual(play(false, 60), play(true, 60));
 });
 
+test('a delayed end task cannot put queued work ahead of the next 60 Hz draw', t => {
+  const b = browser(t);
+  for (const second of ['continue', 'rest', 'idle']) {
+    const times = [], order = [];
+    let frame = 0;
+    const loop = createFrameLoop({
+      pacer: { div: () => 1 },
+      onHandoverEvent: (ts, total) => times.push(total),
+      beforeFrame() {
+        frame++;
+        order.push('frame' + frame);
+        if (frame === 1) loop.later('probe', () => { order.push('probe'); b.advance(8); });
+        return { run: frame !== 2 || second !== 'idle', keepGoing: frame < (second === 'rest' ? 2 : 3) };
+      },
+    });
+    loop.request('play');
+    b.beat(100);
+    b.tasks.shift()(); // First draw. Its end task is still queued when the browser asks for the next.
+    b.beat(100 + 1000 / 60, 0.5);
+    b.drain();
+    if (second !== 'rest') { b.beat(100 + 2000 / 60); b.drain(); }
+    loop.close();
+    assert.equal(times[1], 0.5, second);
+    assert.deepEqual(order, ['frame1', 'frame2', 'probe', ...(second === 'rest' ? [] : ['frame3'])]);
+    assert.equal(b.frames.size, 0);
+  }
+});
+
 test('late spare beats leave queued work for the next spare beat or rest, even during handover rescue', t => {
   const b = browser(t);
   for (const hz of [120, 144]) for (const delay of ['rescue', 'late', 'overdue']) for (const stop of [false, true]) {
