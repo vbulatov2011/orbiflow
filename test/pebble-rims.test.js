@@ -62,7 +62,7 @@ function paint(m, collar, sc, { chart = 'disc', zoom = 1, at = [0, 0], selected 
   return drawn;
 }
 /** The same print with its fills left out: what each rim is to be drawn by. */
-const rimsAlone = (collar) => collar.map((c) => { if (!c) return c; const r = c.filter((p) => (p.look || 'mail') !== 'fill'); return Object.assign(r, { strands: c.strands, reach: c.reach, flipColor: c.flipColor, outlineOnly: c.outlineOnly }); });
+const rimsAlone = (collar) => collar.map((c) => { if (!c) return c; const r = c.filter((p) => (p.look || 'mail') !== 'fill'); return Object.assign(r, { strands: c.strands, reach: c.reach, flipColor: c.flipColor, cosetColors: c.cosetColors, outlineOnly: c.outlineOnly }); });
 const bands = (drawn) => drawn.filter((d) => d.prog === 'band');
 
 test('a pebble\'s rim is drawn by the rim\'s own copies, wherever the picture stands and whatever is chosen', () => {

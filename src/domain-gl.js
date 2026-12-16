@@ -690,7 +690,10 @@ function patternFingerprint(opts) {
       if (!c) { cs += '0;'; continue; }
       const strands = c.strands ? c : [c];
       const s0 = strands[0];
-      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''}:${c.flipColor || ''};`;
+      const sc = c.cosetColors ? c.cosetColors.join(',') : (c.strands
+        ? Array.prototype.map.call(c, (s) => (s && (s.color || s.flipColor) ? `${s.color || ''}/${s.flipColor || ''}` : '')).join(',')
+        : '');
+      cs += `${strands.length}:${s0 ? s0.length : 0}:${s0 && s0.look ? s0.look : 'm'}:${s0 && s0.h ? Number(s0.h).toFixed(3) : ''}:${s0 && s0.i0 !== undefined ? s0.i0 : ''}:${c.flipColor || ''}:${sc};`;
     }
     parts.push('col:' + cs);
   }
@@ -782,10 +785,17 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
   const dom = domain || opts.domain || (opts.model ? buildFluidDomain(opts.model) : null);
   if (!dom || dom.kind !== opts.kind) return false;
 
+  const hasCollarPred = (pred) => Array.isArray(opts.collar) && opts.collar.some((c) => {
+    if (!c) return false;
+    if (pred(c)) return true;
+    return c.strands ? Array.prototype.some.call(c, pred) : false;
+  });
+
   if (opts.kind === 'H') {
     if (!Array.isArray(dom.walls) || dom.walls.length === 0 || dom.walls.length > MAX_FLUID_WALLS) return false;
     if (!opts.picToDom && !opts.model) return false;
     if (!opts.canonicalOpts && !opts.getCanonicalOpts && !opts.model) return false;
+    if (hasCollarPred((x) => !!(x.flipColor || x.color || x.cosetColors))) return false;
     return true;
   }
 
@@ -796,6 +806,7 @@ export function canRenderDomainGL(opts, { gl = null, chainGL = null, domain = nu
     if (!Array.isArray(dom.e1) || !Array.isArray(dom.e2) || !Array.isArray(dom.inv)) return false;
     if (!opts.picToDom && !opts.model) return false;
     if (!opts.canonicalOpts && !opts.getCanonicalOpts && !opts.model) return false;
+    if (hasCollarPred((x) => !!(x.cosetColors || x.color))) return false;
     return true;
   }
 

@@ -947,15 +947,29 @@ export function createDiscPaint2D() {
       const got = o.collar ? o.collar[f] : null;
       if (!got) continue;
       const strands = got.strands ? got : [got];
-      const flipCol = o.kind !== 'H' && got.flipColor ? got.flipColor : null;
+      const baseCol = o.colors[f];
+      const flipCol = got.flipColor ? got.flipColor : null;
+      const cosetCols = got.cosetColors || null;
+      const hasStrandColors = strands.some((s) => s && (s.color || s.flipColor));
+      const multiColor = !!(flipCol || cosetCols || hasStrandColors);
       // (a mirror's or a neck's rim is laid along its line turn by turn: where, the scene says in `rims`)
       const at = sc.rims && sc.rims.length ? byF[f].concat(sc.rims.filter((c) => c.f === f)) : byF[f];
       if (!at.length) continue;
       const buckets = new Map(), lines = new Map(), plains = new Map();
       let body = null;
-      const linesFlip = flipCol ? new Map() : null;
-      let bodyFlip = null;
+      const tierByCol = multiColor ? new Map() : null;
+      const tierOf = (colKey) => {
+        let t = tierByCol.get(colKey);
+        if (!t) { t = { buckets: new Map(), lines: new Map(), plains: new Map(), body: null }; tierByCol.set(colKey, t); }
+        return t;
+      };
       const bucketIn = (map, w) => bucketInMap(map, w, invLn2, bucketStep);
+      const colOf = (poly, c) => {
+        if (cosetCols && c.coset !== undefined) return cosetCols[c.coset % cosetCols.length];
+        const T = c.T;
+        const flipped = ((T[0] * T[4] - T[1] * T[3] < 0) !== viewFlipE);
+        return flipped ? (poly.flipColor || flipCol || poly.color || baseCol) : (poly.color || baseCol);
+      };
       for (const poly of strands) {
         const m = poly ? poly.length : 0, open = !!(poly && poly.open);
         if (m < (got.strands && open ? 2 : 3)) continue;
@@ -970,7 +984,7 @@ export function createDiscPaint2D() {
         const isEuclid = o.kind !== 'H';
         const spE = isEuclid ? getSubE2(poly) : null, smE = spE ? spE.length : 0;
         const euRad = spE ? getSubE2Rad(spE) * scaleE + 20 : 0;
-        const dE = !flipCol && spE && poly.level === undefined
+        const dE = !multiColor && spE && poly.level === undefined
           ? (look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d)
           : null;
         if (!isEuclid) ensureBuf(m);
@@ -986,10 +1000,16 @@ export function createDiscPaint2D() {
             // the plane: one scale everywhere, one width
             const pxc = cx + scaleE * T[2], pyc = cy - scaleE * T[5];
             if (pxc + euRad < -20 || pxc - euRad > W + 20 || pyc + euRad < -20 || pyc - euRad > H + 20) continue;
-            const useFlipBucket = !!(flipCol && (((T[0] * T[4] - T[1] * T[3] < 0) !== viewFlipE)));
-            const d = dE || (look === 'fill'
-              ? (useFlipBucket ? (bodyFlip || (bodyFlip = new Path2D())) : (body || (body = new Path2D())))
-              : bucketIn(useFlipBucket && look === 'edge' ? linesFlip : map, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d);
+            let d = dE;
+            if (!d) {
+              const t = multiColor ? tierOf(colOf(poly, c)) : null;
+              if (look === 'fill') {
+                d = t ? (t.body || (t.body = new Path2D())) : (body || (body = new Path2D()));
+              } else {
+                const targetMap = t ? (look === 'edge' ? t.lines : look === 'plain' ? t.plains : t.buckets) : map;
+                d = bucketIn(targetMap, Math.max(0.5, Math.min(wmax, rib * 2 * scaleE))).d;
+              }
+            }
             // (A closed strand ends with a line back to its first point, and a filled one is left as it is: a fill
             // closes every shape itself. Path2D's closePath takes as long as the path has points, in Chrome: with a
             // thousand shapes in one path it took a third of a frame.)
@@ -1026,7 +1046,10 @@ export function createDiscPaint2D() {
             if (isUhp && (seen.xhi < -40 || seen.xlo > W + 40 || seen.yhi < -40 || seen.ylo > G.y0 + 40)) continue;
             if (seen.xhi - seen.xlo < boxMin && seen.yhi - seen.ylo < boxMin) continue;
             // (the line round a small shape: no thinner than EDGE_MIN on the screen, and fainter instead. See where it is stroked.)
-            const d = look === 'fill' ? (body || (body = new Path2D())) : bucketIn(map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
+            const t = multiColor ? tierOf(colOf(poly, c)) : null;
+            const d = look === 'fill'
+              ? (t ? (t.body || (t.body = new Path2D())) : (body || (body = new Path2D())))
+              : bucketIn(t ? t.lines : map, Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * seen.k))).d;
             if (dhN) {
               for (let j = 0; j < dhN; j += st) { if (j === 0) d.moveTo(X2[0], Y2[0]); else d.lineTo(X2[j], Y2[j]); }
               if ((dhN - 1) % st) d.lineTo(X2[dhN - 1], Y2[dhN - 1]);
@@ -1110,7 +1133,21 @@ export function createDiscPaint2D() {
           }
         }
       }
-      paintCollarTierPaths(ctx, { sel: selC.has(f), col: o.colors[f], flipCol, edge, dark, buckets, lines, linesFlip, plains, body, bodyFlip, fine: !!got.fine });
+      if (tierByCol) {
+        if (selC.has(f)) {
+          ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+          for (const t of tierByCol.values()) {
+            for (const bp of t.buckets.values()) { ctx.lineWidth = bp.w + Math.max(4, bp.w * 0.9); ctx.stroke(bp.d); }
+            for (const bp of t.lines.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
+            for (const bp of t.plains.values()) { ctx.lineWidth = bp.w + 4; ctx.stroke(bp.d); }
+          }
+        }
+        for (const [colKey, t] of tierByCol) {
+          paintCollarTierPaths(ctx, { sel: false, col: colKey, flipCol: null, edge, dark, buckets: t.buckets, lines: t.lines, linesFlip: null, plains: t.plains, body: t.body, bodyFlip: null, fine: !!got.fine });
+        }
+      } else {
+        paintCollarTierPaths(ctx, { sel: selC.has(f), col: baseCol, flipCol: null, edge, dark, buckets, lines, linesFlip: null, plains, body, bodyFlip: null, fine: !!got.fine });
+      }
     }
   }
 

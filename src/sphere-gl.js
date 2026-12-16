@@ -2201,7 +2201,6 @@ export function createSphereCubemapPass(gl, emptyVao) {
         const col = colors[f] || '#0072B2';
         const edgeCol = mixHex(col, edge, 0.62);
         const flipCol = got.flipColor || null;
-        const flipEdgeCol = flipCol ? mixHex(flipCol, edge, 0.62) : null;
         const sel = selCS.has(f);
         const items = [];
         for (const poly of strands) {
@@ -2209,6 +2208,11 @@ export function createSphereCubemapPass(gl, emptyVao) {
           const open = !!poly.open, look = poly.look || 'mail';
           const rib = poly.rib || RIB_S, wmax = poly.wmax || 11;
           const wPx = Math.max(0.9, Math.min(wmax, rib * 2 * rRef));
+          const itCol = poly.color || col;
+          const itEdgeCol = mixHex(itCol, edge, 0.62);
+          const itFlipCol = poly.flipColor || flipCol || null;
+          const itFlipEdgeCol = itFlipCol ? mixHex(itFlipCol, edge, 0.62) : null;
+          const hasFlip = !!(itFlipCol && itFlipCol !== itCol);
           if (look === 'fill') {
             const smoothPoly = poly.length >= 6 ? subdivideSphereSmooth(poly, true, 0.022) : poly;
             // Compute centroid & radius for O(1) face culling of fill polygons
@@ -2231,7 +2235,7 @@ export function createSphereCubemapPass(gl, emptyVao) {
                 ? [M[0] * bcx + M[1] * bcy + M[2] * bcz, M[3] * bcx + M[4] * bcy + M[5] * bcz, M[6] * bcx + M[7] * bcy + M[8] * bcz]
                 : [bcx, bcy, bcz];
             });
-            items.push({ look, poly: smoothPoly, open, bAng, copyCenters });
+            items.push({ look, poly: smoothPoly, open, bAng, copyCenters, col: itCol, edgeCol: itEdgeCol, flipCol: itFlipCol, flipEdgeCol: itFlipEdgeCol, hasFlip });
           } else {
             const base = buildBaseRibbon(poly, !open);
             if (!base) continue;
@@ -2253,10 +2257,11 @@ export function createSphereCubemapPass(gl, emptyVao) {
               borderH = pxToHalfAng(mailW + Math.max(1.1, mailW * 0.34));
               if (sel) hiH = pxToHalfAng(wPx + Math.max(4, wPx * 0.9));
             }
-            items.push({ look, base, open, copyCenters, borderH, bodyH, hiH });
+            items.push({ look, base, open, copyCenters, borderH, bodyH, hiH, col: itCol, edgeCol: itEdgeCol, flipCol: itFlipCol, flipEdgeCol: itFlipEdgeCol, hasFlip });
           }
         }
-        if (items.length) collarTiersPre.push({ f, at, col, edgeCol, flipCol, flipEdgeCol, sel, outlineOnly: !!got.outlineOnly, items });
+        const anyFlip = items.some((it) => it.hasFlip);
+        if (items.length) collarTiersPre.push({ f, at, sel, anyFlip, outlineOnly: !!got.outlineOnly, items });
       }
     }
 
@@ -2394,8 +2399,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
       const paintSphereCollarsGL = () => {
         for (let ti = 0; ti < collarTiersPre.length; ti++) {
           const tier = collarTiersPre[ti];
-          const { at, col, edgeCol, flipCol, flipEdgeCol, sel, items } = tier;
-          const detFlip = flipCol ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
+          const { at, sel, anyFlip, items } = tier;
+          const detFlip = anyFlip ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
 
           if (sel) {
             const hiP = new Path2D();
@@ -2414,64 +2419,67 @@ export function createSphereCubemapPass(gl, emptyVao) {
             if (hasHi) { ctx.fillStyle = hiStroke; ctx.fill(hiP); }
           }
 
-          for (let ii = 0; ii < items.length; ii++) {
-            const it = items[ii];
-            if (it.look === 'fill') {
-              const fillP = new Path2D(), fillFlipP = flipCol ? new Path2D() : null;
-              let hasF = false, hasFF = false;
-              for (let ci = 0; ci < at.length; ci++) {
-                const cc = it.copyCenters[ci];
-                if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
-                const flipped = !!(detFlip && detFlip[ci]);
-                if (traceFacePoly(flipped ? fillFlipP : fillP, it.poly, at[ci].T, face, S, false)) {
-                  if (flipped) hasFF = true; else hasF = true;
+          for (let pass = 0; pass < 2; pass++) {
+            for (let ii = 0; ii < items.length; ii++) {
+              const it = items[ii];
+              if (pass === 0 ? it.look !== 'fill' : it.look === 'fill') continue;
+              if (it.look === 'fill') {
+                const fillP = new Path2D(), fillFlipP = it.hasFlip ? new Path2D() : null;
+                let hasF = false, hasFF = false;
+                for (let ci = 0; ci < at.length; ci++) {
+                  const cc = it.copyCenters[ci];
+                  if (!capHitsFace(cc[0], cc[1], cc[2], it.bAng, 0.02, face)) continue;
+                  const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                  if (traceFacePoly(flipped ? fillFlipP : fillP, it.poly, at[ci].T, face, S, false)) {
+                    if (flipped) hasFF = true; else hasF = true;
+                  }
                 }
-              }
-              if (hasF) { ctx.fillStyle = col; ctx.fill(fillP); }
-              if (hasFF) { ctx.fillStyle = flipCol; ctx.fill(fillFlipP); }
-            } else if (it.look === 'edge') {
-              const edgeP = new Path2D(), edgeFlipP = flipEdgeCol ? new Path2D() : null;
-              let hasE = false, hasEF = false;
-              const b = it.base;
-              for (let ci = 0; ci < at.length; ci++) {
-                const cc = it.copyCenters[ci];
-                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-                const m = loadRibbonWorld(b, at[ci].T);
-                const flipped = !!(detFlip && detFlip[ci]);
-                if (traceLoadedRibbon(flipped ? edgeFlipP : edgeP, m, !it.open, it.borderH, face, S, it.open)) {
-                  if (flipped) hasEF = true; else hasE = true;
+                if (hasF) { ctx.fillStyle = it.col; ctx.fill(fillP); }
+                if (hasFF) { ctx.fillStyle = it.flipCol; ctx.fill(fillFlipP); }
+              } else if (it.look === 'edge') {
+                const edgeP = new Path2D(), edgeFlipP = it.hasFlip ? new Path2D() : null;
+                let hasE = false, hasEF = false;
+                const b = it.base;
+                for (let ci = 0; ci < at.length; ci++) {
+                  const cc = it.copyCenters[ci];
+                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                  const m = loadRibbonWorld(b, at[ci].T);
+                  const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                  if (traceLoadedRibbon(flipped ? edgeFlipP : edgeP, m, !it.open, it.borderH, face, S, it.open)) {
+                    if (flipped) hasEF = true; else hasE = true;
+                  }
                 }
-              }
-              if (hasE) { ctx.fillStyle = edgeCol; ctx.fill(edgeP); }
-              if (hasEF) { ctx.fillStyle = flipEdgeCol; ctx.fill(edgeFlipP); }
-            } else if (it.look === 'plain') {
-              const plainP = new Path2D();
-              let hasPl = false;
-              const b = it.base;
-              for (let ci = 0; ci < at.length; ci++) {
-                const cc = it.copyCenters[ci];
-                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
-                const m = loadRibbonWorld(b, at[ci].T);
-                if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
-              }
-              if (hasPl) { ctx.fillStyle = col; ctx.fill(plainP); }
-            } else {
-              // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
-              const borderP = new Path2D(), bodyP = new Path2D();
-              let hasM = false;
-              const b = it.base;
-              for (let ci = 0; ci < at.length; ci++) {
-                const cc = it.copyCenters[ci];
-                if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
-                const m = loadRibbonWorld(b, at[ci].T);
-                if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
-                  traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
-                  hasM = true;
+                if (hasE) { ctx.fillStyle = it.edgeCol; ctx.fill(edgeP); }
+                if (hasEF) { ctx.fillStyle = it.flipEdgeCol; ctx.fill(edgeFlipP); }
+              } else if (it.look === 'plain') {
+                const plainP = new Path2D();
+                let hasPl = false;
+                const b = it.base;
+                for (let ci = 0; ci < at.length; ci++) {
+                  const cc = it.copyCenters[ci];
+                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.bodyH, face)) continue;
+                  const m = loadRibbonWorld(b, at[ci].T);
+                  if (traceLoadedRibbon(plainP, m, !it.open, it.bodyH, face, S, it.open)) hasPl = true;
                 }
-              }
-              if (hasM) {
-                ctx.fillStyle = edgeCol; ctx.fill(borderP);
-                ctx.fillStyle = col; ctx.fill(bodyP);
+                if (hasPl) { ctx.fillStyle = it.col; ctx.fill(plainP); }
+              } else {
+                // Mail: load transformed ribbon ONCE per visible copy and trace BOTH border + body!
+                const borderP = new Path2D(), bodyP = new Path2D();
+                let hasM = false;
+                const b = it.base;
+                for (let ci = 0; ci < at.length; ci++) {
+                  const cc = it.copyCenters[ci];
+                  if (!capHitsFace(cc[0], cc[1], cc[2], b.boundAng, it.borderH, face)) continue;
+                  const m = loadRibbonWorld(b, at[ci].T);
+                  if (traceLoadedRibbon(borderP, m, !it.open, it.borderH, face, S, it.open)) {
+                    traceLoadedRibbon(bodyP, m, !it.open, it.bodyH, face, S, it.open);
+                    hasM = true;
+                  }
+                }
+                if (hasM) {
+                  ctx.fillStyle = it.edgeCol; ctx.fill(borderP);
+                  ctx.fillStyle = it.col; ctx.fill(bodyP);
+                }
               }
             }
           }
@@ -2555,12 +2563,8 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const emitCollarsMesh = () => {
       for (let ti = 0; ti < collarTiersPre.length; ti++) {
         const tier = collarTiersPre[ti];
-        const { at, col, edgeCol, flipCol, flipEdgeCol, sel, items } = tier;
-        const detFlip = flipCol ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
-        const col4 = parseColorLin4(col, 1);
-        const edgeCol4 = parseColorLin4(edgeCol, 1);
-        const flipCol4 = flipCol ? parseColorLin4(flipCol, 1) : col4;
-        const flipEdgeCol4 = flipEdgeCol ? parseColorLin4(flipEdgeCol, 1) : edgeCol4;
+        const { at, sel, anyFlip, items } = tier;
+        const detFlip = anyFlip ? at.map((c) => !!(c.T && det3(c.T) < 0)) : null;
         if (sel) {
           for (let ii = 0; ii < items.length; ii++) {
             const it = items[ii];
@@ -2570,27 +2574,34 @@ export function createSphereCubemapPass(gl, emptyVao) {
             }
           }
         }
-        for (let ii = 0; ii < items.length; ii++) {
-          const it = items[ii];
-          if (it.look === 'fill') {
-            for (let ci = 0; ci < at.length; ci++) {
-              const flipped = !!(detFlip && detFlip[ci]);
-              emitSpherePolyTris(zArr, it.poly, at[ci].T, flipped ? flipCol4 : col4);
-            }
-          } else if (it.look === 'edge') {
-            for (let ci = 0; ci < at.length; ci++) {
-              const flipped = !!(detFlip && detFlip[ci]);
-              emitLoadedRibbonTris(zArr, loadRibbonWorld(it.base, at[ci].T), !it.open, it.borderH, flipped ? flipEdgeCol4 : edgeCol4, it.open);
-            }
-          } else if (it.look === 'plain') {
-            for (let ci = 0; ci < at.length; ci++) {
-              emitLoadedRibbonTris(zArr, loadRibbonWorld(it.base, at[ci].T), !it.open, it.bodyH, col4, it.open);
-            }
-          } else {
-            for (let ci = 0; ci < at.length; ci++) {
-              const m = loadRibbonWorld(it.base, at[ci].T);
-              emitLoadedRibbonTris(zArr, m, !it.open, it.borderH, edgeCol4, it.open);
-              emitLoadedRibbonTris(zArr, m, !it.open, it.bodyH, col4, it.open);
+        for (let pass = 0; pass < 2; pass++) {
+          for (let ii = 0; ii < items.length; ii++) {
+            const it = items[ii];
+            if (pass === 0 ? it.look !== 'fill' : it.look === 'fill') continue;
+            const col4 = parseColorLin4(it.col, 1);
+            const edgeCol4 = parseColorLin4(it.edgeCol, 1);
+            const flipCol4 = it.hasFlip ? parseColorLin4(it.flipCol, 1) : col4;
+            const flipEdgeCol4 = it.hasFlip ? parseColorLin4(it.flipEdgeCol, 1) : edgeCol4;
+            if (it.look === 'fill') {
+              for (let ci = 0; ci < at.length; ci++) {
+                const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                emitSpherePolyTris(zArr, it.poly, at[ci].T, flipped ? flipCol4 : col4);
+              }
+            } else if (it.look === 'edge') {
+              for (let ci = 0; ci < at.length; ci++) {
+                const flipped = it.hasFlip && !!(detFlip && detFlip[ci]);
+                emitLoadedRibbonTris(zArr, loadRibbonWorld(it.base, at[ci].T), !it.open, it.borderH, flipped ? flipEdgeCol4 : edgeCol4, it.open);
+              }
+            } else if (it.look === 'plain') {
+              for (let ci = 0; ci < at.length; ci++) {
+                emitLoadedRibbonTris(zArr, loadRibbonWorld(it.base, at[ci].T), !it.open, it.bodyH, col4, it.open);
+              }
+            } else {
+              for (let ci = 0; ci < at.length; ci++) {
+                const m = loadRibbonWorld(it.base, at[ci].T);
+                emitLoadedRibbonTris(zArr, m, !it.open, it.borderH, edgeCol4, it.open);
+                emitLoadedRibbonTris(zArr, m, !it.open, it.bodyH, col4, it.open);
+              }
             }
           }
         }
@@ -2615,7 +2626,12 @@ export function createSphereCubemapPass(gl, emptyVao) {
     const collarSig = o.collar ? o.collar.map((c) => {
       if (!c) return '0';
       const fSig = c.flipColor ? `:${c.flipColor}` : '';
-      if (c.strands) return `s${c.length}:${c[0] && c[0].look || ''}:${c[0] && c[0].rib ? c[0].rib.toFixed(4) : ''}${fSig}`;
+      if (c.strands) {
+        const sc = Array.prototype.some.call(c, (s) => s && (s.color || s.flipColor))
+          ? `:${Array.prototype.map.call(c, (s) => (s ? `${s.color || ''}/${s.flipColor || ''}` : '')).join(',')}`
+          : '';
+        return `s${c.length}:${c[0] && c[0].look || ''}:${c[0] && c[0].rib ? c[0].rib.toFixed(4) : ''}${fSig}${sc}`;
+      }
       return `p${c.length}:${c.look || ''}:${c.rib ? c.rib.toFixed(4) : ''}${fSig}`;
     }).join('|') : '';
     const weaveKey = o.sphereWeave ? `w${o.sphereWeave.bands ? o.sphereWeave.bands.length : 0}:${o.woven ? 1 : 0}` : '';

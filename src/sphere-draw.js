@@ -546,15 +546,27 @@ function drawStereoRibbonRuns(runs, G, rib, minW, maxW, edgePath, bodyPath, hiPa
   return drew;
 }
 
-function paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill }) {
-  if (hiP && (hasMail || hasPlain)) {
+const isFlipT3 = (T) => !!(T && (
+  T[0] * (T[4] * T[8] - T[5] * T[7])
+  - T[1] * (T[3] * T[8] - T[5] * T[6])
+  + T[2] * (T[3] * T[7] - T[4] * T[6])
+) < 0);
+
+function getSphereBucket(buckets, hex) {
+  let b = buckets.get(hex);
+  if (!b) buckets.set(hex, (b = { fillP: null, mailEdgeP: null, mailBodyP: null, edgeP: null, plainP: null, hasFill: false, hasMail: false, hasEdge: false, hasPlain: false }));
+  return b;
+}
+
+function paintSphereRibbonTier(ctx, { edge, dark, hiP, hasHi, buckets }) {
+  if (hiP && hasHi) {
     ctx.fillStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
     ctx.fill(hiP);
   }
-  if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
-  if (hasMail) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(mailEdgeP); ctx.fillStyle = col; ctx.fill(mailBodyP); }
-  if (hasEdge) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(edgeP); }
-  if (hasPlain) { ctx.fillStyle = col; ctx.fill(plainP); }
+  for (const [col, b] of buckets) if (b.hasFill) { ctx.fillStyle = col; ctx.fill(b.fillP); }
+  for (const [col, b] of buckets) if (b.hasMail) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(b.mailEdgeP); ctx.fillStyle = col; ctx.fill(b.mailBodyP); }
+  for (const [col, b] of buckets) if (b.hasEdge) { ctx.fillStyle = mixHex(col, edge, 0.62); ctx.fill(b.edgeP); }
+  for (const [col, b] of buckets) if (b.hasPlain) { ctx.fillStyle = col; ctx.fill(b.plainP); }
 }
 
 function drawStereo(ctx, G, o, helpers, labelTracker) {
@@ -661,30 +673,38 @@ function drawStereo(ctx, G, o, helpers, labelTracker) {
       const at = scS && scS.rims && scS.rims.length ? byFS[f].concat(scS.rims.filter((r) => r.f === f)) : byFS[f];
       if (!at.length) continue;
       const col = o.colors[f] || '#0072B2';
-      const mailEdgeP = new Path2D(), mailBodyP = new Path2D(), hiP = selCS.has(f) ? new Path2D() : null;
-      const edgeP = new Path2D(), plainP = new Path2D(), fillP = new Path2D();
-      let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false;
+      const flipCol = got.flipColor || null;
+      const hiP = selCS.has(f) ? new Path2D() : null;
+      const buckets = new Map();
+      let hasHi = false;
       for (const poly of strands) {
         if (!poly || poly.length < 2) continue;
         const open = !!poly.open, look = poly.look || 'mail';
         const rib = poly.rib || RIB_S;
         const wMax = Math.max(poly.wmax || 11, 13);
+        const uCol = poly.color || col;
+        const fCol = poly.flipColor || flipCol || uCol;
         for (const c of at) {
+          const b = getSphereBucket(buckets, isFlipT3(c.T) ? fCol : uCol);
           if (look === 'fill') {
-            if (traceStereoFill(fillP, poly, c.T, !!c.flip, poly.half || 0, G, roundOutline, false, null, zCut)) hasFill = true;
+            if (!b.fillP) b.fillP = new Path2D();
+            if (traceStereoFill(b.fillP, poly, c.T, !!c.flip, poly.half || 0, G, roundOutline, false, null, zCut)) b.hasFill = true;
           } else if (look === 'edge') {
             const runs = clipStereoRuns(poly, c.T, !open, zCut);
-            if (drawStereoRibbonRuns(runs, G, Math.max(0.008, rib), EDGE_MIN * 0.5, Math.min(2.2, wMax * 0.5), null, edgeP, null)) hasEdge = true;
+            if (!b.edgeP) b.edgeP = new Path2D();
+            if (drawStereoRibbonRuns(runs, G, Math.max(0.008, rib), EDGE_MIN * 0.5, Math.min(2.2, wMax * 0.5), null, b.edgeP, null)) b.hasEdge = true;
           } else if (look === 'plain') {
             const runs = clipStereoRuns(poly, c.T, !open, zCut);
-            if (drawStereoRibbonRuns(runs, G, rib, 0.55, Math.min(6, wMax * 0.7), null, plainP, hiP, 0, 2.0)) hasPlain = true;
+            if (!b.plainP) b.plainP = new Path2D();
+            if (drawStereoRibbonRuns(runs, G, rib, 0.55, Math.min(6, wMax * 0.7), null, b.plainP, hiP, 0, 2.0)) { b.hasPlain = true; hasHi = true; }
           } else {
             const runs = clipStereoRuns(poly, c.T, !open, zCut);
-            if (drawStereoRibbonRuns(runs, G, rib, 0.65, wMax, mailEdgeP, mailBodyP, hiP, 0.34, 2.2)) hasMail = true;
+            if (!b.mailEdgeP) { b.mailEdgeP = new Path2D(); b.mailBodyP = new Path2D(); }
+            if (drawStereoRibbonRuns(runs, G, rib, 0.65, wMax, b.mailEdgeP, b.mailBodyP, hiP, 0.34, 2.2)) { b.hasMail = true; hasHi = true; }
           }
         }
       }
-      paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill });
+      paintSphereRibbonTier(ctx, { edge, dark, hiP, hasHi, buckets });
     }
   }
 
@@ -875,7 +895,7 @@ function buildPeirceCache(o, viewS, isFluid, marksOff, rpxBase = 200) {
         const srcPoly = isClosed && !wantFill && open ? poly.slice(0, poly.length - 1) : poly;
         for (const c of at) {
           const lifted = precomputeLifted(srcPoly, c.T, isClosed, wantFill, !!c.flip, half);
-          if (lifted) items.push({ look, rib, wmax, lifted });
+          if (lifted) items.push({ look, rib, wmax, lifted, strandCol: poly.color || null, strandFlipCol: poly.flipColor || got.flipColor || null, flipped: isFlipT3(c.T) });
         }
       }
       if (items.length) collarTiers.push({ f, items });
@@ -1093,22 +1113,29 @@ function drawPeirce(ctx, G, o, helpers, cache, labelTracker) {
     for (const tier of C.collarTiers) {
       const f = tier.f;
       const col = o.colors[f] || '#0072B2';
-      const mailEdgeP = new Path2D(), mailBodyP = new Path2D(), hiP = selCS.has(f) ? new Path2D() : null;
-      const edgeP = new Path2D(), plainP = new Path2D(), fillP = new Path2D();
-      let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false;
+      const hiP = selCS.has(f) ? new Path2D() : null;
+      const buckets = new Map();
+      let hasHi = false;
       for (const it of tier.items) {
         const wMax = it.wmax || 11;
+        const uCol = it.strandCol || col;
+        const fCol = it.strandFlipCol || uCol;
+        const b = getSphereBucket(buckets, it.flipped ? fCol : uCol);
         if (it.look === 'fill') {
-          if (stampPeirceFill(fillP, it.lifted, tiles, G, roundOutline, false)) hasFill = true;
+          if (!b.fillP) b.fillP = new Path2D();
+          if (stampPeirceFill(b.fillP, it.lifted, tiles, G, roundOutline, false)) b.hasFill = true;
         } else if (it.look === 'edge') {
-          if (stampPeirceRibbon(it.lifted, tiles, G, Math.max(0.008, it.rib), EDGE_MIN * 0.5, Math.min(2.2, wMax * 0.5), null, edgeP, null)) hasEdge = true;
+          if (!b.edgeP) b.edgeP = new Path2D();
+          if (stampPeirceRibbon(it.lifted, tiles, G, Math.max(0.008, it.rib), EDGE_MIN * 0.5, Math.min(2.2, wMax * 0.5), null, b.edgeP, null)) b.hasEdge = true;
         } else if (it.look === 'plain') {
-          if (stampPeirceRibbon(it.lifted, tiles, G, it.rib, 0.55, Math.min(6, wMax * 0.7), null, plainP, hiP, 0, 2.0)) hasPlain = true;
+          if (!b.plainP) b.plainP = new Path2D();
+          if (stampPeirceRibbon(it.lifted, tiles, G, it.rib, 0.55, Math.min(6, wMax * 0.7), null, b.plainP, hiP, 0, 2.0)) { b.hasPlain = true; hasHi = true; }
         } else {
-          if (stampPeirceRibbon(it.lifted, tiles, G, it.rib, 0.65, wMax, mailEdgeP, mailBodyP, hiP, 0.34, 2.2)) hasMail = true;
+          if (!b.mailEdgeP) { b.mailEdgeP = new Path2D(); b.mailBodyP = new Path2D(); }
+          if (stampPeirceRibbon(it.lifted, tiles, G, it.rib, 0.65, wMax, b.mailEdgeP, b.mailBodyP, hiP, 0.34, 2.2)) { b.hasMail = true; hasHi = true; }
         }
       }
-      paintSphereRibbonTier(ctx, { col, edge, dark, fillP, mailEdgeP, mailBodyP, edgeP, plainP, hiP, hasMail, hasEdge, hasPlain, hasFill });
+      paintSphereRibbonTier(ctx, { edge, dark, hiP, hasHi, buckets });
     }
   }
 

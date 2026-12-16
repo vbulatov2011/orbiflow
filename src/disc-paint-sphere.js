@@ -559,59 +559,67 @@ export function createSpherePainter(labelTracker) {
         if (!at.length) continue;
         const col = o.colors[f] || '#0072B2';
         const flipCol = got.flipColor || null;
-        const detFlip = flipCol ? at.map((c) => !!(c.T && (
+        const hasStrandCols = strands.some((s) => s && (s.color || s.flipColor));
+        const detFlip = (flipCol || hasStrandCols) ? at.map((c) => !!(c.T && (
           c.T[0] * (c.T[4] * c.T[8] - c.T[5] * c.T[7])
           - c.T[1] * (c.T[3] * c.T[8] - c.T[5] * c.T[6])
           + c.T[2] * (c.T[3] * c.T[7] - c.T[4] * c.T[6])
         ) < 0)) : null;
-        const mailP = new Path2D(), edgeP = new Path2D(), plainP = new Path2D(), fillP = new Path2D();
-        const edgeFlipP = flipCol ? new Path2D() : null, fillFlipP = flipCol ? new Path2D() : null;
-        let hasMail = false, hasEdge = false, hasPlain = false, hasFill = false, hasEdgeFlip = false, hasFillFlip = false;
-        let mailW = 3, edgeW = 1.1, plainW = 1.6;
+        const buckets = new Map();
+        const getBucket = (hex) => {
+          let b = buckets.get(hex);
+          if (!b) buckets.set(hex, (b = { fillP: null, edgeP: null, plainP: null, mailP: null, mailW: 3, edgeW: 1.1, plainW: 1.6 }));
+          return b;
+        };
+        const hiMailP = selCS.has(f) ? new Path2D() : null, hiPlainP = selCS.has(f) ? new Path2D() : null;
+        let hasHiMail = false, hasHiPlain = false, hiMailW = 3, hiPlainW = 1.6;
         for (const poly of strands) {
           if (!poly || poly.length < 2) continue;
           const open = !!poly.open, look = poly.look || 'mail';
           const rib = poly.rib || RIB_S, wmax = collarWmax(poly);
           const wPx = Math.max(0.9, Math.min(wmax, rib * 2 * Rpx));
+          const uCol = poly.color || col;
+          const fCol = poly.flipColor || flipCol || uCol;
           for (let ci = 0; ci < at.length; ci++) {
             const c = at[ci];
-            const flipped = !!(detFlip && detFlip[ci]);
+            const b = getBucket(detFlip && detFlip[ci] ? fCol : uCol);
             if (look === 'fill') {
-              if (traceS2(flipped ? fillFlipP : fillP, poly, c.T, !open, true)) {
-                if (flipped) hasFillFlip = true; else hasFill = true;
-              }
+              if (!b.fillP) b.fillP = new Path2D();
+              if (!traceS2(b.fillP, poly, c.T, !open, true)) { /* no-op */ }
+              else b.hasFill = true;
             } else if (look === 'edge') {
-              edgeW = Math.max(EDGE_MIN, Math.min(wmax, wPx));
-              if (traceS2(flipped ? edgeFlipP : edgeP, poly, c.T, !open, false)) {
-                if (flipped) hasEdgeFlip = true; else hasEdge = true;
-              }
+              b.edgeW = Math.max(EDGE_MIN, Math.min(wmax, wPx));
+              if (!b.edgeP) b.edgeP = new Path2D();
+              if (traceS2(b.edgeP, poly, c.T, !open, false)) b.hasEdge = true;
             } else if (look === 'plain') {
-              plainW = Math.max(0.8, Math.min(wmax, wPx));
-              if (traceS2(plainP, poly, c.T, !open, false)) hasPlain = true;
+              b.plainW = Math.max(0.8, Math.min(wmax, wPx));
+              if (!b.plainP) b.plainP = new Path2D();
+              if (traceS2(b.plainP, poly, c.T, !open, false)) b.hasPlain = true;
+              if (hiPlainP && traceS2(hiPlainP, poly, c.T, !open, false)) { hasHiPlain = true; hiPlainW = b.plainW; }
             } else {
-              mailW = Math.max(1.0, Math.min(wmax, wPx));
-              if (traceS2(mailP, poly, c.T, !open, false)) hasMail = true;
+              b.mailW = Math.max(1.0, Math.min(wmax, wPx));
+              if (!b.mailP) b.mailP = new Path2D();
+              if (traceS2(b.mailP, poly, c.T, !open, false)) b.hasMail = true;
+              if (hiMailP && traceS2(hiMailP, poly, c.T, !open, false)) { hasHiMail = true; hiMailW = b.mailW; }
             }
           }
         }
         if (selCS.has(f)) {
           ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
-          if (hasMail) { ctx.lineWidth = mailW + Math.max(4, mailW * 0.9); ctx.stroke(mailP); }
-          if (hasPlain) { ctx.lineWidth = plainW + 4; ctx.stroke(plainP); }
+          if (hasHiMail) { ctx.lineWidth = hiMailW + Math.max(4, hiMailW * 0.9); ctx.stroke(hiMailP); }
+          if (hasHiPlain) { ctx.lineWidth = hiPlainW + 4; ctx.stroke(hiPlainP); }
         }
-        if (hasFill) { ctx.fillStyle = col; ctx.fill(fillP); }
-        if (hasFillFlip) { ctx.fillStyle = flipCol; ctx.fill(fillFlipP); }
-        if (hasMail) {
-          ctx.strokeStyle = mixHex(col, edge, 0.62);
-          ctx.lineWidth = mailW + Math.max(1.1, mailW * 0.34);
-          ctx.stroke(mailP);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = mailW;
-          ctx.stroke(mailP);
+        for (const [bCol, b] of buckets) if (b.hasFill) { ctx.fillStyle = bCol; ctx.fill(b.fillP); }
+        for (const [bCol, b] of buckets) if (b.hasMail) {
+          ctx.strokeStyle = mixHex(bCol, edge, 0.62);
+          ctx.lineWidth = b.mailW + Math.max(1.1, b.mailW * 0.34);
+          ctx.stroke(b.mailP);
+          ctx.strokeStyle = bCol;
+          ctx.lineWidth = b.mailW;
+          ctx.stroke(b.mailP);
         }
-        if (hasEdge) { ctx.strokeStyle = mixHex(col, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(edgeP); }
-        if (hasEdgeFlip) { ctx.strokeStyle = mixHex(flipCol, edge, 0.62); ctx.lineWidth = edgeW; ctx.stroke(edgeFlipP); }
-        if (hasPlain) { ctx.strokeStyle = col; ctx.lineWidth = plainW; ctx.stroke(plainP); }
+        for (const [bCol, b] of buckets) if (b.hasEdge) { ctx.strokeStyle = mixHex(bCol, edge, 0.62); ctx.lineWidth = b.edgeW; ctx.stroke(b.edgeP); }
+        for (const [bCol, b] of buckets) if (b.hasPlain) { ctx.strokeStyle = bCol; ctx.lineWidth = b.plainW; ctx.stroke(b.plainP); }
       }
     }
     };

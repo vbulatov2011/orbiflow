@@ -789,10 +789,11 @@ export function sceneEuclid(st, R = 4) {
   const { a0, na, b0, nb } = latticeRange(m, o, R);
   const pad = Math.max(1.5, m.L);
   const cones = [], rims = [], rows = [], corners = [], lines = [], segs = [], glides = [];
-  const pushPointSite = (s, Tr) => {
+  const pushPointSite = (s, Tr, latI = 0, latJ = 0) => {
     const T = mul(V, Tr ? mul(Tr, frameE(s.x, s.y, s.ang, s.flip)) : frameE(s.x, s.y, s.ang, s.flip));
     const entry = {
       f: s.f, T, p: [T[2], T[5], 1],
+      ...(m.key === 'o' ? { coset: ((latI & 1) | ((latJ & 1) << 1)) } : {}),
       ...(s.port ? { port: true } : {}), ...(s.corner ? { corner: true } : {}), ...(s.order ? { order: s.order } : {}),
     };
     cones.push(entry);
@@ -803,7 +804,7 @@ export function sceneEuclid(st, R = 4) {
     for (let j = b0 - nb; j <= b0 + nb; j++) {
       const tx = i * m.v1[0] + (m.v2 ? j * m.v2[0] : 0), ty = i * m.v1[1] + (m.v2 ? j * m.v2[1] : 0);
       const Tr = move(tx, ty);
-      for (const s of m.pointSites) if (Math.hypot(s.x + tx - o[0], s.y + ty - o[1]) <= R + pad) pushPointSite(s, Tr);
+      for (const s of m.pointSites) if (Math.hypot(s.x + tx - o[0], s.y + ty - o[1]) <= R + pad) pushPointSite(s, Tr, i, j);
       for (const b of m.bandSites) {
         if (Math.hypot(b.x + tx - o[0], b.y + ty - o[1]) > R + pad + 0.5 * b.span) continue;
         const T = mul(V, mul(Tr, frameE(b.x, b.y, b.ang, b.flip)));

@@ -830,6 +830,7 @@ export function createEuclidDrawer(labelTracker) {
     const paintCollarsEuclid = () => {
     const bucketStep = fastLod ? 4 : 6, invLn2 = bucketStep / Math.LN2;
     const kMinMail = 1.0;
+    const viewFlipE = !!(o.view && (o.view[0] * o.view[4] - o.view[1] * o.view[3] < 0));
     if (!isFluid && !overlayOnly && !over && o.collar && o.collar.length) {
       for (let f = n - 1; f >= 0; f--) {
         const got = o.collar[f];
@@ -838,8 +839,25 @@ export function createEuclidDrawer(labelTracker) {
         const at = sc.rims && sc.rims.length ? (byF[f] || NONE).concat(sc.rims.filter((c) => c.f === f)) : (byF[f] || NONE);
         if (!at.length) continue;
 
+        const baseCol = colors[f] || '#0072B2';
+        const flipCol = got.flipColor ? got.flipColor : null;
+        const cosetCols = got.cosetColors || null;
+        const hasStrandColors = strands.some((s) => s && (s.color || s.flipColor));
+        const multiColor = !!(flipCol || cosetCols || hasStrandColors);
         const buckets = new Map(), lines = new Map(), plains = new Map();
         let body = null;
+        const tierByCol = multiColor ? new Map() : null;
+        const tierOf = (colKey) => {
+          let t = tierByCol.get(colKey);
+          if (!t) { t = { buckets: new Map(), lines: new Map(), plains: new Map(), body: null }; tierByCol.set(colKey, t); }
+          return t;
+        };
+        const colOf = (poly, c) => {
+          if (cosetCols && c.coset !== undefined) return cosetCols[c.coset % cosetCols.length];
+          const T = c.T;
+          const flipped = ((T[0] * T[4] - T[1] * T[3] < 0) !== viewFlipE);
+          return flipped ? (poly.flipColor || flipCol || poly.color || baseCol) : (poly.color || baseCol);
+        };
         const bucketIn = (map, w) => bucketInMap(map, w, invLn2, bucketStep);
         const emitBucketSeg = (map, prevEntry, prevEnd, a, b2, ax, ay, bx, by, kk, look, wFloor, wmax, rib) => {
           const w = look === 'edge' ? Math.max(EDGE_FLOOR, Math.min(wmax, rib * 2 * kk)) : Math.max(wFloor, Math.min(wmax, rib * 2 * kk));
@@ -874,6 +892,9 @@ export function createEuclidDrawer(labelTracker) {
             }
             if (chartId === 1 && kCenter * (radE || 1) < 0.35) continue;
 
+            const t = multiColor ? tierOf(colOf(poly, c)) : null;
+            const targetMap = t ? (look === 'edge' ? t.lines : look === 'plain' ? t.plains : t.buckets) : map;
+
             const T = c.T;
             const T0 = T[0], T1 = T[1], T2 = T[2];
             const T3 = T[3], T4 = T[4], T5 = T[5];
@@ -888,7 +909,7 @@ export function createEuclidDrawer(labelTracker) {
               if (look === 'fill') {
                 if (signedArea2D(wE2) < 0) wE2.reverse();
                 const sPts = wE2.map((pt) => euclidToS2View(G, pt[0], pt[1]));
-                const d = body || (body = new Path2D());
+                const d = t ? (t.body || (t.body = new Path2D())) : (body || (body = new Path2D()));
                 traceS2Fill(d, sPts, G);
               } else {
                 const sPts = wE2.map((pt) => euclidToS2View(G, pt[0], pt[1]));
@@ -913,7 +934,7 @@ export function createEuclidDrawer(labelTracker) {
                     const qzA = G.riemannView[2] * a[0] + G.riemannView[5] * a[1] + G.riemannView[8] * a[2];
                     const kk = ((G.Rpx / G.stereoR) * (1 + qzA)) * (0.82 + 0.18 * pzAvg);
                     if (kk < kMinMail && dPx < 0.2) { prevEntry = null; prevEnd = -1; continue; }
-                    prevEntry = emitBucketSeg(map, prevEntry, prevEnd, j, (j + 1) % rm, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
+                    prevEntry = emitBucketSeg(targetMap, prevEntry, prevEnd, j, (j + 1) % rm, sxA, syA, sxB, syB, kk, look, wFloor, wmax, rib);
                     prevEnd = (j + 1) % rm;
                   }
                 }
@@ -933,7 +954,7 @@ export function createEuclidDrawer(labelTracker) {
               scK[j] = _proj[2];
             }
             if (look === 'fill') {
-              const d = body || (body = new Path2D());
+              const d = t ? (t.body || (t.body = new Path2D())) : (body || (body = new Path2D()));
               for (let j = 0; j < smE; j++) {
                 if (j === 0) d.moveTo(scX[0], scY[0]); else d.lineTo(scX[j], scY[j]);
               }
@@ -944,14 +965,28 @@ export function createEuclidDrawer(labelTracker) {
                 const a = j, b2 = (j + 1) % smE;
                 const kk = 0.5 * (scK[a] + scK[b2]);
                 if (kk < kMinMail && chartId === 1) { prevEntry = null; prevEnd = -1; continue; }
-                prevEntry = emitBucketSeg(map, prevEntry, prevEnd, a, b2, scX[a], scY[a], scX[b2], scY[b2], kk, look, wFloor, wmax, rib);
+                prevEntry = emitBucketSeg(targetMap, prevEntry, prevEnd, a, b2, scX[a], scY[a], scX[b2], scY[b2], kk, look, wFloor, wmax, rib);
                 prevEnd = b2;
               }
             }
           }
         }
 
-        paintCollarTierPaths(ctx, { sel: selC.has(f), col: colors[f] || '#0072B2', flipCol: null, edge, dark, buckets, lines, linesFlip: null, plains, body, bodyFlip: null, fine: !!got.fine });
+        if (tierByCol) {
+          if (selC.has(f)) {
+            ctx.strokeStyle = dark ? 'rgba(255,214,64,0.9)' : 'rgba(255,196,0,0.95)';
+            for (const t of tierByCol.values()) {
+              for (const bp of t.buckets.values()) { ctx.lineWidth = bp.w + Math.max(4, bp.w * 0.9); ctx.stroke(bp.d); }
+              for (const bp of t.lines.values()) { ctx.lineWidth = bp.w + 5; ctx.stroke(bp.d); }
+              for (const bp of t.plains.values()) { ctx.lineWidth = bp.w + 4; ctx.stroke(bp.d); }
+            }
+          }
+          for (const [colKey, t] of tierByCol) {
+            paintCollarTierPaths(ctx, { sel: false, col: colKey, flipCol: null, edge, dark, buckets: t.buckets, lines: t.lines, linesFlip: null, plains: t.plains, body: t.body, bodyFlip: null, fine: !!got.fine });
+          }
+        } else {
+          paintCollarTierPaths(ctx, { sel: selC.has(f), col: baseCol, flipCol: null, edge, dark, buckets, lines, linesFlip: null, plains, body, bodyFlip: null, fine: !!got.fine });
+        }
       }
     }
     };

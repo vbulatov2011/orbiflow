@@ -1,10 +1,12 @@
 // prints.js — cell-based prints (rings, pebbles, ripples) derived from feature Voronoi/collar radii.
 // Each entry is `{ strands: true, reach }` containing strands (`open`, `h`, `i0`, `look`, `rib`, `wmax`, `half`, `level`).
 
-import { rims, collars, OVERLAP, CUSP_DEEP } from './pattern.js';
+import { rims, collars, scene, OVERLAP, CUSP_DEEP } from './pattern.js';
 import { areaOf } from './tree.js';
 import { AREA } from './flat.js';
 import { COLORS } from './signature.js';
+import { featuresOf } from './model.js';
+import { I3 } from './hyp.js';
 import { modelOfEuclid, rippleStepEuclid } from './euclidean.js';
 import { rippleStepSphere, sceneSphere } from './sphere.js';
 import { spherePebbles, bandPebbles } from './pebbles.js';
@@ -294,6 +296,125 @@ function tagSpherePebbleFlipColors(model, out) {
   tagFlipColors(out, (f) => hasAdjacentFlippedSphereSite(sc, f));
 }
 
+function h2EdgeTouches(sites, lines, i, j) {
+  const a = sites[i].p, b = sites[j].p;
+  const sx = a[0] + b[0], sy = a[1] + b[1], sz = a[2] + b[2];
+  const sm = sz * sz - sx * sx - sy * sy;
+  if (sm <= 1e-9) return false;
+  const invS = 1 / Math.sqrt(sm);
+  const u = [sx * invS, sy * invS, sz * invS];
+  const dx = a[0] - b[0], dy = a[1] - b[1], dz = a[2] - b[2];
+  const vx0 = u[1] * dz - u[2] * dy;
+  const vy0 = u[2] * dx - u[0] * dz;
+  const vz0 = -(u[0] * dy - u[1] * dx);
+  const vn = vx0 * vx0 + vy0 * vy0 - vz0 * vz0;
+  if (vn <= 1e-12) return false;
+  const invV = 1 / Math.sqrt(vn);
+  const v = [vx0 * invV, vy0 * invV, vz0 * invV];
+  let lo = -1, hi = 1;
+  for (let k = 0; k < sites.length; k++) {
+    if (k === i || k === j) continue;
+    const c = sites[k].p;
+    const rx = a[0] - c[0], ry = a[1] - c[1], rz = a[2] - c[2];
+    const A = u[0] * rx + u[1] * ry - u[2] * rz;
+    const B = v[0] * rx + v[1] * ry - v[2] * rz;
+    if (Math.abs(B) < 1e-12) {
+      if (A < -1e-9) return false;
+    } else if (B > 0) {
+      const lim = -A / B;
+      if (lim > lo) lo = lim;
+    } else {
+      const lim = -A / B;
+      if (lim < hi) hi = lim;
+    }
+    if (hi - lo <= 1e-5) return false;
+  }
+  if (lines.length) {
+    const tMid = 0.5 * (lo + hi);
+    const s = 1 / Math.sqrt(Math.max(1e-9, 1 - tMid * tMid));
+    const xm = [(u[0] + tMid * v[0]) * s, (u[1] + tMid * v[1]) * s, (u[2] + tMid * v[2]) * s];
+    const chA = -(xm[0] * a[0] + xm[1] * a[1] - xm[2] * a[2]);
+    const shA = Math.sqrt(Math.max(0, chA * chA - 1));
+    for (let li = 0; li < lines.length; li++) {
+      const ln = lines[li].n;
+      const shL = Math.abs(xm[0] * ln[0] + xm[1] * ln[1] - xm[2] * ln[2]) / Math.sqrt(Math.max(1e-12, ln[0] * ln[0] + ln[1] * ln[1] - ln[2] * ln[2]));
+      if (shL < shA - 1e-4) return false;
+    }
+  }
+  return hi - lo > 1e-5;
+}
+
+function tagHypPebbleFlipColors(model, out, feats) {
+  const st = model && model.st;
+  if (!st || !(st.B > 0 || st.X > 0 || st.halfFunnels > 0 || st.mirrorDouble)) return;
+  const coneFeats = feats.filter((ft) => ft.kind === 'cone' && out[ft.key]);
+  if (!coneFeats.length) return;
+  const bandCuts = new Set(
+    feats.filter((ft) => ft.kind === 'mirror' || ft.kind === 'cross' || ft.kind === 'funnel' || ft.kind === 'port')
+      .map((ft) => ft.cut).filter((x) => x !== undefined),
+  );
+  const scByRoot = new Map();
+  let nextSlot = feats.length;
+  for (const ft of coneFeats) {
+    const home = model.geo && model.geo.home && model.geo.home[ft.i];
+    const rootY = home && Number.isInteger(home.y) ? home.y : (st.root || 0);
+    let cached = scByRoot.get(rootY);
+    if (!cached) {
+      const sc = scene({ ...model, st: { ...st, root: rootY, view: I3.slice() } }, 3.2, { cache: false, skipSegs: true });
+      const sites = [];
+      for (const c of (sc.cones || [])) sites.push({ f: c.f, p: c.p, flip: det(c.T) < 0, corner: false });
+      for (const c of (sc.corners || [])) {
+        if (sites.some((s) => Math.hypot(s.p[0] - c.p[0], s.p[1] - c.p[1], s.p[2] - c.p[2]) < 1e-6)) continue;
+        const fIdx = c.f !== undefined ? c.f : feats.findIndex((x) => x.end && x.end.k === c.k);
+        sites.push({ f: fIdx, p: c.p, flip: det(c.T) < 0, corner: true });
+      }
+      for (const c of (sc.cusps || [])) sites.push({ f: c.f, p: c.p, flip: det(c.F) < 0, corner: false });
+      const lines = (sc.lines || []).filter((l) => l.mirror || l.cross || (l.c !== undefined && bandCuts.has(l.c)));
+      cached = { sites, lines };
+      scByRoot.set(rootY, cached);
+    }
+    const { sites, lines } = cached;
+    let needsFlip = false;
+    for (let i = 0; i < sites.length && !needsFlip; i++) {
+      const a = sites[i];
+      if (a.corner || a.flip || a.f !== ft.i || a.p[2] > 2.6) continue;
+      for (let j = 0; j < sites.length; j++) {
+        const b = sites[j];
+        if (b.corner || !b.flip || b.f !== ft.i) continue;
+        if (h2EdgeTouches(sites, lines, i, j)) { needsFlip = true; break; }
+      }
+    }
+    if (needsFlip) {
+      out[ft.key].flipColor = COLORS[nextSlot % COLORS.length];
+      nextSlot++;
+    }
+  }
+}
+
+function tagBandPebbleColors(entries) {
+  let nextSlot = entries.length;
+  for (let f = 0; f < entries.length; f++) {
+    if (entries[f] && entries[f].flipColor) nextSlot++;
+  }
+  for (let f = 0; f < entries.length; f++) {
+    const entry = entries[f];
+    if (!entry || !entry.bandStones) continue;
+    const cA = COLORS[f % COLORS.length];
+    let cB = COLORS[nextSlot % COLORS.length];
+    if (cB === cA) cB = COLORS[(nextSlot + 1) % COLORS.length];
+    nextSlot++;
+    for (let i = 0; i + 1 < entry.length; i += 2) {
+      const even = ((i >> 1) & 1) === 0;
+      const col = even ? cA : cB;
+      const flipCol = even ? cB : cA;
+      entry[i].color = col;
+      entry[i].flipColor = flipCol;
+      entry[i + 1].color = col;
+      entry[i + 1].flipColor = flipCol;
+    }
+  }
+}
+
 /**
  * A print made of the cells: kind is 'rings', 'pebbles' or 'ripples'. starts: as rims (hyperbolic: by the feature's
  * key) or collars (flat: by the cone point's number) take it. Returns what they return, with the print's entries:
@@ -312,9 +433,17 @@ export function printOf(model, starts, kind) {
       return pebbleOf(info);
     } });
     if (model.kind === 'E' && model.euclid && Array.isArray(out)) {
+      if (model.st && model.st.key === 'o' && out[0]) {
+        out[0].cosetColors = [COLORS[0], COLORS[1], COLORS[2], COLORS[3]];
+      }
       tagEuclidPebbleFlipColors(model, out);
+      tagBandPebbleColors(out);
     } else if (model.kind === 'S' && Array.isArray(out)) {
-      tagSpherePebbleFlipColors(model, out);
+      if (!sparse) tagSpherePebbleFlipColors(model, out);
+    } else if (model.kind === 'H' && out && typeof out === 'object') {
+      const feats = featuresOf(model);
+      tagHypPebbleFlipColors(model, out, feats);
+      tagBandPebbleColors(feats.map((x) => out[x.key] || null));
     }
     return out;
   }

@@ -636,9 +636,9 @@ function drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin) {
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
 }
 
-function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0, highCount = 0) {
+function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0, highCount = 0, cosetFilter = -1) {
   if (!fillStrands.length) return;
-  drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin);
+  if (flipFilter >= 0 && cosetFilter <= 0) drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin);
   const { gl, commaP, instVbo } = ctx;
   const { W, H, G, isEuclid, isDisc, isUhp, scaleE } = frame;
   // The smooth edges still need their transforms after the fill. The fill
@@ -661,6 +661,7 @@ function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, tot
       for (let i = 0; i < list.length; i++) {
         const c = list[i], T = c.T;
         if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
+        if (cosetFilter >= 0 && (c.coset ?? 0) !== cosetFilter) continue;
         if (isEuclid) {
           if (c.p) {
             const px = G.cx + scaleE * c.p[0], py = G.cy - scaleE * c.p[1];
@@ -681,7 +682,7 @@ function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, tot
   }
 }
 
-function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, midBase, loBase, hiBase, allowStripLod, cullPxMin, hiPxMin, outCounts, flipFilter = 0) {
+function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, midBase, loBase, hiBase, allowStripLod, cullPxMin, hiPxMin, outCounts, flipFilter = 0, cosetFilter = -1) {
   const { cullReach, entry, poly } = sInfo;
   const { isEuclid, isDisc, isUhp, isKlein, scaleE, zWmax, levelGap, G, W, H } = frame;
   const { instBuf, loInstBuf, midInstBuf, tinyInstBuf } = ctx;
@@ -704,6 +705,7 @@ function packStrandInstances(ctx, frame, sInfo, baseList, extraList, tinyBase, m
     for (let i = 0; i < list.length; i++) {
       const c = list[i], T = c.T;
       if (flipFilter && ((T[0] * T[4] - T[1] * T[3] < 0) ? -1 : 1) !== flipFilter) continue;
+      if (cosetFilter >= 0 && (c.coset ?? 0) !== cosetFilter) continue;
       let bucket = 2;
       if (isEuclid) {
         if (levelCulled(scaleE)) continue;
@@ -795,18 +797,22 @@ export function drawRibbonsLayer(ctx, frame) {
     // (the faint outline of each piece, under the prints of figures, is as bright here as in the atlas of domain-gl.js,
     // which mixes light: by the stored values its colour changed at once wherever the one painter gave way to the other)
     const outlineInk = (rgb) => (sharpLinear ? [...toColor3(rgb, true), OUTLINE_STRENGTH] : inkAsInLight(rgb, OUTLINE_STRENGTH, gRgb, dark));
-    const flipHex = isEuclid && got.flipColor ? got.flipColor : null;
+    const flipHex = got.flipColor || null;
+    const cosetCols = Array.isArray(got.cosetColors) && got.cosetColors.length ? got.cosetColors : null;
 
-    const runOrientation = (flipFilter, cLin, bLin, rgb) => {
-      if (!activeStrands.length) {
-        drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+    const runGroup = (groupActive, groupFill, flipFilter, cosetFilter, hex) => {
+      const rgb = parseHexRgb(hex);
+      const cLin = toColor3(rgb, sharpLinear);
+      const bLin = toColor3(mixRgb(rgb, edgeRgb, 0.62), sharpLinear);
+      if (!groupActive.length) {
+        drawFillStrandList(ctx, frame, groupFill, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, 0, cosetFilter);
         return;
       }
-      ctx.ensureInstCap((activeStrands.length + (fillStrands.length ? 1 : 0)) * totalAt);
+      ctx.ensureInstCap((groupActive.length + (groupFill.length ? 1 : 0)) * totalAt);
       for (let t = 0; t < 4; t++) { tierBatches[t].length = 0; tierTotals[t] = 0; }
-      for (let si = 0; si < activeStrands.length; si++) {
-        const sInfo = activeStrands[si];
-        packStrandInstances(ctx, frame, sInfo, baseList, extraList, tierTotals[0], tierTotals[1], tierTotals[2], tierTotals[3], allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter);
+      for (let si = 0; si < groupActive.length; si++) {
+        const sInfo = groupActive[si];
+        packStrandInstances(ctx, frame, sInfo, baseList, extraList, tierTotals[0], tierTotals[1], tierTotals[2], tierTotals[3], allowStripLod, cullPxMin, hiPxMin, _strandCounts, flipFilter, cosetFilter);
         const counts = [_strandCounts.tinyCount, _strandCounts.midCount, _strandCounts.loCount, _strandCounts.hiCount];
         for (let t = 0; t < 4; t++) {
           const cnt = counts[t];
@@ -816,7 +822,7 @@ export function drawRibbonsLayer(ctx, frame) {
         }
       }
       if (!tierTotals[0] && !tierTotals[1] && !tierTotals[2] && !tierTotals[3]) {
-        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+        if (groupFill.length) drawFillStrandList(ctx, frame, groupFill, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, 0, cosetFilter);
         return;
       }
       const bufs = [ctx.tinyInstBuf, ctx.midInstBuf, ctx.loInstBuf, ctx.instBuf];
@@ -831,7 +837,7 @@ export function drawRibbonsLayer(ctx, frame) {
         runRibbonPassList(ctx, frame, batches, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
         runRibbonPassList(ctx, frame, batches, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
       }
-      if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, tierTotals[3]);
+      if (groupFill.length) drawFillStrandList(ctx, frame, groupFill, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, tierTotals[3], cosetFilter);
       runRibbonPassList(ctx, frame, batches, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
       const eInk = got.outlineOnly ? outlineInk(mixRgb(rgb, edgeRgb, 0.62)) : [bLin[0], bLin[1], bLin[2], 1.0];
       runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, eInk[0], eInk[1], eInk[2], eInk[3], 3);
@@ -839,23 +845,53 @@ export function drawRibbonsLayer(ctx, frame) {
       runRibbonPassList(ctx, frame, batches, 'plain', 0.0, 0.0, cLin[0], cLin[1], cLin[2], 1.0, 0);
     };
 
-    if (!flipHex) {
-      runOrientation(0, colLin, borderLin, colRgb);
+    const hasStrandCols = activeStrands.some((s) => s.poly.color || s.poly.flipColor)
+      || fillStrands.some((s) => s.poly.color || s.poly.flipColor);
+
+    if (cosetCols) {
+      for (let ci = 0; ci < cosetCols.length; ci++) {
+        runGroup(activeStrands, fillStrands, 0, ci, cosetCols[ci]);
+      }
+    } else if (hasStrandCols) {
+      const groups = new Map();
+      const pushTo = (ff, hex, isFill, sInfo) => {
+        const key = `${ff}:${hex}`;
+        let g = groups.get(key);
+        if (!g) groups.set(key, (g = { ff, hex, active: [], fill: [] }));
+        (isFill ? g.fill : g.active).push(sInfo);
+      };
+      const addList = (list, isFill) => {
+        for (let si = 0; si < list.length; si++) {
+          const sInfo = list[si], p = sInfo.poly;
+          const uCol = p.color || colors[f];
+          const fCol = p.flipColor || flipHex || null;
+          if (fCol && fCol !== uCol) {
+            pushTo(1, uCol, isFill, sInfo);
+            pushTo(-1, fCol, isFill, sInfo);
+          } else {
+            pushTo(0, uCol, isFill, sInfo);
+          }
+        }
+      };
+      addList(fillStrands, true);
+      addList(activeStrands, false);
+      for (const g of groups.values()) runGroup(g.active, g.fill, g.ff, -1, g.hex);
+    } else if (!flipHex) {
+      runGroup(activeStrands, fillStrands, 0, -1, colors[f]);
     } else {
-      const flipRgb = parseHexRgb(flipHex);
-      runOrientation(1, colLin, borderLin, colRgb);
-      runOrientation(-1, toColor3(flipRgb, sharpLinear), toColor3(mixRgb(flipRgb, edgeRgb, 0.62), sharpLinear), flipRgb);
+      runGroup(activeStrands, fillStrands, 1, -1, colors[f]);
+      runGroup(activeStrands, fillStrands, -1, -1, flipHex);
     }
   }
 }
 
 /** One strand's strips for a field, as fine as there are, whatever the size: the field is laid once, and looked at from every distance. */
-function layFieldStrips(ctx, frame, progObj, f, poly, reach) {
+function layFieldStrips(ctx, frame, progObj, f, poly, reach, flipFilter = 0, cosetFilter = -1) {
   const { gl, instVbo, _strandCounts } = ctx, baseList = frame.byF[f] || [], extraList = frame.rimByF ? frame.rimByF[f] : null;
   const total = baseList.length + (extraList ? extraList.length : 0), entry = ctx.getPolyEntry(poly, false);
   if (!total || (entry.collapsed && !progObj.dot)) return;
   ctx.ensureInstCap(total);
-  packStrandInstances(ctx, frame, { entry, poly, cullReach: 0 }, baseList, extraList, 0, 0, 0, 0, false, 0, 0, _strandCounts);
+  packStrandInstances(ctx, frame, { entry, poly, cullReach: 0 }, baseList, extraList, 0, 0, 0, 0, false, 0, 0, _strandCounts, flipFilter, cosetFilter);
   const fine = _strandCounts.hiCount > 0, count = fine ? _strandCounts.hiCount : _strandCounts.loCount;
   if (!count) return;
   const prog = entry.collapsed ? progObj.dot : progObj.strip, geom = fine ? entry.hi : entry.lo;
@@ -901,9 +937,29 @@ function drawLineField(ctx, frame, { reach, ink }) {
   for (let f = n - 1; f >= 0; f--) {
     const got = collar[f];
     if (!got) continue;
-    const a = got.outlineOnly ? OUTLINE_STRENGTH : 1, c = ink ? toColor3(mixRgb(parseHexRgb(colors[f]), edgeRgb, 0.62), sharpLinear) : [0, 0, 0];
-    const progs = { strip: lineFieldP, tell: ({ u }) => { gl.uniform4f(u.uInk, a * c[0], a * c[1], a * c[2], ink ? a : 0); gl.uniform1f(u.uNear, ink ? LINE_NEAR : 0); } };
-    for (const poly of strandsOf(got)) if (poly && poly.look === 'edge') layFieldStrips(ctx, frame, progs, f, poly, reach);
+    const a = got.outlineOnly ? OUTLINE_STRENGTH : 1;
+    const flipHex = got.flipColor || null;
+    const cosetCols = Array.isArray(got.cosetColors) && got.cosetColors.length ? got.cosetColors : null;
+    const runEdge = (poly, hex, flipFilter, cosetFilter) => {
+      const c = ink ? toColor3(mixRgb(parseHexRgb(hex), edgeRgb, 0.62), sharpLinear) : [0, 0, 0];
+      const progs = { strip: lineFieldP, tell: ({ u }) => { gl.uniform4f(u.uInk, a * c[0], a * c[1], a * c[2], ink ? a : 0); gl.uniform1f(u.uNear, ink ? LINE_NEAR : 0); } };
+      layFieldStrips(ctx, frame, progs, f, poly, reach, flipFilter, cosetFilter);
+    };
+    for (const poly of strandsOf(got)) {
+      if (!poly || poly.look !== 'edge') continue;
+      if (cosetCols) {
+        for (let ci = 0; ci < cosetCols.length; ci++) runEdge(poly, cosetCols[ci], 0, ci);
+      } else {
+        const uCol = poly.color || colors[f];
+        const fCol = poly.flipColor || flipHex || null;
+        if (fCol && fCol !== uCol) {
+          runEdge(poly, uCol, 1, -1);
+          runEdge(poly, fCol, -1, -1);
+        } else {
+          runEdge(poly, uCol, 0, -1);
+        }
+      }
+    }
   }
   gl.depthMask(true);
   gl.depthFunc(gl.LESS);
