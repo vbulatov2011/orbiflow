@@ -43,7 +43,12 @@ test('a drag that jitters keeps its later response even without a matching movem
     assert.equal(wait.episodeId, null);
     assert.equal(wait.detail, undefined);
     assert.deepEqual(wait.responseOnly, { episodeId: 2, build: 'abc1234', input, ms: 90, dispatchMs: 13, load: 'pressure' });
-    for (const patch of [{ hidden: true }, { frames: 0 }, { attended: false }, { visiblePanes: 'surface' },
+    // An already measured response can be sealed before the sync
+    // counter advances. Nothing else in that window proves a drag.
+    const early = read({ ...receipt, frames: 0, dragInputs: [input], dragSubmitMs: { [input]: 64 } });
+    assert.equal(early.responseOnly.ms, 90);
+    assert.equal(early.episodeId, null);
+    for (const patch of [{ hidden: true }, { frames: -1 }, { frames: null }, { attended: false }, { visiblePanes: 'surface' },
       { dragResponseOnlyMs: { [input === 'mouse' ? 'touch' : 'mouse']: 90 } }])
       assert.equal(read({ ...receipt, ...patch }), undefined);
   }

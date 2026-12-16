@@ -80,6 +80,61 @@ test('Play submission is timing evidence even without a detected hold or a known
   assert.equal(detail('visible skip counter'), null);
 });
 
+test('an attended receipt without the requested gesture can show timing only for earlier input', () => {
+  const note = { text: 'The first Play jumps', category: 'visual', hints: { act: 'play' }, symptoms: ['jumps', 'missed-by-meter'] };
+  const base = { act: 'ambient', playSubmitMs: 91, playHold: { durationMs: 900 },
+    cameraResponse: { kind: 'play', actualMs: 200 }, presentation: { pairs: 5, held: 1, lost: 0 } };
+  for (const frames of [0, 40]) for (const pending of [true, false]) {
+    const skipMeter = { mode: 'on', account: 8, writes: 0,
+      ...(pending ? { pendingFromEarlier: true, pendingMs: 125 } : { carriedWaitMs: 150 }) };
+    const e = { ...base, frames, skipMeter };
+    const result = row(e, note);
+    assert.equal(result.reason, 'Response timing only. Gesture unconfirmed');
+    assert.equal(result.episodeId, undefined);
+    assert.equal(result.cpuPeak, undefined);
+    const details = result.checks.filter(c => c.detail);
+    assert.equal(details.length, 2);
+    assert.match(details[0].detail, pending ? /already pending.*125 ms/ : /ended here after 150 ms/);
+    assert.match(details[1].detail, /earlier episode.*200 ms/);
+    for (const patch of [{ build: 'abc1234' }, { devModel: 'M1' }, { focused: false }, { attended: false },
+      { hidden: true }, { sig: '3333' }, { surfaceMixed: true }, { reason: 'pagehide' },
+      { cameraResponse: { kind: 'play', actualMs: -1 }, skipMeter: { ...skipMeter, account: -1 } }])
+      assert.ok(row({ ...e, ...patch }, note).checks.every(c => !c.detail));
+    const mouse = row({ ...e, dragResponseOnlyMs: { mouse: 135 }, dragResponseOnlyDispatchMs: { mouse: 12 } },
+      { text: 'Moving the picture with my mouse is slow.' });
+    assert.match(mouse.checks.find(c => c.detail)?.detail ?? '', /12 ms to dispatch, 123 ms after dispatch.*No new movement/);
+    assert.equal(mouse.episodeId, undefined);
+    assert.equal(mouse.cpuPeak, undefined);
+  }
+});
+
+test('the iPad join keeps a timing receipt separate from matching the missing gesture', () => {
+  const observed = { ...e, act: 'ambient', frames: 0, host: 'github-pages', focused: true, skips: 0, pops: 0,
+    dragResponseOnlyMs: { mouse: 80 }, cameraResponse: { kind: 'play', actualMs: 125 } };
+  const join = (words, episodes) => joinNotes([{ id: n.id, ts, text: 'Feedback for Orbiflow. On my iPad. ' + words }],
+    episodes, config, { block: false })[0];
+  for (const devModel of ['M4', 'M1']) {
+    const rec = { ...observed, devModel };
+    const play = join("The first Play jumps and the skip meter didn't show it.", [rec]);
+    assert.equal(play.devModel, devModel);
+    assert.match(play.why, /cannot confirm a new Play gesture/);
+    const [r] = coverage([play], [rec]).rows;
+    assert.equal(r.reason, 'Response timing only. Gesture unconfirmed');
+    assert.match(r.checks.find(c => c.detail)?.detail || '', /earlier episode.*125 ms/);
+    assert.equal(r.episodeId, undefined);
+    assert.equal(r.cpuPeak, undefined);
+    const mouse = (...rows) => join('Moving the picture with my mouse is slow.', rows);
+    const context = mouse(rec);
+    assert.ok(context.why.includes(devModel + ' iPad measured a mouse response'));
+    assert.match(context.why, /80 ms.*no new movement/);
+    assert.equal(context.episodeId, undefined);
+    assert.equal(context.loadContext, undefined);
+    for (const rows of [[{ ...rec, ts: ts - 5100 }], [{ ...rec, hidden: true }], [rec, { ...rec, id: 2 }],
+      [{ ...rec, visiblePanes: 'surface' }], [{ ...rec, dragResponseOnlyMs: { touch: 80 } }]])
+      assert.doesNotMatch(mouse(...rows).why, /80 ms/);
+  }
+});
+
 test('an explicit meter miss still needs the matched original measurements in every queue output', () => {
   const original = { ...n, view: '642 · jets · disc' };
   const other = { ...original, id: 'n-1214-143225', episodeId: 2 };

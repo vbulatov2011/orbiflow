@@ -159,6 +159,22 @@ export function sameFringeSettings(original, e) {
     param(e.url, 'tc') === param(original.url, 'tc');
 }
 
+// A response in a later window can be the only measurement there.
+// It describes the earlier input, never a gesture in the receiving window.
+const carried = { carried: true, optional: true, settled: true, independent: true };
+
+function cameraReceipt(kind, label) {
+  return {
+    ...carried, label: label + ' submission across recordings',
+    wait: e => readCameraResponse(e).actualMs,
+    read(e) {
+      const response = readCameraResponse(e);
+      if (response?.kind === kind && (kind === 'play' || allowsPane(e, 'pattern')))
+        return { detail: describeCameraResponse(response, e) };
+    },
+  };
+}
+
 function* probesFor(n, original, gesture) {
   const has = s => n.symptoms?.includes(s);
   if (has('tc-tab-jump')) {
@@ -291,6 +307,7 @@ function* probesFor(n, original, gesture) {
           if (match) return { detail: describeWheel(match) };
         },
       };
+      if (w.target === 'pattern') yield cameraReceipt('wheel-' + w.route, wheelLabel(w));
     }
   }
   if (has('generator-visibility')) yield {
@@ -349,19 +366,19 @@ function* probesFor(n, original, gesture) {
   if (counter) yield {
     // A final bar refresh can run after the last scene frame. It does
     // not establish a matching gesture in this or the earlier window.
-    label: 'counter submission across recordings', optional: true, settled: true, independent: true,
+    ...carried, label: 'counter submission across recordings',
     wait: e => e.skipMeter.carriedWaitMs,
     read(e) {
-      const wait = e.skipMeter?.carriedWaitMs;
+      const wait = skipMeterReading(e.skipMeter)?.carriedWaitMs;
       if (wait != null) return { detail: `wait began earlier and ended here after ${wait} ms total. ` +
         'CPU pressure describes only the receiving window. Gesture and display time unknown' };
     },
   };
   if (counter) yield {
-    label: 'pending counter update from an earlier recording', optional: true, settled: true, independent: true,
+    ...carried, label: 'pending counter update from an earlier recording',
     wait: e => e.skipMeter.pendingMs,
     read(e) {
-      const m = e.skipMeter;
+      const m = skipMeterReading(e.skipMeter);
       if (m?.pendingFromEarlier && m.pendingMs != null) return {
         detail: `already pending for at least ${m.pendingMs} ms. CPU pressure describes only the receiving window. Gesture unknown`,
       };
@@ -391,14 +408,7 @@ function* probesFor(n, original, gesture) {
       if (detail) return { detail };
     },
   };
-  if (play) yield {
-    label: 'Play submission across recordings', optional: true, settled: true, independent: true,
-    wait: e => readCameraResponse(e)?.actualMs,
-    read(e) {
-      const response = readCameraResponse(e);
-      if (response?.kind === 'play') return { detail: describeCameraResponse(response, e) };
-    },
-  };
+  if (play) yield cameraReceipt('play', 'Play');
   const input = gesture?.input;
   if (input && (has('slow') || jerk)) yield {
     label: input + ' drag timing', input, optional: !has('slow'),
@@ -497,21 +507,23 @@ function* probesFor(n, original, gesture) {
   };
 }
 
-export function returnMeasurement(n, original, returns, gesture) {
+export function returnMeasurement(n, original, returns, gesture, { carriedOnly = false } = {}) {
   // Preserve the original single-reading shape for saved days. Each
   // additional question has its own sample, warning and comparison.
-  const [first, ...also] = Array.from(probesFor(n, original, gesture)).flatMap(p => selectReadings(p, returns, gesture));
+  const [first, ...also] = Array.from(probesFor(n, original, gesture))
+    .flatMap(p => selectReadings(p, returns, gesture, carriedOnly));
   if (!first) return null;
   return also.length ? { ...first, also } : first;
 }
 
-function selectReadings(probe, returns, gesture) {
+function selectReadings(probe, returns, gesture, carriedOnly) {
   // A quieter visit is useful context. It cannot replace an observed
   // warning, even if the warning came with high or unknown CPU pressure.
   let signal, sample, responseOnly, peak, delayed;
   for (const e of returns) {
-    if (e.id == null || !visibleReading(e) || (!(e.frames > 0) && !(probe.settled && e.frames === 0)) || e.surfaceMixed) continue;
-    // A submission may outlive its input. Keep its own episode and CPU
+    if (e.id == null || !visibleReading(e) || !Number.isSafeInteger(e.frames) || e.frames < 0 || e.surfaceMixed) continue;
+    // A measured pointer response can arrive before the first frame
+    // reaches the sync counter. Keep its own episode and CPU
     // pressure without attributing it to a gesture in another window.
     const ms = probe.input && allowsPane(e, 'pattern') ? e.dragResponseOnlyMs?.[probe.input] : null;
     if (Number.isFinite(ms) && ms >= 0 && ms <= 600000 && (!responseOnly || ms > responseOnly.ms)) {
@@ -519,6 +531,7 @@ function selectReadings(probe, returns, gesture) {
       const dispatch = e.dragResponseOnlyDispatchMs?.[probe.input];
       if (Number.isFinite(dispatch) && dispatch >= 0 && dispatch <= ms) responseOnly.dispatchMs = dispatch;
     }
+    if ((carriedOnly && !probe.carried) || (!probe.settled && e.frames === 0)) continue;
     if (gesture && !probe.independent && !gesture.matches(e)) continue;
     const reading = probe.read(e);
     if (!reading) continue;

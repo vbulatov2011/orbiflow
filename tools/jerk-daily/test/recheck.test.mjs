@@ -591,7 +591,11 @@ test('recheckQueue: a return to 642 on iPad Chrome needs the reported mouse drag
   assert.equal(both.measurement.episodeId, 22);
   assert.match(both.measurement.detail, /28 ms/);
   assert.equal(both.measurement.responseOnly.ms, 0);
-  for (const bad of [{ frames: 0 }, { hidden: true }, { focused: false }, { surfaceMixed: true },
+  const early = await compare('M4', { ...response, frames: 0 });
+  assert.equal(early.followUp.episodeId, null);
+  assert.equal(early.measurement.episodeId, null);
+  assert.deepEqual(early.measurement.responseOnly, only.measurement.responseOnly);
+  for (const bad of [{ frames: -1 }, { hidden: true }, { focused: false }, { surfaceMixed: true },
     { dragResponseOnlyMs: { pen: 40 } }, { browser: 'Safari' }, { devModel: 'M1' }, { producer: 'lab' }]) {
     assert.equal((await compare('M4', { ...response, ...bad })).measurement?.responseOnly, undefined);
   }

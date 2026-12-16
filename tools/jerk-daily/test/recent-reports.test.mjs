@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 import { loadConfig } from '../lib/day.mjs';
 import { reportsAfterCutoff } from '../lib/recent-reports.mjs';
 import { linkFixes, primaryChange } from '../lib/recheck.mjs';
-import { renderPage } from '../lib/page.mjs';
+import { renderPage, recentSection } from '../lib/page.mjs';
 
 const config = loadConfig(undefined, null);
 const date = '2026-12-14';
@@ -52,6 +52,31 @@ test('show an unpinned report with a code link without changing yesterday or bor
   assert.match(block, /<a href="https:\/\/yaroslavvb.github.io\/orbiflow\/#k=23x&amp;print=jets".*>23×<\/a>/);
   assert.doesNotMatch(block, /episode=|\[23×\]/);
   assert.equal((await reportsAfterCutoff({ ...input, date: '2026-12-15' })).rows.length, 0);
+});
+
+test('only a verified pin shows its own readings and CPU pressure before scoring', async () => {
+  const e = { id: 7, ts, dur: 3000, build: 'abcdef1', app: 'orbiflow', devKey: 'pixel10', host: 'github-pages',
+    browser: 'Chrome', sig: '23×', print: 'jets', chart: 'disc', url: 'k=23x&print=jets', zoom: 1,
+    act: 'drag', hand: true, frames: 100, skips: 0, pops: 0, focused: true, attended: true, sleep: false, hidden: false,
+    barGrade: 'blurry', dyeFootprintCssPx: 3.5, sess: 'private-token',
+    loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'serious' } };
+  const input = { date, config, markdown: mark(id, '2026-12-15T17:44:20', ' 7 abcdef1'), now, history };
+  const read = async (...eps) => (await reportsAfterCutoff({ ...input, loadEpisodes: () => eps })).rows[0];
+  const html = row => recentSection([row], { date }, config);
+  const row = await read(e, { ...e, id: 8, barGrade: 'sharp', dyeFootprintCssPx: 100 });
+  assert.equal(row.reading.episodeId, e.id);
+  assert.match(html(row), /CPU pressure serious.*Awaiting the daily check.*blur detector.*blurry.*3\.5 CSS px/);
+  assert.doesNotMatch(JSON.stringify(row), /private-token|bar read sharp|100 CSS px/);
+  const empty = await read({ ...e, barGrade: undefined, dyeFootprintCssPx: undefined });
+  assert.match(html(empty), /Missing blur detector/);
+  for (const rows of [[e, e], [], [{ ...e, focused: false, attended: false }], [{ ...e, build: '1111111' }],
+    [{ ...e, hidden: true }], [{ ...e, ts: ts - 60000 }], [{ ...e, sig: '642' }]]) {
+    const other = await read(...rows);
+    assert.equal(other.reading, undefined);
+    assert.doesNotMatch(html({ ...other, reading: row.reading }), /CPU pressure|3\.5 CSS px/);
+  }
+  for (const patch of [{ episodeId: 8 }, { episodeTs: ts + 1000 }, { build: 'badbeef' }])
+    assert.doesNotMatch(html({ ...row, reading: { ...row.reading, ...patch } }), /CPU pressure|3\.5 CSS px/);
 });
 
 test('only elapsed observations since the day boundary appear and failed sources remain unknown', async () => {

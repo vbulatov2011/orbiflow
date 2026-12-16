@@ -20079,3 +20079,15 @@ Class. A comparison needs evidence of the feature it claims to measure. See the 
 - Principle 7. Keep earlier warnings, visits and saved scores. An older aligned walk without a visibility count has unknown coverage. No change to the drawing or the pop thresholds.
 - Principle 10. A known Play start can have an unknown split of skips. A late input response can arrive with no new gesture. Keep sustained browser delays alongside holds and the lower-pressure comparison. Preserve these distinctions through the daily reader, and count eligible visible comparisons in the page, collector and replay.
 - Principle 11. Mini Chromium and simulated recordings only. No hardware run on either iPad, either Pixel or the M5, no Safari or nightly device run, and no new device approval. **Waiting for his look** at the [private queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes) and [Scrolls on the M4 iPad](<https://yaroslavvb.github.io/orbiflow/#k=oooo&p=aAe.bBf.cCg.dDh.efi.igh&c=2_0_1_o0/2_0_2_o1/2_0_3_o2/2_0_4_o3/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0/3.6_0_0&print=scrolls&marks=0&v=3_-0.8243916748_0.7416255448_-2.9318342775&eye=3.113_0.282_0.91_1.063>).
+
+## Tue 15 Dec 2026 · Hub #179 · Keep measurements visible across recordings and daily cutoffs
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Class. A measurement can arrive after a gesture, overlap another symptom or precede the next daily score. See the original telemetry above for the Play and counter reports n-1214-103203, n-1214-102714, n-1214-125927, the Safari wheel report n-1214-102640, the iPad mouse report n-1214-143224 and the typed Jets reports at 12:51 and 17:19.
+
+- Principle 0. Covered Pattern wheel pan and zoom, Surface exclusions, Play, pending and completed counter updates, mouse, touch and pen. Tested matching, duplicate, mismatched and unfocused pins before scoring.
+- Principle 4. Checked the private queue at the Pixel 10 frame and laptop widths. Neither clipped the measurements. No Orbiflow drawing changes.
+- Principle 7. All eight ranked items, eight recent notes, their 17 links and the embedded completed day stay intact. Only two recent notes had verified measurements. One is for inspection only. Five lack verified recordings.
+- Principle 10. Compared 4,667 current recordings through 18:44 Pacific with the archived day. In an offline probe, a 59.4 ms Play response appeared as timing only. A longer response on an unidentified device stayed out. The probe did not create a report. A delayed presentation and a hold can both be found without counting the episode twice. Zero detected ridges in the 17:19 sample cannot disprove visible fringing.
+- Principle 11. No qualifying return yet for the eleven reports in the eight ranked items. Guarded Chromium on the mini, no physical iPad, Pixel, M5, Safari or nightly device run and no new device approval. **Waiting for his look** at the [private Fix queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).

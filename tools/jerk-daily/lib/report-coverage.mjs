@@ -41,11 +41,15 @@ function settledEvidence(n, e, checks) {
   if (!symptoms.length) return false;
   const first = returnMeasurement({ text: n.text, category: 'visual', symptoms }, e, [e], null);
   if (!first) return false;
+  let found = false;
   for (const m of [first, ...(first.also ?? [])]) {
     const check = checks.find(x => x.label === m.label);
-    if (check && m.episodeId === e.id) check.detail = m.detail;
+    if (check && m.episodeId === e.id && m.detail) {
+      check.detail = m.detail;
+      found = true;
+    }
   }
-  return checks.some(m => m.detail);
+  return found;
 }
 
 function evidence(n, e, config) {
@@ -54,15 +58,19 @@ function evidence(n, e, config) {
   const mismatch = exclusion(n, e, config);
   const reason = mismatch || (!visibleReading(e) && 'Visit hidden, unfocused or unattended');
   const visit = reason ? null : e;
+  // A response to earlier input can survive without a new gesture. Only
+  // relax this one condition, keeping the same view, time and device.
+  const carriedOnly = mismatch === 'Gesture mismatch' && visibleReading(e);
+  const receiver = carriedOnly ? e : visit;
   const gesture = n.hints?.act ? gestureOf(n, visit) : null;
-  const first = returnMeasurement(n, visit, visit ? [visit] : [], gesture);
+  const first = returnMeasurement(n, visit, receiver ? [receiver] : [], gesture, { carriedOnly });
   const checks = [];
   for (const m of first ? [first, ...(first.also ?? [])] : []) {
-    checks.push({ label: m.label, detail: visit && m.episodeId === visit.id ? m.detail : null });
+    checks.push({ label: m.label, detail: receiver && m.episodeId === receiver.id ? m.detail : null });
     // A submission after an earlier contact does not time a new drag.
     // Both kinds of sample can occur in this recording.
     const s = m.responseOnly;
-    if (visit && s?.episodeId === visit.id) checks.push({
+    if (receiver && s?.episodeId === receiver.id) checks.push({
       label: s.input + ' response without movement',
       detail: `${dragSubmission(s.ms, s.dispatchMs)}. No new movement on that contact. Gesture and display time unknown`,
     });
@@ -84,6 +92,8 @@ function evidence(n, e, config) {
     }
     if (mismatch === 'Gesture mismatch' && settledEvidence(n, e, checks))
       return { reason: 'Settled measurement only. Gesture unconfirmed', checks };
+    if (carriedOnly && checks.some(m => m.detail))
+      return { reason: 'Response timing only. Gesture unconfirmed', checks };
     // checkHandles never runs on a hidden page. A tab can flush its
     // earlier warning on hide. Keep only the event, without making the
     // hidden visit evidence for other checks, CPU pressure or a return.

@@ -5,6 +5,7 @@ import { addDays, dayBounds, dayOf } from './day.mjs';
 import { typedReports } from './typed-reports.mjs';
 import { joinNotes } from './notes.mjs';
 import { linkFixes, readCommits, typedChange } from './recheck.mjs';
+import { reportCoverage } from './report-coverage.mjs';
 
 export async function reportsAfterCutoff({
   date, markdown, now, config, loadEpisodes = () => [], history = readCommits, spawnImpl,
@@ -35,12 +36,22 @@ export async function reportsAfterCutoff({
   try { commits = await history({ config, sinceMs: fromMs, untilMs: now, spawnImpl }); }
   catch { warnings.push('Could not read recent main history for change links'); }
   const links = linkFixes({ notes, commits, config });
-  const rows = joinNotes(notes, episodes, config, { block: false }).map(n => {
+  const joined = joinNotes(notes, episodes, config, { block: false });
+  // Reuse the daily evidence rules without touching the scores. Reports
+  // can straddle multiple days and only an exact pin can carry readings.
+  const verified = joined.filter(n => n.episodeId != null && !n.inspection &&
+    n.pin?.id === n.episodeId && n.pin.build === n.build);
+  const coverage = reportCoverage(start, verified, episodes, { rows: [] }, config);
+  const byNote = new Map(coverage.rows.map(r => [r.id, r]));
+  const rows = joined.map(n => {
     const change = typedChange(n, links);
     // Do not carry a detector verdict, neighbor evidence or inferred
     // device onto a still incomplete day.
     const { id, ts, text, source, pin, inspection, episodeId, episodeTs, build } = n;
+    const reading = byNote.get(id);
     return { id, ts, text, source, pin, inspection, episodeId, episodeTs, build,
+      ...(reading && reading.episodeId === episodeId && reading.episodeTs === episodeTs && reading.checks.length &&
+        { reading: { episodeId, episodeTs, build, checks: reading.checks, cpuPeak: reading.cpuPeak } }),
       ...(change && { recheck: change }) };
   });
   return { rows, warnings: [...new Set(warnings)] };

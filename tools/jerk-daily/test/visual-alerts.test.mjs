@@ -305,6 +305,25 @@ test('separate presentation evidence counts each episode once without promoting 
   assert.deepEqual(invalid.groups, []);
 });
 
+test('sustained delays stay in their group alongside held and lost pairs without counting a visit twice', () => {
+  const events = [];
+  for (const change of [{}, { skips: 1 }, { hand: true, hidden: true, reason: 'pagehide' }]) {
+    for (const held of [0, 1]) {
+      const presentation = { pairs: 12, held, lost: 1 - held, latency: { samples: 3, medianMs: 50 } };
+      events.push({ ...change, anom: [], presentation });
+    }
+  }
+  const tally = report(events);
+  for (const [i, group] of [tally, tally.withCounters, tally.atExit].entries()) {
+    assert.equal(group.timingOnly, 2);
+    assert.equal(group.flagged, 0);
+    for (const label of ['Held or co-presented pairs', 'Delayed browser presentation']) {
+      const ids = group.groups.find(g => g.label === label).rows.map(r => r.id);
+      assert.deepEqual(ids, [2 * i + 2, 2 * i + 1]);
+    }
+  }
+});
+
 // A detector which increments the pop counter cannot appear in the zero
 // group. Cover the whole set of visual pop kinds and keep raw counters
 // distinct from skips left after scoring exclusions.

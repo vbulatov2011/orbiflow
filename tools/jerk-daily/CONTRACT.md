@@ -220,6 +220,8 @@ annotated.
   of the first changed camera frame (0 to 600000 ms). Optional wheel `ms`
   is the same input’s dispatch delay, already included in that total.
   CPU pressure and visible panes describe only the receiving episode.
+  Match a later wheel response to the original Pattern route. Keep its
+  dispatch and submission delays separate from any new wheel batch.
   This adds no gesture, replay step or visual alert. Separately,
   `playSubmitMs` keeps the longest valid `actualMs` of a retained Play-on
   step in the current episode. Either wait merits timing review at 50 ms.
@@ -261,6 +263,8 @@ annotated.
   zero moves. A recording boundary or a stationary second contact can produce one. This is
   separate from `dragInputs` and `dragSubmitMs`, even when the same pointer type also moved.
   No contact identifiers or coordinates are retained. Display time remains unknown.
+  A response sealed before the first counted frame can supply this
+  delay alone. Require a measured frame to time a new drag.
 - `dragDispatchMs` and `dragResponseOnlyDispatchMs` optionally carry the wait to
   dispatch for the same trace row as the corresponding longest submission time.
   Keep a delay only if it is finite, nonnegative and no greater than that time.
@@ -893,6 +897,8 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.
+  A median draw-to-display delay of at least 50 ms over at least three
+  paired samples stays listed even when frames were also held or lost.
   A switch taking at least 150 ms to reach a draw check qualifies even if
   the animation frame counter is zero. A positive stall count with a peak
   of at least 250 ms reports the maximum across all timing sources once.
@@ -1313,6 +1319,12 @@ without movement has its own label and cannot time a new drag. A drawn frame or 
 measurement is required. A drag with no input type cannot establish mouse
 response time. A sample by itself supplies no additional verdict. This section
 does not enter the historical comparison file or the agreement score.
+
+On a gesture mismatch, keep an earlier Play or counter response in the
+selected episode as timing only. The receiving device and build must still
+match. With no matching mouse gesture, a single zero-frame response on
+the named device and view within five seconds can be mentioned in the
+explanation. It never supplies a replay or pressure reading.
 
 When only the gesture differs, a visible fixed-camera Jets sample can supply
 its own measurement if the zoom and viscosity were stable. This does not verify

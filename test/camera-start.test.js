@@ -323,6 +323,27 @@ test('a quick completed drag is recorded on its original view before switching',
   assert.ok(!log.flush('marker').trace.some(s => s.op === 'drag' || s.op === 'pointer-motion'));
 });
 
+test('a response to an earlier drag can be sealed before a frame is counted in the new window', t => {
+  const config = loadConfig(undefined, null);
+  for (const input of ['mouse', 'touch', 'pen']) {
+    const { event, draw, log } = cameraRig(t);
+    event('pointerdown', 2300, 300, input);
+    event('pointermove', 2330, 240, input, 10);
+    draw(2350, 0);
+    log.flush('marker');
+    event('pointerup', 2420, 240, input);
+    log.noteCameraFrame(10, 0);
+    const ep = log.flush('marker');
+    assert.equal(ep.frames, 0);
+    for (const compact of [true, false]) {
+      const stored = slim(throughCollector(ep, compact), config);
+      assert.equal(stored.frames, 0);
+      assert.deepEqual(stored.dragResponseOnlyMs, { [input]: 90 });
+      assert.equal(stored.dragInputs, undefined);
+    }
+  }
+});
+
 test('a measured camera submission survives a switch before the first counted frame', t => {
   const { event, log, switchView } = cameraRig(t, 'disc', 'H', '642');
   event('pointerdown', 2250, 300, 'touch');

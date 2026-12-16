@@ -84,6 +84,10 @@ above the ranked queue. The archived copy, scores, history and stored notes
 stay intact. No new poll runs between updates. The ordinary daily run
 scores the same entries when their day closes. Each report keeps its
 linked change after that cutoff, even when there is no verified visit.
+When a unique, verified pin also passes the daily coverage checks, show
+that recording's measurements, missing checks and CPU pressure beside
+the report. A saved address or an unfocused inspection link cannot supply
+a reading. Keep detector judgements out of this interim list.
 For a report that says one region is sharp and another fuzzy, check the
 blur meter. A relative comparison alone gives no absolute blur verdict.
 

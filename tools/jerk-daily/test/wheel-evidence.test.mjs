@@ -178,6 +178,35 @@ test('timing clues require measured waits, stay out of alert counts and keep exi
   assert.equal(watch(wheelEvidence({ trace: [{ ...steady, gapDispatchMs: 50 }] })).timingOnly, 1);
 });
 
+test('a camera response from an earlier Pattern wheel batch has its own route, time and load', () => {
+  for (const route of ['pan', 'zoom']) {
+    const timing = target => wheelEvidence({ trace: [{ ...step, target, routed: route }] });
+    const note = { ...n, hints: { act: route === 'pan' ? 'scroll' : 'zoom' } };
+    const receipt = { ...e, id: 2, act: 'ambient', acts: [], wheelTiming: undefined, frames: 0,
+      cameraResponse: { kind: 'wheel-' + route, actualMs: 97, ms: 12 },
+      loadContext: { v: 1, cpuStatus: 'observed', cpuPeak: 'critical' } };
+    const read = (change, target = 'pattern') => {
+      const source = { ...e, ...timing(target) };
+      const gesture = gestureOf(note, source);
+      const quiet = { ...source, id: 3, act: 'wheel', acts: ['wheel'] };
+      assert.equal(gesture.matches(receipt), false);
+      const r = returnMeasurement(note, source, [{ ...receipt, ...change }, quiet], gesture);
+      const rows = [r, ...(r?.also ?? [])];
+      assert.equal(rows.find(m => m.label.endsWith(route + ' timing')).episodeId, 3);
+      return rows.find(m => m.label.endsWith(route + ' submission across recordings'));
+    };
+    const result = read({});
+    assert.equal(result.episodeId, 2);
+    assert.equal(result.load, 'pressure');
+    assert.match(result.detail, /earlier episode.*97 ms.*12 ms to dispatch, 85 ms after dispatch.*Display time unknown/);
+    assert.equal(read({}, 'surface'), undefined);
+    for (const patch of [{ hidden: true }, { focused: false }, { attended: false }, { visiblePanes: 'surface' },
+      { cameraResponse: { kind: 'play', actualMs: 80 } }, { cameraResponse: { ...receipt.cameraResponse, actualMs: -1 } },
+      { cameraResponse: { kind: route === 'pan' ? 'wheel-zoom' : 'wheel-pan', actualMs: 97 } }])
+      assert.equal(read(patch), undefined);
+  }
+});
+
 test('independent wheel measurements require the same pane and route, never a substitute for mouse drag or Play', () => {
   const read = (note, next) => {
     const r = returnMeasurement(note, e, [{ ...e, id: 2, ...next }], gestureOf(note, e));

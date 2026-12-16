@@ -682,6 +682,14 @@ function visualBreakdown(a, summary, config, which) {
     (a.groups.length ? '<p class="meta">These checks identify episodes to review. They cannot confirm what appeared on screen or what caused it.</p>' : '');
 }
 
+function measurementText(checks) {
+  const missing = checks.filter(m => !m.detail).map(m => m.label);
+  const saved = checks.filter(m => m.detail).map(m =>
+    `<p class="note-why"><b>${esc(m.label)}</b> · ${esc(m.detail)}</p>`).join('');
+  const gap = missing.length ? 'Missing ' + listWords(missing) : !saved ? 'No specific check for this report' : '';
+  return (gap ? '<p class="note-why"><b>' + esc(gap) + '</b></p>' : '') + saved;
+}
+
 function coverageSection(summary, config) {
   const c = summary.reportCoverage;
   if (!c?.total || c.date !== summary.date) return '';
@@ -692,13 +700,9 @@ function coverageSection(summary, config) {
     const meta = [device + (n.inferred ? ' (inferred)' : ''), n.browser, n.view && displayView(n.view)].filter(Boolean);
     const link = episodeLink(row.episodeId, row.episodeTs, n.build, config);
     const context = link ? link + ' · CPU pressure ' + esc(row.cpuPeak || 'unknown') : esc(row.reason || 'No matching episode');
-    const missing = row.checks.filter(m => !m.detail).map(m => m.label);
-    const saved = row.checks.filter(m => m.detail).map(m =>
-      `<p class="note-why"><b>${esc(m.label)}</b> · ${esc(m.detail)}</p>`).join('');
-    const gap = missing.length ? 'Missing ' + listWords(missing) : !saved ? 'No specific check for this report' : '';
     return `<li class="note"><div class="note-head"><a href="#report-${safeId(n.id)}">Note at ${esc(noteClock(n, config) || 'unknown time')}</a>${row.covered ? '<span class="chip">Also in the meter table</span>' : ''}</div>
 <div class="meta">${meta.map(esc).join(' · ')} · ${context}</div>
-${gap ? '<p class="note-why"><b>' + esc(gap) + '</b></p>' : ''}${saved}</li>`;
+${measurementText(row.checks)}</li>`;
   }).join('') + '</ol>';
   const reports = c.rows.filter(r => r.reported);
   const other = c.rows.filter(r => !r.reported);
@@ -854,7 +858,7 @@ ${originals ? '<h4>Original measurements</h4>' + originals : ''}<ul class="evide
 
 // An update before the next daily run can show a newly reported issue
 // without recomputing yesterday's rates from part of a day. Only the
-// report and its validated inspector link are shown, never a raw episode.
+// verified report can show its own measurements, never a raw episode.
 export function recentSection(rows, summary, config) {
   if (!rows?.length) return '';
   const { toMs } = dayBounds(summary.date, config);
@@ -867,12 +871,17 @@ export function recentSection(rows, summary, config) {
     const pointer = n.inspection ?? { id: n.episodeId, ts: n.episodeTs, build: n.build };
     const link = n.pin && n.pin.id === pointer.id && n.pin.build === pointer.build &&
       episodeLink(pointer.id, pointer.ts, pointer.build, config);
+    const r = n.reading;
+    const measured = link && !n.inspection && r && r.episodeId === pointer.id &&
+      r.episodeTs === pointer.ts && r.build === pointer.build && r.checks?.length;
     const status = !link ? 'No verified episode yet' : n.inspection
-      ? 'Unfocused window · for inspection only' : 'Episode linked · awaiting the daily check';
+      ? 'Unfocused window · for inspection only' : measured
+      ? 'CPU pressure ' + esc(r.cpuPeak || 'unknown') + ' · Awaiting the daily check'
+      : 'Episode linked · awaiting the daily check';
     const change = typedChangeLink(n, n.recheck, config);
     items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
-<div class="meta">${link ? link + ' · ' : ''}${status}</div>${change}</li>`);
+<div class="meta">${link ? link + ' · ' : ''}${status}</div>${measured ? measurementText(r.checks) : ''}${change}</li>`);
   }
   return items.length ? '<h3>Reports since the daily cutoff</h3><ul class="notes">' + items.join('') +
     '</ul><h3>Ranked fixes for ' + esc(shortDate(summary.date)) + '</h3>' : '';

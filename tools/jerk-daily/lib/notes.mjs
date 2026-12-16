@@ -19,7 +19,8 @@
 import { describeAliasCrops } from './surface-alias.mjs';
 import { describeCutBands, matchesCutSelection } from './cut-bands.mjs';
 import { TC_TAB_LIMIT_PX, readTcTabs, describeTcTabs } from './tc-tabs.mjs';
-import { describeSkipMeter } from './skip-meter.mjs';
+import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
+import { dragEvidence } from './drag.mjs';
 import { loadGroup } from './load-context.mjs';
 import { slimPresentation } from './presentation.mjs';
 import { spawnSync } from 'node:child_process';
@@ -1686,6 +1687,12 @@ function settledAlert(e, key) {
   if (key === 'blank') return firings(e, VISUAL_FAMILIES.blank) > 0;
   return geometry[key] && surfaceView(e, key) && anomKinds(e).includes(geometry[key]);
 }
+function settledPlayResponse(e, c) {
+  if (c.actHint !== 'play' || e.frames !== 0 || e.surfaceMixed || !visibleReading(e)) return false;
+  const meter = skipMeterReading(e.skipMeter);
+  return readCameraResponse(e)?.kind === 'play' || meter?.carriedWaitMs != null || meter?.pendingFromEarlier;
+}
+
 function settledFor(e, c, key) {
   if (active(e) || !visibleReading(e)) return false;
   if (key === 'clip') return matchingClips(e, c.clip);
@@ -2243,6 +2250,12 @@ function judge(c, ctx) {
   const sym = new Set(c.symptoms);
   const ctx2 = { ...ctx, qualityComparison: c.qualityComparison, bar: barAtNote(ctx.readings.blur ?? pool, ctx.t),
     parts: c.viewParts, symptoms: c.symptoms, actHint: c.actHint, clip: c.clip };
+
+  if (!there.length && settledPlayResponse(ctx.best, c) && distance(ctx.best, ctx.t, config) <= 30000) {
+    return { caught: 'no', why: (c.meterMissedClaim ? 'He reported a meter miss. ' : '') +
+      'A response to earlier input was recorded before the first counted frame. ' +
+      'This window cannot confirm a new Play gesture or a visible jump.' };
+  }
 
   if (sym.has('jets-fringe')) {
     const e = ctx.best;
@@ -3000,6 +3013,22 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       const missing = unseen(recorded
         ? `${c.viewHint || 'the view'} was recorded on ${device} ${window}, without a matching ${c.actHint || 'measurement'}`
         : `no attended episode of ${c.viewHint || 'the shape'} on ${device} ${window}`);
+      // An already submitted response is useful context when no gesture
+      // matched. Keep it out of replay selection, verdicts and pressure.
+      if (!recorded && !late && !correction && c.deviceSure && ['pointer', 'drag'].includes(c.actHint) &&
+          /\bmouse\b/i.test(n.text)) {
+        const receipts = devEps.filter(e => e.frames === 0 && visibleReading(e) && !e.surfaceMixed &&
+          allowsPane(e, 'pattern') && (!model || e.devModel === model) && !telemetry.countedSkips(e, config).whole &&
+          Math.abs(n.ts - e.ts) <= 5000 && matchesNamedView(e, c.viewParts, c.deviceSure) &&
+          dragEvidence(e).dragResponseOnlyMs?.mouse != null);
+        if (receipts.length === 1) {
+          const e = receipts[0], drag = dragEvidence(e);
+          const tablet = dev === 'ipad' && ['M1', 'M4'].includes(e.devModel) ? e.devModel + ' iPad' : device;
+          missing.why = unseen(`No matching gesture. Episode ${e.id} on the ${tablet} measured a mouse response · ` +
+            telemetry.dragSubmission(drag.dragResponseOnlyMs.mouse, drag.dragResponseOnlyDispatchMs?.mouse) +
+            '. That contact recorded no new movement. The gesture and display time are unknown.').why;
+        }
+      }
       if (problem && !recorded && !late && !correction) {
         const nearby = nearbyEpisode(pool, c, n, config, model);
         if (nearby && nearby.devKey === dev) missing.nearbyEpisode = nearby;
@@ -3118,7 +3147,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
-      ...(devKey === 'ipad' && (active(best) || c.settled.some(k => settledFor(best, c, k)) ||
+      ...(devKey === 'ipad' && (active(best) || settledPlayResponse(best, c) || c.settled.some(k => settledFor(best, c, k)) ||
         (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
         ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),

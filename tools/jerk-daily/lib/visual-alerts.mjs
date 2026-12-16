@@ -269,9 +269,12 @@ function browserTiming(e) {
     meter.carriedWaitMs + ' ms total · started earlier · CPU pressure applies only to this episode']);
   if (p && count(p.pairs) && count(p.held) && count(p.lost) && p.held + p.lost > 0 && p.held + p.lost <= p.pairs) {
     rows.push(['Held or co-presented pairs', timingEvidence(slimPresentation(e))]);
-  } else if (sustainedLatency(p) >= 50) {
+  }
+  // A delay can persist alongside holds or losses in the same recording.
+  // Group membership overlaps, while summarize counts the episode once.
+  if (sustainedLatency(p) >= 50) {
     rows.push(['Delayed browser presentation', timingEvidence(slimPresentation(e))]);
-  } else if (e.by === 'shown' && e.drawHz === 60 && Array.isArray(p?.bins) &&
+  } else if (!p?.pairs && e.by === 'shown' && e.drawHz === 60 && Array.isArray(p?.bins) &&
       p.bins.length === 5 && p.bins.every(count) && (p.bins[0] || p.bins[3] || p.bins[4])) {
     rows.push(['Rounded intervals of 0 ms or at least 25 ms', timingEvidence({ bins: p.bins }).replace(/\.$/, '')]);
   }
