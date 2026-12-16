@@ -575,6 +575,17 @@ function reportQuote(n, config) {
   }, esc);
 }
 
+// A citation belongs to the report, independently of the availability
+// of a device, an episode, or a matching visit after the change.
+function typedChangeLink(n, fix, config) {
+  if (n.source !== 'typed' || fix?.noteId !== n.id || fix?.source !== 'typed' ||
+      !Number.isSafeInteger(fix.fixTs) || !Number.isSafeInteger(n.ts) ||
+      fix.fixTs < n.ts || !/^[a-f0-9]{40}$/.test(fix.fixSha)) return '';
+  return '<div class="meta">Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' +
+    fix.fixSha + '" target="_blank" rel="noopener noreferrer">' + fix.fixSha.slice(0, 8) + '</a> · ' +
+    esc(maskText(fix.fixSubject, config)) + '</div>';
+}
+
 function noteItem(n, summary, config) {
   const st = STATE[noteState(n)] ?? STATE.unknown;
   const lag = n.build ? withUse(lagFor(n.build, summary), n.useLag) : null;
@@ -603,7 +614,7 @@ function noteItem(n, summary, config) {
 <div class="note-head" id="report-${safeId(n.id)}"><span class="time">${esc(noteClock(n, config) || '–')}</span><span class="chip st-${st.v}">${icon(st.v, 14)}${st.word}</span>${meter}</div>
 <blockquote>${reportQuote(n, config)}</blockquote>
 <div class="meta">${meta.map(esc).join(' · ')}${selected ? ' · ' + selected : ''}${pressure ? ' · ' + esc(pressure) : ''}${rec}</div>
-${popReadings(n, config)}
+${typedChangeLink(n, summary.typedChanges?.find(c => c.noteId === n.id), config)}${popReadings(n, config)}
 ${n.why ? `<p class="note-why"><b>${st.why}:</b> ${esc(n.why)}</p>` : ''}
 ${inspect ? `<p class="note-why">For inspection only · ${inspect}. Excluded from attended scores.</p>` : ''}${otherGesture(n, config)}
 ${nearbyNote(n, config)}
@@ -858,13 +869,7 @@ export function recentSection(rows, summary, config) {
       episodeLink(pointer.id, pointer.ts, pointer.build, config);
     const status = !link ? 'No verified episode yet' : n.inspection
       ? 'Unfocused window · for inspection only' : 'Episode linked · awaiting the daily check';
-    const fix = n.recheck;
-    // A code citation and a verified recording are independent.
-    const change = fix?.noteId === n.id && fix.source === 'typed' &&
-      fix.fixTs >= n.ts && /^[a-f0-9]{40}$/.test(fix.fixSha)
-      ? '<div class="meta">Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' +
-        fix.fixSha + '" target="_blank" rel="noopener noreferrer">' + fix.fixSha.slice(0, 8) + '</a> · ' +
-        esc(maskText(fix.fixSubject, config)) + '</div>' : '';
+    const change = typedChangeLink(n, n.recheck, config);
     items.push(`<li class="note" id="report-${safeId(n.id)}"><div class="note-head"><span class="time">${esc(pacific(n.ts, config))} Pacific</span><span class="chip">Typed report</span></div>
 <blockquote>${reportQuote(n, config)}</blockquote>
 <div class="meta">${link ? link + ' · ' : ''}${status}</div>${change}</li>`);

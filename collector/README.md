@@ -209,6 +209,14 @@ grade and this estimate. Above 1.45 CSS px it flags softness and above 1.95 blur
 with 0.05 CSS px of hysteresis on recovery. These are sampling estimates. Motion
 and image contrast can also soften an image. Missing values mean unmeasured.
 
+Compact episodes expose both footprint fields at the top level. They also keep
+`regionPpt` and `peakRegionPpt` from the full episode's `fidelity` object.
+Those fields measure backing pixels per dye texel by region. Peaks can occur
+on different frames. A large spacing alone cannot establish visible blur.
+When a positive pop total exceeds the length of the stored event array,
+`popsOmitted` reports the difference even on a compact read. An unnamed
+event still occupies a slot. Missing or malformed arrays supply no estimate.
+
 In a pop sample the sign of a brightness, sharpness or colour difference matters.
 The peak over the episode is a magnitude. `headingJump` marks a reversal and
 `freezeJump` a catch-up. A `visual-stall` describes the camera during steady Play.

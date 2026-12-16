@@ -529,6 +529,15 @@ export function primaryChange(list) {
   return list?.find(link => link.how === 'fixed-in') ?? list?.[0];
 }
 
+// The commit cites a report directly. It can be linked even when there
+// is no device or recording with which to check a later visit.
+export function typedChange(note, links) {
+  if (note.source !== 'typed') return;
+  const change = primaryChange(links.get(note.id));
+  if (change && change.ts >= note.ts) return { source: 'typed', noteId: note.id,
+    fixSha: change.sha, fixTs: change.ts, fixSubject: change.subject };
+}
+
 // ------------------------------------------------------------------------------------------------ views, episodes
 const sigKey = (s) => String(s ?? '').replace(/∗/g, '*').trim().toLowerCase();
 const printKey = (s) => String(s ?? '').trim().toLowerCase();
@@ -736,7 +745,8 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
   const warnings = [];
   const unplaceable = { notes: 0, noDevice: 0, noView: 0, ids: [] };
   const stats = { notes: kept.length, withFix: 0, items: 0, waiting: 0, 'not-live': 0, unseeable: 0, 're-seen': 0, reopened: 0, unplaceable, commits: 0, citing: 0, warnings };
-  const done = (items) => Object.defineProperty(items, 'stats', { value: stats, enumerable: false });
+  const typedChanges = [];
+  const done = items => Object.defineProperties(items, { stats: { value: stats }, typedChanges: { value: typedChanges } });
   if (!kept.length) return done([]);
 
   const f = await fetchMain({ config, spawnImpl, fetch });
@@ -813,6 +823,8 @@ export async function recheckQueue({ config, notes = [], episodes = [], spawnImp
 
   const items = [];
   for (const recorded of fixed) {
+    const change = typedChange(recorded, links);
+    if (change) typedChanges.push(change);
     const target = inspectionTarget(recorded, all, config);
     // Only this local lookup uses the target. The scored report keeps its
     // inspection link and no selected episode.

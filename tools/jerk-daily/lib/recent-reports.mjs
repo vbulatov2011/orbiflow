@@ -4,7 +4,7 @@
 import { addDays, dayBounds, dayOf } from './day.mjs';
 import { typedReports } from './typed-reports.mjs';
 import { joinNotes } from './notes.mjs';
-import { linkFixes, primaryChange, readCommits } from './recheck.mjs';
+import { linkFixes, readCommits, typedChange } from './recheck.mjs';
 
 export async function reportsAfterCutoff({
   date, markdown, now, config, loadEpisodes = () => [], history = readCommits, spawnImpl,
@@ -36,12 +36,12 @@ export async function reportsAfterCutoff({
   catch { warnings.push('Could not read recent main history for change links'); }
   const links = linkFixes({ notes, commits, config });
   const rows = joinNotes(notes, episodes, config, { block: false }).map(n => {
-    const change = primaryChange(links.get(n.id));
+    const change = typedChange(n, links);
     // Do not carry a detector verdict, neighbor evidence or inferred
     // device onto a still incomplete day.
     const { id, ts, text, source, pin, inspection, episodeId, episodeTs, build } = n;
     return { id, ts, text, source, pin, inspection, episodeId, episodeTs, build,
-      ...(change && { recheck: { source, noteId: id, fixSha: change.sha, fixTs: change.ts, fixSubject: change.subject } }) };
+      ...(change && { recheck: change }) };
   });
   return { rows, warnings: [...new Set(warnings)] };
 }

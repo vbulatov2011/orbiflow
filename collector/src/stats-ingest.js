@@ -815,6 +815,17 @@ export function imageCoverage(imageSamples, imageSource) {
   return { imageSamples, ...(imageSamples && ['canvas', 'gpu'].includes(imageSource) && { imageSource }) };
 }
 
+// Regional spacing uses backing pixels. The sphere footprint uses CSS
+// pixels and can also arrive at the top level of an ingest payload.
+export function dyeSampling(fidelity, raw) {
+  const out = regionReadings(fidelity) ?? {};
+  for (const field of ['dyeFootprintCssPx', 'peakDyeFootprintCssPx']) {
+    const spacing = raw?.[field] ?? fidelity[field];
+    if (Number.isFinite(spacing) && spacing > 0 && spacing <= 32768) out[field] = spacing;
+  }
+  return out;
+}
+
 export function reportedImage(raw, fidelity = raw.fidelity ?? {}, spatial = fidelity.spatial ?? {}) {
   const image = imageCoverage(raw.imageSamples ?? fidelity.imageSamples, raw.imageSource ?? fidelity.imageSource);
   // Never synthesize a measured zero from an incomplete snapshot.
@@ -1315,7 +1326,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     clampInt(raw.anomalyCount ?? raw.anomaly_count ?? fidRaw.anomalyCount ?? anomalies.length, 0, 10000, anomalies.length)
   );
   const cleanFidelity = {
-    ...regionReadings(fidRaw),
+    ...dyeSampling(fidRaw, raw),
     grade: fidGrade || 'sharp',
     worstGrade: fidWorstGrade || fidGrade || 'sharp',
     ppt: fidPpt,
@@ -1362,10 +1373,6 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     viewSwitchMs,
     anomalyCount,
   };
-  for (const field of ['dyeFootprintCssPx', 'peakDyeFootprintCssPx']) {
-    const spacing = raw[field] ?? fidRaw[field];
-    if (Number.isFinite(spacing) && spacing > 0 && spacing <= 32768) cleanFidelity[field] = spacing;
-  }
   const diagRaw = isPlainObject(raw.diagnostics) ? raw.diagnostics : {};
   const sbRaw = isPlainObject(diagRaw.skipBreakdown)
     ? diagRaw.skipBreakdown

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createWorkerHandler } from '../src/worker.js';
+import { formatPopAndNearMissBatch } from '../../src/skip-log-format.js';
+import { slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 
 const now = 1797123697912;
 function api(t, cacheTtlMs = 0, onDb = null) {
@@ -54,6 +56,42 @@ test('a legacy array containing non-events cannot hide a real copy change', asyn
   assert.deepEqual(summary.byCombo[0].popCauses, { 'scrolls-copies': 1 });
 });
 
+test('compact reads report pop samples missing at capture even without transport trimming', async t => {
+  const request = api(t);
+  const events = Array.from({ length: 19 }, (_, i) => ({ t: 1000 + i * 75, kind: 'chroma-pop', score: 0.18 }));
+  const batch = formatPopAndNearMissBatch(events, [], 0, null, episode.frames, now - 1500, 1000);
+  assert.equal(batch.popEvents.length, 16);
+  const { ids: [id] } = await request('ingest', { ...episode, ...batch, pops: events.length });
+  const [compact] = (await request('episodes?compact=1')).episodes;
+  assert.equal(compact.popsOmitted, 3);
+  assert.deepEqual(compact.popCauses, { 'chroma-pop': 16 });
+  assert.equal(compact.popEvents, undefined);
+  for (const ep of [compact, await request('episodes/' + id), (await request('export?format=json')).episodes[0]]) {
+    const daily = slim(ep, {});
+    check(daily, { pops: 19, popsOmitted: 3 });
+    assert.deepEqual(daily.popKinds, { 'chroma-pop': 16 });
+  }
+});
+
+test('compact pop omissions use stored array slots, independent of names and unknown histories', async t => {
+  let db;
+  const request = api(t, 0, database => { db = database; });
+  const cases = [
+    ['[]', 4], ['[{},{"score":1},{"kind":"chroma-pop"}]', 1],
+    ['[null,"old",{},{"kind":"chroma-pop"}]'], ['[1,2,3,4,5]'],
+    [null], ['bad json'], ['{"kind":"chroma-pop"}'], ['null'],
+  ];
+  const { ids } = await request('ingest', { episodes: cases.map((_, i) => ({ ...episode, ts: now - 10 - i, pops: 4 })) });
+  const update = db.prepare('UPDATE episodes SET pop_events_json = ? WHERE id = ?');
+  cases.forEach(([json], i) => update.run(json, ids[i]));
+  const { episodes } = await request('episodes?compact=1');
+  assert.equal(episodes.length, cases.length);
+  for (const ep of episodes) {
+    const [json, omitted] = cases[ids.indexOf(ep.id)];
+    assert.equal(ep.popsOmitted, omitted, String(json));
+  }
+});
+
 test('POST to detail and JSON export preserves signed pop evidence and distinct near misses', async t => {
   const request = api(t);
   const loss = {
@@ -79,18 +117,44 @@ test('POST to detail and JSON export preserves signed pop evidence and distinct 
   }
 });
 
-test('regional dye pitch persists in detail and export with only measured screen regions', async t => {
+test('compact, detail and export preserve the same dye sampling evidence for the daily report', async t => {
   const request = api(t);
   const fidelity = {
     regionPpt: { top: 1.03, center: 0, bottom: 2.107, left: null, right: '1.2', extra: 9 },
     peakRegionPpt: { top: 1.5, bottom: 3.5, left: 1.1, right: 2, center: 32769 },
+    peakDyeFootprintCssPx: 2.112,
   };
-  const { ids } = await request('ingest', { ...episode, fidelity });
+  const { ids } = await request('ingest', { ...episode, fidelity, dyeFootprintCssPx: 1.32 });
   const detail = await request('episodes/' + ids[0]);
   const exported = await request('export?format=json');
-  for (const ep of [detail, exported.episodes[0]]) {
-    assert.deepEqual(ep.fidelity.regionPpt, { top: 1.03, bottom: 2.107 });
-    assert.deepEqual(ep.fidelity.peakRegionPpt, { top: 1.5, bottom: 3.5, left: 1.1, right: 2 });
+  const [compact] = (await request('episodes?compact=1')).episodes;
+  const expected = {
+    regionPpt: { top: 1.03, bottom: 2.107 },
+    peakRegionPpt: { top: 1.5, bottom: 3.5, left: 1.1, right: 2 },
+    dyeFootprintCssPx: 1.32, peakDyeFootprintCssPx: 2.112,
+  };
+  for (const ep of [detail, exported.episodes[0], compact]) {
+    const daily = slim(ep, {});
+    for (const [key, value] of Object.entries(expected)) {
+      assert.deepEqual((ep === compact ? ep : ep.fidelity)[key], value, key);
+      assert.deepEqual(daily[key], value, 'daily ' + key);
+    }
+  }
+});
+
+test('compact dye sampling leaves missing and malformed historical readings unknown', async t => {
+  let db;
+  const request = api(t, 0, database => { db = database; });
+  const { ids } = await request('ingest', { episodes: [episode, { ...episode, ts: now - 20 }] });
+  db.prepare('UPDATE episodes SET fidelity_json = ? WHERE id = ?').run(JSON.stringify({
+    regionPpt: { top: 0, left: -1, private: 2 }, peakRegionPpt: [1, 2],
+    dyeFootprintCssPx: '1.32', peakDyeFootprintCssPx: 32769,
+  }), ids[1]);
+  const { episodes } = await request('episodes?compact=1');
+  assert.equal(episodes.length, 2);
+  for (const ep of episodes) {
+    for (const key of ['regionPpt', 'peakRegionPpt', 'dyeFootprintCssPx', 'peakDyeFootprintCssPx'])
+      assert.equal(ep[key], undefined, key);
   }
 });
 

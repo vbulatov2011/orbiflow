@@ -17,7 +17,7 @@ import { frameClockOf } from '../../tools/jerk-daily/lib/frame-clock.mjs';
 import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.mjs';
 import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
-  IMAGE_FIELDS, imageCoverage,
+  IMAGE_FIELDS, imageCoverage, dyeSampling,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -325,7 +325,10 @@ export const COMPACT_EPISODE_SELECT = `
       OR instr(skip_events_json, '"clockTiming"') OR instr(skip_events_json, '"clock"'))
       THEN skip_events_json END,
     CASE WHEN instr(pop_events_json, '"viewport-clip"') THEN pop_events_json END,
-    json_extract(CASE WHEN json_valid(device_json) THEN device_json END, '$.vp', '$.dpr', '$.ip', '$.loc')
+    json_extract(CASE WHEN json_valid(device_json) THEN device_json END, '$.vp', '$.dpr', '$.ip', '$.loc'),
+    CASE WHEN pops > 0 AND json_valid(pop_events_json) THEN
+      CASE WHEN json_type(pop_events_json) = 'array' THEN json_array_length(pop_events_json) END
+    END
   ) AS compact_evidence_json,
   id, ts, received_at, episode_start_ts, duration_ms, session_id, device_id, device_name,
   host, origin, app, build_id, mark_face, pacer_div, draw_hz,
@@ -350,7 +353,8 @@ export const COMPACT_EPISODE_SELECT = `
     ELSE NULL END AS pop_causes_json,
   CASE WHEN json_valid(fidelity_json) THEN
     json_extract(fidelity_json, '$.ghostFrames', '$.ghostSamples', '$.ghostLostDetail', '$.generatorMarks',
-      '$.ghostMovingFrames', '$.ghostShutterFrames', '$.imageSamples', '$.imageSource', '$.blankProbes')
+      '$.ghostMovingFrames', '$.ghostShutterFrames', '$.imageSamples', '$.imageSource', '$.blankProbes',
+      '$.regionPpt', '$.peakRegionPpt', '$.dyeFootprintCssPx', '$.peakDyeFootprintCssPx')
     ELSE NULL END AS ghost_window_json,
   CASE WHEN LENGTH(COALESCE(diagnostics_json, '')) > 2 AND diagnostics_json LIKE '%gpuMetrics%' AND json_valid(diagnostics_json)
        THEN json_extract(diagnostics_json, '$.gpuMetrics') ELSE NULL END AS gpu_metrics_json,
@@ -644,6 +648,10 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
   if (Array.isArray(ghostWindow)) {
     Object.assign(base, imageCoverage(ghostWindow[6], ghostWindow[7]));
     if (Number.isSafeInteger(ghostWindow[8]) && ghostWindow[8] >= 0) base.blankProbes = ghostWindow[8];
+    if (compact) Object.assign(base, dyeSampling({
+      regionPpt: ghostWindow[9], peakRegionPpt: ghostWindow[10],
+      dyeFootprintCssPx: ghostWindow[11], peakDyeFootprintCssPx: ghostWindow[12],
+    }));
     if (base.imageSamples === 0) {
       // SQL keeps its numeric defaults for old aggregate queries.
       for (const k of IMAGE_FIELDS) base[k] = parsedFidelity[k] = null;
@@ -685,6 +693,13 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     }
     // Counts of retained pop records, separate from the full pop counter.
     if (row.pop_causes_json) base.popCauses = safeJsonParse(row.pop_causes_json, {});
+    // Match the full export's array length. An unnamed or incomplete
+    // record occupies a slot even when it supplies no detector name.
+    const retained = evidence?.[4];
+    if (Number.isSafeInteger(retained) && retained >= 0 &&
+        Number.isSafeInteger(pops) && pops <= 100000000 && pops > retained) {
+      base.popsOmitted = pops - retained;
+    }
     if (row.compact_diag_json) {
       const packed = safeJsonParse(row.compact_diag_json, null);
       if (Array.isArray(packed) && Array.isArray(packed[0])) {

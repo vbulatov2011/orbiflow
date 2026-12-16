@@ -216,6 +216,11 @@ test('an unfocused screenshot supplies only a recheck target, never measurements
     { browser: 'Safari' }, { devKey: 'pixel9' }, { chart: 'disc' }, { jetsLook: 'fill' }, { build: e.build },
     ...['t1', '706', '-34'].map(s => ({ url: camera.replace(s, s === '706' ? '707' : '9') }))];
   const visits = [initial, ...misses.map((patch, i) => ({ ...next, id: 100 + i, ...patch }))];
+  for (const original of [row, join([e]), join([]), join([other])]) {
+    const queue = await run(visits, [original]);
+    assert.deepEqual(queue.typedChanges.map(c => [c.noteId, c.fixSha]), [[id, fix]]);
+    if (!original.episodeId && !original.inspection) assert.equal(queue.length, 0);
+  }
   const [waiting] = await run(visits);
   assert.equal(waiting.fixSha, fix);
   assert.equal(waiting.status, 'waiting');

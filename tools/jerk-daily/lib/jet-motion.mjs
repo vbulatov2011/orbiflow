@@ -134,6 +134,29 @@ export function pulseReading(raw) {
   return { signal: low >= 20000 && low >= 4 * high, detail: 'Before bloom · ' + describeDeltas(m) };
 }
 
+// comparePictures in src/jet-motion.js starts a fresh streak every nine
+// draws. Recover a measurement only if every possible grouping contains
+// a detailed burst with four to seven identical pairs. A still burst
+// followed by a changing one can otherwise look like half-rate motion.
+export function repeatReading(raw) {
+  if (!(raw?.pictureHeld >= 4)) return;
+  const m = slimJetMotion(raw);
+  if (m?.pictureUnclear !== 0) return;
+  const { pictureHeld: held, picturePairs: pairs, pictureMaxRun: run } = m;
+  const bursts = pairs / 8;
+  if (!Number.isInteger(bursts) || m.frames < 9 * bursts || run > 8 || m.pictureMs > pairs * 250) return;
+  // Each delta run changed throughout. In each remaining burst, every
+  // block of run + 1 intervals must contain at least one change.
+  const remaining = bursts - (m.pictureDeltaRuns ?? 0);
+  if (held > remaining * (8 - Math.floor(8 / (run + 1)))) return;
+  // A streak of 4–7 proves it directly. Otherwise allow as many wholly
+  // still bursts as possible and at most three holds in each other burst.
+  const still = run === 8 ? Math.floor(held / 8) : 0;
+  if (!(run >= 4 && run < 8) && held <= 8 * still + 3 * (remaining - still)) return;
+  return 'Before bloom · identical RGB samples in ' + held + ' of ' + pairs +
+    ' adjacent pairs · at least one changing burst repeated 4–7 of 8 pairs · display timing unknown';
+}
+
 function rate(amount, elapsed, samples) {
   const value = amount / elapsed;
   return samples && elapsed > 0 && Number.isFinite(value) ? Number(value.toPrecision(4)) : null;

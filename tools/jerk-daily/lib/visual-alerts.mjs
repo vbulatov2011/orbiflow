@@ -13,7 +13,7 @@ import { panFields, panReading } from './pan-drift.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
 import { GROUND_LIMIT, readGround } from './jet-ground.mjs';
-import { pulseReading } from './jet-motion.mjs';
+import { pulseReading, repeatReading } from './jet-motion.mjs';
 import { describeRim, rimHit } from './disc-rim.mjs';
 import { surfaceAliasCounts, describeAliasCrops } from './surface-alias.mjs';
 import { allowsPane, allowsSignal, paneUncertainty, surfaceOnly } from './surface-view.mjs';
@@ -164,13 +164,14 @@ function signals(e) {
   // Keep it visible as an unassigned reading, never as a confirmed hit.
   const ambiguity = paneUncertainty(e);
   if (['jets', 'fluid'].includes(e.print) && e.frames > 0 && !e.surfaceMixed && !surfaceOnly(e)) {
-    const pulse = pulseReading(e.jetMotion), key = 'sampled-scene-pulse';
-    if (pulse && kinds.has(key)) detailOf(key, pulse.detail);
-    else if (pulse?.signal) {
-      const label = 'Large change in a sampled scene';
-      if (allowsPane(e, 'pattern')) add(label, pulse.detail);
-      else if (ambiguity && !uncertain.has(alerts.get(key))) uncertain.add(label);
-    }
+    const scene = (key, label, detail, signal) => {
+      if (kinds.has(key)) detailOf(key, detail);
+      else if (signal && allowsPane(e, 'pattern')) add(label, detail);
+      else if (signal && ambiguity && !uncertain.has(alerts.get(key))) uncertain.add(label);
+    };
+    const pulse = pulseReading(e.jetMotion), repeat = repeatReading(e.jetMotion);
+    scene('sampled-scene-pulse', 'Large change in a sampled scene', pulse?.detail, pulse?.signal);
+    scene('sampled-scene-repeat', 'Repeated samples in a changing scene', repeat, !!repeat);
   }
   if (ambiguity && e.print === 'jets' && e.frames > 0) {
     if (readFringe(e.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT)
@@ -214,6 +215,20 @@ const METER_MAX_AGE_MS = 250;
 const count = n => Number.isSafeInteger(n) && n >= 0;
 function browserTiming(e) {
   const rows = [], p = e.presentation;
+  // page-meter checks a switch at the next draw. The draw can be
+  // recorded outside this episode's animation frame counter. The
+  // maximum survives even when the bounded anomaly list rolls over.
+  if (Number.isFinite(e.switchMs) && e.switchMs >= 150 && e.switchMs <= 600000) {
+    rows.push(['Slow view switches', e.switchMs + ' ms to the next draw check · longest in episode · display time unknown']);
+  }
+  // skip-log merges the clock, draw work and presentation maxima.
+  // Several sources can time the same delay. Never add them together
+  // or attribute the maximum to a particular input or displayed frame.
+  if (count(e.stallCount) && e.stallCount > 0 && e.stallCount <= 1000000 &&
+      Number.isFinite(e.maxStallMs) && e.maxStallMs >= 250 && e.maxStallMs <= 600000) {
+    rows.push(['Stall timings of at least 250 ms',
+      e.maxStallMs + ' ms peak · whole episode · clock, work or presentation timing']);
+  }
   const starts = lateStarts(e), clock = frameClockOf(e);
   const onset = onsetTiming(e);
   if (onset) rows.push(['Late motion onset', onset]);
@@ -326,6 +341,11 @@ function layoutWarnings(e) {
   if (tabs?.jumps) warnings.set('tc-tab-jump', describeTcTabs(tabs));
   const bands = readCutBands(e.cutBands);
   if (bands?.jagged && allowsPane(e, 'surface')) warnings.set('cut-band-jagged', describeCutBands(bands));
+  // An asynchronous crop can finish after the last frame. Keep the
+  // measured risk in inspection only, never a queued or unread crop.
+  const crops = surfaceAliasCounts(e);
+  if (crops.surfaceAliasRisks && allowsPane(e, 'surface'))
+    warnings.set('surface-alias-risk', describeAliasCrops(crops));
   const clips = e.viewportClips?.filter(c => ['surface', 'pattern'].includes(c?.pane) &&
     allowsPane(e, c.pane) && Number.isFinite(c.offsetPx) && c.offsetPx > 0);
   if (clips?.length) warnings.set('viewport-clip', 'Clipped view · ' + clipDetails(clips));

@@ -2,7 +2,7 @@
 // keys, network details or device ids cross into the shareable table.
 import { addDays } from './day.mjs';
 import { loadGroup } from './load-context.mjs';
-import { classify, classifyReport, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
+import { classifyReport, faceGhostCount, figureSample, joinNotes, matchesAction, matchesNamedView, withGhosts } from './notes.mjs';
 import { readPlayBoundary } from './play-boundary.mjs';
 import { gestureOf } from './return-reading.mjs';
 import { HIDING_TAIL_MS } from './telemetry.mjs';
@@ -16,7 +16,7 @@ const METERS = {
     tags: ['skips', 'jerk', 'stutter', 'jitter'] },
   ghosts: { words: /\b(?:ghost\w*|after-?images?|double images?)\b/i, tags: ['ghosting'] },
   pops: { words: /\bpop(?:s|ping|ped)?\b/i, tags: ['pops'] },
-  blur: { words: /\b(?:blur(?:s|red|ry|ring|riness)?|soft|pixelat\w*|sharp|crisp)\b/i,
+  blur: { words: /\b(?:blur(?:s|red|ry|ring|riness)?|fuzz(?:y|iness)|soft|pixelat\w*|sharp|crisp)\b/i,
     tags: ['blurry', 'pixelated'] },
 };
 const press = /\b(?:I (?:see|saw|notice|can see|have)|I'm (?:seeing|getting|having)|there (?:is|are)|it (?:is|looks)|it's)\b/i;
@@ -32,7 +32,7 @@ export const acknowledgedDelay = note => /\b(?:oh )?now (?:it's|it is|they're) (
 // alone says nothing about ghosts. It can contradict an explicit ghost count.
 export function judgements(note) {
   const text = meterText(note);
-  const c = classify(text);
+  const c = classifyReport({ ...note, text });
   // A pop or jump of the controls is a layout reading, outside these picture meters.
   if (c.symptoms.some(k => ['asks-for-a-test', 'retracted', 'meter-ui', 'tc-tab-jump'].includes(k))) return [];
   const out = [];

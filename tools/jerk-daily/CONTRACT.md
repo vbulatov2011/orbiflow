@@ -837,6 +837,10 @@ Play at ×4 in headless Chrome, read on the page's own meters (DESIGN-v3 §6c, �
 Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummary}, views, notes, blindSpots, regressions, fixQueue, excluded, pages, labs, labPrev, recheck, live, main, cells, requests, play4x, leak, telemetry, run}` (v3 adds `pages`, `requests`, `play4x` and `leak`).
 - `builds`: `{live, tested, resolved, staleHours, stale: {<devKey>: share}, offMain, staleNotes, staleRef: 'newest'|'main'}`.
 - `notes`: `{count, byCategory, caught, missed, detector, items: Note[]}`.
+- `typedChanges`, when present in the saved recheck and summary, holds that
+  day's explicit typed citations with `noteId`, `source`, `fixSha`, `fixTs`
+  and `fixSubject`. The note can link to the commit even when no original
+  episode is known. These citations never create a recheck or a verdict.
 - Optional `imageAlertSamples` in a slim episode keeps the first complete retained
   measurement for each of six image alerts. Centre and upper half-plane blur keep
   both sharpness readings and their recorded ratio. Centre warnings also keep overall
@@ -868,14 +872,23 @@ Summary: `{date, generatedAt, episodes, builds, devices: {<devKey>: DeviceSummar
   outside those three populations. One row links each episode with its combined
   warnings. A visible, awake, unframed window without focus must have drawn
   frames for a picture warning. With zero frames, that window or an attended
-  exit can supply only a measured tab shift, jagged cut or clipped viewport
-  with a positive offset on a matching pane. A detector name alone cannot
+  exit can supply only a measured tab shift, jagged cut, positive aliasing
+  risk in a completed Surface crop, or clipped viewport with a positive
+  offset on a matching pane. A detector name alone cannot
   establish a layout measurement. Timing alone never qualifies. An attended
   copy in the three populations above takes precedence over a duplicate id.
   These links do not enter the counts above, scores, returns or verdicts.
   Each episode counts once in the first matching category, in order of explicit detector
   alert (including uneven movement), measured warning, browser timing evidence. A group
   links every matching episode, including overlaps. A timing group has `timing: true`.
+  A switch taking at least 150 ms to reach a draw check qualifies even if
+  the animation frame counter is zero. A positive stall count with a peak
+  of at least 250 ms reports the maximum across all timing sources once.
+  Neither measurement identifies a missed display frame.
+  A complete clear burst of eight RGB comparisons with four to seven
+  identical pairs can recover a measured repeat when an event is lost.
+  For combined bursts require that every compatible arrangement proves
+  such a burst. An ambiguous mix of still and changing bursts stays out.
   Pending or carried skip updates and completed same-window waits of at least
   250 ms (the meter repaint limit) supply timing evidence only. An episode's pressure
   reading never extends back to a previous episode. Earlier files without `timingOnly`

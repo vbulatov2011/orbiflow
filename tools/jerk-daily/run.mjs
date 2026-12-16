@@ -722,16 +722,19 @@ async function runDay(env, { date, steps, mode }) {
       // app.split 'one'), its links on that page's own address; merged.
       const episodes = between(asOf - RECHECK_DAYS * DAY_MS, asOf + 1);
       const queues = [];
+      const typedIds = new Set(todays?.filter(n => n.source === 'typed').map(n => n.id));
+      let typedChanges = [];
       for (const page of Pages.pagesOf(config)) {
         const own = Pages.splitOf(config) === 'page' ? episodes.filter(e => e.pageKey === page.key) : episodes;
         const q = await R.recheckQueue({ config: Pages.pageView(config, page.key), notes, episodes: own, spawnImpl: env.gitSpawn, now: asOf, fetch: env.gitFetch });
         for (const it of q) it.page = page.key;
+        if (page.key === 'orbiflow') typedChanges = q.typedChanges.filter(c => typedIds.has(c.noteId));
         queues.push(q);
       }
       const items = mergeQueues(queues);
       const stats = items.stats ?? null;
-      writeAtomic(join(dayDir, 'recheck.json'), json({ date, asOf: new Date(asOf).toISOString(), items, stats }));
-      ctx.recheck = items;
+      ctx.recheck = { date, asOf: new Date(asOf).toISOString(), items, stats, ...(typedChanges.length && { typedChanges }) };
+      writeAtomic(join(dayDir, 'recheck.json'), json(ctx.recheck));
       const live = items.filter(r => r.status === 'waiting' && r.liveTs != null && r.seeable !== false).length;
       const s = stats ?? {};
       return `${s.notes ?? notes.length} notes of ${RECHECK_DAYS} days, ${s.withFix ?? '?'} answered by a commit on main; queue ${items.length}: ${live} waiting (live), ${s['not-live'] ?? 0} not live yet, ${s.unseeable ?? 0} cannot be re-seen, ${s['re-seen'] ?? 0} re-seen, ${s.reopened ?? 0} reopened; ${s.unplaceable?.notes ?? 0} left out`;
@@ -833,7 +836,7 @@ async function runDay(env, { date, steps, mode }) {
       const head = ran('builds') ? (ok('builds') ? ctx.head : null) : bj?.head ?? null;
       const inUse = ran('builds') ? (ok('builds') ? ctx.inUse : null) : bj?.inUse ?? null;
       const live = input('live', () => ctx.live, 'live.json', j => j.copies);
-      const recheck = input('recheck', () => ctx.recheck, 'recheck.json', j => j.items);
+      const recheck = input('recheck', () => ctx.recheck, 'recheck.json');
       const cells = input('cells', () => ctx.cells, 'cells.json', j => j.cells);
       const history = readJson(join(dataRoot, 'history.json')) ?? { days: [] };
       const days = Array.isArray(history.days) ? history.days : [];
@@ -848,8 +851,9 @@ async function runDay(env, { date, steps, mode }) {
       const requests = await requestsText();
       const summary = S.score({
         date, agg, notes, labs, history: { ...history, days: days.filter(d => d.date < date) }, config, now,
-        builds, head, live, recheck, cells, inUse, night, ghosts, requests, leak, reach: storeReaches(config),
+        builds, head, live, recheck: recheck?.items, cells, inUse, night, ghosts, requests, leak, reach: storeReaches(config),
       });
+      if (recheck?.typedChanges?.length) summary.typedChanges = recheck.typedChanges;
       if (!Array.isArray(summary.fixQueue) && typeof S.fixQueue === 'function') summary.fixQueue = S.fixQueue(summary, config);
       const V = await part('verdicts');
       const baseline = fixtures ? null : readJson(join(HERE, '../../data/verdicts.json'));

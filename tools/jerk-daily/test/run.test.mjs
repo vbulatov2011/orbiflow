@@ -517,8 +517,10 @@ test('typed reports enter the daily page without a voice clip or a nearby replay
     '> The Jets look blurry to me.',
   ].join('\n'));
   const out = [];
-  const result = await main(['--date', DATE, '--steps', 'notes,score,page', '--fixtures', fixtures,
-    '--data', data, '--dry-run'], noMachine(out));
+  const gitSpawnImpl = spawnFromHistory({ main: MAIN_SHA, commits: [{ sha: MAIN_SHA,
+    ct: zonedMs(DATE, 12, 0, config.day.tz) / 1000, subject: 'Dye', body: 'Dye\n\nAnswers: ' + id }] });
+  const result = await main(['--date', DATE, '--steps', 'notes,recheck,score,page', '--fixtures', fixtures,
+    '--data', data, '--dry-run'], { ...noMachine(out), gitSpawnImpl });
   assert.equal(result.code, 0, out.join('\n'));
   const saved = JSON.parse(readFileSync(join(data, 'days', DATE, 'notes.json')));
   assert.equal(saved.clips, 0);
@@ -528,6 +530,13 @@ test('typed reports enter the daily page without a voice clip or a nearby replay
   assert.ok(page.includes('id="report-' + id + '"'));
   assert.match(page, /Typed report/);
   assert.match(page, /its entry in REQUESTS\.md/);
+  assert.ok(page.includes('Linked change <a href="https://github.com/yaroslavvb/orbiflow/commit/' + MAIN_SHA + '"'));
+  assert.equal(result.summary.recheck.length, 0, 'an unpinned quote establishes no return visit');
+  // A later score-only run reads the same citations from disk.
+  const rerun = await main(['--date', DATE, '--steps', 'score,page', '--fixtures', fixtures,
+    '--data', data, '--dry-run'], noMachine(out));
+  assert.equal(rerun.code, 0, out.join('\n'));
+  assert.deepEqual(rerun.summary.typedChanges.map(c => c.fixSha), [MAIN_SHA]);
 });
 
 test('the daily lab step runs nothing on a machine: the night after the day, else his day\'s on-demand run, else the night\'s words', async t => {

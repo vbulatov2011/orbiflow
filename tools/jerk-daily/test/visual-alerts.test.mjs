@@ -170,6 +170,20 @@ test('inspection with no drawn frame requires positive layout measurements in th
   assert.doesNotMatch(JSON.stringify(inspection), /Brightness pulse/);
 });
 
+test('a completed Surface crop can report a risk after the final frame, for inspection only', () => {
+  const exit = { frames: 0, hand: true, reason: 'hidden', hidden: true, visiblePanes: 'surface',
+    surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1, anom: ['surface-alias-risk'] };
+  const unfocused = { ...exit, reason: 'idle', hidden: false, focused: false, sleep: false, attended: false };
+  const { inspection, ...scores } = report([exit, { ...unfocused, visiblePanes: 'both', anom: [] },
+    ...[{ surfaceAliasChecks: 0 }, { surfaceAliasQueued: 1 }, { surfaceAliasRisks: 1.5 },
+      { surfaceAliasRisks: 0 }, { surfaceAliasRisks: 4 }, { visiblePanes: 'mixed' },
+      { visiblePanes: 'pattern' }, { hand: false }, { producer: 'lab' }].map(p => ({ ...exit, ...p }))]);
+  assert.deepEqual(scores, report([]));
+  assert.equal(inspection.listed, 2);
+  assert.deepEqual(inspection.groups.map(g => g.alert), [true, false]);
+  for (const g of inspection.groups) assert.match(g.rows[0].detail, /3\/4 crops read · 1 with aliasing risk/);
+});
+
 test('measurements without matching alerts retain their own units, validated samples and settled zero-frame reads', () => {
   const cutBands = { checked: 3, jagged: 2, handleEnds: 1, jaggedEnds: 1, maxPx: 4 };
   const crops = { surfaceAliasQueued: 4, surfaceAliasChecks: 3, surfaceAliasRisks: 1 };
@@ -233,6 +247,30 @@ test('uneven motion stays visible with no whole skip and is distinct from a slow
   assert.equal(tally.groups.flatMap(g => g.rows).length, 7);
   assert.equal(tally.groups.flatMap(g => g.rows).find(r => r.id === 6).detail, 'coast, play');
   assert.ok(!JSON.stringify(tally).includes('private'));
+});
+
+test('switch and stall measurements survive truncated events without diagnosing a visual fault', () => {
+  const stall = { stallCount: 2, maxStallMs: 250, anom: [] };
+  const stalledSwitch = { ...stall, switchMs: 282, frames: 0, hand: true };
+  const a = report([stalledSwitch, { ...stall, switchMs: 150, anom: ['view-switch-stall', 'work-freeze'] },
+    { ...stall, skips: 2, anom: ['severe-ghosting'] },
+    { ...stall, hand: true, reason: 'pagehide', hidden: true },
+    { ...stalledSwitch, reason: 'pagehide', hidden: true },
+    { ...stall, hand: true, attended: false, focused: false, hidden: false, sleep: false }]);
+  assert.deepEqual([a.checked, a.flagged, a.measuredOnly, a.timingOnly], [2, 0, 0, 2]);
+  assert.equal(a.inspection, undefined);
+  assert.ok(a.groups.every(g => g.timing && !g.alert));
+  const switches = a.groups.find(g => g.label === 'Slow view switches');
+  assert.equal(switches.rows.length, 2);
+  assert.match(switches.rows.find(r => r.id === 1).detail, /282 ms.*display time unknown/);
+  assert.match(a.atExit.groups[0].rows[0].detail, /250 ms peak.*whole episode/);
+  assert.equal(a.withCounters.flagged, 1);
+  assert.equal(a.withCounters.timingOnly, 0);
+  const no = report([{ switchMs: 149.9 }, { switchMs: '150' }, { switchMs: Infinity }, { switchMs: 600001 },
+    { maxStallMs: 249.9 }, { stallCount: 0 }, { stallCount: 1.2 }, { maxStallMs: Infinity },
+    { maxStallMs: 600001 }, { stallCount: 1000001 }, { maxStallMs: null },
+    { switchMs: 150, producer: 'agent' }].map(p => ({ ...stall, maxStallMs: p.switchMs != null ? 0 : 250, ...p })));
+  assert.deepEqual(no.groups, []);
 });
 
 test('separate presentation evidence counts each episode once without promoting a timing gap to a picture fault', () => {

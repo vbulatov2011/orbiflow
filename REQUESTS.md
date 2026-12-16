@@ -20055,3 +20055,15 @@ Class. Reports arriving after the daily cutoff, the original and return evidence
 - Principle 7. Keep the dated score and ranked list unchanged while adding newer written reports. Use a validated explicit change attribution ahead of an earlier instrumentation commit. The citation history stays in order.
 - Principle 10. Separate Play waits in this recording and responses carried from earlier input. Neither a submitted frame nor the skip count proves when an image reached the display. The collector retains viewport sizes for compact reads as well.
 - Principle 11. No hardware test, lab approval or re-score of the completed day. **Waiting for his look** at [the private Fix queue](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#fixes).
+
+## Tue 15 Dec 2026 · Hub #179 · What survives a short event list or the daily cutoff
+
+> fix all the telemetry issues so that the visual problems are always reported in the telemetry tracker.
+
+Class. Preserve measured visual evidence when a sample list fills, the last frame has gone by, or the original visit cannot be verified. See the half-plane report n-1215-174242-1 and the slow Jets report n-1214-222628 above. A sharp bottom no longer supplies an all-clear when the same note calls the top fuzzy.
+
+- Principle 0. Checked all 256 sequences of eight sampled pairs, mixed bursts, measured and missing readings, both dye prints and all eight typed reports on the 15th.
+- Principle 4. Compact reads retain the same measured regional dye spacing in backing pixels and sphere footprint in CSS pixels as detailed reads.
+- Principle 7. After the cutoff, a commit can remain linked even without a visit. Dry run with the eight typed reports and no episodes gave eight citations and no returns.
+- Principle 10. Recover repeats only from unambiguous changing bursts. Keep positive completed alias crops for inspection on a zero-frame exit. The 14 Dec archive supplied eight switches taking at least 150 ms and 52 stall peaks of at least 250 ms. Three previously unlisted episodes surfaced, including one with a 282 ms switch and zero counted frames. These are timing measurements only. All 5,694 existing links remain. The private page and its embedded warning data now agree.
+- Principle 11. Guarded Chromium at the phone and laptop widths on the mini. No physical Pixel, iPad, M5 or Safari run. No new lab approval. **Waiting for his look** at the [visual warnings](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#visual-alerts).

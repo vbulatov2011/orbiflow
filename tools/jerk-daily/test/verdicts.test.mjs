@@ -48,6 +48,19 @@ const n = { id: 'n-1213-112233', ts: 100000, text: 'I see ghosting.', devKey: 'm
 const e = { ...n.viewParts, id: 2, ts: n.ts, build: n.build, attended: true, devKey: 'm5', frames: 123, ghostFrames: 2,
   ghostSamples: 6, browser: 'Chrome', skips: 4, pops: 0, fidGrade: 'sharp' };
 
+test('a fuzzy region is a blur sighting even with a sharp region in the same picture', () => {
+  for (const source of [{}, { source: 'typed', reportKind: 'visual' }]) {
+    for (const text of ['It is sharp at the bottom and fuzzy at the top.',
+      'I also observed some of the half-plane things being sharp at the bottom and fuzzy at the top.',
+      'The top looks fuzzy but the bottom looks sharp.', 'There is fuzziness in the center.']) {
+      const note = { ...n, ...source, text };
+      assert.deepEqual(judgements(note), [{ meter: 'blur', expected: true, explicit: null }], text);
+      assert.equal(dayVerdicts(date, [note], [], config)[0].outcome, 'unknown');
+    }
+    assert.deepEqual(judgements({ ...source, text: 'The top half is sharper than the bottom half.' }), []);
+  }
+});
+
 test('one judgement per clip in the same second, with numeric IDs retained and malformed IDs excluded', async () => {
   const stdout = Array.from({ length: 26 }, (_, i) => JSON.stringify({
     ts: date + 'T11:22:33', stem: 'clip-' + i, text: 'Feedback for Orbiflow. I see ghosting.',

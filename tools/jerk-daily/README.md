@@ -82,7 +82,10 @@ snapshot for new typed reports through the time of the run. It reads
 pinned recordings from the local store. The live copy shows these reports
 above the ranked queue. The archived copy, scores, history and stored notes
 stay intact. No new poll runs between updates. The ordinary daily run
-scores the same entries when their day closes.
+scores the same entries when their day closes. Each report keeps its
+linked change after that cutoff, even when there is no verified visit.
+For a report that says one region is sharp and another fuzzy, check the
+blur meter. A relative comparison alone gives no absolute blur verdict.
 
 For an interim update use `reportsAfterCutoff` with the last completed
 date, main's REQUESTS text, the current time in milliseconds and a reader
@@ -414,6 +417,13 @@ The headline at the top is the day in one line, for example
   Fullscreen can supply a reading when the recording identifies the visible Pattern pane.
   A separate timing section shows pending skip counter updates, updates completed in
   a later episode and waits of at least 250 ms completed within one episode.
+  View switches appear at 150 ms from the switch to the next draw check.
+  The longest stall of at least 250 ms can come from the frame clock, drawing
+  work or presentation. The two measurements can overlap. Neither establishes
+  what the screen displayed.
+  In Jets, measured repeats can survive a shortened alert list. Look for
+  four to seven identical pairs in a changing burst of nine samples. A
+  completely still burst alone gives no such evidence.
   Wheel and trackpad waits of at least 50 ms (three frame periods at 60 Hz)
   also appear here. Each pane lists pan and zoom separately. In a report,
   read the time until the browser delivered the input alongside the remaining
