@@ -8,7 +8,7 @@ import { bandReading, fringeReading, handleAlert, matchingPops, tabReading, visi
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
-import { describeDyeRegions, describeImageAlert, ringWrapReading, unfoldReading, uhpFoldReading } from './image-alerts.mjs';
+import { describeDyeRegions, describeImageAlert, poleReading, ringWrapReading, unfoldReading, uhpFoldReading } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { releaseReading } from './release-turn.mjs';
@@ -46,6 +46,7 @@ const alerts = new Map(Object.entries({
   'pan-drift': 'Drift during a pan', 'play-dir-flip': 'Play reversed direction',
   'unfold-seams': 'Missing or faint Unfold seam',
   'ring-wrap': 'Repeated color step at the ring join',
+  'riemann-pole': 'Possible gap at infinity on the Riemann sphere',
   'release-turn': 'Camera direction changed at release or wheel tail',
   'feature-label-jump': 'Label jump', 'local-figure-pop': 'Figure appeared or disappeared',
   'cut-band-jagged': 'Jagged cut', 'surface-faceting': 'Faceted handle',
@@ -97,6 +98,11 @@ function signals(e) {
     kinds.add('unfold-seams');
     details.set('unfold-seams', seams.detail);
   } else kinds.delete('unfold-seams');
+  const pole = poleReading(e);
+  if (pole?.signal) {
+    kinds.add('riemann-pole');
+    details.set('riemann-pole', pole.detail);
+  } else kinds.delete('riemann-pole');
   const wrap = ringWrapReading(e);
   if (wrap?.signal) {
     kinds.add('ring-wrap');
@@ -162,6 +168,7 @@ function signals(e) {
   // A weak pixel probe alone cannot distinguish occlusion from a
   // missing stroke. Show it for review without incrementing the alert.
   if (seams?.review && !seams.signal) add('Low contrast at Unfold seams', seams.detail);
+  if (pole?.review && !pole.signal) add('One flat sample at infinity on the Riemann sphere', pole.detail);
   if (wrap && !wrap.signal) {
     if (wrap.review) add('Time + Color does not close around the ring', wrap.detail);
     else if (!wrap.sampled) add('No usable color samples at the ring join', wrap.detail);

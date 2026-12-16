@@ -20380,3 +20380,27 @@ D1 Insights over one day put the full diagnostics aggregation first at 2,512 ms 
 - Principle 11. Awaiting comparable real M5 use for the after rates. No M5, Safari, Pixel or iPad runs.
 
 **Waiting for his look** · [M5 Chrome, scroll quickly on this view](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1_t2.0.0.1&v=0_-2.2051584284_0.2587302591_-0.4523156227&z=1.053)
+
+## Sun 13 to Tue 15 Dec 2026 · Riemann sphere at infinity · Hub #265
+
+**n-1213-094926** · Sun 13 Dec 09:49:26
+> It's back for RB Flow, the clocks. The, the Riemann sphere still has a black hole for Jets view. Under Clocks view, it's been fixed, but under, Jets, there's still this hole, so I need to apply the same lessons as in Clocks to the Jets.
+
+[2222 Jets](https://yaroslavvb.github.io/orbiflow/#k=2222&e=01.32_2_0_0&chart=riemann&print=jets&visc=1&tc=t4.2.0.0&v=-0.7294056_6.5216778_0&ball=-0.997736_0.0281029_0.052895_0.03058&z=2.21) · M5 Chrome, pinch · 0bb4a9c · 19 skips and 10 pops in 1,359 frames · `node tools/repro-episode.mjs 14250`.
+
+**n-1214-150125** · Mon 14 Dec 15:01:25
+> Feedback to OrbiFlow: in the jets view for the 3Star-3, the ribbon hole should not be black.
+
+[3∗3 Jets](https://yaroslavvb.github.io/orbiflow/#k=3*3&chart=riemann&print=jets&tc=c2.1.0&v=3.7854896_2.4369845_0&ball=-0.9850736_0.1262046_0.0778419_0.0874247&z=4.93&eye=0.048_0.164_1_0.052) · M4 iPad Chrome, drag · 06002d6 · 20 skips and no pops in 235 frames · `node tools/repro-episode.mjs 16688`.
+
+**n-1214-210651** · Mon 14 Dec 21:06:51
+> Feedback to OrbiFlow: the clocks go real nice in the Riemann sphere, there's a nice infinite behavior, but the weave does not. Make sure that all of the patterns are properly supported on the Riemann sphere; this requires maybe resolving from the pixel level rather than rendering all the things to start with. But I basically want to see this infinite, infinite weave when I zoom into the Riemann sphere.
+
+[333 Weave](https://yaroslavvb.github.io/orbiflow/#k=333&chart=riemann&print=weave&marks=0&v=-0.5643979_-0.2895844_0&ball=-0.886877_0.4573826_-0.0649888_0.0051793&z=8&eye=-2.331_-0.115_1_0.376&rate=16) · Pixel 10, pinch · bb85d91 · 18 skips and one pop in 214 frames · `node tools/repro-episode.mjs 18076`.
+
+**n-1215-170621** · Tue 15 Dec 17:06:21
+> Feedback to— Feedback to OrbiFlow. I'm looking at Riemann sphere, and, uh, Riemann sphere on Jetforce Star-Star, I think it should follow the same, the same logic as Clox where it renders all to infinity. Currently the Riemann sphere is not rendered all the way in; there's like a black hole in the middle.
+
+[∗∗ Jets](https://yaroslavvb.github.io/orbiflow/#k=**&e=2&chart=riemann&print=jets&tc=p3.021.102.012_t6.0.0.1&v=-2.3802383_-5.0716791_0&ball=0.3017614_0.9530986_0.0045817_0.0228509&z=2.018) · M5 Chrome · 429dd6f · no skips or pops in 363 frames · `node tools/repro-episode.mjs 22719`. The preceding wheel episode 22718 ended here after 4 skips and one pop in 308 frames. Matching uses the named print and chart, including the print compared against Clocks.
+
+**Meter first.** The old detector missed a blank cap surrounded by a detailed picture. Sample the visible wallpaper pole and its surroundings from the displayed layer, including static visits. Record contrast and the finite Weave fallback. No pixels leave the browser. Before changing rendering, Chromium saw 3/4 blank samples on 2222 and 3∗3, 4/5 on ∗∗, and a finite patch on 333 Weave. The control Clocks had no blank sample. At a scale below a pixel, a uniform period average is expected. The tracker distinguishes a missing sample from a clean return.

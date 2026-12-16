@@ -37,7 +37,7 @@ import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { BAND_SPAN_LIMIT, readBands, describeBands } from './bands.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
-import { unfoldView, unfoldReading, ringWrapView, ringWrapReading, uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
+import { poleView, poleReading, unfoldView, unfoldReading, ringWrapView, ringWrapReading, uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
 import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { replaceRequestedView } from './typed-reports.mjs';
 
@@ -456,6 +456,7 @@ function tabShiftAt(text) {
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'riemann-pole', 3, /\b(?:(?:black|dark|blank|empty|riemann|ribbon) holes?|hole (?:at|around|near|in) (?:the )?(?:pole|infinity|middle|cent(?:er|re))|(?:is not|isn't|does not|doesn't|won't|fails to) (?:render(?:ed|ing)?|paint(?:ed)?|go|reach|extend|repeat|fill) (?:all the way in|(?:all the way )?(?:up )?(?:to )?(?:the )?(?:pole|infinity))|(?:infinite|infinity)\b[^.!?]{0,60}?\bbut (?:the )?\w+ (?:does not|doesn't|won't))\b/gi),
   R('visual', 'unfold-seams', 3, /\b(?:seams? (?:are |is |were |was |look |looks |keep |keeps |sometimes |still |just |too |very )*(?:(?:not|aren't|isn't|weren't|wasn't) (?:always )?(?:visible|showing|drawn)|missing|hidden|invisible|faint|barely visible|hard to see|disappear\w*|vanish\w*|fad(?:e|es|ed|ing))|(?:can't|cannot|couldn't|can barely|can hardly) see (?:some of |all (?:of )?|any of )?(?:the )?seams?|(?:missing|faint|invisible|disappearing) seams?)\b/gi),
   R('visual', 'ring-wrap', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:quite )?(?:match(?: up)?|line up|join up|close|align|repeat)|(?:ends?|sides?|edges?|colou?rs?|halves) (?:are |is )?(?:misaligned|mismatched|not (?:matching|lining up|aligned))|(?:visible |obvious )?seam (?:at|where|across|in|on|along) (?:the )?(?:join|wrap|bottom|six|6|(?:conformal )?ring))\b/gi),
   R('visual', 'uhp-repeat', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:keep )?(?:repeat|tile)(?! the (?:bug|test|problem))|(?:stops?|stopped|isn't|aren't|not) (?:repeating|tiling)|(?:tiles?|copies|repeats?|tiling) (?:stop|stops|disappear|disappears|cut off|are cut off|are missing))\b/gi),
@@ -703,6 +704,14 @@ function scoreText(raw, linkedView) {
             linkedView?.chart === '3D' || param(linkedView?.hash, 'tab') === 'surface') continue;
       }
       if (tag === 'unfold-seams' && !/\bunfold\w*\b/i.test(text) && param(linkedView?.hash, 'unf') === null) continue;
+      if (tag === 'riemann-pole') {
+        // "Ribbon hole" on Jets was the spoken name for this projection.
+        const ribbon = /^ribbon hole/i.test(m[0]) && /\bjets?\b/i.test(text);
+        if ((linkedView?.chart ?? firstOf(CHART_RULES, text) ?? (ribbon ? 'riemann' : null)) !== 'riemann' ||
+            param(linkedView?.hash, 'tab') === 'surface' ||
+            /^ (?:is |has )?(?:now )?(?:gone|fixed|disappeared)\b/i.test(text.slice(rule.re.lastIndex))) continue;
+      }
+      if (tags.has('riemann-pole') && tag === 'artifacts' && /\bblack holes?\b/i.test(m[0])) continue;
       // Missing edges in Unfold are the opposite of unwanted seam ink.
       // Keep separate reports of stray ink or a blank screen.
       if (tags.has('unfold-seams') && (tag === 'artifacts' || tag === 'blank') && /\bseams?\b/i.test(m[0])) continue;
@@ -1106,7 +1115,7 @@ export function classify(text, linkedView) {
 
   // A request to change the controls or display the error must keep the observed fault.
   const tabs = tags.has('tc-tab-jump');
-  if (discrepancy || tabs || fringe || tags.has('release-turn') || tags.has('ring-wrap') || tags.has('unfold-seams')) category = 'visual';
+  if (discrepancy || tabs || fringe || tags.has('release-turn') || tags.has('ring-wrap') || tags.has('unfold-seams') || tags.has('riemann-pole')) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -1137,6 +1146,14 @@ export function classify(text, linkedView) {
     .sort((a, b) => a[1] - b[1]).map(([tag]) => tag).filter((x, i, a) => a.indexOf(x) === i);
   const dev = deviceHintsOf(t);
   const { viewParts, comparison } = qualityView(t, tags);
+  if (tags.has('riemann-pole')) {
+    // Clocks is frequently the working reference at the start of a
+    // comparison. Prefer the named print on the failing side.
+    const spoken = t.replace(/\bjetforce\b/gi, 'Jets');
+    const side = spoken.match(/\b(?:but (?:under )?(?:the )?|holes? (?:for|on|under|in) (?:the )?)(\w+)/i);
+    viewParts.print = firstOf(PRINT_RULES, side?.[1] ?? '') ?? firstOf(PRINT_RULES, spoken);
+    viewParts.chart = 'riemann';
+  }
   // A linked Jets view can name the exact scale. Ignore digits from
   // unrelated links and leave ordinary note parsing alone.
   const address = fringe && t.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, '');
@@ -2195,7 +2212,8 @@ function matchingReplay(pool, ctx, c) {
 // later visits. A missing figure or an explicit pop is a different test.
 export function motionChecks({ symptoms = [], category, actHint, genericArtifact, text }) {
   const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
-  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn') && !symptoms.includes('ring-wrap') && !symptoms.includes('unfold-seams'));
+  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' &&
+    !symptoms.some(k => ['release-turn', 'ring-wrap', 'unfold-seams', 'riemann-pole'].includes(k)));
   const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
     fams.length === 1 && fams[0] === 'pops' && !blind.length;
   // Saved notes keep the words and symptoms, but not the classifier's
@@ -2361,6 +2379,14 @@ function judge(c, ctx) {
     return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
       why: (c.meterMissedClaim ? 'He says the meter missed the direction change. ' : '') +
         (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching release direction measurement.') };
+  }
+  if (sym.has('riemann-pole')) {
+    const e = ctx.best;
+    const reading = visibleReading(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && poleReading(e);
+    return { caught: (reading?.signal || reading?.review) && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the gap at infinity. ' : '') +
+        (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching Riemann pole measurement.') };
   }
   if (sym.has('unfold-seams')) {
     const e = ctx.best;
@@ -2563,7 +2589,8 @@ function distance(e, t, config) {
 // doing as 30 s nearer; then the one with more frames
 // The static sheet has its own draw counter. It can be inspected
 // without advancing the clock used to count animation frames.
-const activeFor = (e, c) => active(e) || (c.symptoms?.includes('unfold-seams') && visibleReading(e) && unfoldView(e));
+const activeFor = (e, c) => active(e) || (visibleReading(e) &&
+  ((c.symptoms?.includes('unfold-seams') && unfoldView(e)) || (c.symptoms?.includes('riemann-pole') && poleView(e))));
 function rank(e, t, c) {
   // Overlap admits an episode to the window. Rank by the end, as the note reader does.
   // Otherwise a long episode opening just before he spoke beats the one that just ended.
@@ -3099,6 +3126,15 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         continue;
       }
     }
+    if (c.symptoms.includes('riemann-pole')) {
+      pool = pool.filter(e => poleView(e) && visibleReading(e) && !telemetry.countedSkips(e, config).whole &&
+        distance(e, n.ts, config) <= 30000 && matchesNamedView(e, c.viewParts, c.deviceSure) &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || model === e.devModel));
+      if (!pool.length) {
+        out.push(withBlock(unseen('no visible recording of the named Riemann sphere print')));
+        continue;
+      }
+    }
     if (c.symptoms.includes('unfold-seams')) {
       // A report of the finished sheet should not attach to an earlier
       // click at the start of Unfold, or an unrelated later experiment.
@@ -3246,7 +3282,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
     const windowEvidence = tentative || pointer || tabSwitch || c.release ||
-      c.symptoms.some(k => ['jets-fringe', 'uhp-repeat', 'ring-wrap', 'unfold-seams'].includes(k)) ? [best]
+      c.symptoms.some(k => ['jets-fringe', 'uhp-repeat', 'ring-wrap', 'unfold-seams', 'riemann-pole'].includes(k)) ? [best]
       : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // The same build and picture can be open in two tabs. The device
     // window remains available in episodes, but without a session key

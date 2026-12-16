@@ -16,6 +16,7 @@ import { readUhpFold } from '../../src/uhp-fold.js';
 import { readReleaseTurn } from '../../src/release-turn.js';
 import { visibleRingWrap } from '../../src/ring-wrap.js';
 import { recordedUnfoldSeams } from '../../src/unfold-seams.js';
+import { recordedRiemannPole } from '../../src/riemann-pole.js';
 export { visibleRingWrap };
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -833,6 +834,7 @@ export function dyeSampling(fidelity, raw) {
 
 export const RING_WRAP_FIELDS = ['v', 'copies', 'period', 'colors', 'moved', 'steps', 'shift', 'probes', 'rows', 'jumps', 'hits'];
 export const UNFOLD_SEAM_FIELDS = ['v', 'phase', 'at', 'checks', 'expected', 'missing', 'faint', 'sampled', 'weak'];
+export const RIEMANN_POLE_FIELDS = ['v', 'probes', 'holes', 'radius', 'inner', 'outer', 'finite'];
 
 export const UHP_FOLD_FIELDS = ['n', 'left', 'right', 'unknown', 'limit', 'periodPx', 'views'];
 
@@ -1683,6 +1685,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   // Preserve an explicit zero on a still, but never invent one from a
   // missing frame count or round a partial count to a valid reading.
   const unfoldSeams = recordedUnfoldSeams(raw);
+  const riemannPole = recordedRiemannPole(raw);
+  // A compact reading carries its pane label at the top level.
+  const visiblePanes = riemannPole ? diagRaw.visiblePanes ?? raw.visiblePanes : diagRaw.visiblePanes;
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
@@ -1705,12 +1710,13 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(raw.producer === 'human' || diagRaw.producer === 'human' ? { producer: 'human' } : {}),
     ...figureCounts(diagRaw),
     ...(sanitizeSurfaceView(diagRaw.surfaceView) ? { surfaceView: diagRaw.surfaceView } : {}),
-    ...(diagRaw.visiblePanes !== undefined && { visiblePanes: sanitizeVisiblePanes(diagRaw.visiblePanes) }),
+    ...(visiblePanes !== undefined && { visiblePanes: sanitizeVisiblePanes(visiblePanes) }),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
     ...(releaseTurn && { releaseTurn }),
     ...(ringWrap && { ringWrap }),
     ...(unfoldSeams && { unfoldSeams }),
+    ...(riemannPole && { riemannPole }),
     ...(jetMotion ? { jetMotion } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),

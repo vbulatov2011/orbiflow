@@ -438,6 +438,26 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   assert.match(result.why, /wheel in episode 11/);
 });
 
+test('recheckQueue: a previous Riemann hole needs the same pole, print and viewport', async () => {
+  const w = world(), view = '** · jets · riemann', url = 'k=**&chart=riemann&print=jets&ball=1_0_0_0&z=2';
+  const note = { ...w.notes.A, view, episodeId: 'epA', category: 'visual', symptoms: ['artifacts'],
+    text: 'Riemann sphere still has a black hole for Jets view.' };
+  const origin = ep('m5', T(THU, 10, 19), short('base0'), view, {
+    id: 'epA', chart: 'riemann', url, visiblePanes: 'pattern', vp: '1200x860', browser: 'Chrome', attended: true,
+  });
+  const next = { ...origin, id: 30, ts: T(THU, 12, 0), build: short('f1') };
+  const check = async patch => (await run({ notes: [note], episodes: [origin, { ...next, ...patch }] })).items[0];
+  for (const patch of [{ visiblePanes: 'surface' }, { hidden: true }, { url: url.replace('1_0', '0_1') },
+    { print: 'clocks' }, { vp: '860x1200' }, { browser: 'Safari' }])
+    assert.equal((await check(patch)).status, 'waiting');
+  const old = await check({});
+  assert.equal(old.status, 're-seen');
+  assert.equal(old.measurement.episodeId, null);
+  const match = await check({ frames: 0, riemannPole: { v: 1, probes: 4, holes: 2, radius: 8, inner: 1, outer: 75 } });
+  assert.equal(match.measurement.episodeId, 30);
+  assert.equal(match.measurement.label, 'Riemann pole coverage');
+});
+
 test('recheckQueue: a legacy seam report needs a matching Unfold, including the print and slider', async () => {
   const w = world(), view = '∞∞∞ · jets · disc', url = 'k=iii&print=jets&eye=0_1_0&tab=surface&unf=1';
   const note = { ...w.notes.A, view, episodeId: 'epA', category: 'visual', symptoms: ['artifacts'],

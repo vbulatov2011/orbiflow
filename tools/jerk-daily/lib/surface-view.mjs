@@ -24,7 +24,7 @@ export function paneUncertainty(e) {
 export function allowsObservation(e, symptoms) {
   if (e.visiblePanes === undefined) return true;
   if (!allowsPane(e, 'pattern') && symptoms.some(k =>
-    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe', 'uhp-repeat', 'ring-wrap', 'release-turn'].includes(k))) return false;
+    ['figure-loss', 'disc-rim-gap', 'jets-background', 'jets-fringe', 'uhp-repeat', 'ring-wrap', 'riemann-pole', 'release-turn'].includes(k))) return false;
   if (!allowsPane(e, 'surface') && symptoms.some(k =>
     ['cut-band', 'faceting', 'surface-alias'].includes(k))) return false;
   return true;
@@ -33,7 +33,7 @@ export function allowsObservation(e, symptoms) {
 // A single warning may arrive as an anomaly, a pop or a retained
 // detector sample. Apply the same ownership rule to all three.
 const patternSignals = new Set(['local-figure-pop', 'clocks-copies', 'scrolls-copies',
-  'disc-rim-gap', 'pan-drift', 'ring-wrap', 'release-turn', 'sampled-scene-repeat', 'sampled-scene-pulse',
+  'disc-rim-gap', 'pan-drift', 'ring-wrap', 'riemann-pole', 'release-turn', 'sampled-scene-repeat', 'sampled-scene-pulse',
   'sampled-scene-fringe', 'sampled-scene-raised-ground']);
 const surfaceSignals = new Set(['surface-faceting', 'cut-band-jagged', 'surface-alias-risk']);
 export function allowsSignal(e, kind) {
@@ -111,6 +111,13 @@ export function patternPane(e) {
   return !surfaceOnly(e) && (!e.mode || e.mode === 'pattern' || (e.mode === 'full' && e.fullPattern === true));
 }
 
+// Older Riemann visits used 'pan' or 'draw' in Pattern. That can
+// identify a historical view but cannot validate any new pixel probe.
+export function polePane(e) {
+  return patternPane(e) || (e.visiblePanes === undefined && !e.surfaceMixed &&
+    ['pan', 'draw'].includes(e.mode) && !surfaceOnly(e));
+}
+
 // Fullscreen changes the mode without necessarily changing the drawing.
 // Only relax the mode for the detector whose pane has been identified.
 export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false } = {}) {
@@ -120,9 +127,10 @@ export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false
   if (symptoms.includes('unfold-seams'))
     return a.mode === 'unfold' && b.mode === 'unfold' && !a.surfaceMixed && !b.surfaceMixed;
   // Opening the second pane in Cut does not replace its Pattern.
-  if (symptoms.some(k => ['figure-loss', 'disc-rim-gap', 'ring-wrap', 'release-turn'].includes(k))) {
+  if (symptoms.some(k => ['figure-loss', 'disc-rim-gap', 'ring-wrap', 'riemann-pole', 'release-turn'].includes(k))) {
     const known = a.visiblePanes !== undefined || b.visiblePanes !== undefined;
-    return patternPane(a) && patternPane(b) && (known ? !!a.decomposing === !!b.decomposing : sameSurface(a, b));
+    const pane = symptoms.includes('riemann-pole') ? polePane : patternPane;
+    return pane(a) && pane(b) && (known ? !!a.decomposing === !!b.decomposing : sameSurface(a, b));
   }
   if (!sameSurface(a, b)) return false;
   if (a.mode === b.mode || (allowMissingMode && !b.mode)) return true;

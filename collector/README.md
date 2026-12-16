@@ -539,6 +539,28 @@ at least four jumps. Two such frames qualify for Issues even when the
 assignment closes. The measurement adds no event or blank frame. A missing
 reading or zero usable rows leaves the visible result unknown.
 
+## Infinity on Riemann’s sphere
+
+Wallpaper prints on the Riemann chart can report `diagnostics.riemannPole`
+(version 1). Full and compact reads expose `riemannPole` when Pattern was
+visible (`pattern` or `both`). A still can carry a measured result even
+with zero animation frames. An absent reading leaves coverage unknown.
+
+Of `probes` completed checks, `holes` counts possible gaps at infinity.
+Two or more qualify for Issues. A single suspect reading remains available
+for review. Weave and Kagome may also report `finite`, the number of
+checks where the renderer used a finite patch of lines at infinity.
+One such check qualifies for Issues even with detail at the pole. For
+example, `{"v":1,"probes":3,"holes":0,"finite":1,"radius":43,"inner":97,"outer":171}`
+reports a finite patch in one of three checks. Omit `finite` unless it is
+a positive integer no greater than `probes`.
+
+The most suspicious sample supplies the core `radius` in CSS
+pixels and the peak-to-peak color ranges (`inner` at the pole, `outer` in
+the surrounding ring), each from 0 to 255. A flat patch at infinity can
+also occur naturally. Inspect the replay. These measurements store no
+image and add no skip, pop, blank frame or anomaly.
+
 ## Unfold seams
 
 An Unfold episode can carry `diagnostics.unfoldSeams` (version 1). Both

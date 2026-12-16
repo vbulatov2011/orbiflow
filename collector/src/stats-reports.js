@@ -9,6 +9,7 @@ import { describeUhpFold } from '../../src/uhp-fold.js';
 import { describeReleaseTurn, readReleaseTurn } from '../../src/release-turn.js';
 import { describeRingWrap, ringWrapJump } from '../../src/ring-wrap.js';
 import { describeUnfoldSeams, recordedUnfoldSeams, unfoldSeamGap } from '../../src/unfold-seams.js';
+import { describeRiemannPole, recordedRiemannPole, riemannPoleGap } from '../../src/riemann-pole.js';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
@@ -17,7 +18,7 @@ import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
 import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3,
   sanitizeGeneratorMarks, sanitizeGhostShutter, uhpFoldForView, UHP_FOLD_FIELDS, visibleRingWrap, RING_WRAP_FIELDS,
-  UNFOLD_SEAM_FIELDS } from './stats-ingest.js';
+  UNFOLD_SEAM_FIELDS, RIEMANN_POLE_FIELDS } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -1183,6 +1184,11 @@ function unfoldSeamsOf(ep) {
     ? { mode: ep.view.mode, frames: ep.metrics?.frames, diagnostics: ep.diagnostics } : ep);
 }
 
+function riemannPoleOf(ep) {
+  return recordedRiemannPole(ep.view
+    ? { ...ep.view, frames: ep.metrics?.frames, diagnostics: ep.diagnostics } : ep);
+}
+
 export function episodesToCsv(episodes) {
   const loadKeys = ['logicalCores', 'memoryGiB', 'cpuStatus', 'cpuPeak', 'cpuLast', 'cpuAgeMs', 'cpuUpdates',
     'lagSamples', 'lagMaxMs', 'lagLate', 'longTaskSupported', 'longTaskTotalMs'];
@@ -1205,6 +1211,7 @@ export function episodesToCsv(episodes) {
     ...RELEASE_FIELDS.map(k => 'releaseTurn.' + k),
     ...RING_WRAP_FIELDS.map(k => 'ringWrap.' + k),
     ...UNFOLD_SEAM_FIELDS.map(k => 'unfoldSeams.' + k),
+    ...RIEMANN_POLE_FIELDS.map(k => 'riemannPole.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
     'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
     'playSubmitMs', 'cameraResponse.kind', 'cameraResponse.actualMs', 'cameraResponse.ms',
@@ -1216,6 +1223,7 @@ export function episodesToCsv(episodes) {
     const turn = releaseTurnOf(ep);
     const wrap = ringWrapOf(ep);
     const seams = unfoldSeamsOf(ep);
+    const pole = riemannPoleOf(ep);
     lines.push([
       ep.id,
       ep.ts,
@@ -1293,6 +1301,7 @@ export function episodesToCsv(episodes) {
       ...RELEASE_FIELDS.map(k => turn?.[k] ?? ''),
       ...RING_WRAP_FIELDS.map(k => wrap?.[k] ?? ''),
       ...UNFOLD_SEAM_FIELDS.map(k => seams?.[k] ?? ''),
+      ...RIEMANN_POLE_FIELDS.map(k => pole?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
       ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
@@ -1677,6 +1686,7 @@ export function buildAgentReport({
         anomalies: 'Retained samples with kind, severity, time from episode start (tRelMs) and detector measurements when available. Multiple detectors can flag the same moment.',
         popCauses: 'Counts of retained pop samples by kind. One event can produce both a pop and an anomaly. A counter can exceed the retained samples.',
         visiblePanes: 'Panes seen during this episode (pattern, surface, both, mixed, covered or unknown). Older episodes may omit this field.',
+        riemannPole: 'Checks for missing detail at infinity on Riemann’s sphere. Two possible gaps or one finite patch of Weave or Kagome lines qualify for Issues. The radius in CSS pixels and the color ranges (0–255) at the pole and surrounding ring come from the same sample.',
         surfaceView: 'Drawing visible in the Surface pane, including the figure during Cut, Zip and Unfold. An absent field leaves the drawing unknown.',
         anomalyKinds: 'Counts by kind from retained anomaly records alone. Missing measurements do not establish that a check ran and passed.',
         anomalyEpisodes: 'Episodes with a reported anomaly or a window-scoped blank probe. A single blank probe does not establish a blank-screen event.',
@@ -1975,6 +1985,7 @@ function appendMotionEvidence(lines, episodes) {
   append('Release direction', releaseTurnOf, describeReleaseTurn);
   append('Ring join', ringWrapOf, describeRingWrap);
   append('Unfold seams', unfoldSeamsOf, describeUnfoldSeams);
+  append('Riemann pole', riemannPoleOf, describeRiemannPole);
   append('Earlier input', ep => ep.cameraResponse ? ep : null, ep => describeCameraResponse(ep.cameraResponse, ep));
   append('Play start', ep => ep.playSubmitMs != null ? ep : null, ep => 'Longest wait for camera submission · ' + ep.playSubmitMs + ' ms');
   append('Input timing', ep => {
@@ -1998,7 +2009,7 @@ function visualPriority(ep) {
   const m = ep.metrics ?? ep;
   const d = ep.diagnostics ?? ep;
   if (foldRisk(ep) || releaseRisk(ep) || ringWrapJump(ringWrapOf(ep))) return 2;
-  if (unfoldSeamGap(unfoldSeamsOf(ep))) return 2;
+  if (unfoldSeamGap(unfoldSeamsOf(ep)) || riemannPoleGap(riemannPoleOf(ep))) return 2;
   if (readTcTabs(d.tcTabs)?.jumps > 0 || readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return 2;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return 2;
   if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
@@ -2043,6 +2054,8 @@ function appendVisualMeasurements(lines, episodes = []) {
     if (ringWrapJump(wrap)) parts.push(describeRingWrap(wrap));
     const seams = unfoldSeamsOf(ep);
     if (unfoldSeamGap(seams)) parts.push(describeUnfoldSeams(seams));
+    const pole = riemannPoleOf(ep);
+    if (riemannPoleGap(pole)) parts.push(describeRiemannPole(pole));
     const bands = readCutBands(d.cutBands);
     if (bands?.jagged) parts.push(describeCutBands(bands));
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));

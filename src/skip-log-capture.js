@@ -6,6 +6,7 @@ import { regionReadings } from './region-ppt.js';
 import { readUhpFold } from './uhp-fold.js';
 import { readReleaseTurn } from './release-turn.js';
 import { ringWrapForView } from './ring-wrap.js';
+import { recordedRiemannPole } from './riemann-pole.js';
 import { recordedUnfoldSeams } from './unfold-seams.js';
 import { MAX_TOUCH_POINTS } from '../collector/src/touch-path.js';
 
@@ -101,6 +102,7 @@ function trimEpisode(json, limit, reason) {
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
     const readings = { cameraResponse: d.cameraResponse, releaseTurn: readReleaseTurn(d.releaseTurn) ?? undefined,
       ringWrap: ringWrapForView(raw, d.ringWrap) ?? undefined,
+      riemannPole: recordedRiemannPole(raw) ?? undefined,
       unfoldSeams: recordedUnfoldSeams(raw) ?? undefined,
       tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,

@@ -444,6 +444,12 @@ The headline at the top is the day in one line, for example
   The longest stall of at least 250 ms can come from the frame clock, drawing
   work or presentation. The two measurements can overlap. Neither establishes
   what the screen displayed.
+  For a hole at infinity on the Riemann sphere, compare the color range at
+  the pole with the surrounding pattern. A flat center can be part of
+  the print. Inspect one suspicious sample and flag repeated losses of
+  detail. Check separately whether a finite set of lines stops short of
+  infinity. Reopen the same print and globe rotation at the same zoom and
+  viewport. Missing samples leave the pole unmeasured.
   For missing Unfold seams, check whether the renderer submitted every
   expected stroke. Then inspect contrast at the sampled sites. Weak contrast
   alone can mean occlusion. No samples leave contrast unknown. If the report

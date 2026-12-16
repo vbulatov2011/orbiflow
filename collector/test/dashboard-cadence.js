@@ -28,6 +28,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   const unfolded = { ...quiet, sig: '∞∞∞', chart: 'disc', print: 'jets', mode: 'unfold',
     primaryAction: 'surface-turn', visiblePanes: 'covered' };
   const seams = { v: 1, phase: 3, at: 964, checks: 7, expected: 32, missing: 2, faint: 1, sampled: 8, weak: 2 };
+  const sphere = { ...quiet, sig: '**', chart: 'riemann', print: 'jets', visiblePanes: 'pattern' };
+  const pole = { v: 1, probes: 5, holes: 3, radius: 43, inner: 2, outer: 171 };
   const tabSwitches = { checked: 2, jumps: 1, maxPx: 33 };
   const glow = { ...quiet, sig: '3333', chart: 'disc', print: 'jets', primaryAction: 'wheel',
     jetMotion: { ...motion, solver: 'hyperbolic', ground: { bursts: 4, raised: 2, moving: 3, raisedMoving: 2, peak: 27 } } };
@@ -131,6 +133,12 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...unfolded, id: 239, unfoldSeams: { ...seams, phase: 1, at: 315, sampled: 0, weak: 0 } },
     { ...unfolded, id: 240, unfoldSeams: { ...seams, missing: '2' } },
     { ...unfolded, id: 241, mode: 'zip', unfoldSeams: seams },
+    { ...sphere, id: 242, frames: 0, riemannPole: pole },
+    { ...sphere, id: 243, print: 'weave', visiblePanes: 'both', riemannPole: { ...pole, holes: 1 } },
+    { ...sphere, id: 244, visiblePanes: 'surface', riemannPole: pole },
+    { ...sphere, id: 245, riemannPole: { ...pole, inner: '2' } },
+    { ...sphere, id: 246, print: 'kagome', riemannPole: { ...pole, holes: 0, inner: 97, finite: 1 } },
+    { ...sphere, id: 247, riemannPole: { ...pole, finite: 1 } },
     { ...glow, id: 233, anomalyCount: 1,
       anomalies: [{ tRelMs: 2200, kind: 'sampled-scene-raised-ground', severity: 'low', source: 'scene', score: 2, thresh: 2 }] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
@@ -148,6 +156,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.riemannPole) {
+      const { riemannPole, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, diagnostics: { riemannPole } } });
+    }
     if (ep?.unfoldSeams) {
       const { unfoldSeams, ...fields } = ep;
       return route.fulfill({ json: { ...fields, diagnostics: { unfoldSeams } } });
@@ -285,8 +297,15 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     const join = page.locator('#inspector-ring-wrap');
     const seamPanel = page.locator('#inspector-unfold-seams');
+    const polePanel = page.locator('#inspector-riemann-pole');
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(242);
+      assert.match(await polePanel.textContent(), /Checks with a possible gap · 3 of 5/);
+      assert.match(await polePanel.textContent(), /2\/255 within 43 CSS px[\s\S]*surrounding ring · 171\/255/);
+      await checkFits(polePanel);
+      await polePanel.screenshot({ path: path.join(screenshotDir, 'riemann-pole-' + profile.id + '.png') });
+      await close();
       await open(237);
       assert.match(await seamPanel.textContent(), /Tiling · 96\.4% · worst of 7 frames checked/);
       assert.match(await seamPanel.textContent(), /32 expected · 2 missing · 1 faint/);
@@ -473,6 +492,21 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await open(240);
     assert.equal(await seamPanel.count(), 0);
     await close();
+    assert.match(await row(242).textContent(), /Possible gap at infinity · 3\/5/);
+    for (const id of [243, 244, 245]) assert.doesNotMatch(await row(id).textContent(), /Possible gap at infinity/);
+    await open(243);
+    assert.match(await polePanel.textContent(), /Checks with a possible gap · 1 of 5/);
+    await close();
+    assert.match(await row(246).textContent(), /Finite patch at infinity · 1\/5/);
+    assert.doesNotMatch(await row(246).textContent(), /Possible gap at infinity/);
+    await open(246);
+    assert.match(await polePanel.textContent(), /Finite patch of lines · 1 of 5/);
+    await close();
+    for (const id of [244, 245, 247]) {
+      await open(id);
+      assert.equal(await polePanel.count(), 0);
+      await close();
+    }
     assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
     assert.match(await row(18901).textContent(), /Half-plane fold risk · 2\/30/);
     assert.match(await row(18901).textContent(), /Release turn · 67°/);

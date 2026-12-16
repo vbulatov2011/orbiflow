@@ -1486,6 +1486,7 @@ function noteCandidate(n, summary, config, kind) {
   const tabs = n.symptoms?.includes('tc-tab-jump');
   const fringe = n.symptoms?.includes('jets-fringe');
   const unfold = n.symptoms?.includes('unfold-seams');
+  const pole = n.symptoms?.includes('riemann-pole');
   const ring = n.symptoms?.includes('ring-wrap');
   const release = n.symptoms?.includes('release-turn');
   const discrepancy = n.symptoms?.includes('tc-discrepancy');
@@ -1495,7 +1496,7 @@ function noteCandidate(n, summary, config, kind) {
   const ev = [noteLine(n, summary, config), linked, noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
   if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
-  const vl = !tabs && !fringe && !unfold && !ring && !release && !surfaceGroup(n) && !tabletModel(n) && viewLine(summary, n.devKey, n.view, label);
+  const vl = !tabs && !fringe && !unfold && !pole && !ring && !release && !surfaceGroup(n) && !tabletModel(n) && viewLine(summary, n.devKey, n.view, label);
   if (vl) ev.push(vl);
   const where = n.view ? ` in ${displayView(n.view)}` : '';
   return {
@@ -1504,6 +1505,7 @@ function noteCandidate(n, summary, config, kind) {
     url: noteUrl(n, summary),
     title: fringe ? `${short} · verify Jets fringing${where} (${at || 'time unknown'})`
       : unfold ? short + ' · verify Unfold seams' + where + ' (' + (at || 'time unknown') + ')'
+      : pole ? short + ' · verify Riemann pole coverage' + where + ' (' + (at || 'time unknown') + ')'
       : ring ? `${short} · verify the conformal ring join${where} (${at || 'time unknown'})`
       : release ? `${short} · verify release direction${where} (${at || 'time unknown'})`
       : tabs ? `${short} · verify the Time + Color tab shift${where} (${at || 'time unknown'})`
@@ -1772,6 +1774,8 @@ function promptFor(it, rank, summary, config) {
   const fringeOnly = fringeNotes.length > 0 && fringeNotes.length === notes.length;
   const unfoldNotes = notes.filter(n => n.symptoms?.includes('unfold-seams'));
   const unfoldOnly = unfoldNotes.length > 0 && unfoldNotes.length === notes.length;
+  const poleNotes = notes.filter(n => n.symptoms?.includes('riemann-pole'));
+  const poleOnly = poleNotes.length > 0 && poleNotes.length === notes.length;
   const ringNotes = notes.filter(n => n.symptoms?.includes('ring-wrap'));
   const ringOnly = ringNotes.length > 0 && ringNotes.length === notes.length;
   const releaseNotes = notes.filter(n => n.symptoms?.includes('release-turn'));
@@ -1785,7 +1789,7 @@ function promptFor(it, rank, summary, config) {
   const cut = notes.filter(n => n.symptoms?.includes('cut-band'));
   const clipped = notes.filter(n => n.symptoms?.includes('clipped'));
   const response = notes.filter(n => n.symptoms?.includes('slow') && n.symptoms.includes('pointer'));
-  const specific = new Set([...tabNotes, ...fringeNotes, ...unfoldNotes, ...ringNotes, ...releaseNotes, ...simulationNotes, ...dyeNotes, ...generatorNotes, ...figures, ...cut, ...clipped, ...response]);
+  const specific = new Set([...tabNotes, ...fringeNotes, ...unfoldNotes, ...poleNotes, ...ringNotes, ...releaseNotes, ...simulationNotes, ...dyeNotes, ...generatorNotes, ...figures, ...cut, ...clipped, ...response]);
   const timing = notes.filter(n => (!tabNotes.includes(n) && n.symptoms?.includes('skips')) || (!specific.has(n) &&
     (n.category === 'jerk' || (n.hints?.act === 'play' && n.symptoms?.includes('jumps')))));
   const measured = simulation && simulationNotes.every(n => measuredMotion(n, summary));
@@ -1800,6 +1804,7 @@ function promptFor(it, rank, summary, config) {
   const source = primary?.source === 'typed' ? 'written report' : 'voice note';
   const what = fringeOnly ? `Verify the reported Jets fringing in ${view} on the ${label}. ${linked || ''}`.trim() :
     unfoldOnly ? ('Verify Unfold seams in ' + view + ' on the ' + label + '. ' + (linked || '')).trim() :
+    poleOnly ? ('Verify coverage at infinity on the Riemann sphere in ' + view + ' on the ' + label + '. ' + (linked || '')).trim() :
     ringOnly ? `Verify the conformal ring join in ${view} on the ${label}. ${linked || ''}`.trim() :
     releaseOnly ? `Verify the release direction in ${view} on the ${label}. ${linked || ''}`.trim() :
     tabsOnly ? `Verify the Time + Color tab shift in ${view} on the ${label}. ${linked || ''}`.trim() :
@@ -1848,7 +1853,7 @@ function promptFor(it, rank, summary, config) {
   }
   if (!notes.length && !earlier.length) L.push(`- No note of his names this view: the complaint is this entry of "${TITLE}" (${when}, fix ${rank}), from the telemetry of his use.`);
   L.push('', 'Where');
-  L.push(`- Device: ${label}${dev && !tabsOnly && !fringeOnly && !releaseOnly && !unfoldOnly && !ringOnly ? ` (device key ${dev.key}; target: ${targetWords(t)}, red above ${t.redPer1k})` : ''}.`);
+  L.push(`- Device: ${label}${dev && !tabsOnly && !fringeOnly && !releaseOnly && !unfoldOnly && !poleOnly && !ringOnly ? ` (device key ${dev.key}; target: ${targetWords(t)}, red above ${t.redPer1k})` : ''}.`);
   L.push(`- View: ${view}`);
   L.push(addr ? `- His view, which opens that exact view: ${addr}` : `- His view: none recorded; open ${app.pageUrl ?? 'the page'} and set the view by hand, or replay an episode (below).`);
   L.push(`- Code: ${codeAt} (built to ${app.builtPage ?? 'its docs page'}).`, '');
@@ -1857,7 +1862,7 @@ function promptFor(it, rank, summary, config) {
   for (const e of it.evidence) L.push(`- ${e}`);
   L.push('', 'What to do');
   const steps = [];
-  const offMain = !tabsOnly && !fringeOnly && !releaseOnly && !unfoldOnly && !ringOnly && d?.offMain;
+  const offMain = !tabsOnly && !fringeOnly && !releaseOnly && !unfoldOnly && !poleOnly && !ringOnly && d?.offMain;
   const offWords = offMain ? ` Most of the ${label}'s skips today are on ${offMain.build}, a build that is not on main: first check that main has the problem.` : '';
   if (notes.length) {
     const n = notes[0];
@@ -1892,6 +1897,7 @@ function promptFor(it, rank, summary, config) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
   if (unfoldNotes.length) steps.push('Restore the same Unfold print, camera, viewport and slider position. Check the expected strokes against the submitted ones and inspect the sampled contrast separately. ' + matchingReplay(unfoldNotes) + '.');
+  if (poleNotes.length) steps.push('Restore the recorded print, globe rotation, zoom and viewport. Compare the color range at infinity with the surrounding annulus. Check the image for a gap and keep the same camera when comparing prints. ' + matchingReplay(poleNotes) + '.');
   if (ringNotes.length) steps.push('Restore the same frieze, print, Time + Color settings, camera, zoom and viewport. Compare both sides of the join at six o’clock before bloom and on screen. A repeat that cannot close is a lead. Only the sampled pixels can show a color step. ' + matchingReplay(ringNotes) + '.');
   if (releaseNotes.length) steps.push('Compare the last drag step and the first coast step on the same chart at the reported location. Check the projected angle and both CSS distances against a screen recording. A wheel filter tail cannot establish finger lift. Check motion blur separately. ' + matchingReplay(releaseNotes) + '.');
   if (fringeNotes.length) steps.push('Restore the recorded Jets view, zoom and color settings. Compare the same detail before bloom and on screen. Bright ridges and wider bands can both occur in ordinary flow. Isolate the cause before changing the solver. ' + matchingReplay(fringeNotes) + '.');
@@ -1925,6 +1931,8 @@ function promptFor(it, rank, summary, config) {
     steps.push(telemetryEnds);
   } else if (unfoldOnly) {
     steps.push('Record the inspected stage, missing and faint strokes, and weak contrast sites. Check occlusion in the picture. An unsampled seam remains unverified. ' + gate);
+  } else if (poleOnly) {
+    steps.push('Report finite drawing limits and repeated losses of detail separately. One flat sample needs review. An unmeasured pole remains unverified. ' + gate);
   } else if (ringOnly) {
     steps.push('Record the copies per turn, color permutation and time shift. Report usable rows and frames with a repeated step separately. Keep dark or absent samples unmeasured. ' + gate);
   } else if (fringeOnly) {
@@ -1997,7 +2005,7 @@ export function fixQueue(summary, config) {
   for (const n of all.filter((x) => isMissed(x) && !isDetectorNote(x)).sort(byNote)) add(noteCandidate(n, summary, config, 'missed-note'));
   // Measured ridges, ring joins and camera turns still need visual comparison.
   for (const n of all.filter(x => x.category === 'visual' && x.caught === 'partly' &&
-      x.symptoms?.some(k => ['jets-fringe', 'release-turn', 'ring-wrap', 'unfold-seams'].includes(k)) && !isDetectorNote(x)).sort(byNote))
+      x.symptoms?.some(k => ['jets-fringe', 'release-turn', 'ring-wrap', 'unfold-seams', 'riemann-pole'].includes(k)) && !isDetectorNote(x)).sort(byNote))
     add(noteCandidate(n, summary, config, 'visual-check'));
   // A partial timing match still needs its own replay when another view
   // on this device is worse. Keep the queue's existing device/view merge.

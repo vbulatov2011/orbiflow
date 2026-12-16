@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { createWorkerHandler } from '../src/worker.js';
 import { formatPopAndNearMissBatch } from '../../src/skip-log-format.js';
+import { describeRiemannPole } from '../../src/riemann-pole.js';
 import { slim } from '../../tools/jerk-daily/lib/telemetry.mjs';
 
 const now = 1797123697912;
@@ -140,6 +141,112 @@ test('compact, detail and export preserve the same dye sampling evidence for the
       assert.deepEqual((ep === compact ? ep : ep.fidelity)[key], value, key);
       assert.deepEqual(daily[key], value, 'daily ' + key);
     }
+  }
+});
+
+// n-1213-094926. The projected point at infinity can be in the middle
+// of the screen on any Riemann print, with no timing or blank-frame fault.
+const sphere = { ...episode, sig: '**', chart: 'riemann' };
+const pole = { v: 1, probes: 5, holes: 3, radius: 43, inner: 2, outer: 171 };
+const patchAtPole = { ...pole, probes: 3, holes: 0, finite: 1, inner: 97 };
+
+test('a repeated gap at infinity reaches Issues and the agent brief with zero skips', async t => {
+  const request = api(t);
+  const cases = [
+    ['jets', 'pattern', pole],
+    ['weave', 'both', patchAtPole],
+    ['kagome', 'pattern', { ...patchAtPole, finite: 3 }],
+    ['clocks', 'pattern', { ...pole, inner: 97, holes: 0 }],
+    ['waves', 'both', { ...pole, holes: 1 }],
+  ];
+  const episodes = cases.map(([print, visiblePanes, reading], i) => ({
+    ...sphere, ts: now - 100 - i, print, sealId: 'pole-' + i,
+    ...(i === 1 ? { visiblePanes, riemannPole: reading }
+      : { diagnostics: { visiblePanes, riemannPole: { ...reading, pixels: 'discard' } } }),
+  }));
+  const { ids } = await request('ingest', { episodes });
+  assert.equal(ids.length, cases.length);
+  assert.equal((await request('ingest', { episodes })).deduplicated, cases.length);
+  for (const path of ['episodes?compact=1', 'episodes', 'export?format=json']) {
+    const rows = (await request(path)).episodes;
+    assert.equal(rows.length, cases.length);
+    for (const [i, ep] of rows.entries()) {
+      check(ep, { skips: 0, pops: 0, anomalyCount: 0, blankFrames: 0 });
+      assert.deepEqual(ep.riemannPole, cases[i][2]);
+      assert.deepEqual(slim(ep, {}).riemannPole, cases[i][2]);
+      if (ep.diagnostics) assert.deepEqual(ep.diagnostics.riemannPole, cases[i][2]);
+    }
+  }
+  for (const compact of [0, 1])
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes.map(x => x.id), ids.slice(0, 3));
+  assert.deepEqual((await request('episodes/' + ids[0])).diagnostics.riemannPole, pole);
+  const agent = await request('agent?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.diagnostics.riemannPole), cases.slice(0, 3).map(c => c[2]));
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  const detail = describeRiemannPole(pole);
+  assert.ok(detail.length > 0);
+  for (const path of ['episodes/' + ids[0] + '?format=md', 'agent?format=md', 'export?format=md'])
+    assert.ok((await request(path)).includes(detail), path);
+  for (const path of ['episodes/' + ids[1] + '?format=md', 'agent?format=md', 'export?format=md'])
+    assert.ok((await request(path)).includes(describeRiemannPole(patchAtPole)), path);
+  const [header, data, patch] = (await request('export?format=csv')).split('\n');
+  const columns = header.split(','), row = data.split(',');
+  for (const [name, value] of Object.entries(pole))
+    assert.equal(row[columns.indexOf('riemannPole.' + name)], String(value));
+  assert.equal(row[columns.indexOf('riemannPole.finite')], '');
+  assert.equal(patch.split(',')[columns.indexOf('riemannPole.finite')], '1');
+});
+
+test('Riemann pole evidence survives trimmed stills on exit without inferring a frame count', async t => {
+  const request = api(t);
+  for (const reason of ['request', 'outbox']) {
+    const trim = { v: 1, reason, originalBytes: 69000, traceDropped: 72, swipesDropped: 0,
+      anomaliesDropped: 0, popsDropped: 0, skipsDropped: 0 };
+    const still = { ...sphere, print: 'kagome', frames: 0, durationMs: 50, primaryAction: '', actions: [], reason: 'pagehide',
+      diagnostics: { transportTrim: trim, visiblePanes: 'pattern', riemannPole: patchAtPole } };
+    const { ids, droppedEmpty } = await request('ingest', { episodes: [
+      still, ...[undefined, '0', 0.1].map(frames => ({ ...still, frames })),
+      { ...still, chart: 'plane' }, { ...still, diagnostics: { riemannPole: pole } },
+    ] });
+    assert.equal(droppedEmpty, 5);
+    assert.equal(ids.length, 1);
+    const saved = await request('episodes/' + ids[0]);
+    assert.equal(saved.frames, 0);
+    assert.deepEqual(saved.diagnostics.transportTrim, trim);
+    assert.deepEqual(saved.diagnostics.riemannPole, patchAtPole);
+  }
+  assert.deepEqual((await request('episodes?onlyIssues=1&compact=1')).episodes.map(e => e.riemannPole), [patchAtPole, patchAtPole]);
+});
+
+test('invalid or hidden Riemann readings stay unknown on ingestion and imported rows', async t => {
+  let db;
+  const request = api(t, 0, value => { db = value; });
+  const invalid = [{ v: true }, { probes: 0 }, { probes: 1000001 }, { holes: -1 }, { holes: 6 },
+    { holes: '3' }, { holes: 2.1 }, { radius: 2 }, { radius: 65536 }, { inner: -1 }, { inner: 256 },
+    { outer: true }, { outer: 256 }, { outer: undefined }];
+  const cases = [
+    ...invalid.map(patch => ['pattern', patch]),
+    ...[null, 0, -1, true, '1', 1.5, 6].map(finite => ['pattern', { finite }, 'riemann', 'weave']),
+    ['both', { finite: 1 }],
+    ...[undefined, null, 'unknown', 'mixed', 'surface', 'covered'].map(pane => [pane]),
+    ['both', {}, 'disc'],
+  ].map(([visiblePanes, patch, chart = 'riemann', print = 'jets'], i) => ({
+    ...sphere, ts: now - 50 - i, chart, print, diagnostics: { visiblePanes, riemannPole: { ...pole, ...patch } },
+  }));
+  const { ids } = await request('ingest', { episodes: cases });
+  assert.equal(ids.length, cases.length);
+  for (const row of db.prepare('SELECT diagnostics_json FROM episodes').all())
+    assert.equal(JSON.parse(row.diagnostics_json).riemannPole, undefined);
+  const update = db.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  for (const [i, record] of cases.entries()) update.run(JSON.stringify(record.diagnostics), ids[i]);
+  for (const compact of [0, 1]) {
+    const rows = (await request('episodes?compact=' + compact)).episodes;
+    assert.equal(rows.length, cases.length);
+    for (const ep of rows) {
+      assert.equal(ep.riemannPole, undefined);
+      assert.equal(ep.diagnostics?.riemannPole, undefined);
+    }
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes, []);
   }
 });
 

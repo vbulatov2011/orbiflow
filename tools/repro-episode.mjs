@@ -16,6 +16,7 @@ import { jetMotionSummary, sanitizeJetMotion } from '../collector/src/jet-motion
 import { sanitizeSurfaceView, sanitizeTransportTrim } from '../collector/src/stats-ingest.js';
 import { replayParity, visualReadings, wheelPathGap } from '../src/repro.js';
 import { recordedRingWrap, ringWrapForView, describeRingWrap } from '../src/ring-wrap.js';
+import { recordedRiemannPole, readRiemannPole, describeRiemannPole } from '../src/riemann-pole.js';
 import { recordedUnfoldSeams, describeUnfoldSeams } from '../src/unfold-seams.js';
 import { usesClockCopies } from '../src/motifs.js';
 import { serveFolder } from './lib/serve.mjs';
@@ -202,13 +203,15 @@ export function recordingResult(ep, result) {
   if (join) recorded.ringWrap = join;
   const seams = recordedUnfoldSeams(ep);
   if (seams) recorded.unfoldSeams = seams;
-  if (Object.keys(recorded).length || hasMotionFields(out?.original) || out?.original?.ringWrap || out?.original?.unfoldSeams) {
-    const { jetMotion, sceneAlerts, drawGap, ringWrap, unfoldSeams, ...other } = out?.original ?? {};
+  const pole = recordedRiemannPole(ep);
+  if (pole) recorded.riemannPole = pole;
+  if (Object.keys(recorded).length || hasMotionFields(out?.original) || out?.original?.ringWrap || out?.original?.unfoldSeams || out?.original?.riemannPole) {
+    const { jetMotion, sceneAlerts, drawGap, ringWrap, unfoldSeams, riemannPole, ...other } = out?.original ?? {};
     out = { ...out, original: { ...other, ...recorded } };
   }
   const r = out?.replay;
-  if (hasMotionFields(r) || r?.ringWrap || r?.unfoldSeams) {
-    const { jetMotion, sceneAlerts, drawGap, ringWrap, unfoldSeams, ...other } = r;
+  if (hasMotionFields(r) || r?.ringWrap || r?.unfoldSeams || r?.riemannPole) {
+    const { jetMotion, sceneAlerts, drawGap, ringWrap, unfoldSeams, riemannPole, ...other } = r;
     const observed = motionEvidence(sanitizeJetMotion(jetMotion), Array.isArray(sceneAlerts) ? sceneAlerts : [],
       drawGap ? [drawGap] : []);
     // Only the replay runner can explicitly report a measured empty list.
@@ -217,6 +220,8 @@ export function recordingResult(ep, result) {
     if (sample) observed.ringWrap = sample;
     const outlines = recordedUnfoldSeams({ mode: ep?.mode, frames: r.frames, unfoldSeams });
     if (outlines) observed.unfoldSeams = outlines;
+    // The replay observer only samples freshly drawn Pattern frames.
+    if (ep?.chart === 'riemann' && readRiemannPole(riemannPole)) observed.riemannPole = readRiemannPole(riemannPole);
     out = { ...out, replay: { ...other, ...observed } };
   }
   // Completing every input does not establish that the two timing samples
@@ -268,6 +273,10 @@ export function formatReproReport(runIdx, totalRuns, ep, result, { replayBuildId
   if (devStr) lines.push(`Orig Dev: ${devStr}`);
   const recorded = sanitizeLoadContext(ep?.diagnostics?.loadContext);
   if (recorded) lines.push(recordedLoadLine(recorded));
+  if (ep?.chart === 'riemann') {
+    lines.push('Infinity · recorded ' + (describeRiemannPole(o.riemannPole) || 'unmeasured'));
+    lines.push('Infinity · replay ' + (describeRiemannPole(r.riemannPole) || 'unmeasured'));
+  }
   if (ep?.mode === 'unfold') {
     lines.push('Seams · recorded ' + (describeUnfoldSeams(o.unfoldSeams) || 'unmeasured'));
     lines.push('Seams · replay ' + (describeUnfoldSeams(r.unfoldSeams) || 'unmeasured'));

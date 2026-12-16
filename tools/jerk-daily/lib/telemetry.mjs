@@ -9,6 +9,7 @@ import { figureCounts } from './figure-checks.mjs';
 import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold } from '../../../src/uhp-fold.js';
 import { recordedUnfoldSeams } from '../../../src/unfold-seams.js';
+import { recordedRiemannPole } from '../../../src/riemann-pole.js';
 import { ringWrapForView } from '../../../src/ring-wrap.js';
 import { readReleaseTurn } from '../../../src/release-turn.js';
 import { imageAlertSamples } from './image-alerts.mjs';
@@ -678,6 +679,7 @@ export function slim(raw, config) {
   const frameClock = frameClockOf(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
   const unfoldSeams = recordedUnfoldSeams(r);
+  const riemannPole = recordedRiemannPole(r);
   const ringWrap = ringWrapForView(r, diag.ringWrap ?? r.ringWrap);
   const releaseTurn = readReleaseTurn(diag.releaseTurn ?? r.releaseTurn);
   const zr = diag.zoomRange;
@@ -743,6 +745,7 @@ export function slim(raw, config) {
     ...panFields(r),
     ...(releaseTurn && { releaseTurn }),
     ...(unfoldSeams && { unfoldSeams }),
+    ...(riemannPole && { riemannPole }),
     ...(ringWrap && { ringWrap }),
     ...detectorFields(r, dur),
     ...inputLatency(r),

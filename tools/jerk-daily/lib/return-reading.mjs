@@ -2,7 +2,7 @@
 // Look for actual readings on the eligible visits, independently of the
 // first visit and the first matching gesture. Never revise the old verdict.
 import {
-  artifactAlert, classifyReport, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchingClips, motionChecks, playEvidence,
+  artifactAlert, classifyReport, figureComparisons, figureCompared, figureReading, firedText, handleAlert, jetReadingVisible, matchesAction, matchesNamedView, matchingClips, motionChecks, playEvidence,
   bandReading, barGrade, fringeReading, fringeScale, matchingPops, missingEvidence, recordedTurn, sameBlurScale, sameDyeSettings, tabReading, visibleReading, VISUAL_FAMILIES,
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
@@ -15,7 +15,7 @@ import { playEvidence as playStart, describePlayStart, readCameraResponse, descr
 import { viewportReading } from './viewport-clips.mjs';
 import { describeUnfoldSubmission } from '../../../src/unfold-seams.js';
 import { describeRingGeometry, describeRingPixels } from '../../../src/ring-wrap.js';
-import { describeDyeRegions, ringWrapReading, ringWrapView, unfoldReading, unfoldView, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
+import { describeDyeRegions, poleReading, poleView, ringWrapReading, ringWrapView, unfoldReading, unfoldView, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -226,6 +226,33 @@ function sameFoldView(original, e) {
     param(original.url, 'k') && ['k', 'v', 'p', 'c', 'tc'].every(k => param(original.url, k) === param(e.url, k));
 }
 
+// Older joins asked about stray ink or selected the comparison print.
+// Recover the question but do not reassign the historical observation.
+export function poleReport(n) {
+  return n.symptoms?.includes('riemann-pole') ||
+    (/\b(?:riemann|ribbon)\b/i.test(n.text) && classifyReport(n).symptoms.includes('riemann-pole'));
+}
+
+export function samePoleView(original, e) {
+  if (!poleView(original) || !poleView(e) || !original.sig || original.sig !== e.sig ||
+      original.print !== e.print || original.jetsLook !== e.jetsLook ||
+      !/^[1-9]\d*[x×][1-9]\d*$/.test(original.vp) || original.vp !== e.vp) return false;
+  // The saved rotation determines whether infinity is even visible.
+  // Compare the full address, including the basis, color and camera.
+  const address = row => {
+    const p = new URLSearchParams(String(row.url || '').split('#').pop());
+    // An old zoom without any samples can still name the final camera
+    // to revisit. A reading during zoom cannot establish that scale.
+    if (row.jetsZoomChanged && (row !== original || poleReading(row))) return;
+    if (!p.get('k') || !p.get('ball') || p.get('chart') !== 'riemann' || p.get('print') !== row.print ||
+        new Set(p.keys()).size !== p.size) return;
+    p.sort();
+    return p.toString();
+  };
+  const a = address(original);
+  return !!a && a === address(e);
+}
+
 // Older snapshots called any mention of a seam an unwanted artifact.
 export function unfoldReport(n) {
   return n.symptoms?.includes('unfold-seams') ||
@@ -309,6 +336,16 @@ function* probesFor(n, original, gesture, receiver) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
     return;
   }
+  const pole = poleReport(n);
+  if (pole) yield {
+    label: 'Riemann pole coverage', settled: true,
+    read(e) {
+      if (!original || n.episodeId == null || n.episodeId !== original.id || !poleView(original) ||
+          (n.text && !matchesNamedView(original, classifyReport(n).viewParts)) ||
+          (e !== original && !samePoleView(original, e))) return;
+      return poleReading(e);
+    },
+  };
   const unfold = unfoldReport(n);
   if (unfold) {
     const finished = n.text && classifyReport(n).unfoldedResult;
@@ -491,6 +528,7 @@ function* probesFor(n, original, gesture, receiver) {
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
   const other = { ...n, actHint: gesture?.action };
+  if (pole && !has('riemann-pole')) other.symptoms = classifyReport(n).symptoms;
   if (unfold && !has('unfold-seams')) other.symptoms = [...n.symptoms.filter(k => k !== 'artifacts'), 'unfold-seams'];
   if (ring && !has('ring-wrap')) other.symptoms = [...n.symptoms.filter(k => k !== 'broken'), 'ring-wrap'];
   if (has('jets-fringe')) {

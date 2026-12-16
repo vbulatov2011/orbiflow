@@ -2,8 +2,9 @@ import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold, describeUhpFold } from '../../../src/uhp-fold.js';
 import { describeRingWrap, ringWrapConflict, ringWrapForView, ringWrapJump } from '../../../src/ring-wrap.js';
 import { describeUnfoldSeams, recordedUnfoldSeams, unfoldSeamGap } from '../../../src/unfold-seams.js';
+import { describeRiemannPole, recordedRiemannPole, riemannPoleGap } from '../../../src/riemann-pole.js';
 import { friezeOf } from '../../../src/signature.js';
-import { param, patternPane } from './surface-view.mjs';
+import { param, patternPane, polePane } from './surface-view.mjs';
 
 // Unfold has its own canvas above the two main panes. Opening it is
 // an action, not evidence that a frame of the sheet was drawn.
@@ -18,6 +19,23 @@ export function unfoldReading(e) {
   const m = recordedUnfoldSeams(e);
   if (!m) return;
   return { detail: describeUnfoldSeams(m), signal: unfoldSeamGap(m), review: m.weak > 0, sample: m };
+}
+
+// The chart can be saved behind Surface. Positive animation frames
+// identify older visits only. A dedicated draw can also measure a still.
+export function poleView(e) {
+  if (e?.chart !== 'riemann' || !e.print || !polePane(e) || !Number.isSafeInteger(e.frames) ||
+      !(e.frames > 0 || (e.frames === 0 && recordedRiemannPole(e)))) return false;
+  const key = s => s.replace(/∗/g, '*').replace(/×/g, 'x').replace(/•/g, '.').toLowerCase();
+  const k = param(e.url, 'k');
+  return (!k || !e.sig || key(k) === key(e.sig)) && (param(e.url, 'chart') ?? e.chart) === e.chart &&
+    (param(e.url, 'print') ?? e.print) === e.print;
+}
+
+export function poleReading(e) {
+  if (!poleView(e)) return;
+  const m = recordedRiemannPole(e);
+  if (m) return { detail: describeRiemannPole(m), signal: riemannPoleGap(m), review: m.holes === 1 };
 }
 
 export function ringWrapView(e) {

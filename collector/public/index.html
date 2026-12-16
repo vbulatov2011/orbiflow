@@ -2370,6 +2370,34 @@
       </section>`;
     }
 
+    // Standalone mirror of recordedRiemannPole, including stills. A
+    // hidden Pattern pane or an older visit gives no pole assessment.
+    function riemannPoleReading(ep) {
+      const r = ep.diagnostics?.riemannPole ?? ep.riemannPole;
+      if (r?.v !== 1 || ep.chart !== 'riemann' || !['pattern', 'both'].includes(ep.diagnostics?.visiblePanes ?? ep.visiblePanes) ||
+          !Number.isSafeInteger(ep.frames) || ep.frames < 0) return null;
+      const { probes, holes, radius, inner, outer, finite } = r;
+      if (finite !== undefined && (!Number.isSafeInteger(finite) || finite < 1 || finite > probes ||
+          !['weave', 'kagome'].includes(ep.print))) return null;
+      if (![probes, holes, radius, inner, outer].every(Number.isSafeInteger) ||
+          probes < 1 || probes > 1e6 || holes < 0 || holes > probes || radius < 3 || radius > 65535 ||
+          inner < 0 || inner > 255 || outer < 0 || outer > 255) return null;
+      return r;
+    }
+
+    function renderRiemannPole(ep) {
+      const r = riemannPoleReading(ep);
+      if (!r) return '';
+      return `<section id="inspector-riemann-pole" class="drawer-section">
+        <h4>Riemann sphere · infinity</h4>
+        ${r.finite ? `<div><b>Finite patch of lines · ${fmtNum(r.finite)} of ${fmtNum(r.probes)} checks</b></div>` : ''}
+        <div><b>Checks with a possible gap · ${fmtNum(r.holes)} of ${fmtNum(r.probes)}</b></div>
+        <div>Color range at the pole · ${r.inner}/255 within ${fmtNum(r.radius)} CSS px</div>
+        <div>Color range in the surrounding ring · ${r.outer}/255</div>
+        <div class="muted">Both ranges come from one sample. Check the replay for a hole in the pattern.</div>
+      </section>`;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2394,6 +2422,11 @@
       const seams = unfoldSeamReading(ep);
       if (seams && seams.missing + seams.faint > 0)
         badges.push('Missing or faint seams · ' + fmtNum(seams.missing + seams.faint) + '/' + fmtNum(seams.expected));
+      const pole = riemannPoleReading(ep);
+      if (pole?.finite)
+        badges.push('Finite patch at infinity · ' + fmtNum(pole.finite) + '/' + fmtNum(pole.probes));
+      if (pole?.holes >= 2)
+        badges.push('Possible gap at infinity · ' + fmtNum(pole.holes) + '/' + fmtNum(pole.probes));
       const tabs = tcTabReading(ep);
       if (tabs?.jumps && !alerted('tc-tab-jump')) {
         badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
@@ -5153,6 +5186,7 @@
         ${renderRelease(ep)}
         ${renderRingWrap(ep)}
         ${renderUnfoldSeams(ep)}
+        ${renderRiemannPole(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

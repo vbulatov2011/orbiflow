@@ -246,6 +246,16 @@ annotated.
   Pattern drag submissions use that threshold too, with separate entries
   for responses to earlier movement. These timings do not establish the
   time a picture appeared on screen or change visual alert counts.
+- Optional `riemannPole` keeps a v1 sample when Pattern was visible on the
+  Riemann sphere, including a still with zero animation frames. `probes`
+  counts samples and `holes` counts flat centers against a varied surround.
+  Two hits flag an episode and one merits review. Optional `finite` counts
+  probes of a line drawing with a finite extent, such as Weave. A positive
+  count flags the episode independently. `radius` is in CSS pixels.
+  `inner` and `outer` are color ranges from 0 to 255. The report needs
+  its own recording. A return requires the same print, globe rotation,
+  address and viewport. Never infer coverage from a dark field, the
+  reference print or a different turn of the globe.
 - Optional `unfoldSeams` keeps a validated v1 sample from `diagnostics.unfoldSeams`
   or its compact equivalent in mode `unfold`. `checks` counts inspected draws.
   A static sheet can have a draw check and zero counted animation frames.

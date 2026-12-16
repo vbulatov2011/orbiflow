@@ -14,6 +14,7 @@ import { describeUhpFold } from '../../src/uhp-fold.js';
 import { describeReleaseTurn, readReleaseTurn, RELEASE_SOURCES, RELEASE_TURN_DEG } from '../../src/release-turn.js';
 import { describeRingWrap, RING_WRAP_HITS } from '../../src/ring-wrap.js';
 import { describeUnfoldSeams, recordedUnfoldSeams } from '../../src/unfold-seams.js';
+import { describeRiemannPole, recordedRiemannPole, RIEMANN_POLE_HITS } from '../../src/riemann-pole.js';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
@@ -22,7 +23,7 @@ import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.m
 import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage, dyeSampling, uhpFoldForView, UHP_FOLD_FIELDS,
-  RING_WRAP_FIELDS, visibleRingWrap, UNFOLD_SEAM_FIELDS,
+  RING_WRAP_FIELDS, visibleRingWrap, UNFOLD_SEAM_FIELDS, RIEMANN_POLE_FIELDS,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -267,6 +268,24 @@ function unfoldSeamSql(p) {
     AND ${sampled} BETWEEN 0 AND 16 AND ${weak} BETWEEN 0 AND ${sampled} ELSE 0 END)`;
 }
 
+// A still may have no animation frames. A finite line patch is direct
+// evidence. A flat pole alone requires repeated samples.
+function riemannPoleSql(p) {
+  const d = p + 'diagnostics_json';
+  const type = k => `json_type(${d}, '$.riemannPole.${k}')`;
+  const ints = RIEMANN_POLE_FIELDS.filter(k => k !== 'finite').map(k => `${type(k)} = 'integer'`).join(' AND ');
+  const [v, probes, holes, radius, inner, outer, finite] =
+    RIEMANN_POLE_FIELDS.map(k => `json_extract(${d}, '$.riemannPole.${k}')`);
+  return `(CASE WHEN ${p}chart = 'riemann' AND typeof(${p}frames) = 'integer' AND ${p}frames BETWEEN 0 AND 9007199254740991
+    AND instr(${d}, '"riemannPole"') AND json_valid(${d}) THEN
+    json_extract(${d}, '$.visiblePanes') IN ('pattern','both') AND ${ints} AND ${v} = 1
+    AND ${probes} BETWEEN 1 AND 1000000 AND ${holes} BETWEEN 0 AND ${probes}
+    AND ${radius} BETWEEN 3 AND 65535 AND ${inner} BETWEEN 0 AND 255 AND ${outer} BETWEEN 0 AND 255
+    AND CASE WHEN ${type('finite')} IS NULL THEN ${holes} >= ${RIEMANN_POLE_HITS}
+      ELSE ${p}print IN ('weave','kagome') AND ${type('finite')} = 'integer' AND ${finite} BETWEEN 1 AND ${probes}
+    END ELSE 0 END)`;
+}
+
 // Match readUhpFold on stored measurements. Unknown sites alone are
 // not evidence that the edge of the picture ran out of reflections.
 function uhpFoldSql(p) {
@@ -292,7 +311,7 @@ export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
   return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)}
     OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} OR ${ringWrapSql(p)}
-    OR ${unfoldSeamSql(p)} THEN 2
+    OR ${unfoldSeamSql(p)} OR ${riemannPoleSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -516,7 +535,7 @@ export const COMPACT_EPISODE_SELECT = `
            '$.visiblePanes',
            '$.cameraResponse',
            '$.visibleCopyChecks',
-           '$.releaseTurn', '$.ringWrap', '$.unfoldSeams'
+           '$.releaseTurn', '$.ringWrap', '$.unfoldSeams', '$.riemannPole'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -859,6 +878,9 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (wrap) base.ringWrap = wrap;
         const seams = d[45] && recordedUnfoldSeams({ mode: base.mode, frames: row.frames, unfoldSeams: d[45] });
         if (seams) base.unfoldSeams = seams;
+        const pole = d[46] && recordedRiemannPole({ chart: base.chart, print: base.print, frames: row.frames,
+          visiblePanes: base.visiblePanes, riemannPole: d[46] });
+        if (pole) base.riemannPole = pole;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -932,6 +954,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     const seams = recordedUnfoldSeams({ mode: base.mode, frames: row.frames, diagnostics: parsedDiag });
     if (seams) base.unfoldSeams = parsedDiag.unfoldSeams = seams;
     else delete parsedDiag.unfoldSeams;
+  }
+  if ('riemannPole' in parsedDiag) {
+    const pole = recordedRiemannPole({ chart: base.chart, print: base.print, frames: row.frames, diagnostics: parsedDiag });
+    if (pole) base.riemannPole = parsedDiag.riemannPole = pole;
+    else delete parsedDiag.riemannPole;
   }
   if ('loadContext' in parsedDiag) {
     const load = sanitizeLoadContext(parsedDiag.loadContext);
@@ -1236,6 +1263,7 @@ export function formatEpisodeMarkdown(ep) {
   const turn = readReleaseTurn(ep.diagnostics?.releaseTurn ?? ep.releaseTurn);
   const wrap = visibleRingWrap(ep, ep.diagnostics?.ringWrap ?? ep.ringWrap);
   const seams = recordedUnfoldSeams(ep);
+  const pole = recordedRiemannPole(ep);
   const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
   const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
@@ -1281,6 +1309,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(turn ? ['- **Release direction** · ' + describeReleaseTurn(turn)] : []),
     ...(wrap ? ['- **Ring join** · ' + describeRingWrap(wrap)] : []),
     ...(seams ? ['- **Unfold seams** · ' + describeUnfoldSeams(seams)] : []),
+    ...(pole ? ['- **Riemann pole** · ' + describeRiemannPole(pole)] : []),
     ...(ep.cameraResponse ? [`- **Earlier input** · ${describeCameraResponse(ep.cameraResponse, ep)}`] : []),
     ...(ep.playSubmitMs != null ? [`- **Play start** · Longest measured wait for the first changed camera submission was ${ep.playSubmitMs} ms.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),
