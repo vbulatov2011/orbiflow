@@ -1019,7 +1019,7 @@ export function createDisc(canvas, { onTap = () => {}, onPan = () => {}, onPanEn
         W, H, dpr, cx, cy, Rpx, scaleE: D.scaleE, zoom: D.zoom, kind: o.kind, ground, edge, dark, ribbon: RIB,
         byF, rims: sc.rims, colors: o.colors, selC, selK, n,
         motion: effMotion, cones: conesShown, mark: o.mark || null, ink, mirrorInk: o.mirrorInk || null,
-        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, marksOff: !!marksOff,
+        funnels, lines: linesShown, segs: segsShown, glides: glidesShown, ideal: idealShown, sceneIdeal: sc.ideal || null, marksOff: !!marksOff,
         orders: o.orders || null, frames: (o.commas && o.commas.frames) || null, markUnit: o.markUnit || null,
         gap: o.gap || 0.5, levelGap: o.levelGap || 0,
         chart, uhpAngle, lod, drsTier, sceneR: o.sceneR || 0, magnify: o.kind === 'E' && D.euclidSubtype === 'wallpaper',

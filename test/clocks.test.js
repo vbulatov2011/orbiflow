@@ -369,7 +369,7 @@ test('with no assignment every copy is the one kind: one colour, one time', () =
 test('the page is wired for the print: its entry in the list, its canvas under the marks, the assignment it takes', () => {
   const html = read('src/page.template.html'), page = read('src/page.js'), css = read('src/page.css'), ui = read('src/page-ui-input.js'), api = read('src/page-api.js');
   assert.match(html, /data-print="clocks"[^>]*>.*<span class="print-name">Clocks<\/span>/, 'an entry in the list of prints');
-  assert.ok(html.includes('data-print="pebbles"') && html.indexOf('data-print="clocks"') > html.indexOf('data-print="pebbles"') && html.indexOf('data-print="clocks"') < html.indexOf('data-print="draw"') && html.indexOf('data-print="draw"') < html.indexOf('id="print-visc"'), 'between Pebbles and Draw');
+  assert.ok(html.includes('data-print="scrolls"') && html.indexOf('data-print="clocks"') > html.indexOf('data-print="scrolls"') && html.indexOf('data-print="clocks"') < html.indexOf('data-print="weave"') && html.indexOf('data-print="draw"') < html.indexOf('id="print-visc"'), 'grouped on the Scrolls line');
   assert.match(html, /<canvas id="clocks" class="clocks" aria-hidden="true" hidden><\/canvas>/);
   assert.match(css, /\.clocks \{ z-index: 1; pointer-events: none; \}/, 'under the marks (which are at 2), and it takes no touch');
   assert.ok(page.includes("'jets', 'waves', 'clocks', 'draw'];"), 'a print of the page');

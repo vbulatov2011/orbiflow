@@ -19968,6 +19968,7 @@ For an aligned cusp, remove complete horizontal periods before converting pixels
 - Principle 10. Guarded Chromium on laptop and Pixel 10 presets now shows continuing ink on both sides. Inspected wheel motion at the supplied address.
 - Principle 11. Device unconfirmed. No physical Pixel, iPad or Safari run. **Waiting for his look** at [the original half-plane](https://yaroslavvb.github.io/orbiflow/#k=*iii&p=k0-k1-k2&c=&chart=uhp&print=jets&tc=p3.012.021.102_t2.0.0.1&v=0_-1.6072524974_3.2640773756_0.0013939535).
 
+<<<<<<< HEAD
 ## Tue 15 Dec 2026 · n-1215-173315-1 · Hub #252 · Infinite travel from the catalog
 
 > Can you change the default starting point in all catalog surfaces? When I hit reload, there's the default direction. From the default starting point, I want to make sure that, in the upper half-plane view, I can zoom out forever and zoom in forever
@@ -20162,3 +20163,32 @@ Updated `src/pattern.js` (handle waists + loop translations via `describeIso('H'
 - Principle 6. Checked `G` toggle on/off hides and restores all generator marks (`shown and hidden by the letter G` passes with 0 fresh failures; `G` off leaves `marksShown().lines === 0`).
 - Principle 10. Verified handle translation + funnel + cross-cap + cusp assertions in `test/marks.test.js` (`paintPlane` `onGeneratorDraw(true)`) and browser checks; live `marksShown()` confirmed non-zero `trans` across `oo` (`205`), `of` (`91`), and `oof` (`102`).
 - Principle 11. No physical hardware or Safari run. **Waiting for his look** at [`off` Jets (`18445`)](https://yaroslavvb.github.io/orbiflow/#k=off&p=aAd.dbc&c=2_0_1_o0/2.4_0_2_m0/2.4_0_3_m1/3.6_0_0&print=jets&marks=1&v=0_2.4026022378_0.5145503787_-2.9709963132&eye=0_0.405_1_0.037) and [`oo` Jets](https://yaroslavvb.github.io/orbiflow/#k=oo&print=jets&marks=1).
+
+## Mon 14 Dec 2026 · n-1214-224527 · Hub #261 · Two black circles at the cusp infinity point on Pebbles
+
+<!-- orbiflow-report visual 2026-12-14T22:45:27-08:00 18994 e887fc9 -->
+> around the infinity point there are two black circles, um, which look weird
+
+Episode 18994 in macOS Chrome on build `e887fc9` (`222∞` Disc, Pebbles). `scene()` only emits finitely many parabolic cusp strips up to `rWalk` (`|m| <= M`), and `buildHypFillMeshData` subdivides each strip's side geodesics, leaving the uncovered parabolic tail `|m| > M` near the ideal point as two dark circular bites flanking the cusp bridge in both direct WebGL (`chain-gl`) and canonical domain folds (`domain-gl`).
+
+**The class.** Every cusped hyperbolic orbifold (`222∞`, `23∞`, `∞∞∞`, `*23∞`, `*∞∞∞`) across Poincaré disc, upper half-plane (`uhp`), and Klein disc charts, for both cone cusps (`orders[f] === Infinity`) and corner cusps (`corners[k] === Infinity`). `pebbleOf` now attaches `cuspE = Math.exp(least(rs) - CUSP_DEEP)` on cusp fill strands, and `chain-gl-layers.js` (`drawCuspHorodisks` via `CUSP_FILL_VS`/`CUSP_FILL_FS`) renders the exact analytic horoball `-mdot(p, X / cuspE) <= 1` behind the strip mesh so the horoball fills seamlessly all the way to each ideal point without overlapping the rounded border.
+
+- Principle 0. Swept `222∞` across Disc, UHP, and Klein plus `23∞`, `∞∞∞`, and `*23∞` in headless Chromium; verified `cuspE` and `cuspFillP` uploads across `222i`, `23i`, `iii`, `*23i`.
+- Principle 4. Inspected full-window `1705x1082` dark before/after stills (`222∞`, `23∞`, `∞∞∞`) plus `1200x800` UHP/Klein/`*23∞` stills; both black circles and rim notches are gone cleanly inside the pebble boundary.
+- Principle 7. Existing unit coverage (`pebble-edge`, `pebble-rims` extended to `222i`) and new `test/pebbles-spacing-and-menu.test.js` pass.
+- Principle 8. Analytical horoball quad (`drawArraysInstanced`, 1 quad per visible cusp instance) replaces extra CPU tiling walks.
+- Principle 11. Verified in headless Chromium at laptop size; no physical device run. **Waiting for his look** on [222∞ Pebbles](https://yaroslavvb.github.io/orbiflow/#k=222i&p=01a.a23&c=1.76275_0_0&print=pebbles&marks=0&v=1_3.0212913653_2.6620428725_-1.9922984935&eye=-0.057_-0.037_1_2.498).
+
+## Tue 15 Dec 2026 · n-1213-100846 (with n-1214-091140 & n-1214-214206) · Hub #260 · Group Scrolls and Clocks on one line and space Pebbles
+
+> get rid of ripples and commas … clock and the scrolls are really the same … Show Scrolls and Clocks on one line with an animation choice. Space the Pebbles so they do not touch.
+
+**The class.** Print popover layout across desktop, compact/iPad, and phone widths (`tools/lib/devices.mjs`) plus Pebbles margin reservation across closed, open-band, Euclidean, and spherical cells:
+1. Wrapped `Scrolls` (`data-print="scrolls"`) and `Clocks` (`data-print="clocks"`) inside `.print-pair` in `src/page.template.html` / `src/page.css`, with an inline play indicator and border chip for `Clocks` and `ArrowLeft`/`ArrowRight` focus stepping in `src/page-ui-input.js`. On mobile (`<= 599px`) and 2-column compact layouts, `.print-pair` spans full width (`Jets | Voronoi`, full-width `Scrolls + Clocks`, `Weave | Pebbles | Draw`), eliminating dangling single-item rows while keeping all `#print=scrolls` and `#print=clocks` URLs and `.print-opt[data-print]` selectors intact.
+2. Lowered `PEBBLE` from `0.9` to `0.85` in `src/prints.js`, replaced `Math.max(info.rs[k], wall - rib)` with `Math.max(floor, Math.min(info.rs[k], wall - 1.6 * rib))` uniformly over `(rs[k] - floor)` across closed and open non-cusp cells (covering H, E, and collar-based S cells like `237`, `23×`, `222f`, `532`, `3*3`), and updated `sphereStone` (`Math.min(inset * radii[i], radii[i] - Math.min(0.25 * radii[i], 0.022), inset * smooth[i], cap)`) and `bandPebbles` (`0.41` width/height factor) in `src/pebbles.js`.
+
+- Principle 0. Verified non-touching margins (`wall - r > 0.014` and `<= PEBBLE * wall`) across all 119 FAMOUS H/E models in Node plus `237`, `23×`, `532`, `3*3`, `222f`, `2*∞` visually; checked menu layout across desktop (`1705x1082`), Pixel 10 (`443x771`), compact iPad, and 80 contact-sheet stills (0 overflows).
+- Principle 2. Kept generous touch/click targets (`min-height: 36px`, `40px` coarse) and `ArrowLeft`/`ArrowRight`/`ArrowDown`/`ArrowUp` keyboard navigation.
+- Principle 4. Inspected before/after laptop + Pixel 10 screenshots and contact-sheet stills (`laptop/dark`, `pixel-10/light`); 0 page errors.
+- Principle 5 & 7. Saved `#print=scrolls` and `#print=clocks` URLs work identically; explicit `Print` state, `Cut` Pebbles default, and Viscosity row remain intact.
+- Principle 11. Unit checks (`3384/3451` total with 17 pre-existing `HEAD` failures and 0 new failures), `248/248` across 18 browser ratchet sections, and `80/80` contact-sheet stills passed on the mini in Chromium. No physical hardware or Safari run. **Waiting for his look** on [Scrolls and Clocks menu](https://yaroslavvb.github.io/orbiflow/#k=3333&print=scrolls) and [237 Pebbles](https://yaroslavvb.github.io/orbiflow/#k=237&print=pebbles).

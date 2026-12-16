@@ -1,7 +1,7 @@
 // prints.js — cell-based prints (rings, pebbles, ripples) derived from feature Voronoi/collar radii.
 // Each entry is `{ strands: true, reach }` containing strands (`open`, `h`, `i0`, `look`, `rib`, `wmax`, `half`, `level`).
 
-import { rims, collars, OVERLAP } from './pattern.js';
+import { rims, collars, OVERLAP, CUSP_DEEP } from './pattern.js';
 import { areaOf } from './tree.js';
 import { AREA } from './flat.js';
 import { COLORS } from './signature.js';
@@ -11,7 +11,7 @@ import { spherePebbles, bandPebbles } from './pebbles.js';
 import { det } from './vendor/sym/geom.js';
 
 /** How far a pebble comes towards its cell's walls (1: all the way; the mail goes 1.08 of it). */
-export const PEBBLE = 0.9;
+export const PEBBLE = 0.85;
 /** How many rings a feature has if its cell is a disc of its share of the surface; and how many any feature has at most. */
 export const RIPPLES = 3, RIPPLES_MAX = 14;
 /** A cusp's rings go on down the cusp, each shorter than the last: this many are drawn below the horocycle it is measured from. */
@@ -67,27 +67,33 @@ function ringOf(info) {
 }
 
 /** pebbles: the rounded cell, filled; and its rim as a thin line. */
-function pebbleOf(info, hyperbolic) {
-  const rs = info.round(info.rs), rib = 0.014;
+function pebbleOf(info) {
+  const rs = info.round(info.rs), rib = 0.014, gap = 1.6 * rib;
+  const floor = info.floor || 0;
   // On long cells, averaging the radii can take a shoulder past the wall
-  // (24 twos: 101.6% of the wall distance). Keep a rim's width in reserve
-  // along each ray. Draw the whole curve in together so it stays smooth.
-  if (hyperbolic && !info.open) {
+  // (24 twos: 101.6% of the wall distance); on tight cells, even PEBBLE * wall
+  // can sit within the stroke width. Keep both PEBBLE and `gap` inside the wall
+  // along each ray while scaling the smooth shape uniformly.
+  if (info.kind !== 'cusp') {
     let scale = 1;
     for (let k = 0; k < info.n; k++) {
-      const limit = Math.max(info.rs[k], info.rs[k] / PEBBLE - rib);
-      if (rs[k] > limit) scale = Math.min(scale, limit / rs[k]);
+      const span = info.rs[k] - floor;
+      if (!(span > 0)) continue;
+      const wall = floor + span / PEBBLE;
+      const limit = Math.max(floor, Math.min(info.rs[k], wall - gap));
+      if (rs[k] > limit && rs[k] > floor) scale = Math.min(scale, (limit - floor) / (rs[k] - floor));
     }
-    if (scale < 1) for (let k = 0; k < info.n; k++) rs[k] *= scale;
+    if (scale < 1) for (let k = 0; k < info.n; k++) rs[k] = floor + (rs[k] - floor) * scale;
   }
   const top = most(rs), m = info.open ? info.n + 1 : info.n, rim = new Array(m);
   for (let k = 0; k < m; k++) rim[k] = info.pt(k, rs[k % info.n]);
   const body = rim.slice(), h = info.gap(0.7 * top);
   const seam = info.open ? { prev: info.pt(-1, rs[info.n - 1]), next: info.pt(info.n + 1, rs[1 % info.n]) } : {};
+  const cuspE = info.kind === 'cusp' ? Math.exp(least(rs) - CUSP_DEEP) : 0;
   // (a band's or a cusp's cell: from its rim back along the feature itself. A band's goes a hair beyond its line.)
   if (info.open) for (let k = info.n; k >= 0; k--) body.push(info.pt(k, info.kind === 'band' ? info.floor - SEAM : info.floor));
   return entry([
-    Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0, ...seam }),
+    Object.assign(body, { open: false, look: 'fill', h, half: info.open ? m : 0, ...(cuspE > 0 ? { cuspE } : {}), ...seam }),
     Object.assign(rim, { open: info.open, look: 'edge', h, i0: info.i0, rib, wmax: 1.5, ...seam }),
   ], info.reach(top));
 }
@@ -303,7 +309,7 @@ export function printOf(model, starts, kind) {
       if (info.kind === 'band' && (model.kind === 'E' || model.st.elementary)) {
         return bandPebbles(info, model.st.key === 'ii' ? 2 : 4);
       }
-      return pebbleOf(info, model.kind === 'H');
+      return pebbleOf(info);
     } });
     if (model.kind === 'E' && model.euclid && Array.isArray(out)) {
       tagEuclidPebbleFlipColors(model, out);

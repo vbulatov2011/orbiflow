@@ -497,6 +497,91 @@ void main() {
   o = outC;
 }`;
 
+export const CUSP_FILL_VS = `${GLSL_HEAD}layout(location=0) in vec2 aCorner;
+layout(location=1) in vec4 aNorm;
+layout(location=4) in vec4 aTint;
+uniform vec2 uSize;
+${CHART_RIM_UNIFORMS}
+out vec2 vUv;
+out vec2 vCssPos;
+out vec4 vNorm;
+out vec4 vTint;
+${NDC_GLSL}
+void main() {
+  vec2 uv, pos;
+  if (uChart == 1) {
+    float padPx = 2.0 / uDpr;
+    float rx = uUhp.z * aNorm.x - uUhp.w * aNorm.y;
+    float ry = uUhp.w * aNorm.x + uUhp.z * aNorm.y;
+    float a = aNorm.z - ry;
+    if (a > 1e-5) {
+      float cxPx = uCenter.x + uUhp.y * (rx / a), rPx = uUhp.y / a;
+      vec2 lo = max(vec2(0.0), vec2(cxPx - rPx - padPx, uUhp.x - 2.0 * rPx - padPx));
+      vec2 hi = max(lo, min(uSize, vec2(cxPx + rPx + padPx, uUhp.x + padPx)));
+      pos = mix(lo, hi, 0.5 * aCorner + 0.5);
+    } else {
+      float yPx = uUhp.x - uUhp.y * 0.5 * (aNorm.z + ry) + padPx;
+      vec2 hi = max(vec2(0.0), min(uSize, vec2(uSize.x, yPx)));
+      pos = mix(vec2(0.0), hi, 0.5 * aCorner + 0.5);
+    }
+    uv = vec2((pos.x - uCenter.x) / uUhp.y, (uUhp.x - pos.y) / uUhp.y);
+  } else {
+    float pad = 2.0 / max(1.0, uRpx * uDpr);
+    vec2 lo, hi;
+    if (uChart == 2) {
+      float d2 = 1.0 + aNorm.z * aNorm.z;
+      vec2 C = (aNorm.z / d2) * aNorm.xy;
+      float Rc = inversesqrt(d2);
+      lo = max(vec2(-1.0 - pad), C - vec2(Rc + pad));
+      hi = max(lo, min(vec2(1.0 + pad), C + vec2(Rc + pad)));
+    } else {
+      float inv1z = 1.0 / (1.0 + aNorm.z);
+      vec2 C = aNorm.xy * inv1z;
+      lo = max(vec2(-1.0 - pad), C - vec2(inv1z + pad));
+      hi = max(lo, min(vec2(1.0 + pad), C + vec2(inv1z + pad)));
+    }
+    uv = mix(lo, hi, 0.5 * aCorner + 0.5);
+    pos = vec2(uCenter.x + uRpx * uv.x, uCenter.y - uRpx * uv.y);
+  }
+  vUv = uv; vCssPos = pos; vNorm = aNorm; vTint = aTint;
+  gl_Position = toNdc(pos, uSize);
+}`;
+
+export const CUSP_FILL_FS = `${GLSL_HEAD}in vec2 vUv;
+in vec2 vCssPos;
+in vec4 vNorm;
+in vec4 vTint;
+${CHART_RIM_UNIFORMS}uniform vec2 uFadeZ;
+out vec4 o;
+${CHART_RIM_COV_GLSL}${HYP_EDGE_FADE_GLSL}
+void main() {
+  float rimCov = chartRimCov(vCssPos);
+  if (rimCov <= 0.002) discard;
+  float sd;
+  if (uChart == 1) {
+    float rx = uUhp.z * vNorm.x - uUhp.w * vNorm.y;
+    float ry = uUhp.w * vNorm.x + uUhp.z * vNorm.y;
+    float a = vNorm.z - ry;
+    if (a > 1e-5) {
+      float rc = 1.0 / a;
+      sd = rc - length(vUv - vec2(rx * rc, rc));
+    } else {
+      sd = vUv.y - 0.5 * (vNorm.z + ry);
+    }
+  } else if (uChart == 2) {
+    float L = vNorm.z - dot(vNorm.xy, vUv);
+    float F = (1.0 - dot(vUv, vUv)) - L * L;
+    sd = F / max(1e-5, 2.0 * length(L * vNorm.xy - vUv));
+  } else {
+    float rc = 1.0 / (1.0 + vNorm.z);
+    sd = rc - length(vUv - vNorm.xy * rc);
+  }
+  float areaCov = clamp(0.5 + sd * (uChart == 1 ? uUhp.y : uRpx) * uDpr, 0.0, 1.0);
+  float a = areaCov * rimCov * vTint.a * hypEdgeFade();
+  if (a <= 0.002) discard;
+  o = vec4(vTint.rgb * a, a);
+}`;
+
 export const LINE_VS = `${GLSL_HEAD}layout(location=0) in vec2 aCorner;
 layout(location=1) in vec4 aP0;
 layout(location=2) in vec4 aEndA;

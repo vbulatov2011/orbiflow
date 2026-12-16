@@ -289,7 +289,7 @@ test('page.template.html and page.js expose print options compatible with all th
   // The menu and the link vocabulary differ. Keep the retired prints in
   // the geometry sweep above and verify the actual choices here.
   const inList = [...pageHtml.matchAll(/class="print-opt"[^>]*data-print="([a-z]+)"/g)].map((m) => m[1]);
-  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'weave', 'pebbles', 'clocks', 'draw']);
+  assert.deepEqual(inList, ['jets', 'chain', 'scrolls', 'clocks', 'weave', 'pebbles', 'draw']);
   assert.match(pageHtml, /data-print="draw"[^>]*>(?:(?!<\/button>)[\s\S])*class="print-name">Draw</, 'by the name he gave it');
   assert.ok(!/pinwheels/i.test(pageHtml), 'the Pinwheels are named nowhere in the template');
   assert.ok(!/print-note|data-dim/.test(pageHtml), 'and no entry of it is tagged or grayed');

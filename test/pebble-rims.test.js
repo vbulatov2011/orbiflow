@@ -81,7 +81,7 @@ test('a pebble\'s rim is drawn by the rim\'s own copies, wherever the picture st
     for (const zoom of [0.47, 1, 2.5]) for (const x of [0, 17, 41, 66]) same(m, sc, { zoom, at: [x, x / 2] }, `${sig} at zoom ${zoom}, moved by ${x}`);
     same(m, sc, { zoom: 0.47, at: [17, 5], selected: true }, `${sig}, chosen`);
   }
-  for (const sig of ['237', '*2345', '2345', '23oo', '*237', 'oo']) {
+  for (const sig of ['237', '*2345', '2345', '23oo', '*237', 'oo', '222i']) {
     const m = makeModel(parseSignature(sig)), sc = scene(m, 5.2);
     for (const chart of ['disc', 'uhp', 'klein']) for (const zoom of [1, 1.7, 2.5]) same(m, sc, { chart, zoom }, `${sig} in the ${chart} at zoom ${zoom}`);
   }

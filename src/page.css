@@ -130,8 +130,15 @@ html.no-topline .fps-row { display: none; }
 .win-bar #info-btn[aria-expanded="true"], .win-bar #info-btn[aria-expanded="true"]:hover { color: var(--muted); background: transparent; box-shadow: none; }
 
 /* Print popover menu */
-.print-menu { position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; min-width: 216px; max-width: calc(100% - 12px); max-height: min(524px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
+.print-menu { position: absolute; right: 6px; bottom: calc(100% + 6px); z-index: 6; min-width: 224px; max-width: calc(100% - 12px); max-height: min(524px, calc(100dvh - 84px)); overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 2px; padding: 5px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); color: var(--ink); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-opt { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 7px; background: transparent; color: var(--ink); font-size: 14.5px; line-height: 1.25; font-weight: 500; text-align: left; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.print-pair { display: flex; align-items: stretch; gap: 4px; width: 100%; min-width: 0; }
+.print-pair > [data-print="scrolls"] { flex: 1 1 auto; min-width: 0; width: auto; }
+.print-pair > [data-print="clocks"] { flex: 0 0 auto; width: auto; padding: 6px 9px; gap: 5px; box-shadow: inset 0 0 0 1px var(--hairline); color: var(--muted); }
+@media (hover: hover) { .print-pair > [data-print="clocks"]:hover { color: var(--ink); } }
+.print-pair > [data-print="clocks"][aria-checked="true"] { color: var(--ink); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+.print-anim-ico { flex: none; width: 12px; height: 12px; display: inline-grid; place-items: center; color: inherit; }
+.print-pair > [data-print="clocks"][aria-checked="true"] .print-anim-ico { color: var(--accent); }
 @media (pointer: coarse) { .print-opt { min-height: 40px; font-size: 15.5px; } .print-menu { gap: 0; } }
 @media (hover: hover) { .print-opt:hover { background: var(--card); } }
 .print-opt:active { background: var(--card); }
@@ -163,6 +170,7 @@ html.no-topline .fps-row { display: none; }
 /* Keep only the viscosity slider visible while scrubbing over the canvas without shifting menu rows. */
 .print-menu.tuning { background: transparent; border-color: transparent; box-shadow: none; pointer-events: none; overflow: visible; }
 .print-menu.tuning .print-opt { visibility: hidden; }
+.print-menu.tuning .print-pair { pointer-events: none; }
 .print-menu.tuning .print-visc { pointer-events: auto; position: relative; z-index: 0; border-top-color: transparent; }
 .print-menu.tuning .print-visc::after { content: ""; position: absolute; inset: -6px; z-index: -1; border: 1px solid var(--hairline); border-radius: 10px; background: var(--ground); box-shadow: 0 8px 28px rgba(0,0,0,0.16); }
 .print-menu :focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
@@ -229,7 +237,10 @@ html.no-topline .fps-row { display: none; }
      is in sight with nothing on the page having moved) */
   .print-menu { left: 0; right: 0; top: calc(100% + 6px); bottom: auto; min-width: 0; max-width: none; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-content: start; gap: 0 4px; padding: 4px 6px; }
   .print-menu .print-opt { grid-column: span 2; }
-  @media (max-width: 359px) { .print-menu .print-opt { grid-column: span 3; } }
+  .print-menu .print-opt[data-print="jets"], .print-menu .print-opt[data-print="chain"] { grid-column: span 3; }
+  .print-menu .print-pair { grid-column: 1 / -1; }
+  .print-menu .print-pair > .print-opt { grid-column: auto; }
+  @media (max-width: 359px) { .print-menu .print-opt { grid-column: span 3; } .print-menu .print-pair > .print-opt { grid-column: auto; } }
   .print-menu .print-visc { grid-column: 1 / -1; margin-top: 2px; border-top-color: var(--hairline); }
   .print-menu .print-visc input[type="range"] { min-width: 48px; }
   html:not(.toy) .print-menu { position: static; max-height: none; border: 0; border-top: 1px solid var(--hairline); border-radius: 0; background: transparent; box-shadow: none; overflow: hidden; }
@@ -310,6 +321,8 @@ html.no-topline .fps-row { display: none; }
   @supports (height: 100dvh) { html:not(.toy) .app .win-foot .print-menu { max-height: min(480px, calc(100dvh - 180px - var(--host-foot, 0px))); } }
   html:not(.toy) .app .win-foot .print-menu[data-compact="1"] { left: 6px; right: 6px; min-width: 0; max-width: calc(100% - 12px); display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
   html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-opt { padding: 6px 8px; gap: 6px; }
+  html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-pair > [data-print="clocks"] { padding: 6px 8px; gap: 4px; }
+  html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-pair,
   html:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
   html:not(.toy) .app .win-foot .views-note { --views-flip: none; top: calc(100% + 6px); bottom: auto; left: auto; right: 6px; width: min(224px, calc(100% - 12px)); max-height: calc(100vh - 190px - var(--host-foot, 0px)); }
   @supports (height: 100dvh) { html:not(.toy) .app .win-foot .views-note { max-height: calc(100dvh - 190px - var(--host-foot, 0px)); } }
@@ -318,6 +331,7 @@ html.no-topline .fps-row { display: none; }
     @supports (height: 100dvh) { html:not(.toy) .app .win-foot .print-menu { max-height: calc(100dvh - 16px - var(--host-foot, 0px)); } }
     @media (max-height: 440px) and (pointer: coarse) {
       html:not(.toy) .app .win-foot .print-menu { display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; max-width: 320px; }
+      html:not(.toy) .app .win-foot .print-menu .print-pair,
       html:not(.toy) .app .win-foot .print-menu .print-visc { grid-column: 1 / -1; }
     }
     html:not(.toy) .work[data-dec="1"] .slot-small { position: absolute; left: -200vw; top: 0; width: 340px; height: 320px; visibility: hidden; pointer-events: none; border: 0; margin: 0; }
@@ -1257,6 +1271,8 @@ html.toy .empty { flex: 1 1 100%; padding: 4px 6px; border: 0; font-size: 14px; 
   html.bleed:not(.toy) .app .win-foot .views-note { --views-flip: none; width: min(240px, 100%); }
   html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] { left: auto; right: -8px; width: calc(100% + 16px); min-width: 0; max-width: none; display: grid; grid-template-columns: 1fr 1fr; gap: 1px 4px; }
   html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-opt { padding: 6px 8px; gap: 6px; }
+  html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-pair > [data-print="clocks"] { padding: 6px 8px; gap: 4px; }
+  html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-pair,
   html.bleed:not(.toy) .app .win-foot .print-menu[data-compact="1"] .print-visc { grid-column: 1 / -1; }
   html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .print-menu, html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .views-note, html.bleed:not(.toy) .app .work[data-dec="1"] .win-foot .print-menu[data-compact="1"] { top: 0; right: calc(100% + 16px); }
   html.bleed:not(.toy) .app .work > .win > .bench { margin: 8px 0 0; padding-top: 0; border-top: 0; }

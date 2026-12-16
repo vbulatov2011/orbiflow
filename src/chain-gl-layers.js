@@ -589,8 +589,56 @@ function drawRibbonBatchPass(ctx, frame, poly, entry, geom, instCount, vbo, byte
   gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, entry.collapsed ? 4 : geom.vertCount, instCount);
 }
 
-function drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0, highCount = 0) {
+function drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin) {
+  const { isEuclid, isDisc, isUhp, G, W, sceneIdeal, useCull } = frame;
+  if (isEuclid || !sceneIdeal || !sceneIdeal.length || !ctx.cuspFillP) return;
+  let cuspE = 0;
+  for (let fi = 0; fi < fillStrands.length; fi++) {
+    const e = fillStrands[fi].poly.cuspE;
+    if (e > 0) cuspE = cuspE > 0 ? Math.max(cuspE, e) : e;
+  }
+  if (!(cuspE > 0)) return;
+  let capCount = 0;
+  for (let i = 0; i < sceneIdeal.length; i++) if (sceneIdeal[i].f === f) capCount++;
+  if (!capCount) return;
+  const { gl, cuspFillP, funnelVbo, funnelVao } = ctx;
+  ctx.ensureFunnelCap(capCount * 16);
+  const buf = ctx.funnelBuf;
+  let count = 0;
+  const invE = 1 / cuspE;
+  for (let i = 0; i < sceneIdeal.length; i++) {
+    const item = sceneIdeal[i];
+    if (item.f !== f || !item.X) continue;
+    const x0 = item.X[0] * invE, x1 = item.X[1] * invE, x2 = item.X[2] * invE;
+    if (useCull) {
+      if (isDisc) {
+        if (G.Rpx / (1 + x2) < cullPxMin * 0.5) continue;
+      } else if (isUhp) {
+        const rx = G.cosU * x0 - G.sinU * x1, ry = G.sinU * x0 + G.cosU * x1, a = x2 - ry;
+        if (a > 1e-5) {
+          const rPx = G.S / a;
+          if (rPx < cullPxMin * 0.5) continue;
+          const cxPx = G.cx + G.S * (rx / a);
+          if (cxPx + rPx < -24 || cxPx - rPx > W + 24) continue;
+        }
+      }
+    }
+    const o = count * 16;
+    buf[o] = x0; buf[o + 1] = x1; buf[o + 2] = x2; buf[o + 3] = 0;
+    buf[o + 4] = 0; buf[o + 5] = 0; buf[o + 6] = 0; buf[o + 7] = 0;
+    buf[o + 8] = 0; buf[o + 9] = 0; buf[o + 10] = 0; buf[o + 11] = 0;
+    buf[o + 12] = colLin[0]; buf[o + 13] = colLin[1]; buf[o + 14] = colLin[2]; buf[o + 15] = 1;
+    count++;
+  }
+  if (!count) return;
+  uploadSubBuf(gl, funnelVbo, buf, count * 16);
+  bindChartProgram(ctx, frame, cuspFillP, funnelVao, false, frame.chartRpx, true);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+}
+
+function drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, colLin, cullPxMin, flipFilter = 0, highCount = 0) {
   if (!fillStrands.length) return;
+  drawCuspHorodisks(ctx, frame, fillStrands, f, colLin, cullPxMin);
   const { gl, commaP, instVbo } = ctx;
   const { W, H, G, isEuclid, isDisc, isUhp, scaleE } = frame;
   // The smooth edges still need their transforms after the fill. The fill
@@ -751,7 +799,7 @@ export function drawRibbonsLayer(ctx, frame) {
 
     const runOrientation = (flipFilter, cLin, bLin, rgb) => {
       if (!activeStrands.length) {
-        drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+        drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
         return;
       }
       ctx.ensureInstCap((activeStrands.length + (fillStrands.length ? 1 : 0)) * totalAt);
@@ -768,7 +816,7 @@ export function drawRibbonsLayer(ctx, frame) {
         }
       }
       if (!tierTotals[0] && !tierTotals[1] && !tierTotals[2] && !tierTotals[3]) {
-        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
+        if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter);
         return;
       }
       const bufs = [ctx.tinyInstBuf, ctx.midInstBuf, ctx.loInstBuf, ctx.instBuf];
@@ -783,7 +831,7 @@ export function drawRibbonsLayer(ctx, frame) {
         runRibbonPassList(ctx, frame, batches, 'edge', 5.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
         runRibbonPassList(ctx, frame, batches, 'plain', 4.0, 0.0, hiCol[0], hiCol[1], hiCol[2], hiCol[3]);
       }
-      if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, tierTotals[3]);
+      if (fillStrands.length) drawFillStrandList(ctx, frame, fillStrands, f, baseList, extraList, totalAt, cLin, cullPxMin, flipFilter, tierTotals[3]);
       runRibbonPassList(ctx, frame, batches, 'mail', 1.1, 0.34, bLin[0], bLin[1], bLin[2], 1.0, 1);
       const eInk = got.outlineOnly ? outlineInk(mixRgb(rgb, edgeRgb, 0.62)) : [bLin[0], bLin[1], bLin[2], 1.0];
       runRibbonPassList(ctx, frame, batches, 'edge', 0.0, 0.0, eInk[0], eInk[1], eInk[2], eInk[3], 3);
@@ -1238,7 +1286,7 @@ export function renderSceneContent(ctx, params) {
     colors: params.colors, selC: params.selC, selK: params.selK, litBands: params.litBands || params.selC, n,
     cones: params.cones, mark: params.mark, mirrorInk: params.mirrorInk,
     funnels: params.funnels, orders: params.orders, frames: params.frames, markUnit: params.markUnit,
-    lines: params.lines, segs: params.segs, glides: params.glides, ideal: params.ideal,
+    lines: params.lines, segs: params.segs, glides: params.glides, ideal: params.ideal, sceneIdeal: params.sceneIdeal || params.ideal,
     weave: params.weave, woven: params.woven, gap: params.gap, levelGap: params.levelGap, commas: params.commas,
     scaleE, lod: params.lod || 0, sceneR: params.sceneR || 0,
     useBlur: !!params.useBlur, travel: params.travel || 0,

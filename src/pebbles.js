@@ -38,7 +38,7 @@ function sphereStone(p, sites, n, inset) {
   }
   const smooth = softenLoop(radii, 6 * (count / 48) ** 2), cap = 1.65 * Math.min(...radii);
   return rays.map((v, i) => {
-    const r = Math.min(0.95 * radii[i], inset * smooth[i], cap);
+    const r = Math.min(inset * radii[i], radii[i] - Math.min(0.25 * radii[i], 0.022), inset * smooth[i], cap);
     return p.map((x, j) => x * Math.cos(r) + v[j] * Math.sin(r));
   });
 }
@@ -119,8 +119,8 @@ export function bandPebbles(info, count) {
       const a = TAU * j / 48, c = Math.cos(a), s = Math.sin(a);
       const u = c * (1 + 0.13 * s * s + 0.06 * s) + 0.13 * lean * s;
       const v = s * (1 + 0.13 * c * c - 0.07 * lean * c);
-      const k = (i + 0.5 + left - right + (0.44 - left - right) * u) * step;
-      rim.push(pt(k, floor + height(k) * (0.5 + 0.44 * v)));
+      const k = (i + 0.5 + left - right + (0.41 - left - right) * u) * step;
+      rim.push(pt(k, floor + height(k) * (0.5 + 0.41 * v)));
     }
     addStone(out, rim, info.gap(top));
   }

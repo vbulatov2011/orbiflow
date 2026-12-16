@@ -13,7 +13,7 @@ import { createKagomeCells } from './kagome-geom.js';
 import { SRGB_GLSL, QUAD_VS, compileProgramBatch, createGlBuffer, createTex2D, probeFormat } from './gl-utils.js';
 import {
   GROUND_VS, GROUND_FS, RIBBON_VS, RIBBON_FS, DOT_VS, DOT_FS, BAND_FIELD_VS, BAND_FIELD_DOT_VS, BAND_FIELD_FS, LINE_FIELD_FS,
-  CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS,
+  CONE_VS, CONE_FS, FUNNEL_VS, FUNNEL_FS, FUNNEL_CUFF_FS, CUSP_FILL_VS, CUSP_FILL_FS,
   LINE_VS, LINE_FS, FLAT_VS, FLAT_FS, WEAVE_VS, WEAVE_FS,
   COMMA_VS, COMMA_FS, KAGOME_POLY_VS, KAGOME_POLY_FS,
   FLOW_CHART_VS, FLOW_MAX_TAPS, FLOW_CHART_FS, FLOW_DISC_FAST_FS, FLOW_PLANE_FAST_FS, FLOW_ECHART_FS,
@@ -271,7 +271,7 @@ export function createChainGL(overlayCanvas) {
 
   let poolDpr = 1, blurScales = DRS_TIERS.slice(), sharpScales = DRS_TIERS.slice();
   let bandFieldP = null, bandDotP = null, lineFieldP = null;   // (made when a field is first asked for: renderToFbo, opts.bandField and opts.lineField)
-  let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP, weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP;
+  let groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, cuspFillP, lineP, flatP, weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP;
   let emptyVao, instVbo, loInstVbo, midInstVbo, tinyInstVbo, dotVbo, dotVao, coneVbo, coneVao, funnelVbo, funnelVao, lineVbo, lineVao, lineStripVbo, lineStripVao, flatVbo, flatVao;
   let weaveStripVbo, weaveInstVbo, weaveVao, kagomeVbo, kagomeVao;
   let flowBlur = null, spherePass = null, lastSphereArgs = null;
@@ -389,7 +389,7 @@ export function createChainGL(overlayCanvas) {
 
   function syncLayerCtxResources() {
     Object.assign(layerCtx, {
-      groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP, weaveP, commaP, kagomePolyP,
+      groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, cuspFillP, lineP, flatP, weaveP, commaP, kagomePolyP,
       emptyVao, instVbo, loInstVbo, midInstVbo, tinyInstVbo, coneVbo, coneVao, funnelVbo, funnelVao,
       lineVbo, lineVao, lineStripVao, flatVbo, flatVao, weaveInstVbo, weaveVao, kagomeVbo, kagomeVao,
       instBuf, loInstBuf, midInstBuf, tinyInstBuf, coneBuf, funnelBuf, lineBuf, flatBuf, weaveBuf, kagomeVtxBuf,
@@ -798,11 +798,11 @@ export function createChainGL(overlayCanvas) {
   function initResources() {
     bandFieldP = bandDotP = lineFieldP = null;
     [
-      groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, lineP, flatP,
+      groundP, ribbonP, dotP, coneP, funnelP, funnelCuffP, cuspFillP, lineP, flatP,
       weaveP, commaP, kagomePolyP, flowChartP, flowDiscFastP, flowPlaneFastP,
     ] = compileProgramBatch(gl, [
       [GROUND_VS, GROUND_FS], [RIBBON_VS, RIBBON_FS], [DOT_VS, DOT_FS], [CONE_VS, CONE_FS],
-      [FUNNEL_VS, FUNNEL_FS], [FUNNEL_VS, FUNNEL_CUFF_FS], [LINE_VS, LINE_FS], [FLAT_VS, FLAT_FS],
+      [FUNNEL_VS, FUNNEL_FS], [FUNNEL_VS, FUNNEL_CUFF_FS], [CUSP_FILL_VS, CUSP_FILL_FS], [LINE_VS, LINE_FS], [FLAT_VS, FLAT_FS],
       [WEAVE_VS, WEAVE_FS], [COMMA_VS, COMMA_FS], [KAGOME_POLY_VS, KAGOME_POLY_FS],
       [FLOW_CHART_VS, FLOW_CHART_FS], [FLOW_CHART_VS, FLOW_DISC_FAST_FS], [FLOW_CHART_VS, FLOW_PLANE_FAST_FS],
     ]);
@@ -937,7 +937,7 @@ export function createChainGL(overlayCanvas) {
     gl.bindBuffer(gl.ARRAY_BUFFER, funnelVbo);
     gl.bufferSubData(gl.ARRAY_BUFFER, 0, funnelBuf.subarray(0, 16));
     gl.bindVertexArray(funnelVao);
-    for (const progObj of [funnelP, funnelCuffP]) {
+    for (const progObj of [funnelP, funnelCuffP, cuspFillP]) {
       gl.useProgram(progObj.prog);
       setWarmCommon(progObj.u);
       if (progObj.u.uHiCol) gl.uniform4f(progObj.u.uHiCol, 1, 0.8, 0, 0.95);
@@ -1256,7 +1256,7 @@ export function createChainGL(overlayCanvas) {
     const {
       W, H, dpr, cx, cy, Rpx, scaleE = 1, kind = 'H', ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK = null, n,
       motion = null, cones = null, mark = null, ink = null, mirrorInk = null, funnels = null, orders = null, frames = null, markUnit = null,
-      lines = null, segs = null, glides = null, ideal = null, marksOff = false,
+      lines = null, segs = null, glides = null, ideal = null, sceneIdeal = null, marksOff = false,
       weave = null, woven = false, gap = 0.5, levelGap = 0, commas = null,
       chart = 'disc', uhpAngle = 0, zoom = 1, magnify = false, lod = 0, drsTier = 0, sceneR = 0,
     } = args;
@@ -1317,7 +1317,7 @@ export function createChainGL(overlayCanvas) {
       W, H, targetW, targetH, fboDpr, G, isEuclid, sharpLinear: false,
       ground, edge, dark, ribbon, collar, byF, rims, colors, selC, selK, litBands: null, n,
       cones, mark, ink, mirrorInk, funnels, orders, frames, markUnit,
-      lines, segs, glides, ideal, weave, woven, gap, levelGap, commas,
+      lines, segs, glides, ideal, sceneIdeal: sceneIdeal || ideal, weave, woven, gap, levelGap, commas,
       scaleE, zoom, magnify, lod, sceneR, useBlur, travel,
       drawGround: true, drawCones: true, drawLines: true, useCull: true, wholeBands: false, bandField: null, lineField: null, noLines: false, marksOff: !!marksOff,
     });
@@ -1434,6 +1434,7 @@ export function createChainGL(overlayCanvas) {
       segs: opts.segs !== undefined ? opts.segs : (scOpt && scOpt.segs) || null,
       glides: opts.glides !== undefined ? opts.glides : (scOpt && scOpt.glides) || null,
       ideal: opts.ideal !== undefined ? opts.ideal : (scOpt && scOpt.ideal) || null,
+      sceneIdeal: opts.sceneIdeal || (scOpt && scOpt.ideal) || opts.ideal || null,
       weave: opts.weave || null, woven: !!opts.woven, gap: opts.gap ?? 0.5, levelGap: opts.levelGap || 0, commas: opts.commas || null,
       scaleE, zoom, magnify: false,
       lod: opts.lod || 0, sceneR: opts.sceneR || 0, useBlur: false, travel: 0,

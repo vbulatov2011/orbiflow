@@ -1164,6 +1164,11 @@ export function createPrintMenuUI(deps) {
       else if (ev.key === 'ArrowDown' && stops.length) { ev.preventDefault(); toStop(stops[(i + 1 + stops.length) % stops.length]); }
       else if (ev.key === 'ArrowUp' && stops.length) { ev.preventDefault(); toStop(stops[(i - 1 + stops.length) % stops.length]); }
       else if (ev.target === viscRangeEl) return;
+      else if ((ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') && document.activeElement instanceof Element && document.activeElement.closest('.print-pair')) {
+        const pair = [...document.activeElement.closest('.print-pair').querySelectorAll('.print-opt')].filter((o) => !o.hidden);
+        const j = pair.indexOf(document.activeElement);
+        if (j >= 0 && pair.length > 1) { ev.preventDefault(); toStop(pair[(j + (ev.key === 'ArrowRight' ? 1 : -1) + pair.length) % pair.length]); }
+      }
       else if (ev.key === 'Home' && opts.length) { ev.preventDefault(); toStop(opts[0]); }
       else if (ev.key === 'End' && opts.length) { ev.preventDefault(); toStop(opts[opts.length - 1]); }
     });
