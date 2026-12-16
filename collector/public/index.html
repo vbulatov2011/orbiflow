@@ -2337,6 +2337,32 @@
       </section>`;
     }
 
+    // Standalone mirror of recordedUnfoldSeams. The guest renderer may
+    // cover both regular panes during an Unfold frame.
+    function unfoldSeamReading(ep) {
+      const s = ep.diagnostics?.unfoldSeams ?? ep.unfoldSeams;
+      if (s?.v !== 1 || ep.mode !== 'unfold' || !Number.isSafeInteger(ep.frames) || ep.frames < 0) return null;
+      const { phase, at, checks, expected, missing, faint, sampled, weak } = s;
+      if (![phase, at, checks, expected, missing, faint, sampled, weak].every(Number.isSafeInteger) ||
+          phase < 1 || phase > 3 || at < 0 || at > 1000 || checks < 1 || checks > 1e6 ||
+          expected < 1 || expected > 20000 || missing < 0 || faint < 0 || missing + faint > expected ||
+          sampled < 0 || sampled > 16 || weak < 0 || weak > sampled) return null;
+      return s;
+    }
+
+    function renderUnfoldSeams(ep) {
+      const s = unfoldSeamReading(ep);
+      if (!s) return '';
+      const phase = ['', 'Opening sheet', 'Flat domain', 'Tiling'][s.phase];
+      const contrast = s.sampled ? `Weak contrast at ${s.weak} of ${s.sampled} sample points.` : 'No contrast samples.';
+      return `<section id="inspector-unfold-seams" class="drawer-section">
+        <h4>Unfold seams</h4>
+        <div><b>${phase} · ${s.at / 10}%</b> · ${s.checks === 1 ? '1 frame checked' : 'worst of ' + fmtNum(s.checks) + ' frames checked'}</div>
+        <div>${fmtNum(s.expected)} expected · ${fmtNum(s.missing)} missing · ${fmtNum(s.faint)} faint</div>
+        <div>${contrast} <span class="muted">Contrast alone cannot confirm a missing seam.</span></div>
+      </section>`;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2358,6 +2384,9 @@
       const wrap = ringWrapReading(ep);
       if (wrap?.hits >= 2)
         badges.push('Ring color jump · ' + fmtNum(wrap.hits) + '/' + fmtNum(wrap.probes));
+      const seams = unfoldSeamReading(ep);
+      if (seams && seams.missing + seams.faint > 0)
+        badges.push('Missing or faint seams · ' + fmtNum(seams.missing + seams.faint) + '/' + fmtNum(seams.expected));
       const tabs = tcTabReading(ep);
       if (tabs?.jumps && !alerted('tc-tab-jump')) {
         badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
@@ -5037,6 +5066,7 @@
         ${renderPan(ep)}
         ${renderRelease(ep)}
         ${renderRingWrap(ep)}
+        ${renderUnfoldSeams(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

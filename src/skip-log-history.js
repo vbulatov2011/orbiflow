@@ -17,6 +17,7 @@ import { allowsSignal } from '../tools/jerk-daily/lib/surface-view.mjs';
 import { readPanDrift } from '../tools/jerk-daily/lib/pan-drift.mjs';
 import { readReleaseTurn } from './release-turn.js';
 import { ringWrapForView, ringWrapJump } from './ring-wrap.js';
+import { recordedUnfoldSeams, unfoldSeamGap } from './unfold-seams.js';
 
 // Keep in step with the named picture alerts in the daily report. The
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
@@ -56,6 +57,7 @@ export function hasVisualWarning(r) {
   if (readPanDrift(d.panDrift)?.flagged && allowsSignal(d, 'pan-drift')) return true;
   if (readTcTabs(d.tcTabs)?.jumps || readCutBands(d.cutBands)?.jagged || surfaceAliasCounts(d).surfaceAliasRisks ||
       (blankWindow(r) && r.blankFrames)) return true;
+  if (unfoldSeamGap(recordedUnfoldSeams(r))) return true;
   if (!(r.frames > 0)) return false;
   const pattern = d.visiblePanes === undefined ? !r.mode || r.mode === 'pattern'
     : d.visiblePanes === 'pattern' || d.visiblePanes === 'both';
@@ -86,6 +88,7 @@ export function historyReadings(r) {
   keep('panDrift', readPanDrift(d.panDrift));
   keep('releaseTurn', readReleaseTurn(d.releaseTurn));
   keep('ringWrap', localRingWrap(r, d));
+  keep('unfoldSeams', recordedUnfoldSeams(r));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));
   if (typeof d.surfaceView === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(d.surfaceView)) out.surfaceView = d.surfaceView;
   if (d.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(d.visiblePanes);

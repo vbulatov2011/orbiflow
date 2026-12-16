@@ -539,6 +539,34 @@ at least four jumps. Two such frames qualify for Issues even when the
 assignment closes. The measurement adds no event or blank frame. A missing
 reading or zero usable rows leaves the visible result unknown.
 
+## Unfold seams
+
+An Unfold episode can carry `diagnostics.unfoldSeams` (version 1). Both
+full and compact reads expose `unfoldSeams`. Unfold has its own canvas,
+so it may report while both regular panes are covered. A still can have
+`frames: 0` on the animation clock and positive renderer checks. Retain
+that evidence even on a short exit. A missing frame count never qualifies.
+
+`checks` counts inspected frames. All other observations describe one
+selected frame. Phase 1 opens the sheet, 2 shows the flat domain and 3
+tiles it. Divide `at` by ten to get the slider position as a percentage
+in that frame. The final URL can show a different position.
+
+`expected` counts the projected strokes checked in that frame. The
+inspection samples copy edges, so it cannot certify every seam. `missing`
+counts strokes absent from the submitted lines and `faint` counts lines
+with low width, opacity or estimated contrast against the paper. Either
+can qualify the visit for Issues even with zero skips. The collector adds
+no pop, anomaly or stray-ink alert.
+
+Of `sampled` sites on submitted strokes, `weak` counts spots where the
+rendered line barely stands out. The probe compares it with the paper
+on both sides of an interior seam. At a free edge it compares opaque
+ink to the paper inside the sheet, ignoring the change to transparent
+canvas. Occlusion can also
+hide a seam. Low contrast alone is inconclusive and zero sites means
+contrast was unmeasured. The collector keeps counts only.
+
 ## What a read costs
 
 D1 counts rows scanned, including rows a query filters out. The

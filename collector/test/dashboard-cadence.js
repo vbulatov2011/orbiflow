@@ -25,6 +25,9 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
   const ring = { ...quiet, sig: '*22i', chart: 'ring', print: 'jets', visiblePanes: 'pattern' };
   const wrap = { v: 1, copies: 8, period: 15, colors: 3, moved: 3, steps: 5, shift: 3,
     probes: 2, rows: 64, jumps: 16, hits: 2 };
+  const unfolded = { ...quiet, sig: '∞∞∞', chart: 'disc', print: 'jets', mode: 'unfold',
+    primaryAction: 'surface-turn', visiblePanes: 'covered' };
+  const seams = { v: 1, phase: 3, at: 964, checks: 7, expected: 32, missing: 2, faint: 1, sampled: 8, weak: 2 };
   const tabSwitches = { checked: 2, jumps: 1, maxPx: 33 };
   const glow = { ...quiet, sig: '3333', chart: 'disc', print: 'jets', primaryAction: 'wheel',
     jetMotion: { ...motion, solver: 'hyperbolic', ground: { bursts: 4, raised: 2, moving: 3, raisedMoving: 2, peak: 27 } } };
@@ -123,6 +126,11 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     { ...ring, id: 234, ringWrap: wrap },
     { ...ring, id: 235, ringWrap: { ...wrap, probes: 0, rows: 0, jumps: 0, hits: 0 } },
     { ...ring, id: 236, ringWrap: { ...wrap, hits: '2' } },
+    { ...unfolded, id: 237, frames: 0, unfoldSeams: seams },
+    { ...unfolded, id: 238, unfoldSeams: { ...seams, missing: 0, faint: 0, weak: 8 } },
+    { ...unfolded, id: 239, unfoldSeams: { ...seams, phase: 1, at: 315, sampled: 0, weak: 0 } },
+    { ...unfolded, id: 240, unfoldSeams: { ...seams, missing: '2' } },
+    { ...unfolded, id: 241, mode: 'zip', unfoldSeams: seams },
     { ...glow, id: 233, anomalyCount: 1,
       anomalies: [{ tRelMs: 2200, kind: 'sampled-scene-raised-ground', severity: 'low', source: 'scene', score: 2, thresh: 2 }] },
     { ...base, id: 217, skips: 0, verySlowFrames: 1, intervalWorstMs: 42, longDrawGap: true,
@@ -140,6 +148,10 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes') return route.fulfill({ json: { episodes, total: episodes.length } });
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
+    if (ep?.unfoldSeams) {
+      const { unfoldSeams, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, diagnostics: { unfoldSeams } } });
+    }
     if (ep?.ringWrap) {
       const { ringWrap, ...fields } = ep;
       return route.fulfill({ json: { ...fields, diagnostics: { ringWrap } } });
@@ -272,8 +284,16 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await checkFits();
     await close();
     const join = page.locator('#inspector-ring-wrap');
+    const seamPanel = page.locator('#inspector-unfold-seams');
     for (const profile of [phone, laptop]) {
       await page.setViewportSize(profile.viewport);
+      await open(237);
+      assert.match(await seamPanel.textContent(), /Tiling · 96\.4% · worst of 7 frames checked/);
+      assert.match(await seamPanel.textContent(), /32 expected · 2 missing · 1 faint/);
+      assert.match(await seamPanel.textContent(), /Weak contrast at 2 of 8 sample points/);
+      await checkFits(seamPanel);
+      await seamPanel.screenshot({ path: path.join(screenshotDir, 'unfold-seams-' + profile.id + '.png') });
+      await close();
       await open(234);
       assert.match(await join.textContent(), /8 base copies per turn · repeat every 15 copies/);
       assert.match(await join.textContent(), /3 of 3 colors change places · time shift 3\/5/);
@@ -444,6 +464,14 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     await open(236);
     assert.equal(await join.count(), 0);
+    await close();
+    assert.match(await row(237).textContent(), /Missing or faint seams · 3\/32/);
+    for (const id of [238, 240, 241]) assert.doesNotMatch(await row(id).textContent(), /Missing or faint seams/);
+    await open(239);
+    assert.match(await seamPanel.textContent(), /Opening sheet · 31\.5%[\s\S]*No contrast samples/);
+    await close();
+    await open(240);
+    assert.equal(await seamPanel.count(), 0);
     await close();
     assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
     assert.match(await row(18901).textContent(), /Half-plane fold risk · 2\/30/);

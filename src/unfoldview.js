@@ -83,6 +83,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
   let gather = null;
   const state = { t: 1, tile: 0, w: 1, g: 1 };
   let going = null;                 // the end the play under way is headed for: 'surface' | 'pattern' | null
+  let submitted = null;             // the line set that belongs to the renderer's current surface
   let lead = 'pattern';             // the way the last play went
   let route = [], leg = null;       // the legs still ahead of the play under way, and where the leg under way ends
   let loaded = null, paperKey = '', printKey = '', draws = 0, plays = 0, holdTimer = 0, eyeKey = '', shownFrame = null, alpha = { guest: 1, page: 0 };
@@ -237,7 +238,9 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         const T = mapTiling(scene, state.tile);
         setPaper(0, look, 1);
         if (loaded !== T) { R.setSurface({ positions: T.pos, indices: T.tri, uv: T.uv, fade: T.fade || null, round: T.round || null }); loaded = T; } else R.updatePositions(T.pos);
-        R.setLines(tilingLines(scene, state.tile, k, look));
+        const lines = tilingLines(scene, state.tile, k, look);
+        R.setLines(lines);
+        submitted = { scene, tiling: T, lines, look };
         crossNow = null;
         pos = T.pos; n = T.pos.length / 3; own = T.frame;
       } else {
@@ -261,6 +264,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
         for (const l of crossLines(scene, { place, lead: state.w < 1, shape: ll.shape, at: state.w < 1 ? state.w - 2 : state.t, k, look })) lines.push(l);
         crossNow = crossShown(lines);
         R.setLines(lines);
+        submitted = { scene, tiling: null, lines, look };
         pos = scene.pos; n = scene.n; own = scene.frame;
       }
       points = unfoldPoints(scene);
@@ -438,7 +442,19 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
     R = createRenderer(els.canvas, { labelLayer: null, fast: coarse, shutter: pageShutter });
     if (typeof R.setTurn === 'function') R.setTurn(pictureDue);
     // (a frame the renderer draws of its own accord, the still that follows a motion: the marks go sharp with it)
-    if (typeof R.onDraw === 'function') R.onDraw(() => { if (!rendering && (open || closing)) placeMarks(); });
+    if (typeof R.onDraw === 'function') R.onDraw(() => {
+      if (!rendering && (open || closing)) placeMarks();
+      // The paper is deliberately absent through gathering, the lead
+      // fade, and the printed stage's separate Unfold path.
+      if (!host.inspectSeams || !open || closing || scene?.printed || submitted?.scene !== scene ||
+          state.w < 1 || state.g < 1 || alpha.guest < 0.999 || els.root.hidden || help?.isOpen()) return;
+      const phase = submitted.tiling ? 3 : state.t === 0 ? 2 : 1;
+      const { w, h } = boxOf();
+      if (w < 32 || h < 32) return;
+      host.inspectSeams({ ...submitted, phase, at: Math.round(timeline.get() * 1000),
+        now: performance.now(), width: w, height: h, gl: R.gl, project: R.project,
+        still: !timeline.isPlaying() && !R.stats?.moments });
+    });
   }
   function ensure(printed) {
     if (!printed) ensureRenderer();
@@ -590,6 +606,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       if (els.bar) els.bar.dataset.guest = 'unf';                             // (the bar under the picture: its scissors stand aside, page.css)
       if (els.key) els.key.setAttribute('aria-pressed', 'true');
       padFull = 0;
+      submitted = null;
       if (!printed) R.resize();
       loaded = null; paperKey = ''; printKey = ''; eyeKey = '';
       if (!printed) R.setMarkers([]);
@@ -613,6 +630,7 @@ export function createUnfoldView(els, { isDark = () => false, host = {}, onChang
       wasPlaying = false;
       if (onIdle) onIdle();
       open = false;
+      submitted = null;
       if (els.host && els.host.dataset.guest === 'unf') delete els.host.dataset.guest;
       if (els.bar && els.bar.dataset.guest === 'unf') delete els.bar.dataset.guest;
       if (els.key) els.key.setAttribute('aria-pressed', 'false');

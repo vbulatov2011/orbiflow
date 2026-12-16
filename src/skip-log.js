@@ -3,6 +3,7 @@
 import { readUhpFold } from './uhp-fold.js';
 import { readReleaseTurn } from './release-turn.js';
 import { ringWrapForView, ringWrapConflict, ringWrapJump } from './ring-wrap.js';
+import { readUnfoldSeams } from './unfold-seams.js';
 import {
   SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
   METRIC_VERSION, INTERACTION_ACTIONS, paneForAction, PRIMARY_CAUSES,
@@ -600,6 +601,7 @@ export function createSkipLogger(deps = {}) {
       deps.panDrift?.reset();
       deps.releaseTurn?.reset();
       deps.ringWrap?.reset();
+      deps.unfoldSeams?.reset();
       deps.jetMotion?.reset();
       longTaskTotalMs = 0;
       for (const step of episodeTrace) if (step && entryTraceSteps.has(step)) step.t = 0;
@@ -674,8 +676,14 @@ export function createSkipLogger(deps = {}) {
     return ringWrapForView(view, deps.ringWrap?.snapshot());
   }
 
+  function seamEvidence(view) {
+    return view?.mode === 'unfold' ? readUnfoldSeams(deps.unfoldSeams?.snapshot()) : null;
+  }
+
   function hasPendingVisualEvidence(fid, frames, reset = false, view = boundView ?? currentView,
-      turn = releaseEvidence(frames), wrap = wrapEvidence(frames, view)) {
+      turn = releaseEvidence(frames), wrap = wrapEvidence(frames, view), seams = seamEvidence(view)) {
+    // A settled tile can be just a single draw. Keep negative trials too.
+    if (seams) return true;
     if (turn?.flagged) return true;
     // Retain the configuration of a short incompatible view even if it
     // ended before enough frames arrived to measure a visible jump.
@@ -946,6 +954,7 @@ export function createSkipLogger(deps = {}) {
     deps.panDrift?.reset();
     deps.releaseTurn?.reset();
     deps.ringWrap?.reset();
+    deps.unfoldSeams?.reset();
     deps.jetMotion?.reset();
     longTaskTotalMs = 0;
     resolution = resolutionWindow();
@@ -1142,7 +1151,8 @@ export function createSkipLogger(deps = {}) {
     const visiblePanes = measuredPanes ?? (viewOverride ? startPanes : readPanes());
     const turn = releaseEvidence(deltaFrames, visiblePanes);
     const wrap = wrapEvidence(deltaFrames, view, visiblePanes);
-    const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, false, view, turn, wrap);
+    const seams = seamEvidence(view);
+    const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, false, view, turn, wrap, seams);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const skipMeter = tryCall(deps.getSkipMeter);
     const keepCounterWait = !viewOverride && !skipReset && !paused && !isHidden() &&
@@ -1437,6 +1447,7 @@ export function createSkipLogger(deps = {}) {
     if (drift) diagnostics.panDrift = drift;
     if (turn) diagnostics.releaseTurn = turn;
     if (wrap) diagnostics.ringWrap = wrap;
+    if (seams) diagnostics.unfoldSeams = seams;
     const jets = deps.jetMotion?.snapshot();
     if (jets) diagnostics.jetMotion = jets;
     const fold = deltaFrames > 0 && foldEvidence(fidForEpisode, view, visiblePanes);

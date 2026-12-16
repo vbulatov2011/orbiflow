@@ -128,3 +128,43 @@ section('Conformal ring join telemetry for Jets and Fluid', async () => {
     } finally { await ctx.close(); }
   }
 });
+
+// n-1215-095544. The overlay draws its own WebGL surface. Even a still
+// with zero animation beats should supply a fresh draw and contrast.
+section('Unfold seam submissions and screen contrast on the guest canvas', async () => {
+  if (!['127.0.0.1', 'localhost'].includes(new URL(base).hostname)) throw new Error('Local build required');
+  const err0 = errors.length;
+  for (const [device, start] of [
+    ['laptop', 'k=iii&p=012&c=&print=jets&eye=-0.234_0.127_1_0.014'],
+    ['pixel-10', 'k=*iii&p=k0-k1-k2&c=&print=jets'],
+    ['pixel-9', 'k=2222&print=chain'],
+    ['ipad-chrome', 'k=532&print=chain'],
+  ]) {
+    const { ctx, page } = await openBare(contextOf(pick(device)[0]), start + '&tab=surface&unf=1', true, { shipped: true });
+    try {
+      await page.waitForFunction(() => window.orbiflow.unfold.state().drawn);
+      const tile = await page.evaluate(() => window.orbiflow.unfold.state().a);
+      for (const [j, phase] of [[null, 3], [tile, 2], [1, 3]]) {
+        if (j !== null) await page.evaluate(pos => window.orbiflow.unfold.to(pos), j);
+        await waitFrames(page, 14);
+        const reading = await page.evaluate(() => {
+          const log = window.orbiflow.skipLog;
+          if (log.getEndpoint()) throw new Error('Expected local telemetry only');
+          log.flush('marker');
+          return log.list().filter(e => e.mode === 'unfold' && e.diagnostics?.unfoldSeams).at(-1)?.diagnostics.unfoldSeams;
+        });
+        ok(reading && reading.phase === phase && reading.at === Math.round((j ?? 1) * 1000) &&
+          reading.expected > 0 && !reading.missing && !reading.faint && reading.sampled > 0,
+          device + ' checks the ' + (j === null ? 'initial pattern' : phase === 2 ? 'domain' : 'retiled pattern'), JSON.stringify(reading));
+      }
+      const after = await page.evaluate(() => {
+        const o = window.orbiflow;
+        o.unfold.close();
+        const entry = o.skipLog.flush('marker');
+        return [entry.mode, !!entry.diagnostics?.unfoldSeams];
+      });
+      ok(after[0] !== 'unfold' && !after[1], device + ' leaves seam readings with the outgoing guest', JSON.stringify(after));
+    } finally { await ctx.close(); }
+  }
+  ok(errors.length === err0, 'Unfold meter produced no page errors');
+});

@@ -13,6 +13,7 @@ import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-b
 import { describeUhpFold } from '../../src/uhp-fold.js';
 import { describeReleaseTurn, readReleaseTurn, RELEASE_SOURCES, RELEASE_TURN_DEG } from '../../src/release-turn.js';
 import { describeRingWrap, RING_WRAP_HITS } from '../../src/ring-wrap.js';
+import { describeUnfoldSeams, recordedUnfoldSeams } from '../../src/unfold-seams.js';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
@@ -21,7 +22,7 @@ import { sanitizeVisiblePanes } from '../../tools/jerk-daily/lib/visible-panes.m
 import { describeLatency, describeProbe, describeSpacing } from '../../tools/jerk-daily/lib/presentation.mjs';
 import {
   IMAGE_FIELDS, imageCoverage, dyeSampling, uhpFoldForView, UHP_FOLD_FIELDS,
-  RING_WRAP_FIELDS, visibleRingWrap,
+  RING_WRAP_FIELDS, visibleRingWrap, UNFOLD_SEAM_FIELDS,
   DEFAULT_LIMIT,
   MAX_LIMIT,
   WINDOW_MS,
@@ -251,6 +252,21 @@ function ringWrapSql(p) {
     AND ${jumps} BETWEEN 4 * ${hits} AND ${rows} ELSE 0 END)`;
 }
 
+// Unfold draws its own sheet above the regular panes. Mirror the shared
+// reader on stored rows. A low-contrast pixel sample alone is inconclusive.
+function unfoldSeamSql(p) {
+  const d = p + 'diagnostics_json';
+  const ints = UNFOLD_SEAM_FIELDS.map(k => `json_type(${d}, '$.unfoldSeams.${k}') = 'integer'`).join(' AND ');
+  const [v, phase, at, checks, expected, missing, faint, sampled, weak] =
+    UNFOLD_SEAM_FIELDS.map(k => `json_extract(${d}, '$.unfoldSeams.${k}')`);
+  return `(CASE WHEN ${p}mode = 'unfold' AND typeof(${p}frames) = 'integer' AND ${p}frames BETWEEN 0 AND 9007199254740991
+    AND instr(${d}, '"unfoldSeams"') AND json_valid(${d}) THEN
+    ${ints} AND ${v} = 1 AND ${phase} BETWEEN 1 AND 3 AND ${at} BETWEEN 0 AND 1000
+    AND ${checks} BETWEEN 1 AND 1000000 AND ${expected} BETWEEN 1 AND 20000
+    AND ${missing} >= 0 AND ${faint} >= 0 AND ${missing} + ${faint} BETWEEN 1 AND ${expected}
+    AND ${sampled} BETWEEN 0 AND 16 AND ${weak} BETWEEN 0 AND ${sampled} ELSE 0 END)`;
+}
+
 // Match readUhpFold on stored measurements. Unknown sites alone are
 // not evidence that the edge of the picture ran out of reflections.
 function uhpFoldSql(p) {
@@ -275,7 +291,8 @@ function uhpFoldSql(p) {
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
   return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)}
-    OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} OR ${ringWrapSql(p)} THEN 2
+    OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} OR ${ringWrapSql(p)}
+    OR ${unfoldSeamSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -450,6 +467,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"playBoundary"%' OR diagnostics_json LIKE '%"cutBands"%'
          OR diagnostics_json LIKE '%"tcTabs"%' OR diagnostics_json LIKE '%"visiblePanes"%'
          OR diagnostics_json LIKE '%"cameraResponse"%' OR diagnostics_json LIKE '%"releaseTurn"%'
+         OR instr(diagnostics_json, '"unfoldSeams"')
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -498,7 +516,7 @@ export const COMPACT_EPISODE_SELECT = `
            '$.visiblePanes',
            '$.cameraResponse',
            '$.visibleCopyChecks',
-           '$.releaseTurn', '$.ringWrap'
+           '$.releaseTurn', '$.ringWrap', '$.unfoldSeams'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -839,6 +857,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (turn) base.releaseTurn = turn;
         const wrap = visibleRingWrap(base, d[44]);
         if (wrap) base.ringWrap = wrap;
+        const seams = d[45] && recordedUnfoldSeams({ mode: base.mode, frames: row.frames, unfoldSeams: d[45] });
+        if (seams) base.unfoldSeams = seams;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -907,6 +927,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     const wrap = visibleRingWrap(base, parsedDiag.ringWrap);
     if (wrap) base.ringWrap = parsedDiag.ringWrap = wrap;
     else delete parsedDiag.ringWrap;
+  }
+  if ('unfoldSeams' in parsedDiag) {
+    const seams = recordedUnfoldSeams({ mode: base.mode, frames: row.frames, diagnostics: parsedDiag });
+    if (seams) base.unfoldSeams = parsedDiag.unfoldSeams = seams;
+    else delete parsedDiag.unfoldSeams;
   }
   if ('loadContext' in parsedDiag) {
     const load = sanitizeLoadContext(parsedDiag.loadContext);
@@ -1210,6 +1235,7 @@ export function formatEpisodeMarkdown(ep) {
   const pan = ep.diagnostics?.panDrift || ep.panDrift;
   const turn = readReleaseTurn(ep.diagnostics?.releaseTurn ?? ep.releaseTurn);
   const wrap = visibleRingWrap(ep, ep.diagnostics?.ringWrap ?? ep.ringWrap);
+  const seams = recordedUnfoldSeams(ep);
   const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
   const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
@@ -1254,6 +1280,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(inputTiming ? [`- **Episode input timing** · ${inputTiming}. Older records may cover only the first interaction.`] : []),
     ...(turn ? ['- **Release direction** · ' + describeReleaseTurn(turn)] : []),
     ...(wrap ? ['- **Ring join** · ' + describeRingWrap(wrap)] : []),
+    ...(seams ? ['- **Unfold seams** · ' + describeUnfoldSeams(seams)] : []),
     ...(ep.cameraResponse ? [`- **Earlier input** · ${describeCameraResponse(ep.cameraResponse, ep)}`] : []),
     ...(ep.playSubmitMs != null ? [`- **Play start** · Longest measured wait for the first changed camera submission was ${ep.playSubmitMs} ms.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),

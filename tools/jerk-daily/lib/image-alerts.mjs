@@ -1,8 +1,24 @@
 import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold, describeUhpFold } from '../../../src/uhp-fold.js';
 import { describeRingWrap, ringWrapConflict, ringWrapForView, ringWrapJump } from '../../../src/ring-wrap.js';
+import { describeUnfoldSeams, recordedUnfoldSeams, unfoldSeamGap } from '../../../src/unfold-seams.js';
 import { friezeOf } from '../../../src/signature.js';
 import { param, patternPane } from './surface-view.mjs';
+
+// Unfold has its own canvas above the two main panes. Opening it is
+// an action, not evidence that a frame of the sheet was drawn.
+export function unfoldView(e) {
+  return e?.mode === 'unfold' && Number.isSafeInteger(e.frames) &&
+    (e.frames > 0 || (e.frames === 0 && !!recordedUnfoldSeams(e))) && !e.surfaceMixed &&
+    (param(e.url, 'print') ?? e.print) === e.print;
+}
+
+export function unfoldReading(e) {
+  if (!unfoldView(e)) return;
+  const m = recordedUnfoldSeams(e);
+  if (!m) return;
+  return { detail: describeUnfoldSeams(m), signal: unfoldSeamGap(m), review: m.weak > 0, sample: m };
+}
 
 export function ringWrapView(e) {
   if (e?.chart !== 'ring' || !['jets', 'fluid'].includes(e.print) || !patternPane(e) || e.surfaceMixed) return false;

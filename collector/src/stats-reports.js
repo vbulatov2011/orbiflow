@@ -8,13 +8,16 @@ import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { describeUhpFold } from '../../src/uhp-fold.js';
 import { describeReleaseTurn, readReleaseTurn } from '../../src/release-turn.js';
 import { describeRingWrap, ringWrapJump } from '../../src/ring-wrap.js';
+import { describeUnfoldSeams, recordedUnfoldSeams, unfoldSeamGap } from '../../src/unfold-seams.js';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
 import { JET_MOTION_FIELDS, TC_INK_FIELDS, FRINGE_FIELDS, BAND_FIELDS, GROUND_FIELDS, jetMotionSummary } from './jet-motion.js';
 import { interactionFromEpisodes, worstGrade } from './interaction.js';
 import { emptySkipBreakdown, episodeCauses, finalizeSkipBreakdown } from './skip-breakdown.js';
-import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3, sanitizeGeneratorMarks, sanitizeGhostShutter, uhpFoldForView, UHP_FOLD_FIELDS, visibleRingWrap, RING_WRAP_FIELDS } from './stats-ingest.js';
+import { IMAGE_FIELDS, imageCoverage, GENERATOR_MARK_FIELDS, isAmbiguousAppValue, MAX_POP_EVENTS, round1, round2, round3,
+  sanitizeGeneratorMarks, sanitizeGhostShutter, uhpFoldForView, UHP_FOLD_FIELDS, visibleRingWrap, RING_WRAP_FIELDS,
+  UNFOLD_SEAM_FIELDS } from './stats-ingest.js';
 import { lookupApproxLocation } from './stats-geo.js';
 import {
   GH_BASE_CUT,
@@ -1174,6 +1177,12 @@ function ringWrapOf(ep) {
   return visibleRingWrap(ep.view ? { ...ep.view, frames: ep.metrics?.frames } : ep, value);
 }
 
+function unfoldSeamsOf(ep) {
+  // Agent rows group the view, frame count and diagnostics separately.
+  return recordedUnfoldSeams(ep.view
+    ? { mode: ep.view.mode, frames: ep.metrics?.frames, diagnostics: ep.diagnostics } : ep);
+}
+
 export function episodesToCsv(episodes) {
   const loadKeys = ['logicalCores', 'memoryGiB', 'cpuStatus', 'cpuPeak', 'cpuLast', 'cpuAgeMs', 'cpuUpdates',
     'lagSamples', 'lagMaxMs', 'lagLate', 'longTaskSupported', 'longTaskTotalMs'];
@@ -1195,6 +1204,7 @@ export function episodesToCsv(episodes) {
     ...UHP_FOLD_FIELDS.map(k => 'uhpFold.' + k),
     ...RELEASE_FIELDS.map(k => 'releaseTurn.' + k),
     ...RING_WRAP_FIELDS.map(k => 'ringWrap.' + k),
+    ...UNFOLD_SEAM_FIELDS.map(k => 'unfoldSeams.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
     'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
     'playSubmitMs', 'cameraResponse.kind', 'cameraResponse.actualMs', 'cameraResponse.ms',
@@ -1205,6 +1215,7 @@ export function episodesToCsv(episodes) {
     const fold = halfPlaneFold(ep);
     const turn = releaseTurnOf(ep);
     const wrap = ringWrapOf(ep);
+    const seams = unfoldSeamsOf(ep);
     lines.push([
       ep.id,
       ep.ts,
@@ -1281,6 +1292,7 @@ export function episodesToCsv(episodes) {
       ...UHP_FOLD_FIELDS.map(k => fold?.[k] ?? ''),
       ...RELEASE_FIELDS.map(k => turn?.[k] ?? ''),
       ...RING_WRAP_FIELDS.map(k => wrap?.[k] ?? ''),
+      ...UNFOLD_SEAM_FIELDS.map(k => seams?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
       ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
@@ -1684,6 +1696,7 @@ export function buildAgentReport({
         panDrift: 'Camera projection error of the gesture anchor after filtering, in CSS pixels. Samples include measured wheel and drag steps. Excluded steps are counted separately from frame skips.',
         releaseTurn: 'Largest projected direction change at the center or near the rim from the last drag step into coasting, or from wheel input into its tail. Distances in CSS pixels. A wheel tail cannot establish when fingers lifted.',
         ringWrap: 'Ring join at six o’clock. The Time + Color assignment closes when the copy count is a multiple of the period. Two or more frames with a measured color jump before bloom qualify for Issues. Geometry alone cannot confirm a visible seam.',
+        unfoldSeams: 'Worst sampled Unfold frame. Phase 1 opens the sheet, 2 shows the flat domain, 3 tiles it. Divide at by ten for percent progress. Missing or faint lines qualify for Issues. Weak contrast alone is inconclusive.',
         jetMotion: 'In diagnostics, simulated seconds per observed second are simMs / clockMs. The zoom solver has its own clock. Fixed-camera dye speed in CSS pixels per second is 1000 × travelPx / observedMs across matched pairs only. Missing coverage gives no rate.',
         'jetMotion.travelPct': 'Sum of matched dye distances as percentages of each pane’s short CSS edge. Multiply by 1000 / observedMs for percent per second. minShortPx and maxShortPx bound the measured sizes. dyeReads counts callbacks returned by capture out of dyeRequests. Missing fields on older builds stay unknown.',
         'jetMotion.picturePairs': 'Adjacent rendered scenes sampled before bloom. Changes/s = 1000 × (picturePairs − pictureHeld) / pictureMs. Held means exact RGB matches. pictureMaxRun counts consecutive held intervals. pictureUnclear counts comparisons excluded for insufficient detail. Use pictureFixedPairs, pictureFixedHeld and pictureFixedMs for the fixed-camera subset. Missing or zero pairs leave the rate unmeasured. Display FPS and freezes require separate evidence.',
@@ -1961,6 +1974,7 @@ function appendMotionEvidence(lines, episodes) {
   append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
   append('Release direction', releaseTurnOf, describeReleaseTurn);
   append('Ring join', ringWrapOf, describeRingWrap);
+  append('Unfold seams', unfoldSeamsOf, describeUnfoldSeams);
   append('Earlier input', ep => ep.cameraResponse ? ep : null, ep => describeCameraResponse(ep.cameraResponse, ep));
   append('Play start', ep => ep.playSubmitMs != null ? ep : null, ep => 'Longest wait for camera submission · ' + ep.playSubmitMs + ' ms');
   append('Input timing', ep => {
@@ -1984,6 +1998,7 @@ function visualPriority(ep) {
   const m = ep.metrics ?? ep;
   const d = ep.diagnostics ?? ep;
   if (foldRisk(ep) || releaseRisk(ep) || ringWrapJump(ringWrapOf(ep))) return 2;
+  if (unfoldSeamGap(unfoldSeamsOf(ep))) return 2;
   if (readTcTabs(d.tcTabs)?.jumps > 0 || readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return 2;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return 2;
   if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
@@ -2026,6 +2041,8 @@ function appendVisualMeasurements(lines, episodes = []) {
     if (releaseRisk(ep)) parts.push('release direction change · ' + d.releaseTurn.angleDeg + '°');
     const wrap = ringWrapOf(ep);
     if (ringWrapJump(wrap)) parts.push(describeRingWrap(wrap));
+    const seams = unfoldSeamsOf(ep);
+    if (unfoldSeamGap(seams)) parts.push(describeUnfoldSeams(seams));
     const bands = readCutBands(d.cutBands);
     if (bands?.jagged) parts.push(describeCutBands(bands));
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));

@@ -8,7 +8,7 @@ import { bandReading, fringeReading, handleAlert, matchingPops, tabReading, visi
 import { skipMeterReading } from './skip-meter.mjs';
 import { loadGroup } from './load-context.mjs';
 import { readCutBands, describeCutBands } from './cut-bands.mjs';
-import { describeDyeRegions, describeImageAlert, ringWrapReading, uhpFoldReading } from './image-alerts.mjs';
+import { describeDyeRegions, describeImageAlert, ringWrapReading, unfoldReading, uhpFoldReading } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
 import { releaseReading } from './release-turn.mjs';
@@ -44,6 +44,7 @@ const alerts = new Map(Object.entries({
   'tc-tab-jump': 'Time + Color tab shift',
   'viewport-clip': 'Clipped view', 'comma-screen-fill': 'Screen filled by a comma',
   'pan-drift': 'Drift during a pan', 'play-dir-flip': 'Play reversed direction',
+  'unfold-seams': 'Missing or faint Unfold seam',
   'ring-wrap': 'Repeated color step at the ring join',
   'release-turn': 'Camera direction changed at release or wheel tail',
   'feature-label-jump': 'Label jump', 'local-figure-pop': 'Figure appeared or disappeared',
@@ -91,6 +92,11 @@ function signals(e) {
     kinds.add('release-turn');
     details.set('release-turn', turn.detail);
   } else kinds.delete('release-turn');
+  const seams = unfoldReading(e);
+  if (seams?.signal) {
+    kinds.add('unfold-seams');
+    details.set('unfold-seams', seams.detail);
+  } else kinds.delete('unfold-seams');
   const wrap = ringWrapReading(e);
   if (wrap?.signal) {
     kinds.add('ring-wrap');
@@ -153,6 +159,9 @@ function signals(e) {
   const wide = bandReading(e);
   const wideLabel = 'Repeated bands in Jets before bloom';
   if (wide?.review) add(wideLabel, wide.detail);
+  // A weak pixel probe alone cannot distinguish occlusion from a
+  // missing stroke. Show it for review without incrementing the alert.
+  if (seams?.review && !seams.signal) add('Low contrast at Unfold seams', seams.detail);
   if (wrap && !wrap.signal) {
     if (wrap.review) add('Time + Color does not close around the ring', wrap.detail);
     else if (!wrap.sampled) add('No usable color samples at the ring join', wrap.detail);

@@ -1071,6 +1071,7 @@ function unfoldUp(at = null, quiet = false) {
     unfView = createUnfoldView({ root, host: stage3El, canvas: $('unfc'), labels: $('unf-labels'), cap: $('unf-cap'), nav: $('unf-nav'), fold: $('unf-fold'), next: $('unf-next'), scrub: $('unf-scrub'), range: $('unf-range'), help: $('unf-help'), pop: $('unf-pop'), key: unfOpenBtn, bar: decBtn ? decBtn.parentElement : null, under: [$('c3'), $('labels3')] }, {
       isDark,
       host: {
+        inspectSeams: pageFidelity.inspectUnfoldSeams,
         torus: () => stage.setTorusUnfold && surfaceViews.now() && surfaceViews.now() === printedShape(m) && (print.unpainted ? 'plane' : print.kind),
         exposure: () => stage.blurInfo?.(),
         unroll: (journey) => {

@@ -333,7 +333,7 @@ message says so.
     `fixtures/`, this README, `CONTRACT.md` and the mini's own lab files (`lab/mini-lab.sh`, `lab/mini-result.mjs`,
     `lab/play4x.mjs`), plus `tools/sync-android.mjs` and the files it imports, and the page's files a device run loads
     into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js`, `src/region-ppt.js`,
-    `src/uhp-fold.js`, `src/release-turn.js` and `src/ring-wrap.js`. `test/night.test.mjs` fails
+    `src/uhp-fold.js`, `src/release-turn.js`, `src/ring-wrap.js` and `src/unfold-seams.js`. `test/night.test.mjs` fails
     when a device run loads a file outside that list.
   - Before any device run, the code checks that this code is the approved commit's. Otherwise every device is refused:
     "the device code differs from the approved commit".
@@ -444,6 +444,12 @@ The headline at the top is the day in one line, for example
   The longest stall of at least 250 ms can come from the frame clock, drawing
   work or presentation. The two measurements can overlap. Neither establishes
   what the screen displayed.
+  For missing Unfold seams, check whether the renderer submitted every
+  expected stroke. Then inspect contrast at the sampled sites. Weak contrast
+  alone can mean occlusion. No samples leave contrast unknown. If the report
+  describes the finished sheet, use the finished Unfold view. The click
+  that opened it can show an earlier stage. Revisit the same print, camera,
+  viewport and slider position and compare the stage that was actually drawn.
   For Jets and Fluid on a conformal ring, check whether the copies around
   one turn complete the Time + Color repeat. Separately, inspect the color
   across the join at six o’clock. Repeated steps before bloom merit a

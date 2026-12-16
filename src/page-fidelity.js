@@ -19,6 +19,7 @@ import { usesScrollLayout } from './motifs.js';
 import { createPanDrift } from './pan-drift.js';
 import { createReleaseTurnMeter } from './release-turn-meter.js';
 import { createRingWrapMeter } from './ring-wrap-meter.js';
+import { createUnfoldSeamMeter } from './unfold-seam-meter.js';
 import { createJetMotion } from './jet-motion.js';
 import { createTcDiscrepancy } from './tc-discrepancy.js';
 
@@ -249,6 +250,12 @@ export function createPageFidelity(deps) {
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
   const releaseTurn = createReleaseTurnMeter();
   const ringWrap = createRingWrapMeter();
+  const unfoldSeams = createUnfoldSeamMeter();
+  function inspectUnfoldSeams(frame) {
+    if (!isShown3() || isPageHiddenNow()) return;
+    if (replayMotion) replayMotion.seams.frame(frame);
+    else if (skipLog && !skipLog.isPaused()) unfoldSeams.frame(frame);
+  }
   const jetMotion = createJetMotion({ tc: createTcDiscrepancy({ onReading: meter.setTcDiscrepancy }),
     emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
   // Replays pause uploads. Keep measuring locally without mixing replay
@@ -265,17 +272,19 @@ export function createPageFidelity(deps) {
     const pan = createPanDrift({ emit: () => true });
     const jets = createJetMotion({ tc: createTcDiscrepancy(), emit: kind => alerts.push(kind) });
     const ring = createRingWrapMeter();
-    replayMotion = { pan, jets, ring };
+    const seams = createUnfoldSeamMeter();
+    replayMotion = { pan, jets, ring, seams };
     function detach() {
       if (replayMotion?.jets === jets) replayMotion = null;
     }
     return {
       detach,
       snapshot() {
-        const drift = pan.snapshot(), motion = jets.snapshot(), wrap = ring.snapshot();
+        const drift = pan.snapshot(), motion = jets.snapshot(), wrap = ring.snapshot(), outlines = seams.snapshot();
         return {
           ...(drift && { panDrift: drift }),
           ...(wrap && { ringWrap: wrap }),
+          ...(outlines && { unfoldSeams: outlines }),
           ...(motion && { jetMotion: motion }),
           ...(motion?.picturePairs > 0 && { sceneAlerts: alerts.slice() }),
         };
@@ -284,6 +293,7 @@ export function createPageFidelity(deps) {
         detach();
         jets.reset(); // Ignore readbacks still pending after settling.
         ring.reset();
+        seams.reset();
       },
     };
   }
@@ -1101,7 +1111,7 @@ export function createPageFidelity(deps) {
       }
     }
     skipLog = createSkipLogger({
-      panDrift, jetMotion, releaseTurn, ringWrap,
+      panDrift, jetMotion, releaseTurn, ringWrap, unfoldSeams,
       getVisiblePanes: () => viewportWatch?.visiblePanes?.(isShown2(), isShown3()) ?? 'unknown',
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),
@@ -1262,6 +1272,6 @@ export function createPageFidelity(deps) {
     resetFidelityZoom: (z = 1) => { fidelityLastZoom = z; },
     getFrameResChanged: () => frameResChanged, getLastGlRendererSeen: () => lastGlRendererSeen, isMobileFidelityDevice,
     latencyMeter, syncMon, fidelity, screenLink, markViewSwitch, sizeLatencyCanvas, meterFace, paintLatency,
-    recordFrame, endStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
+    recordFrame, inspectUnfoldSeams, endStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   };
 }

@@ -246,6 +246,20 @@ annotated.
   Pattern drag submissions use that threshold too, with separate entries
   for responses to earlier movement. These timings do not establish the
   time a picture appeared on screen or change visual alert counts.
+- Optional `unfoldSeams` keeps a validated v1 sample from `diagnostics.unfoldSeams`
+  or its compact equivalent in mode `unfold`. `checks` counts inspected draws.
+  A static sheet can have a draw check and zero counted animation frames.
+  The remaining fields describe one selected frame. `phase` is 1 for the
+  opening sheet, 2 for the flat domain or 3 for tiling. `at` is the slider
+  position in thousandths at draw time. The closing address can differ.
+  Of `expected` strokes, `missing` were absent and `faint` others too faint.
+  Either warrants an `unfold-seams` alert. Of `sampled` contrast sites, `weak`
+  warrant review only. Without sampled sites, contrast is unknown. A report of the
+  completed result requires `unf=1` and a matching sample at 1000. A return
+  needs the same print, viewport and address including camera. Comparisons use
+  the same measured stage and slider position, or the recorded slider alone
+  when the earlier build lacked this probe. Older reports of invisible seams
+  retain their historical verdict and get both checks even if both are blank.
 - Optional `ringWrap` keeps the validated v1 sample from `diagnostics.ringWrap` or its
   compact equivalent for Jets and Fluid in the ring chart. A visible Pattern recording
   can answer two questions. First, `copies` modulo the axial Time + Color `period`

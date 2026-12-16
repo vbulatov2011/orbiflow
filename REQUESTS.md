@@ -20123,7 +20123,20 @@ Class. The two-pixel probe cannot cover broad bands. See the typed report n-1215
 - Principle 4. Inspected Chromium full-window stills (`1114×883` dark and light on `iii` at `unf=1`) and 40 contact-sheet stills across five screen presets (`laptop`, `ipad-chrome`, `ipad-safari`, `pixel-10`, `pixel-9`) in both themes (`iii`, `∗iii`, `oo`, `237`) with zero overflows or errors; solid-sheet `xray = 0` constraint verified (`test/behind.test.js`).
 - Principle 5. URL and view state unchanged (`eye`, `tab`, `unf`, `print`, and `theme` reopen identically).
 - Principle 8. Outline budget capped (`2200` edges) with coarser sampling (`every = 1/2/4`) on shorter arcs; no GPU timing run on physical devices.
-- Principle 11. Checked 213 focused units (0 failures, 1 WebKit skipped), 44 of 44 targeted `ratchet.mjs` unfold checks across 6 sections, and 40 contact-sheet stills in Chromium. Physical macOS Chrome, iPad, Pixel, Safari, and full `npm run gate` not tried. **Waiting for his look** on macOS Chrome, [∞∞∞ Jets unfolded](https://yaroslavvb.github.io/orbiflow/#k=iii&p=012&c=&print=jets&eye=-0.234_0.127_1_0.014&tab=surface&unf=1).
+- Principle 11. Checked 213 focused units (0 failures, 1 WebKit skipped), 44 of 44 targeted `ratchet.mjs` unfold checks across 6 sections, and 40 contact-sheet stills in Chromium. Physical macOS Chrome, iPad, Pixel, Safari, and full `npm run gate` not tried.
+
+**Hub #179 · telemetry follow-up, Tue 15 Dec.** The daily tracker matched a nearby partial opening and asked about stray ink. The corrected match is episode 19507 at the instant of the note, with the pattern fully tiled. Its build has no seam counts. The original stays unmeasured. The [daily entry](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-095544) now asks separately about seam coverage and contrast. A return needs the same view and phase.
+
+- Principle 0. Checked mirrored and unmirrored hyperbolic domains, flat and spherical sheets, before and after tiling.
+- Principle 1. Handled Unfold's own canvas. The separate printed shape path and hidden guests are excluded.
+- Principle 3. Sampled pixels on still draws outside shutter exposure. Moving sheets supply geometry alone.
+- Principle 4. Projected into CSS pixels, read back in drawing buffer pixels and checked Chromium at laptop, both Pixel and iPad Chrome sizes.
+- Principle 7. Kept measured counts separate from replay. Closing the guest leaves its evidence on the outgoing visit.
+- Principle 8. Bounded the copy scan and queued at most eight small contrast reads per still inspection with a nonblocking fence. No physical GPU timing.
+- Principle 10. In a controlled Chromium comparison on the saved camera, substituting the planner from before 498bb981 showed 13 missing and 12 faint strokes among 58 checked. Current code showed neither among 72. Eight sampled lines had contrast in both trials, so pixel checks alone would have missed the fault. No image data is uploaded. Sampling cannot prove every line visible.
+- Principle 11. All 34 focused browser checks passed, including the flat sheet, returning to the tiled pattern, and closing Unfold. Static visits survive zero animation frames, trimming, storage and the collector. No Safari, physical iPad or Pixel, full gate or fresh matched return. Nightly device code needs renewed approval.
+
+**Waiting for his look** on macOS Chrome, [∞∞∞ Jets unfolded](https://yaroslavvb.github.io/orbiflow/#k=iii&p=012&c=&print=jets&eye=-0.234_0.127_1_0.014&tab=surface&unf=1).
 
 ## Sun 13 Dec – Tue 15 Dec 2026 · n-1213-101559, n-1214-130740, n-1214-164724, n-1215-172547 · Hub #257 · Directional arrows on translation, cusp-rotation, and glide generators
 

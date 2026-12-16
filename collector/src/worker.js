@@ -599,7 +599,7 @@ async function handleHealth(db, now, readCfUsage = null) {
 // pending work, old grades and ambient load alone stay empty.
 function hasExitEvidence(ep) {
   const d = JSON.parse(ep.diagnostics_json);
-  return d.cutBands?.checked > 0 || d.tcTabs?.checked > 0 || d.surfaceAliasChecks > 0
+  return d.cutBands?.checked > 0 || d.tcTabs?.checked > 0 || d.surfaceAliasChecks > 0 || d.unfoldSeams?.checks > 0
     || d.stood?.presentation?.gaps > 0 || d.skipMeter?.carriedWaitMs != null
     || d.longTasks > 0 || d.jsErrors > 0 || ep.view_switch_ms >= 150
     || isSlowOrStalledEpisode({

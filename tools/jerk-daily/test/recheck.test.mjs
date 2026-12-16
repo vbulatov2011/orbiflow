@@ -438,6 +438,27 @@ test('recheckQueue: a visit and a matching gesture can be different episodes', a
   assert.match(result.why, /wheel in episode 11/);
 });
 
+test('recheckQueue: a legacy seam report needs a matching Unfold, including the print and slider', async () => {
+  const w = world(), view = '∞∞∞ · jets · disc', url = 'k=iii&print=jets&eye=0_1_0&tab=surface&unf=1';
+  const note = { ...w.notes.A, view, episodeId: 'epA', category: 'visual', symptoms: ['artifacts'],
+    hints: { act: 'unfold' }, text: 'I just unfolded it and the seams are missing.' };
+  const origin = ep('m5', T(THU, 10, 19), short('base0'), view, {
+    id: 'epA', chart: 'disc', url, mode: 'unfold', act: 'surface-turn', vp: '1200x860', browser: 'Chrome', attended: true,
+  });
+  const next = { ...origin, id: 30, ts: T(THU, 12, 0), build: short('f1') };
+  const check = async patch => (await run({ notes: [note], episodes: [origin, { ...next, ...patch }] })).items[0];
+  for (const patch of [{ mode: 'zip' }, { mode: 'surface' }, { url: url.replace('unf=1', 'unf=.003') },
+    { url: url.replace('0_1', '1_1') }, { print: 'pebbles' }, { vp: '860x1200' }, { hidden: true }])
+    assert.equal((await check(patch)).status, 'waiting');
+  const old = await check({});
+  assert.equal(old.status, 're-seen');
+  assert.equal(old.measurement.episodeId, null);
+  const match = await check({ frames: 0,
+    unfoldSeams: { v: 1, phase: 3, at: 1000, checks: 1, expected: 8, missing: 0, faint: 0, sampled: 0, weak: 0 } });
+  assert.equal(match.measurement.episodeId, 30);
+  assert.equal(match.measurement.also[0].episodeId, null);
+});
+
 test('recheckQueue: a conformal ring return needs the selected camera and cover even for a legacy report', async () => {
   const w = world(), view = '∞* · jets · ring', url = 'k=i*&chart=ring&print=jets&tc=c3.0.1_t5.0.1&v=1_0_0&z=1';
   const note = { ...w.notes.A, view, episodeId: 'epA', category: 'visual', symptoms: ['broken'],

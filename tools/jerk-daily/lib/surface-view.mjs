@@ -115,6 +115,10 @@ export function patternPane(e) {
 // Only relax the mode for the detector whose pane has been identified.
 export function sameMeasuredPane(a, b, symptoms = [], { allowMissingMode = false } = {}) {
   if (!allowsObservation(a, symptoms) || !allowsObservation(b, symptoms)) return false;
+  // The sheet can be drawn above either main pane. Its own meter and
+  // exact address identify the stage when matching an Unfold report.
+  if (symptoms.includes('unfold-seams'))
+    return a.mode === 'unfold' && b.mode === 'unfold' && !a.surfaceMixed && !b.surfaceMixed;
   // Opening the second pane in Cut does not replace its Pattern.
   if (symptoms.some(k => ['figure-loss', 'disc-rim-gap', 'ring-wrap', 'release-turn'].includes(k))) {
     const known = a.visiblePanes !== undefined || b.visiblePanes !== undefined;

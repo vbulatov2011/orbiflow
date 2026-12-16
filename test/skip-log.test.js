@@ -1428,6 +1428,27 @@ test('skip-log: oversized release reports keep the turn and ring reading when a 
   }
 });
 
+test('skip-log: static Unfold reports keep seam counts when a request or offline retry drops metadata', async () => {
+  const unfoldSeams = { v:1, phase:3, at:1000, checks:1, expected:15, missing:1, faint:1, sampled:8, weak:1 };
+  for (const reason of ['request', 'outbox']) {
+    const storage = makeMemoryStorage();
+    const transport = createTelemetryTransport({
+      storage, searchStr: '?skiplog=https://collector.test/ingest', batchDelayMs: 0,
+      fetchFn: async () => ({ ok: false, status: 503 }),
+    });
+    try {
+      transport.sendToCollector({ episodeId: 'static', mode: 'unfold', print: 'jets', chart: 'disc', frames: 0, skips: 0,
+        device: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) },
+        diagnostics: { unfoldSeams } });
+      await new Promise(resolve => setImmediate(resolve));
+      const [sealed] = JSON.parse(storage.getItem(SKIP_LOG_OUTBOX_KEY));
+      const { diagnostics } = JSON.parse(sealed);
+      assert.equal(diagnostics.transportTrim.reason, reason);
+      assert.deepEqual(diagnostics.unfoldSeams, unfoldSeams);
+    } finally { transport.close(); }
+  }
+});
+
 test('skip-log: always reports ghosting episodes, backs off recordGhosting, tracks swipe startGhostSerial, and logs wheel/zoom swipes', async () => {
   const { createFidelityTracker } = await import('../src/fidelity.js');
   const storage = makeMemoryStorage();

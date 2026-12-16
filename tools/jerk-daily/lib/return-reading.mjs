@@ -13,8 +13,9 @@ import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
 import { playEvidence as playStart, describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { viewportReading } from './viewport-clips.mjs';
+import { describeUnfoldSubmission } from '../../../src/unfold-seams.js';
 import { describeRingGeometry, describeRingPixels } from '../../../src/ring-wrap.js';
-import { describeDyeRegions, ringWrapReading, ringWrapView, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
+import { describeDyeRegions, ringWrapReading, ringWrapView, unfoldReading, unfoldView, uhpFoldReading, uhpFoldView } from './image-alerts.mjs';
 import { dragSubmission } from './telemetry.mjs';
 import { inputStages, inputWait, inputDetail } from './input-latency.mjs';
 import { wheelEvidence, wheelLabel, wheelWait, describeWheel } from './wheel.mjs';
@@ -36,6 +37,7 @@ export const HANDLE_CHECK = 'handle outline measurement';
 // drag can suggest rotation only when the original has no recorded turn.
 export function gestureOf(n, original) {
   const actHint = n.hints.act;
+  if (actHint === 'unfold' && unfoldReport(n)) return { action: 'Unfold', settled: true, matches: unfoldView };
   if (actHint === 'tc-tab') return { action: 'Time + Color switch', settled: true, matches: e => matchesAction(e, { actHint }) };
   const { panSource, symptoms, release } = classifyReport(n);
   if (release) {
@@ -224,6 +226,29 @@ function sameFoldView(original, e) {
     param(original.url, 'k') && ['k', 'v', 'p', 'c', 'tc'].every(k => param(original.url, k) === param(e.url, k));
 }
 
+// Older snapshots called any mention of a seam an unwanted artifact.
+export function unfoldReport(n) {
+  return n.symptoms?.includes('unfold-seams') ||
+    (n.symptoms?.includes('artifacts') && n.text && classifyReport(n).symptoms.includes('unfold-seams'));
+}
+
+export function sameUnfoldView(original, e, finished = false) {
+  if (!unfoldView(original) || !unfoldView(e) || !original.sig || original.sig !== e.sig ||
+      !original.print || original.print !== e.print || original.chart !== e.chart ||
+      !/^[1-9]\d*[x×][1-9]\d*$/.test(original.vp) || original.vp !== e.vp) return false;
+  // Include the camera, cut selection, drawing, print and slider. A
+  // later turn on the same surface can hide a different set of edges.
+  const address = row => {
+    const p = new URLSearchParams(String(row.url || '').split('#').pop());
+    if (!p.get('k') || p.get('print') !== row.print || !/^(?:0|0?\.\d+|1(?:\.0+)?)$/.test(p.get('unf')) ||
+        p.has('zip') || new Set(p.keys()).size !== p.size || (finished && Number(p.get('unf')) !== 1)) return;
+    p.sort();
+    return p.toString();
+  };
+  const a = address(original);
+  return !!a && a === address(e);
+}
+
 // Earlier daily snapshots kept only the generic "visualization is
 // broken" tag. Read the same words without revising their verdict.
 export function ringReport(n) {
@@ -283,6 +308,44 @@ function* probesFor(n, original, gesture, receiver) {
   if (has('tc-tab-jump')) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
     return;
+  }
+  const unfold = unfoldReport(n);
+  if (unfold) {
+    const finished = n.text && classifyReport(n).unfoldedResult;
+    const read = e => {
+      if (!original || n.episodeId == null || n.episodeId !== original.id || !unfoldView(original) ||
+          (finished && Number(param(original.url, 'unf')) !== 1)) return;
+      const r = unfoldReading(e);
+      if (!r || (finished && r.sample.at !== 1000)) return;
+      if (e !== original) {
+        if (!sameUnfoldView(original, e, finished)) return;
+        // A recording can end at unf=1 after sampling a moving sheet.
+        // Match the measured stage, falling back to the original slider
+        // only when the old build had no Unfold probe.
+        const prior = unfoldReading(original)?.sample;
+        const at = prior?.at ?? Math.round(Number(param(original.url, 'unf')) * 1000);
+        if (at !== r.sample.at || (prior && prior.phase !== r.sample.phase)) return;
+      }
+      return r;
+    };
+    yield {
+      label: 'Unfold seam coverage', settled: true,
+      read(e) {
+        const r = read(e);
+        if (r) return { detail: describeUnfoldSubmission(r.sample), signal: r.signal };
+      },
+    };
+    yield {
+      label: 'line contrast', settled: true,
+      read(e) {
+        const r = read(e);
+        if (r?.sample.sampled) return {
+          detail: r.sample.weak + ' of ' + r.sample.sampled + ' sites had weak contrast at ' +
+            (r.sample.at / 10) + '% of Unfold. Occlusion can affect these samples.',
+          review: r.review,
+        };
+      },
+    };
   }
   const ring = ringReport(n);
   if (ring) {
@@ -428,6 +491,7 @@ function* probesFor(n, original, gesture, receiver) {
   // A slow simulation with a fast scroll is about dye, not frame rate.
   if (has('simulation-speed')) return;
   const other = { ...n, actHint: gesture?.action };
+  if (unfold && !has('unfold-seams')) other.symptoms = [...n.symptoms.filter(k => k !== 'artifacts'), 'unfold-seams'];
   if (ring && !has('ring-wrap')) other.symptoms = [...n.symptoms.filter(k => k !== 'broken'), 'ring-wrap'];
   if (has('jets-fringe')) {
     // Fringing already names the artifact. Skip weak visual fallbacks

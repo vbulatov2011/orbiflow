@@ -37,7 +37,7 @@ import { generatorReading } from './generator-marks.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe, describeFringe } from './fringe.mjs';
 import { BAND_SPAN_LIMIT, readBands, describeBands } from './bands.mjs';
 import { backgroundReading, groundReading } from './jets-background.mjs';
-import { ringWrapView, ringWrapReading, uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
+import { unfoldView, unfoldReading, ringWrapView, ringWrapReading, uhpFoldView, uhpFoldReading } from './image-alerts.mjs';
 import { describePlayStart, readCameraResponse, describeCameraResponse } from './camera-response.mjs';
 import { replaceRequestedView } from './typed-reports.mjs';
 
@@ -456,6 +456,7 @@ function tabShiftAt(text) {
 const TC_CONTEXT = /\btime(?:\s*(?:\+|and)\s*colou?r|[- ](?:delay|offset|shift)s?)\b|(?:\bplus\s+|\+\s*)?(?:\b1\s*\/\s*2|½|\b(?:one |a )?half)[- ](?:time|(?:a |the )?period)\b/i;
 const SEAM_WORDS = /\bnoisy (?:edges?|lines?|pixels?|picture|image|rendering)\b|\b(?:render\w*|picture|image|pixels?|edges?)\b[^.]{0,60}?\bnoisy\b|\bdirt(?:y|iness)\b|\bstray\b|\bweird (?:stripes|circles|dots|lines)\b|\bbreaks? in (?:the )?(?:rendering|diagram|pattern)\b|\bobvious breaks?\b|\bseams?\b|\bblack holes?\b|\bsome dots\b/i;
 const RULES = [
+  R('visual', 'unfold-seams', 3, /\b(?:seams? (?:are |is |were |was |look |looks |keep |keeps |sometimes |still |just |too |very )*(?:(?:not|aren't|isn't|weren't|wasn't) (?:always )?(?:visible|showing|drawn)|missing|hidden|invisible|faint|barely visible|hard to see|disappear\w*|vanish\w*|fad(?:e|es|ed|ing))|(?:can't|cannot|couldn't|can barely|can hardly) see (?:some of |all (?:of )?|any of )?(?:the )?seams?|(?:missing|faint|invisible|disappearing) seams?)\b/gi),
   R('visual', 'ring-wrap', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:quite )?(?:match(?: up)?|line up|join up|close|align|repeat)|(?:ends?|sides?|edges?|colou?rs?|halves) (?:are |is )?(?:misaligned|mismatched|not (?:matching|lining up|aligned))|(?:visible |obvious )?seam (?:at|where|across|in|on|along) (?:the )?(?:join|wrap|bottom|six|6|(?:conformal )?ring))\b/gi),
   R('visual', 'uhp-repeat', 3, /\b(?:(?:doesn't|don't|does not|do not|won't|will not|no longer) (?:keep )?(?:repeat|tile)(?! the (?:bug|test|problem))|(?:stops?|stopped|isn't|aren't|not) (?:repeating|tiling)|(?:tiles?|copies|repeats?|tiling) (?:stop|stops|disappear|disappears|cut off|are cut off|are missing))\b/gi),
   R('visual', 'jets-fringe', 3, /\b(?:fringing|(?:bright|white) fringes?)\b/gi),
@@ -701,6 +702,10 @@ function scoreText(raw, linkedView) {
             /\b(?:please|want to|can I|should|shouldn't|do not|doesn't|not) $/i.test(text.slice(0, m.index)) ||
             linkedView?.chart === '3D' || param(linkedView?.hash, 'tab') === 'surface') continue;
       }
+      if (tag === 'unfold-seams' && !/\bunfold\w*\b/i.test(text) && param(linkedView?.hash, 'unf') === null) continue;
+      // Missing edges in Unfold are the opposite of unwanted seam ink.
+      // Keep separate reports of stray ink or a blank screen.
+      if (tags.has('unfold-seams') && (tag === 'artifacts' || tag === 'blank') && /\bseams?\b/i.test(m[0])) continue;
       if (tag === 'ring-wrap') {
         const view = linkedView ?? viewHintParts(text);
         if (view.chart !== 'ring' || (view.print && !['jets', 'fluid'].includes(view.print)) ||
@@ -1101,7 +1106,7 @@ export function classify(text, linkedView) {
 
   // A request to change the controls or display the error must keep the observed fault.
   const tabs = tags.has('tc-tab-jump');
-  if (discrepancy || tabs || fringe || tags.has('release-turn') || tags.has('ring-wrap')) category = 'visual';
+  if (discrepancy || tabs || fringe || tags.has('release-turn') || tags.has('ring-wrap') || tags.has('unfold-seams')) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -1154,6 +1159,9 @@ export function classify(text, linkedView) {
   const ringSpin = viewParts.chart === 'ring' && RING_SPIN.test(t) && !/\b(?:manually|by hand|with (?:my |a )?finger)\b/i.test(t);
   if (ringSpin) actionText = actionText.replace(RING_SPIN, '');
   let actHint = panSource ? 'scroll' : firstOf(ACT_RULES, actionText) ?? (symptoms.includes('cut-band') ? 'cut' : null);
+  // In this report Unfold identifies the visible canvas. The gesture
+  // that opened it can precede the affected picture by several visits.
+  if (tags.has('unfold-seams') && actHint === 'unfold') actHint = null;
   const ringPlay = ringSpin && !actHint;
   if (ringPlay) actHint = 'play';
   // A named drag or wheel identifies the gesture even when the complaint
@@ -1182,6 +1190,7 @@ export function classify(text, linkedView) {
     actHint: tabs ? 'tc-tab' : release ? 'scroll' : actHint,
     ...(release && { release }),
     ...(ringPlay && { ringPlay }),
+    ...(tags.has('unfold-seams') && /\b(?:just |fully |have |had |I )unfolded\b/i.test(t) && { unfoldedResult: true }),
     ...(panSource && { panSource }),
     ...(clip && { clip }),
     ...(handleCount && { handleCount }),
@@ -2186,7 +2195,7 @@ function matchingReplay(pool, ctx, c) {
 // later visits. A missing figure or an explicit pop is a different test.
 export function motionChecks({ symptoms = [], category, actHint, genericArtifact, text }) {
   const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
-  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn') && !symptoms.includes('ring-wrap'));
+  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn') && !symptoms.includes('ring-wrap') && !symptoms.includes('unfold-seams'));
   const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
     fams.length === 1 && fams[0] === 'pops' && !blind.length;
   // Saved notes keep the words and symptoms, but not the classifier's
@@ -2352,6 +2361,16 @@ function judge(c, ctx) {
     return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
       why: (c.meterMissedClaim ? 'He says the meter missed the direction change. ' : '') +
         (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching release direction measurement.') };
+  }
+  if (sym.has('unfold-seams')) {
+    const e = ctx.best;
+    const reading = visibleReading(e) && distance(e, ctx.t, config) <= 30000 &&
+      (!c.actHint || matchesAction(e, c)) && unfoldReading(e);
+    const matched = reading && (!c.unfoldedResult || reading.sample.at === 1000);
+    return { caught: matched && (reading.signal || reading.review) && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the Unfold seams. ' : '') +
+        (matched ? 'Episode ' + e.id + ' · ' + reading.detail :
+          'No matching Unfold seam measurement.' + (reading ? ' The inspected frame predates the unfolded result.' : '')) };
   }
   if (sym.has('ring-wrap')) {
     const e = ctx.best;
@@ -2542,10 +2561,13 @@ function distance(e, t, config) {
 // the episode nearest the note: time first; one he was not there for (telemetry's `attended`) counts as 10 min further,
 // so a device that only played or idled is never chosen over one he had his hands on; one doing what he said he was
 // doing as 30 s nearer; then the one with more frames
+// The static sheet has its own draw counter. It can be inspected
+// without advancing the clock used to count animation frames.
+const activeFor = (e, c) => active(e) || (c.symptoms?.includes('unfold-seams') && visibleReading(e) && unfoldView(e));
 function rank(e, t, c) {
   // Overlap admits an episode to the window. Rank by the end, as the note reader does.
   // Otherwise a long episode opening just before he spoke beats the one that just ended.
-  let d = Math.abs(e.ts - t) + (active(e) ? 0 : 10 * MIN);
+  let d = Math.abs(e.ts - t) + (activeFor(e, c) ? 0 : 10 * MIN);
   // A gesture can also appear as incidental context (a cut followed by
   // a slider change). Prefer the same gesture as the primary action.
   // Native rotation and pinch can share a gesture. If both include
@@ -2737,7 +2759,7 @@ function pickDevice(byDev, t, c) {
   const order = byRank(t, c);
   let best = null;
   for (const [k, list] of byDev) {
-    const there = list.filter(e => active(e) || c.settled.some(key => settledFor(e, c, key)));
+    const there = list.filter(e => activeFor(e, c) || c.settled.some(key => settledFor(e, c, key)));
     const pool = there.length ? there : list;
     const cand = { k, there: there.length > 0, match: Math.max(0, ...pool.map((e) => viewMatch(e, c.viewParts))), top: [...pool].sort(order)[0] };
     if (!best || (cand.there !== best.there ? cand.there : cand.match !== best.match ? cand.match > best.match : order(cand.top, best.top) < 0)) best = cand;
@@ -3077,6 +3099,19 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
         continue;
       }
     }
+    if (c.symptoms.includes('unfold-seams')) {
+      // A report of the finished sheet should not attach to an earlier
+      // click at the start of Unfold, or an unrelated later experiment.
+      pool = pool.filter(e => unfoldView(e) && visibleReading(e) && !telemetry.countedSkips(e, config).whole &&
+        distance(e, n.ts, config) <= 30000 && (!c.unfoldedResult || Number(param(e.url, 'unf')) === 1) &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || model === e.devModel) &&
+        matchesNamedView(e, c.viewParts, c.deviceSure) && (!c.actHint || matchesAction(e, c)));
+      if (!pool.length) {
+        out.push(withBlock(unseen(c.unfoldedResult ? 'no visible recording of the finished Unfold view' :
+          'no visible recording of the named Unfold view')));
+        continue;
+      }
+    }
     if (c.symptoms.includes('ring-wrap')) {
       pool = pool.filter(e => ringWrapView(e) && jetReadingVisible(e) && !telemetry.countedSkips(e, config).whole &&
         (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || model === e.devModel) &&
@@ -3183,7 +3218,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       out.push(withBlock(missing));
       continue;
     }
-    const attended = named.filter(active);
+    const attended = named.filter(e => activeFor(e, c));
     const order = byRank(n.ts, c);
     const tentative = problem && visibleInputAtNote(named, c, browser, n.ts);
     let best = tentative || (attended.length ? attended : [...named]).sort((x, y) =>
@@ -3211,7 +3246,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
     const windowEvidence = tentative || pointer || tabSwitch || c.release ||
-      c.symptoms.some(k => ['jets-fringe', 'uhp-repeat', 'ring-wrap'].includes(k)) ? [best]
+      c.symptoms.some(k => ['jets-fringe', 'uhp-repeat', 'ring-wrap', 'unfold-seams'].includes(k)) ? [best]
       : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // The same build and picture can be open in two tabs. The device
     // window remains available in episodes, but without a session key
@@ -3291,7 +3326,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       ? { caught: 'no-telemetry', why: `${lateWhy}; so far: ${verdict0.why}`, afterReach: true } : verdict0;
     out.push(withBlock({
       ...base, devKey, view: viewOf(best) || c.viewHint,
-      ...(devKey === 'ipad' && (active(best) || settledPlayResponse(best, c) || c.settled.some(k => settledFor(best, c, k)) ||
+      ...(devKey === 'ipad' && (activeFor(best, c) || settledPlayResponse(best, c) || c.settled.some(k => settledFor(best, c, k)) ||
         (tabSwitch && visibleReading(best) && matchesAction(best, c))) &&
         ['M1', 'M4'].includes(best.devModel) &&
         matchesNamedView(best, c.viewParts, c.deviceSure) && { devModel: best.devModel }),

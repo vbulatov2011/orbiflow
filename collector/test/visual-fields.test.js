@@ -16,6 +16,7 @@ function api(t, cacheTtlMs = 0, onDb = null) {
   onDb?.(db);
   // Use the worker's sequential D1 path and its real SQL.
   function prepare(sql, args = []) {
+    assert.ok(Buffer.byteLength(sql) <= 100000, 'D1 statement length ' + Buffer.byteLength(sql));
     const stmt = db.prepare(sql);
     return {
       bind: (...values) => prepare(sql, values.map(v => v ?? null)),
@@ -140,6 +141,107 @@ test('compact, detail and export preserve the same dye sampling evidence for the
       assert.deepEqual(daily[key], value, 'daily ' + key);
     }
   }
+});
+
+// n-1215-095544. Unfold occupies a guest canvas. A missing outline on
+// that canvas is different from stray ink on the hidden Pattern pane.
+const unfolded = { ...episode, mode: 'unfold', sig: '∞∞∞', chart: 'disc', primaryAction: 'surface-turn' };
+const seams = { v: 1, phase: 3, at: 1000, checks: 4, expected: 38, missing: 2, faint: 0, sampled: 8, weak: 1 };
+
+test('Unfold issues retain one selected frame through sealed retries, exports and the agent brief', async t => {
+  const request = api(t);
+  const cases = [
+    seams,
+    { ...seams, phase: 1, at: 330, missing: 0, faint: 1, sampled: 0, weak: 0 },
+    { ...seams, phase: 2, at: 540, missing: 0, weak: 8 },
+    { ...seams, missing: 0, sampled: 0, weak: 0 },
+  ];
+  const episodes = cases.map((s, i) => ({
+    ...unfolded, ts: now - 100 - i, sealId: 'unfold-' + i,
+    ...(i === 0 && { frames: 0 }),
+    diagnostics: { visiblePanes: 'covered', unfoldSeams: { ...s, points: 'discard' } },
+  }));
+  const { ids } = await request('ingest', { episodes });
+  assert.equal(ids.length, cases.length);
+  assert.equal((await request('ingest', { episodes })).deduplicated, cases.length);
+  for (const path of ['episodes?compact=1', 'episodes', 'export?format=json']) {
+    const rows = (await request(path)).episodes;
+    assert.equal(rows.length, cases.length);
+    for (const [i, ep] of rows.entries()) {
+      check(ep, { skips: 0, pops: 0, anomalyCount: 0, blankFrames: 0 });
+      assert.deepEqual(ep.unfoldSeams, cases[i]);
+      assert.deepEqual(slim(ep, {}).unfoldSeams, cases[i]);
+      if (ep.diagnostics) assert.deepEqual(ep.diagnostics.unfoldSeams, cases[i]);
+    }
+  }
+  for (const compact of [0, 1])
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes.map(x => x.id), ids.slice(0, 2));
+  assert.deepEqual((await request('episodes/' + ids[0])).diagnostics.unfoldSeams, seams);
+  const agent = await request('agent?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.diagnostics.unfoldSeams), cases.slice(0, 2));
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  for (const path of ['episodes/' + ids[0] + '?format=md', 'agent?format=md', 'export?format=md']) {
+    const md = await request(path);
+    assert.match(md, /Unfold · tiling at 100%\. Of 38 expected strokes, 2 missing and 0 faint/);
+    assert.match(md, /1 of 8 sample sites/);
+  }
+  assert.match(await request('episodes/' + ids[1] + '?format=md'), /Contrast unmeasured/);
+  const [header, data] = (await request('export?format=csv')).split('\n');
+  const columns = header.split(','), row = data.split(',');
+  for (const [name, value] of Object.entries(seams))
+    assert.equal(row[columns.indexOf('unfoldSeams.' + name)], String(value));
+});
+
+test('Unfold retains a still at exit only when actual renderer checks were recorded', async t => {
+  const request = api(t);
+  for (const reason of ['hidden', 'pagehide']) {
+    const still = { ...unfolded, frames: 0, durationMs: 50, primaryAction: '', actions: [], reason,
+      diagnostics: { unfoldSeams: { ...seams, checks: 1 } } };
+    const { ids, droppedEmpty } = await request('ingest', { episodes: [
+      still, { ...still, frames: undefined }, { ...still, frames: '0' }, { ...still, frames: 0.1 },
+      { ...still, diagnostics: { unfoldSeams: { ...seams, checks: 0 } } }, { ...still, mode: 'zip' },
+    ] });
+    assert.equal(droppedEmpty, 5);
+    assert.equal(ids.length, 1);
+    const saved = await request('episodes/' + ids[0]);
+    assert.equal(saved.frames, 0);
+    assert.equal(saved.diagnostics.unfoldSeams.checks, 1);
+  }
+  assert.equal((await request('episodes?onlyIssues=1&compact=1')).episodes.length, 2);
+});
+
+test('Unfold samples require a renderer check and consistent counters, even in imported rows', async t => {
+  let db;
+  const request = api(t, 0, value => { db = value; });
+  const invalid = [{ v: true }, { phase: 0 }, { phase: 4 }, { at: 1001 }, { at: -1 }, { checks: 0 },
+    { checks: 1000001 }, { expected: 0 }, { expected: 20001 }, { missing: 39 }, { missing: '2' },
+    { missing: 1.5 }, { missing: -1, faint: 3 }, { faint: -1 }, { faint: 37 },
+    { sampled: 17 }, { sampled: -1 }, { weak: undefined }, { weak: -1 }, { weak: 9 }];
+  const cases = [
+    ...invalid.map(patch => [{}, patch]),
+    ...['pattern', 'surface', 'zip', ''].map(mode => [{ mode }]), [{ frames: 0 }, { checks: 0 }],
+  ].map(([view, patch], i) => ({
+    ...unfolded, ts: now - 50 - i, ...view,
+    diagnostics: { unfoldSeams: { ...seams, ...patch } },
+  }));
+  const { ids } = await request('ingest', { episodes: cases });
+  assert.equal(ids.length, cases.length);
+  for (const row of db.prepare('SELECT diagnostics_json FROM episodes').all())
+    assert.equal(JSON.parse(row.diagnostics_json).unfoldSeams, undefined);
+  const update = db.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  for (const [i, record] of cases.entries()) update.run(JSON.stringify(record.diagnostics), ids[i]);
+  for (const compact of [0, 1]) {
+    const rows = (await request('episodes?compact=' + compact)).episodes;
+    assert.equal(rows.length, cases.length);
+    for (const ep of rows) {
+      assert.equal(ep.unfoldSeams, undefined);
+      assert.equal(ep.diagnostics?.unfoldSeams, undefined);
+    }
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes, []);
+  }
+  // Compact SQL must also include a record with this field alone.
+  update.run(JSON.stringify({ unfoldSeams: seams }), ids[0]);
+  assert.deepEqual((await request('episodes?onlyIssues=1&compact=1')).episodes.map(e => e.unfoldSeams), [seams]);
 });
 
 const ringJump = { v: 1, copies: 8, period: 15, colors: 3, moved: 3, steps: 5, shift: 3,

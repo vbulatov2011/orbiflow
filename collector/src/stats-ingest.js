@@ -15,6 +15,7 @@ import { regionReadings } from '../../src/region-ppt.js';
 import { readUhpFold } from '../../src/uhp-fold.js';
 import { readReleaseTurn } from '../../src/release-turn.js';
 import { visibleRingWrap } from '../../src/ring-wrap.js';
+import { recordedUnfoldSeams } from '../../src/unfold-seams.js';
 export { visibleRingWrap };
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
@@ -831,6 +832,7 @@ export function dyeSampling(fidelity, raw) {
 }
 
 export const RING_WRAP_FIELDS = ['v', 'copies', 'period', 'colors', 'moved', 'steps', 'shift', 'probes', 'rows', 'jumps', 'hits'];
+export const UNFOLD_SEAM_FIELDS = ['v', 'phase', 'at', 'checks', 'expected', 'missing', 'faint', 'sampled', 'weak'];
 
 export const UHP_FOLD_FIELDS = ['n', 'left', 'right', 'unknown', 'limit', 'periodPx', 'views'];
 
@@ -1678,6 +1680,9 @@ function normalizeSingleEpisode(raw, ctx = {}) {
   const ringWrap = diagRaw.ringWrap && visibleRingWrap({
     chart: raw.chart, print: raw.print, frames, visiblePanes: diagRaw.visiblePanes,
   }, diagRaw.ringWrap);
+  // Preserve an explicit zero on a still, but never invent one from a
+  // missing frame count or round a partial count to a valid reading.
+  const unfoldSeams = recordedUnfoldSeams(raw);
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
@@ -1705,6 +1710,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(panDrift ? { panDrift } : {}),
     ...(releaseTurn && { releaseTurn }),
     ...(ringWrap && { ringWrap }),
+    ...(unfoldSeams && { unfoldSeams }),
     ...(jetMotion ? { jetMotion } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),
