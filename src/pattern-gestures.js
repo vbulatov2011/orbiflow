@@ -43,6 +43,7 @@ export function attachPatternGestures(
   if (D.lockY === undefined) D.lockY = false;
   const calm = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const pts = new Map();
+  let contactSeq = 0, wheelInput = 0;
   let moved = 0, last = null, pend = null, trail = [], run = null, caught = false;
   let twin = null, many = false;
   const SPIN_MAX = (2 * Math.PI) / RUN_TAU;
@@ -344,6 +345,7 @@ export function attachPatternGestures(
       if (endDirect) onPanEnd();
     }
     try { (ev.target && ev.target.setPointerCapture ? ev.target : canvas).setPointerCapture(ev.pointerId); } catch { /* a pointer a test made up: the drag works without */ }
+    contactSeq++;
     pts.set(ev.pointerId, { x: ev.clientX, y: ev.clientY, soft, pen: ev.pointerType === 'pen', x0: ev.clientX, y0: ev.clientY });
     if (pts.size === 1) {
       moved = 0; pend = null; resetHardDrag(); resetSoftDrag(); invalidateRect(); caught = busy && fast; many = false; twin = null; twinGo = null;
@@ -480,7 +482,7 @@ export function attachPatternGestures(
     const span = carry ? distCoord(first.z, end.z) : 0;
     const spent = span > DRAG_EPS ? dt * distCoord(carry.from, carry.to) / span : 0;
     const leadMs = softLeadMs(softLag, vx, vy);
-    run = { vx, vy, prev: 0, direct, lastX, lastY, spent, leadMs };
+    run = { vx, vy, prev: 0, direct, lastX, lastY, spent, leadMs, releaseSource: isPen ? 'pen' : isSoft ? 'touch' : 'mouse' };
     recordFlingSwipe(vx, vy, Number.isFinite(up) ? up : performance.now(), lastX, lastY);
     // (D.hand: the run is led from where the finger let go, whole; what was still to be played of the finger's own
     // way goes with it)
@@ -541,7 +543,7 @@ export function attachPatternGestures(
       // that stayed on longer runs on as one finger does)
       if (pairRun) {
         resetSoftDrag();
-        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true, leadMs: softLeadMs(softLag, pair.go.vx, pair.go.vy) }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
+        if (pair.go) { run = { vx: pair.go.vx, vy: pair.go.vy, prev: 0, direct: true, releaseSource: 'pair', leadMs: softLeadMs(softLag, pair.go.vx, pair.go.vy) }; recordFlingSwipe(pair.go.vx, pair.go.vy, performance.now()); onMotion(); }
         // (a turn, a zoom, or both: one run, `turn`, with the speed of each; a speed of 0 is a part it has not)
         else if (pair.spin || pair.zoom) {
           const sp = pair.spin || { w: 0, cx: 0, cy: 0, r: 0, reach: 0 }, zm = pair.zoom || { z: 0, zx: 0, zy: 0, zr: 0, zreach: 0 };
@@ -831,6 +833,7 @@ export function attachPatternGestures(
     const curChart = activeChart();
     panSource = source;
     if (source === 'wheel') {
+      wheelInput++;
       if (swipeTrack.kind !== 'wheel' || when - swipeTrack.at > SWIPE_GAP_MS) {
         swipeSeq++;
         swipeTrack.seq = swipeSeq;
@@ -1382,6 +1385,22 @@ export function attachPatternGestures(
     return { x: h.x - mx, y: h.y + my, r: h.r };
   };
   D.isAutonomous = () => !!run && pts.size === 0 && !pend;
+  // Wheel events can already contain OS inertia. Only the end of input to
+  // our filter is observable. Never interpret that as a finger lifting.
+  D.panPhase = () => {
+    if (zooming || gest.turn || pts.size > 2) return null;
+    if (pts.size) {
+      const p = pts.values().next().value;
+      if (p.painting) return null;
+      const source = pts.size === 2 ? 'pair' : p.pen ? 'pen' : p.soft ? 'touch' : 'mouse';
+      return { source, seq: contactSeq, held: true };
+    }
+    if (run?.releaseSource) return { source: run.releaseSource, seq: contactSeq, held: false };
+    if (wheeling && panSource === 'wheel' && swipeTrack.kind === 'wheel') {
+      return { source: 'wheel', seq: wheelInput, stream: swipeTrack.seq, until: swipeTrack.at + SWIPE_GAP_MS };
+    }
+    return null;
+  };
   /** Direction and kind of the latest trackpad wheel swipe or fling, for Play heading tracking and steering. */
   D.swipeInfo = () => ({
     seq: swipeTrack.seq,

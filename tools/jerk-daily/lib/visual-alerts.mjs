@@ -11,6 +11,7 @@ import { readCutBands, describeCutBands } from './cut-bands.mjs';
 import { describeDyeRegions, describeImageAlert, uhpFoldReading } from './image-alerts.mjs';
 import { readTcTabs, describeTcTabs } from './tc-tabs.mjs';
 import { panFields, panReading } from './pan-drift.mjs';
+import { releaseReading } from './release-turn.mjs';
 import { groundReading } from './jets-background.mjs';
 import { FRINGE_PATCH_LIMIT, readFringe } from './fringe.mjs';
 import { BAND_SPAN_LIMIT, readBands } from './bands.mjs';
@@ -43,6 +44,7 @@ const alerts = new Map(Object.entries({
   'tc-tab-jump': 'Time + Color tab shift',
   'viewport-clip': 'Clipped view', 'comma-screen-fill': 'Screen filled by a comma',
   'pan-drift': 'Drift during a pan', 'play-dir-flip': 'Play reversed direction',
+  'release-turn': 'Camera direction changed at release or wheel tail',
   'feature-label-jump': 'Label jump', 'local-figure-pop': 'Figure appeared or disappeared',
   'cut-band-jagged': 'Jagged cut', 'surface-faceting': 'Faceted handle',
   'surface-alias-risk': 'Surface aliasing risk', 'drs-flicker': 'Flicker',
@@ -81,6 +83,13 @@ function popEvidence(e, kinds, details) {
 function signals(e) {
   const kinds = new Set((e.anom ?? []).filter(k => alerts.has(k)));
   const readings = [], details = new Map();
+  // Require a validated camera sample. A name alone cannot establish
+  // the source, pane, location or threshold crossing.
+  const turn = releaseReading(e);
+  if (turn?.signal) {
+    kinds.add('release-turn');
+    details.set('release-turn', turn.detail);
+  } else kinds.delete('release-turn');
   popEvidence(e, kinds, details);
   // The count of emitted alerts can outlive the event list. Read just
   // the meter here, then apply pane visibility to both paths together.

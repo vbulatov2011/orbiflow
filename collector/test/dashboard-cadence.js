@@ -123,6 +123,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
       anomalyCount: 1, anomalies: [{ tRelMs: 500, kind: 'draw-gap', severity: 'low',
         durationMs: 42, score: 42, thresh: 33.333, source: 'pane' }] },
     { ...base, id: 18901, sig: '248', print: 'jets', chart: 'uhp', primaryAction: 'wheel', by: 'handover',
+      releaseTurn: { v: 1, source: 'wheel', at: 'rim', angleDeg: 67, beforePx: 5, afterPx: 2, samples: 3, flagged: 1 },
       uhpFold: { n: 15, left: 2, right: 0, unknown: 1, limit: 28, periodPx: 30.81, views: 3 },
       durationMs: 4100, frames: 246, skips: 18, skipRuns: 1, lostPictures: 1, gpuEstimatedSkips: 17,
       stood: { hz: 120, by: [1, 0, 244, 0, 1], ms: 4100 } },
@@ -134,8 +135,8 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     if (pathname === '/api/episodes/202') return route.fulfill({ status: 200, contentType: 'application/json', body: '{' });
     const ep = episodes.find(x => pathname === '/api/episodes/' + x.id);
     if (ep?.uhpFold) {
-      const { uhpFold, ...fields } = ep;
-      return route.fulfill({ json: { ...fields, fidelity: { uhpFold } } });
+      const { uhpFold, releaseTurn, ...fields } = ep;
+      return route.fulfill({ json: { ...fields, fidelity: { uhpFold }, diagnostics: { releaseTurn } } });
     }
     if (ep?.tcTabs) {
       const { tcTabs, ...fields } = ep;
@@ -420,7 +421,13 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     }
     assert.match(await row(18901).textContent(), /18\s+17 GPU estimates/);
     assert.match(await row(18901).textContent(), /Half-plane fold risk · 2\/30/);
+    assert.match(await row(18901).textContent(), /Release turn · 67°/);
     await open(18901);
+    const turn = page.locator('#inspector-release');
+    assert.match(await turn.textContent(), /67° largest turn near the rim · wheel input to wheel tail/);
+    assert.match(await turn.textContent(), /5 CSS px before · 2 CSS px after · 1 of 3/);
+    assert.match(await turn.textContent(), /cannot establish when fingers lifted/);
+    await checkFits(turn);
     const fold = page.locator('#inspector-uhp-fold');
     assert.match(await fold.textContent(), /left 2\/15, right 0\/15, unknown 1 · period 30\.81 CSS px · worst of 3 sampled frames/);
     assert.match(await fold.textContent(), /Visible gaps unconfirmed/);
@@ -430,6 +437,7 @@ export async function checkCadence({ page, phone, laptop, screenshotDir }) {
     await close();
     await open(208);
     assert.equal(await fold.count(), 0);
+    assert.equal(await turn.count(), 0);
     assert.equal(await panel.count(), 0);
     assert.equal(await estimate.count(), 1);
     await close();

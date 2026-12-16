@@ -1,6 +1,7 @@
 // skip-log.js — zero-UI smooth & skip telemetry recorder for Orbiflow.
 
 import { readUhpFold } from './uhp-fold.js';
+import { readReleaseTurn } from './release-turn.js';
 import {
   SKIP_LOG_DEVICE_ID_KEY, SKIP_LOG_DEVICE_NAME_KEY, SKIP_LOG_MAX_ENTRIES,
   METRIC_VERSION, INTERACTION_ACTIONS, paneForAction, PRIMARY_CAUSES,
@@ -596,6 +597,7 @@ export function createSkipLogger(deps = {}) {
       deps.resetImageWindow?.();
       deps.resetSkipMeterWindow?.();
       deps.panDrift?.reset();
+      deps.releaseTurn?.reset();
       deps.jetMotion?.reset();
       longTaskTotalMs = 0;
       for (const step of episodeTrace) if (step && entryTraceSteps.has(step)) step.t = 0;
@@ -660,7 +662,13 @@ export function createSkipLogger(deps = {}) {
     return readUhpFold(fid.uhpFold);
   }
 
-  function hasPendingVisualEvidence(fid, frames, reset = false, view = boundView ?? currentView) {
+  function releaseEvidence(frames, panes = measuredPanes ?? startPanes) {
+    if (!(frames > 0) || (panes !== 'pattern' && panes !== 'both')) return null;
+    return readReleaseTurn(deps.releaseTurn?.snapshot());
+  }
+
+  function hasPendingVisualEvidence(fid, frames, reset = false, view = boundView ?? currentView, turn = releaseEvidence(frames)) {
+    if (turn?.flagged) return true;
     // A short visit can show the missing tiles without a skip or pop.
     const fold = frames > 0 && foldEvidence(fid, view, measuredPanes ?? startPanes);
     if (fold && (fold.left || fold.right || fold.unknown)) return true;
@@ -925,6 +933,7 @@ export function createSkipLogger(deps = {}) {
     episodeStartMs = now(); episodeStartPerfMs = perfNow(); episodeStartHash = nextHash || safeGetAddressHash();
     loadContext.reset(episodeStartPerfMs);
     deps.panDrift?.reset();
+    deps.releaseTurn?.reset();
     deps.jetMotion?.reset();
     longTaskTotalMs = 0;
     resolution = resolutionWindow();
@@ -1117,7 +1126,10 @@ export function createSkipLogger(deps = {}) {
     const openMotions = gestureCapture.openPointerMotions();
     for (const step of openMotions) if (!actions.includes(step.kind)) actions.push(step.kind);
     const hasActionsOrTrace = actions.length > 0 || episodeTrace.length > 0 || episodeSwipes.length > 0 || episodeTierEvents.length > 0 || deltaPops > 0;
-    const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, false, view);
+    // The live UI can already show the next view when leaving a tab.
+    const visiblePanes = measuredPanes ?? (viewOverride ? startPanes : readPanes());
+    const turn = releaseEvidence(deltaFrames, visiblePanes);
+    const hasEvidence = hasPendingVisualEvidence(fid, deltaFrames, false, view, turn);
     const presentation = deps.getPresentation?.(episodeStartPerfMs);
     const skipMeter = tryCall(deps.getSkipMeter);
     const keepCounterWait = !viewOverride && !skipReset && !paused && !isHidden() &&
@@ -1410,11 +1422,9 @@ export function createSkipLogger(deps = {}) {
     });
     const drift = deps.panDrift?.snapshot();
     if (drift) diagnostics.panDrift = drift;
+    if (turn) diagnostics.releaseTurn = turn;
     const jets = deps.jetMotion?.snapshot();
     if (jets) diagnostics.jetMotion = jets;
-    // ui is the live UI at flush. The measurements belong to the view
-    // being left, which can differ from that UI on a tab or guest change.
-    const visiblePanes = measuredPanes ?? (viewOverride ? startPanes : readPanes());
     const fold = deltaFrames > 0 && foldEvidence(fidForEpisode, view, visiblePanes);
     if (fold) fidelitySummary.uhpFold = fold;
     const viewport = measuredViewport ?? (viewOverride ? startViewport : deviceViewport());

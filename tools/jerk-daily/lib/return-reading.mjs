@@ -7,6 +7,7 @@ import {
 } from './notes.mjs';
 import { delayedInk, hasJetMeasurements, jetRates, dyeDetails } from './jet-motion.mjs';
 import { panReading } from './pan-drift.mjs';
+import { matchesRelease, releaseReading, releaseSample } from './release-turn.mjs';
 import { backgroundReading, groundReading, sameBackground } from './jets-background.mjs';
 import { loadGroup } from './load-context.mjs';
 import { describeSkipMeter, skipMeterReading } from './skip-meter.mjs';
@@ -35,7 +36,23 @@ export const HANDLE_CHECK = 'handle outline measurement';
 export function gestureOf(n, original) {
   const actHint = n.hints.act;
   if (actHint === 'tc-tab') return { action: 'Time + Color switch', settled: true, matches: e => matchesAction(e, { actHint }) };
-  const { panSource, symptoms } = classifyReport(n);
+  const { panSource, symptoms, release } = classifyReport(n);
+  if (release) {
+    const source = releaseSample(original)?.source;
+    const first = source || (original?.act === 'wheel' ? 'wheel' : original?.act === 'drag' ? 'drag' : null);
+    return {
+      release,
+      action: first === 'wheel' ? 'wheel pan' : 'pan release',
+      matches(e) {
+        if (!matchesRelease(e, release)) return false;
+        if (source) return releaseSample(e)?.source === source;
+        if (first === 'wheel') return matchesRelease(e, { sources: ['wheel'] });
+        if (first === 'drag') return matchesRelease(e, { sources: original.dragInputs?.length
+          ? original.dragInputs : ['touch', 'mouse', 'pair', 'pen'] });
+        return true;
+      },
+    };
+  }
   // A rim warning can be recorded during a short gesture even when
   // another action leads the window. Keep any pointer or route constraints.
   const rim = symptoms.includes('disc-rim-gap');
@@ -224,6 +241,19 @@ function cameraReceipt(kind, label) {
 
 function* probesFor(n, original, gesture, receiver) {
   const has = s => n.symptoms?.includes(s);
+  // An archived join may have kept only the motion blur in its symptom
+  // list. Recover the separate direction question from the same words.
+  const release = gesture?.release ?? (!gesture && n.text && classifyReport(n).release);
+  if (release || has('release-turn')) {
+    const where = release?.at === 'rim' ? ' near the rim' : release?.at === 'center' ? ' at the center' : '';
+    yield {
+      label: 'release direction' + where,
+      read(e) {
+        if (!release || !original || original.id !== n.episodeId) return;
+        return releaseReading(e, release, original);
+      },
+    };
+  }
   if (has('tc-tab-jump')) {
     yield { label: 'Time + Color tab position', settled: true, read: tabReading };
     return;

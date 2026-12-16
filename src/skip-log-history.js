@@ -15,6 +15,7 @@ import { sanitizeGeneratorMarks } from './generator-marks.js';
 import { sanitizeVisiblePanes } from '../tools/jerk-daily/lib/visible-panes.mjs';
 import { allowsSignal } from '../tools/jerk-daily/lib/surface-view.mjs';
 import { readPanDrift } from '../tools/jerk-daily/lib/pan-drift.mjs';
+import { readReleaseTurn } from './release-turn.js';
 
 // Keep in step with the named picture alerts in the daily report. The
 // anomaly stream also includes slow startup, no-op clicks and GL errors.
@@ -55,6 +56,9 @@ export function hasVisualWarning(r) {
   if (readTcTabs(d.tcTabs)?.jumps || readCutBands(d.cutBands)?.jagged || surfaceAliasCounts(d).surfaceAliasRisks ||
       (blankWindow(r) && r.blankFrames)) return true;
   if (!(r.frames > 0)) return false;
+  const pattern = d.visiblePanes === undefined ? !r.mode || r.mode === 'pattern'
+    : d.visiblePanes === 'pattern' || d.visiblePanes === 'both';
+  if (pattern && readReleaseTurn(d.releaseTurn)?.flagged) return true;
   if (readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return true;
   if (readBands(d.jetMotion?.bands)?.longestSpanPx >= BAND_SPAN_LIMIT) return true;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return true;
@@ -73,6 +77,7 @@ export function historyReadings(r) {
   keep('tcTabs', readTcTabs(d.tcTabs));
   keep('jetMotion', slimJetMotion(d.jetMotion));
   keep('panDrift', readPanDrift(d.panDrift));
+  keep('releaseTurn', readReleaseTurn(d.releaseTurn));
   keep('generatorMarks', sanitizeGeneratorMarks(r.generatorMarks, r));
   if (typeof d.surfaceView === 'string' && /^[a-z][a-z0-9-]{0,23}$/.test(d.surfaceView)) out.surfaceView = d.surfaceView;
   if (d.visiblePanes !== undefined) out.visiblePanes = sanitizeVisiblePanes(d.visiblePanes);

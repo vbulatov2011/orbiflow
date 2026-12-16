@@ -12,11 +12,14 @@ import {
   DEFAULT_TELEMETRY_ENDPOINT,
   DEFAULT_DASHBOARD_URL,
   SKIP_LOG_STORAGE_KEY,
+  SKIP_LOG_OUTBOX_KEY,
   SKIP_LOG_ENDPOINT_KEY,
   SKIP_LOG_DISABLED_KEY,
   SKIP_LOG_DEVICE_ID_KEY,
   SKIP_LOG_DEVICE_NAME_KEY,
 } from '../src/skip-log.js';
+import { createTelemetryTransport } from '../src/skip-log-capture.js';
+import { RELEASE_SOURCES } from '../src/release-turn.js';
 import { createSkipLogServer } from '../tools/skip-log-server.mjs';
 import { normalizeCause, compactReportForStorage } from '../src/skip-log-format.js';
 import { computePlayDirDeg, createPlayController } from '../src/play-controller.js';
@@ -1347,6 +1350,80 @@ test('skip-log: skips 0-frame empty hidden flushes, backs off repeated anomaly b
   logger.recordMarker('check');
   assert.ok(sent.length >= 2, 'marker must flush queued episodes immediately');
   logger.close();
+});
+
+const release = { v: 1, source: 'touch', at: 'rim', beforePx: 8, afterPx: 5, angleDeg: 45, samples: 2, flagged: 1 };
+
+test('skip-log: one visible release turn survives a short visit, history saves and a change of pane', () => {
+  for (const source of RELEASE_SOURCES) {
+    const sync = { frames: 0, skips: 0 };
+    let pane = source === 'wheel' ? 'both' : 'pattern', reading;
+    const logger = createSkipLogger({
+      storage: null, search: '?skiplog=off', attachLifecycle: false,
+      getView: () => ({ sig: '3333', print: 'jets', chart: 'disc', mode: pane === 'surface' ? 'surface' : 'pattern' }),
+      getSync: () => sync, getVisiblePanes: () => pane,
+      releaseTurn: { snapshot: () => reading, reset: () => { reading = null; } },
+    });
+    try {
+      logger.onViewChange('init');
+      const expected = reading = { ...release, source };
+      sync.frames++;
+      logger.noteFrameRendered('pattern');
+      if (source === 'wheel') { pane = 'surface'; logger.onViewChange('tab'); }
+      else logger.flush('periodic');
+      const [ep] = logger.list();
+      assert.deepEqual(ep.diagnostics.releaseTurn, expected);
+      assert.deepEqual([ep.frames, ep.skips, ep.pops, ep.anomalyCount], [1, 0, 0, 0]);
+      const save = row => JSON.parse(JSON.stringify(compactReportForStorage(row)));
+      const stored = save(save(ep));
+      assert.deepEqual(stored.releaseTurn, expected);
+      for (const row of [ep, stored]) assert.equal(summarizeSkipReports([row]).byView.length, 1);
+      assert.equal(reading, null);
+      sync.frames++;
+      assert.equal(logger.flush('marker').diagnostics.releaseTurn, undefined);
+    } finally { logger.close(); }
+  }
+});
+
+test('skip-log: a clean release stays measurable, an undrawn or obscured turn cannot raise a warning', () => {
+  const clean = { ...release, angleDeg: 44, flagged: 0 };
+  for (const [pane, frames, reading] of [['pattern', 1, clean], ['both', 0, release],
+    ...['surface', 'mixed', 'covered', 'unknown'].map(p => [p, 1, release])]) {
+    const logger = createSkipLogger({
+      storage: null, search: '?skiplog=off', attachLifecycle: false,
+      getSync: () => ({ frames, skips: 0 }), getVisiblePanes: () => pane,
+      getView: () => ({ sig: '3333', print: 'jets', chart: 'disc', mode: 'pattern' }),
+      releaseTurn: { snapshot: () => reading, reset() {} },
+    });
+    try {
+      assert.equal(logger.flush('periodic'), null);
+      const ep = logger.flush('marker');
+      assert.deepEqual(ep.diagnostics.releaseTurn, reading === clean ? clean : undefined);
+      const saved = compactReportForStorage({ frames, diagnostics: { visiblePanes: pane, releaseTurn: reading } });
+      assert.equal(summarizeSkipReports([saved]).byView.length, 0);
+    } finally { logger.close(); }
+  }
+});
+
+test('skip-log: oversized release reports keep the turn when the request or offline retry drops metadata', async () => {
+  for (const reason of ['request', 'outbox']) {
+    const storage = makeMemoryStorage();
+    const transport = createTelemetryTransport({
+      storage, searchStr: '?skiplog=https://collector.test/ingest', batchDelayMs: 0,
+      fetchFn: async () => ({ ok: false, status: 503 }),
+    });
+    try {
+      transport.sendToCollector({ episodeId: 'release', frames: 1, skips: 0,
+        device: { padding: 'x'.repeat(reason === 'request' ? 68000 : 35000) },
+        diagnostics: { visiblePanes: 'pattern', releaseTurn: release } });
+      await new Promise(resolve => setImmediate(resolve));
+      const [sealed] = JSON.parse(storage.getItem(SKIP_LOG_OUTBOX_KEY));
+      const { diagnostics } = JSON.parse(sealed);
+      assert.equal(diagnostics.transportTrim.reason, reason);
+      assert.equal(diagnostics.visiblePanes, 'pattern');
+      assert.deepEqual(diagnostics.releaseTurn, release);
+    } finally { transport.close(); }
+  }
 });
 
 test('skip-log: always reports ghosting episodes, backs off recordGhosting, tracks swipe startGhostSerial, and logs wheel/zoom swipes', async () => {

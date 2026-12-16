@@ -6,6 +6,7 @@ import { describeCameraResponse } from '../../tools/jerk-daily/lib/camera-respon
 import { describeCutBands, readCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeSkipMeter } from '../../tools/jerk-daily/lib/skip-meter.mjs';
 import { describeUhpFold } from '../../src/uhp-fold.js';
+import { describeReleaseTurn, readReleaseTurn } from '../../src/release-turn.js';
 import { cpuPressureCode } from './load-context.js';
 import { readFringe, describeFringe, FRINGE_PATCH_LIMIT } from '../../tools/jerk-daily/lib/fringe.mjs';
 import { readGround, describeGround, GROUND_LIMIT } from '../../tools/jerk-daily/lib/jet-ground.mjs';
@@ -1160,6 +1161,12 @@ function halfPlaneFold(ep) {
   return uhpFoldForView(ep.view ?? ep, ep.metrics?.uhpFold ?? ep.fidelity?.uhpFold ?? ep.uhpFold);
 }
 
+const RELEASE_FIELDS = ['v', 'source', 'at', 'angleDeg', 'beforePx', 'afterPx', 'samples', 'flagged'];
+
+function releaseTurnOf(ep) {
+  return readReleaseTurn(ep.diagnostics?.releaseTurn ?? ep.releaseTurn);
+}
+
 export function episodesToCsv(episodes) {
   const loadKeys = ['logicalCores', 'memoryGiB', 'cpuStatus', 'cpuPeak', 'cpuLast', 'cpuAgeMs', 'cpuUpdates',
     'lagSamples', 'lagMaxMs', 'lagLate', 'longTaskSupported', 'longTaskTotalMs'];
@@ -1179,6 +1186,7 @@ export function episodesToCsv(episodes) {
     ...GROUND_FIELDS.map(k => 'jetMotion.ground.' + k),
     ...GENERATOR_MARK_FIELDS.map(k => 'generatorMarks.' + k),
     ...UHP_FOLD_FIELDS.map(k => 'uhpFold.' + k),
+    ...RELEASE_FIELDS.map(k => 'releaseTurn.' + k),
     'ghostMovingFrames', 'ghostShutterFrames', 'imageSamples', 'imageSource',
     'inputToHandoffMs', 'inputToShownMs', 'firstDraw.inputToHandoffMs', 'firstDraw.inputToShownMs',
     'playSubmitMs', 'cameraResponse.kind', 'cameraResponse.actualMs', 'cameraResponse.ms',
@@ -1187,6 +1195,7 @@ export function episodesToCsv(episodes) {
   const lines = [headers.join(',')];
   for (const ep of episodes) {
     const fold = halfPlaneFold(ep);
+    const turn = releaseTurnOf(ep);
     lines.push([
       ep.id,
       ep.ts,
@@ -1261,6 +1270,7 @@ export function episodesToCsv(episodes) {
       ...GROUND_FIELDS.map(k => ep.jetMotion?.ground?.[k] ?? ''),
       ...GENERATOR_MARK_FIELDS.map(k => (ep.generatorMarks ?? ep.fidelity?.generatorMarks)?.[k] ?? ''),
       ...UHP_FOLD_FIELDS.map(k => fold?.[k] ?? ''),
+      ...RELEASE_FIELDS.map(k => turn?.[k] ?? ''),
       ep.ghostMovingFrames ?? '', ep.ghostShutterFrames ?? '',
       ep.imageSamples ?? '', ep.imageSource ?? '',
       ep.inputToHandoffMs ?? '', ep.inputToShownMs ?? '',
@@ -1662,6 +1672,7 @@ export function buildAgentReport({
         'pan-drift': 'Measured projection error after the requested camera step. driftPx gives magnitude, dxPx and dyPx give signed CSS-pixel components.',
         cadence: 'drag-cadence-jerk, wheel-cadence-jerk, motion-cadence-jerk and zoom-cadence-jerk flag uneven motion samples. They do not count missed display refreshes.',
         panDrift: 'Camera projection error of the gesture anchor after filtering, in CSS pixels. Samples include measured wheel and drag steps. Excluded steps are counted separately from frame skips.',
+        releaseTurn: 'Largest projected direction change at the center or near the rim from the last drag step into coasting, or from wheel input into its tail. Distances in CSS pixels. A wheel tail cannot establish when fingers lifted.',
         jetMotion: 'In diagnostics, simulated seconds per observed second are simMs / clockMs. The zoom solver has its own clock. Fixed-camera dye speed in CSS pixels per second is 1000 × travelPx / observedMs across matched pairs only. Missing coverage gives no rate.',
         'jetMotion.travelPct': 'Sum of matched dye distances as percentages of each pane’s short CSS edge. Multiply by 1000 / observedMs for percent per second. minShortPx and maxShortPx bound the measured sizes. dyeReads counts callbacks returned by capture out of dyeRequests. Missing fields on older builds stay unknown.',
         'jetMotion.picturePairs': 'Adjacent rendered scenes sampled before bloom. Changes/s = 1000 × (picturePairs − pictureHeld) / pictureMs. Held means exact RGB matches. pictureMaxRun counts consecutive held intervals. pictureUnclear counts comparisons excluded for insufficient detail. Use pictureFixedPairs, pictureFixedHeld and pictureFixedMs for the fixed-camera subset. Missing or zero pairs leave the rate unmeasured. Display FPS and freezes require separate evidence.',
@@ -1937,6 +1948,7 @@ function appendMotionEvidence(lines, episodes) {
     }
   }
   append('Jets motion', ep => ep.diagnostics?.jetMotion || ep.jetMotion, jetMotionSummary);
+  append('Release direction', releaseTurnOf, describeReleaseTurn);
   append('Earlier input', ep => ep.cameraResponse ? ep : null, ep => describeCameraResponse(ep.cameraResponse, ep));
   append('Play start', ep => ep.playSubmitMs != null ? ep : null, ep => 'Longest wait for camera submission · ' + ep.playSubmitMs + ' ms');
   append('Input timing', ep => {
@@ -1959,7 +1971,7 @@ function appendMotionEvidence(lines, episodes) {
 function visualPriority(ep) {
   const m = ep.metrics ?? ep;
   const d = ep.diagnostics ?? ep;
-  if (foldRisk(ep)) return 2;
+  if (foldRisk(ep) || releaseRisk(ep)) return 2;
   if (readTcTabs(d.tcTabs)?.jumps > 0 || readFringe(d.jetMotion?.fringe)?.ridges >= FRINGE_PATCH_LIMIT) return 2;
   if (readGround(d.jetMotion?.ground)?.raised >= GROUND_LIMIT) return 2;
   if (readCutBands(d.cutBands)?.jagged > 0 || surfaceAliasCounts(d).surfaceAliasRisks > 0) return 2;
@@ -1967,11 +1979,19 @@ function visualPriority(ep) {
   return m.ghostMax >= 0.4 || [m.fidGrade, m.fidWorstGrade].some(g => g === 'soft' || g === 'blurry') ? 1 : 0;
 }
 
-function foldRisk(ep) {
-  const fold = halfPlaneFold(ep);
-  if (!fold || !(fold.left + fold.right) || !((ep.metrics ?? ep).frames > 0)) return false;
+function patternVisible(ep) {
+  if (!((ep.metrics ?? ep).frames > 0)) return false;
   const v = ep.view ?? ep;
   return v.visiblePanes === undefined ? !v.mode || v.mode === 'pattern' : ['pattern', 'both'].includes(v.visiblePanes);
+}
+
+function foldRisk(ep) {
+  const fold = halfPlaneFold(ep);
+  return fold && fold.left + fold.right > 0 && patternVisible(ep);
+}
+
+function releaseRisk(ep) {
+  return releaseTurnOf(ep)?.flagged > 0 && patternVisible(ep);
 }
 
 function appendVisualMeasurements(lines, episodes = []) {
@@ -1991,6 +2011,7 @@ function appendVisualMeasurements(lines, episodes = []) {
     const parts = [];
     if (view.visiblePanes) parts.push(`panes=${view.visiblePanes}`);
     if (foldRisk(ep)) parts.push(describeUhpFold(m.uhpFold));
+    if (releaseRisk(ep)) parts.push('release direction change · ' + d.releaseTurn.angleDeg + '°');
     const bands = readCutBands(d.cutBands);
     if (bands?.jagged) parts.push(describeCutBands(bands));
     if (readTcTabs(d.tcTabs)?.jumps) parts.push(describeTcTabs(d.tcTabs));

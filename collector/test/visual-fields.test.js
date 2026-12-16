@@ -142,6 +142,74 @@ test('compact, detail and export preserve the same dye sampling evidence for the
   }
 });
 
+test('release direction reaches full and compact rows, with only visible flagged turns in Issues', async t => {
+  const request = api(t);
+  const turn = { v: 1, source: 'touch', at: 'rim', beforePx: 3.25, afterPx: 2, angleDeg: 45, samples: 3, flagged: 1 };
+  const wheel = { ...turn, source: 'wheel', at: 'center', angleDeg: 179.9 };
+  const quiet = { ...turn, source: 'mouse', angleDeg: 0, flagged: 0 };
+  const cases = [
+    [turn, undefined], [wheel, 'both'], [quiet, 'pattern'], [{ ...quiet, source: 'pen', angleDeg: 44.9 }, 'pattern'],
+    [turn, 'surface'], [turn, 'mixed'], [turn, 'covered'], [turn, undefined, { mode: 'surface' }],
+    [{ ...turn, source: 'pair' }, 'pattern', { frames: 0 }],
+  ];
+  const { ids } = await request('ingest', { episodes: cases.map(([r, visiblePanes, patch], i) => ({
+    ...episode, sig: '*642', chart: 'disc', ts: now - 100 - i, ...patch,
+    diagnostics: { visiblePanes, releaseTurn: { ...r, discard: 'private' } },
+  })) });
+  assert.equal(ids.length, cases.length);
+  for (const path of ['episodes?compact=1', 'episodes', 'export?format=json']) {
+    const { episodes } = await request(path);
+    assert.equal(episodes.length, cases.length);
+    for (const [i, ep] of episodes.entries()) {
+      check(ep, { skips: 0, pops: 0, anomalyCount: 0 });
+      assert.deepEqual(ep.releaseTurn, cases[i][0]);
+      if (ep.diagnostics) assert.deepEqual(ep.diagnostics.releaseTurn, ep.releaseTurn);
+    }
+  }
+  for (const compact of [0, 1])
+    assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes.map(x => x.id), ids.slice(0, 2));
+  const agent = await request('agent?app=orbiflow');
+  assert.deepEqual(agent.recentVisualEpisodes.map(e => e.diagnostics.releaseTurn), [turn, wheel]);
+  assert.deepEqual(agent.recentAnomalyEpisodes, []);
+  assert.deepEqual((await request('episodes/' + ids[0])).diagnostics.releaseTurn, turn);
+  for (const path of ['episodes/' + ids[0] + '?format=md', 'agent?format=md', 'export?format=md']) {
+    const md = await request(path);
+    assert.match(md, /Release direction/);
+    assert.match(md, /45°/);
+  }
+  const [header, data] = (await request('export?format=csv')).split('\n');
+  const columns = header.split(','), row = data.split(',');
+  for (const [name, value] of Object.entries(turn)) assert.equal(row[columns.indexOf('releaseTurn.' + name)], String(value));
+});
+
+test('release readings with invalid counts, sources or distances stay unknown even in older rows', async t => {
+  let db;
+  const request = api(t, 0, value => { db = value; });
+  const turn = { v: 1, source: 'touch', at: 'rim', beforePx: 2, afterPx: 2, angleDeg: 60, samples: 3, flagged: 1 };
+  const invalid = [{ v: true }, { source: 'other' }, { at: 'top' }, { angleDeg: 44 }, { angleDeg: 181 },
+    { beforePx: 0 }, { afterPx: '2' }, { afterPx: 8193 }, { samples: 0 }, { samples: 1000001 },
+    { flagged: 0 }, { flagged: 4 }, { flagged: true }];
+  const cases = invalid.map(patch => ({ releaseTurn: { ...turn, ...patch } }));
+  const { ids } = await request('ingest', { episodes: cases.map((diagnostics, i) => ({
+    ...episode, ts: now - 50 - i, diagnostics,
+  })) });
+  async function absent() {
+    for (const compact of [0, 1]) {
+      const { episodes } = await request('episodes?compact=' + compact);
+      assert.equal(episodes.length, cases.length);
+      for (const ep of episodes) {
+        assert.equal(ep.releaseTurn, undefined);
+        assert.equal(ep.diagnostics?.releaseTurn, undefined);
+      }
+      assert.deepEqual((await request('episodes?onlyIssues=1&compact=' + compact)).episodes, []);
+    }
+  }
+  await absent();
+  const update = db.prepare('UPDATE episodes SET diagnostics_json=? WHERE id=?');
+  for (const [i, patch] of cases.entries()) update.run(JSON.stringify(patch), ids[i]);
+  await absent();
+});
+
 test('half-plane edge estimates survive ingestion and flag only measured risks without creating events', async t => {
   const request = api(t);
   const direct = { n: 15, left: 5, right: 3, unknown: 2, limit: 28, periodPx: 0, views: 4 };

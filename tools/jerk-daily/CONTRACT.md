@@ -246,6 +246,15 @@ annotated.
   Pattern drag submissions use that threshold too, with separate entries
   for responses to earlier movement. These timings do not establish the
   time a picture appeared on screen or change visual alert counts.
+- Optional `releaseTurn` keeps the worst measured turn in v1 `diagnostics.releaseTurn` or its
+  compact equivalent. `source` is touch, pen, mouse, pair or wheel. `at` is center or rim.
+  `angleDeg` compares projected camera steps of `beforePx` and `afterPx` CSS pixels across
+  release or the start of a wheel filter tail. Finger lift is unknown for wheel input.
+  `flagged` counts turns of at least 45° among `samples` transitions. A validated flagged
+  sample on a visible Pattern recording can raise a warning without skips or pops.
+  A report needs the corresponding input and named region. A return also needs the
+  same chart, signature, print and recorded input and region when available.
+  Camera evidence alone is partial. A ghosting reading cannot supply a missing angle.
 - Optional `panDrift` copies v1 `diagnostics.panDrift` or its compact equivalent. `samples` counts measured
   camera steps, `wheelSamples` counts the wheel subset, `skipped` counts excluded steps and `flagged` counts
   alerts. At the peak `maxErrorPx`, `maxDxPx` and `maxDyPx` are measured minus requested screen coordinates,

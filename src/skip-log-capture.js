@@ -4,6 +4,7 @@ import { wheelIsPinch, wheelModHeld } from './wheel-route.js';
 import { sampleKey } from './visual-samples.js';
 import { regionReadings } from './region-ppt.js';
 import { readUhpFold } from './uhp-fold.js';
+import { readReleaseTurn } from './release-turn.js';
 import { MAX_TOUCH_POINTS } from '../collector/src/touch-path.js';
 
 import {
@@ -96,7 +97,7 @@ function trimEpisode(json, limit, reason) {
     const input = timings(d), legacyInput = timings(raw);
     // The five timing bins and twelve pair samples survive either metadata
     // budget. Otherwise a held picture with zero skips looks smooth on retry.
-    const readings = { cameraResponse: d.cameraResponse,
+    const readings = { cameraResponse: d.cameraResponse, releaseTurn: readReleaseTurn(d.releaseTurn) ?? undefined,
       tcTabs: d.tcTabs, skipMeter: d.skipMeter, playBoundary: d.playBoundary, zoomRange: d.zoomRange, loadContext: d.loadContext,
       panDrift: d.panDrift, jetMotion: d.jetMotion, skipBreakdown: d.skipBreakdown, ui: d.ui,
       play: d.play, surface: d.surface, cutBands: d.cutBands };

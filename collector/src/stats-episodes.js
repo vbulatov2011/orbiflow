@@ -11,6 +11,7 @@ import { GROUND_LIMIT, GROUND_LUMA } from '../../tools/jerk-daily/lib/jet-ground
 import { readTcTabs, describeTcTabs, TC_TAB_LIMIT_PX } from '../../tools/jerk-daily/lib/tc-tabs.mjs';
 import { readCutBands, describeCutBands } from '../../tools/jerk-daily/lib/cut-bands.mjs';
 import { describeUhpFold } from '../../src/uhp-fold.js';
+import { describeReleaseTurn, readReleaseTurn, RELEASE_SOURCES, RELEASE_TURN_DEG } from '../../src/release-turn.js';
 import { tailSkipsOf } from '../../tools/jerk-daily/lib/hidden-tail.mjs';
 import { dragEvidence } from '../../tools/jerk-daily/lib/drag.mjs';
 import { wheelEvidence } from '../../tools/jerk-daily/lib/wheel.mjs';
@@ -202,20 +203,44 @@ function groundSql(p) {
     ELSE 0 END)`;
 }
 
+// An explicit pane record takes precedence over the selected mode.
+function patternVisibleSql(p) {
+  const d = p + 'diagnostics_json';
+  return `(CASE WHEN json_type(CASE WHEN json_valid(${d}) THEN ${d} END, '$.visiblePanes') IS NOT NULL
+    THEN json_extract(${d}, '$.visiblePanes') IN ('pattern','both')
+    ELSE coalesce(${p}mode, '') IN ('','pattern') END)`;
+}
+
+// A summary can outlast the bounded event log. Check the whole record
+// even for old rows, so a flag without its measurement cannot qualify.
+function releaseTurnSql(p) {
+  const d = p + 'diagnostics_json';
+  const value = k => `json_extract(${d}, '$.releaseTurn.${k}')`;
+  const type = k => `json_type(${d}, '$.releaseTurn.${k}')`;
+  const number = k => `${type(k)} IN ('integer','real')`;
+  const sources = RELEASE_SOURCES.map(s => `'${s}'`).join(',');
+  return `(CASE WHEN ${p}frames > 0 AND instr(${d}, '"releaseTurn"') AND json_valid(${d}) THEN
+    ${patternVisibleSql(p)} AND ${type('v')} = 'integer' AND ${value('v')} = 1
+    AND ${value('source')} IN (${sources}) AND ${value('at')} IN ('center','rim')
+    AND ${number('beforePx')} AND ${value('beforePx')} BETWEEN 1 AND 8192
+    AND ${number('afterPx')} AND ${value('afterPx')} BETWEEN 1 AND 8192
+    AND ${number('angleDeg')} AND ${value('angleDeg')} BETWEEN ${RELEASE_TURN_DEG} AND 180
+    AND ${type('samples')} = 'integer' AND ${value('samples')} BETWEEN 1 AND 1000000
+    AND ${type('flagged')} = 'integer' AND ${value('flagged')} BETWEEN 1 AND ${value('samples')}
+    ELSE 0 END)`;
+}
+
 // Match readUhpFold on stored measurements. Unknown sites alone are
 // not evidence that the edge of the picture ran out of reflections.
 function uhpFoldSql(p) {
   const f = p + 'fidelity_json';
-  const d = p + 'diagnostics_json';
   const value = key => `json_extract(${f}, '$.uhpFold.${key}')`;
   const ints = UHP_FOLD_FIELDS.filter(k => k !== 'periodPx')
     .map(k => `json_type(${f}, '$.uhpFold.${k}') = 'integer'`).join(' AND ');
   const n = value('n'), left = value('left'), right = value('right');
   return `(CASE WHEN ${p}frames > 0 AND ${p}chart = 'uhp' AND ${p}print IN ('jets','fluid')
     AND instr(${f}, '"uhpFold"') AND json_valid(${f}) THEN
-    (CASE WHEN json_type(CASE WHEN json_valid(${d}) THEN ${d} END, '$.visiblePanes') IS NOT NULL
-      THEN json_extract(${d}, '$.visiblePanes') IN ('pattern','both')
-      ELSE coalesce(${p}mode, '') IN ('','pattern') END) AND
+    ${patternVisibleSql(p)} AND
     ${ints} AND ${n} BETWEEN 1 AND 48
     AND ${left} BETWEEN 0 AND ${n} AND ${right} BETWEEN 0 AND ${n}
     AND ${left} + ${right} > 0 AND ${value('unknown')} BETWEEN 0 AND 2 * ${n} - ${left} - ${right}
@@ -228,7 +253,8 @@ function uhpFoldSql(p) {
 // the brief. Zero is the sole negative result, including missing fields.
 export function visualPrioritySql(alias = '') {
   const p = alias ? alias + '.' : '';
-  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)} OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} THEN 2
+  return `(CASE WHEN ${surfaceRiskSql(alias)} OR ${tabJumpSql(p)} OR ${fringeSql(p)} OR ${groundSql(p)}
+    OR ${emptyGeneratorSql(p)} OR ${uhpFoldSql(p)} OR ${releaseTurnSql(p)} THEN 2
     WHEN ${softGradeSql(alias)} OR ${p}ghost_max >= 0.40 THEN 1 ELSE 0 END)`;
 }
 
@@ -402,7 +428,7 @@ export const COMPACT_EPISODE_SELECT = `
          OR diagnostics_json LIKE '%"skipMeter"%' OR diagnostics_json LIKE '%"zoomRange"%'
          OR diagnostics_json LIKE '%"playBoundary"%' OR diagnostics_json LIKE '%"cutBands"%'
          OR diagnostics_json LIKE '%"tcTabs"%' OR diagnostics_json LIKE '%"visiblePanes"%'
-         OR diagnostics_json LIKE '%"cameraResponse"%'
+         OR diagnostics_json LIKE '%"cameraResponse"%' OR diagnostics_json LIKE '%"releaseTurn"%'
        )
        AND json_valid(diagnostics_json)
        THEN json_array(
@@ -450,7 +476,8 @@ export const COMPACT_EPISODE_SELECT = `
            '$.tcTabs',
            '$.visiblePanes',
            '$.cameraResponse',
-           '$.visibleCopyChecks'
+           '$.visibleCopyChecks',
+           '$.releaseTurn'
          )),
          (CASE WHEN json_type(diagnostics_json, '$.min1sFps') IS NOT NULL THEN 1 ELSE 0 END)
          + (CASE WHEN json_type(diagnostics_json, '$.firstInteractionMs') IS NOT NULL THEN 2 ELSE 0 END)
@@ -787,6 +814,8 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
         if (flags & 16) base.visiblePanes = sanitizeVisiblePanes(d[40]);
         const response = readCameraResponse({ cameraResponse: d[41] });
         if (response) base.cameraResponse = response;
+        const turn = readReleaseTurn(d[43]);
+        if (turn) base.releaseTurn = turn;
         if (['jets', 'fluid'].includes(base.print) && Number.isFinite(zr?.min) &&
             Number.isFinite(zr?.max) && zr.min !== zr.max) base.jetsZoomChanged = true;
       }
@@ -845,6 +874,11 @@ export function rowToEpisode(row, deviceMap = null, { compact = false, geoMap = 
     const pan = sanitizePanDrift(parsedDiag.panDrift);
     if (pan) base.panDrift = parsedDiag.panDrift = pan;
     else delete parsedDiag.panDrift;
+  }
+  if ('releaseTurn' in parsedDiag) {
+    const turn = readReleaseTurn(parsedDiag.releaseTurn);
+    if (turn) base.releaseTurn = parsedDiag.releaseTurn = turn;
+    else delete parsedDiag.releaseTurn;
   }
   if ('loadContext' in parsedDiag) {
     const load = sanitizeLoadContext(parsedDiag.loadContext);
@@ -1146,6 +1180,7 @@ export function formatEpisodeMarkdown(ep) {
   const startIso = ep.episodeStartTs ? new Date(ep.episodeStartTs).toISOString() : '';
   const load = ep.diagnostics?.loadContext || ep.loadContext;
   const pan = ep.diagnostics?.panDrift || ep.panDrift;
+  const turn = readReleaseTurn(ep.diagnostics?.releaseTurn ?? ep.releaseTurn);
   const jetMotion = ep.diagnostics?.jetMotion || ep.jetMotion;
   const marks = ep.generatorMarks ?? ep.fidelity?.generatorMarks;
   const trim = ep.diagnostics?.transportTrim || ep.transportTrim;
@@ -1188,6 +1223,7 @@ export function formatEpisodeMarkdown(ep) {
     ...(ep.diagnostics && 'firstInteractionMs' in ep.diagnostics ? [`- **First Interaction:** ${ep.diagnostics.firstInteractionMs === null ? 'null (not observed)' : `${ep.diagnostics.firstInteractionMs} ms`}`] : []),
     ...(ep.diagnostics?.firstDraw ? [`- **First Draw Latency:** ${Object.entries(ep.diagnostics.firstDraw).map(([k, v]) => `${k}=${v === null ? 'null' : v}`).join(', ')}`] : []),
     ...(inputTiming ? [`- **Episode input timing** · ${inputTiming}. Older records may cover only the first interaction.`] : []),
+    ...(turn ? ['- **Release direction** · ' + describeReleaseTurn(turn)] : []),
     ...(ep.cameraResponse ? [`- **Earlier input** · ${describeCameraResponse(ep.cameraResponse, ep)}`] : []),
     ...(ep.playSubmitMs != null ? [`- **Play start** · Longest measured wait for the first changed camera submission was ${ep.playSubmitMs} ms.`] : []),
     ...(ep.diagnostics?.lostRefreshes !== undefined ? [`- **Lost Refreshes:** ${ep.diagnostics.lostRefreshes}`] : []),

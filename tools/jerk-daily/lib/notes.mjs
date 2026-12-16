@@ -28,6 +28,7 @@ import { addDays, dayBounds, expandHome, pacific, zonedMs } from './day.mjs';
 import * as telemetry from './telemetry.mjs';
 import { primaryPage } from './pages.mjs';
 import { panHint, panCheck, matchesPan, strongestPanAlert } from './pan-drift.mjs';
+import { releaseHint, releaseReading, matchesRelease } from './release-turn.mjs';
 import { allowsObservation, allowsPane, allowsSignal, paneUncertainty, param, patternPane, sameMeasuredPane,
   sameSurface, surfaceGroup, surfaceOf, surfaceOnly, surfaceLabel } from './surface-view.mjs';
 import { describeRim, rimHit, rimPrint, rimView } from './disc-rim.mjs';
@@ -466,6 +467,7 @@ const RULES = [
   R('jerk', 'choppy', 3, /\bchopp(?:y|iness)\b|\bjudder\w*/gi),
   R('jerk', 'choppy', 3, /\bclunk(?:y|ier|iness)\b/gi),
   R('visual', 'drift', 3, /\bdrift(?:s|ed|ing)?\b/gi),
+  R('visual', 'release-turn', 3, /\b(?:chang(?:e[sd]?|ing) (?:its |the )?directions?|direction (?:is |keeps |has )?(?:chang(?:e[sd]?|ing)|flips?|revers\w*)|(?:wrong|opposite|different) direction|revers(?:es|ed|ing)|veers?(?: off)?|turns? (?:sideways|backwards?)|goes (?:sideways|backwards?))\b/gi),
   R('jerk', 'low-fps', 2, /\bframe ?rates?\b|\bframes? (?:per|a) second\b|\bfps\b|\bworst(?:[- ]case)? frames?\b|\b\d{1,3} ?frames\b/gi),
   R('jerk', 'sluggish', 3, /\bsluggish\w*|\blagg(?:y|ing)\b|\blags\b/gi),
   R('jerk', 'slow', 2, /\bslowness\b|\b(?:obviously|noticeably|clearly|visibly|extremely|quite|so|very|really|pretty|too|a bit|a little|kind of|felt|feels|feel|is|was|it's|looks|rendering) slow\b(?![\s-]*(?:down|motion)\b)/gi),
@@ -691,6 +693,13 @@ function scoreText(raw, linkedView) {
     let m, at = -1, tag = rule.tag;
     while ((m = rule.re.exec(text))) {
       if (m[0] === '') { rule.re.lastIndex++; continue; }
+      if (tag === 'release-turn') {
+        const around = text.slice(Math.max(0, m.index - 180), rule.re.lastIndex + 120);
+        if (!/\b(?:let(?:ting)? go|lift(?:ing|ed)?|inertia\w*|coast\w*|releas(?:e|ing|ed)|momentum|wheel tail|stop(?:ping|ped)? scrolling)\b/i.test(around) ||
+            /\b(?:play|playback|slider|key|button|3d|surface (?:view|pane))\b/i.test(around) ||
+            /\b(?:please|want to|can I|should|shouldn't|do not|doesn't|not) $/i.test(text.slice(0, m.index)) ||
+            linkedView?.chart === '3D' || param(linkedView?.hash, 'tab') === 'surface') continue;
+      }
       if (tag === 'uhp-repeat') {
         const view = linkedView ?? viewHintParts(text);
         if (view.chart !== 'uhp' || (view.print && !['jets', 'fluid'].includes(view.print)) ||
@@ -1079,7 +1088,7 @@ export function classify(text, linkedView) {
 
   // A request to change the controls or display the error must keep the observed fault.
   const tabs = tags.has('tc-tab-jump');
-  if (discrepancy || tabs || fringe) category = 'visual';
+  if (discrepancy || tabs || fringe || tags.has('release-turn')) category = 'visual';
   // a retraction ("never mind, that was the old version") or praise with no complaint left
   const complaint = (sc) => Math.max(sc.jerk, sc.visual, sc.math, sc.ui);
   RETRACT.lastIndex = 0;
@@ -1115,7 +1124,8 @@ export function classify(text, linkedView) {
   const address = fringe && t.match(/#k=[^\s)\]]+/)?.[0]?.replace(/[.,]+$/, '');
   const fringeZoom = address && param(address, 'print') === 'jets' && Number(param(address, 'z'));
   const surfaceView = drawingHint(t, viewParts);
-  const panSource = tabs ? null : panHint(t, tags.get('drift')?.at);
+  const release = tags.has('release-turn') && releaseHint(t);
+  const panSource = tabs || release ? null : panHint(t, tags.get('drift')?.at);
   const clip = tags.has('clipped') && clipHint(t, viewParts);
   const handles = tags.has('faceting') && /\b(one|two|three|four|five|six|seven|eight|nine|\d+)[- ]handle(?:s|d)?\b/i.exec(t);
   const handleCount = handles && Number(({ one: '1', ...NUMWORD })[handles[1].toLowerCase()] ?? handles[1]);
@@ -1156,7 +1166,8 @@ export function classify(text, linkedView) {
     ...(Number.isFinite(fringeZoom) && fringeZoom > 0 && { fringeZoom }),
     ...(overcount && { overcount }),
     ...(surfaceView && { surfaceView }),
-    actHint: tabs ? 'tc-tab' : actHint,
+    actHint: tabs ? 'tc-tab' : release ? 'scroll' : actHint,
+    ...(release && { release }),
     ...(ringPlay && { ringPlay }),
     ...(panSource && { panSource }),
     ...(clip && { clip }),
@@ -2162,7 +2173,7 @@ function matchingReplay(pool, ctx, c) {
 // later visits. A missing figure or an explicit pop is a different test.
 export function motionChecks({ symptoms = [], category, actHint, genericArtifact, text }) {
   const jerk = category === 'jerk' || symptoms.some(s => STRONG_JERK.has(s));
-  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual');
+  const { fams, blind } = visualFamiliesOf(symptoms, category === 'visual' && !symptoms.includes('release-turn'));
   const playJump = actHint === 'play' && symptoms.includes('jumps') && !symptoms.includes('pops') &&
     fams.length === 1 && fams[0] === 'pops' && !blind.length;
   // Saved notes keep the words and symptoms, but not the classifier's
@@ -2319,6 +2330,16 @@ function judge(c, ctx) {
       'This window cannot confirm a new Play gesture or a visible jump.' };
   }
 
+  if (sym.has('release-turn')) {
+    const e = ctx.best;
+    const reading = active(e) && visibleReading(e) && distance(e, ctx.t, config) <= 30000 &&
+      matchesAction(e, c) && releaseReading(e, c.release);
+    // Projection is one clue. Neither isolated ghosting nor even a
+    // recorded camera turn can prove what appeared on the display.
+    return { caught: reading?.signal && !c.meterMissedClaim ? 'partly' : 'no',
+      why: (c.meterMissedClaim ? 'He says the meter missed the direction change. ' : '') +
+        (reading ? 'Episode ' + e.id + ' · ' + reading.detail : 'No matching release direction measurement.') };
+  }
   if (sym.has('uhp-repeat')) {
     const e = ctx.best;
     const reading = jetReadingVisible(e) && distance(e, ctx.t, config) <= 30000 &&
@@ -2523,6 +2544,7 @@ export function recordedTurn(e, primary = false) {
 }
 
 export function matchesAction(e, c, primary = false) {
+  if (c.release) return matchesRelease(e, c.release, primary);
   if (c.actHint === 'tc-tab') return e.act === 'tc-tab' ||
     (!primary && (e.acts?.includes('tc-tab') || !!tabReading(e)));
   if (c.panSource) return matchesPan(e, c.panSource, primary);
@@ -3025,6 +3047,15 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
       out.push(withBlock(unseen(`no telemetry from your devices${browser ? ' in ' + browser : ''} ${window}${others}`)));
       continue;
     }
+    if (c.release) {
+      pool = pool.filter(e => active(e) && visibleReading(e) && !telemetry.countedSkips(e, config).whole &&
+        (!c.deviceHints.length || c.deviceHints.includes(e.devKey)) && (!model || e.devModel === model) &&
+        matchesNamedView(e, c.viewParts, c.deviceSure) && matchesRelease(e, c.release));
+      if (!pool.length) {
+        out.push(withBlock(unseen('no matching Pattern pan for the reported release')));
+        continue;
+      }
+    }
     if (c.symptoms.includes('uhp-repeat')) {
       pool = pool.filter(e => uhpFoldView(e) && jetReadingVisible(e) &&
         !telemetry.countedSkips(e, config).whole && matchesNamedView(e, c.viewParts, c.deviceSure));
@@ -3149,7 +3180,7 @@ export function joinNotes(notes = [], slimEpisodes = [], config, opts = {}) {
     }) : [];
     // When the words allow several gestures, a warning in another one
     // cannot answer for this one. The closest gesture is context only.
-    const windowEvidence = tentative || pointer || tabSwitch || c.symptoms.includes('jets-fringe') || c.symptoms.includes('uhp-repeat') ? [best]
+    const windowEvidence = tentative || pointer || tabSwitch || c.release || c.symptoms.includes('jets-fringe') || c.symptoms.includes('uhp-repeat') ? [best]
       : matchesAction(best, c) && onAction.some(active) ? onAction : onView;
     // The same build and picture can be open in two tabs. The device
     // window remains available in episodes, but without a session key

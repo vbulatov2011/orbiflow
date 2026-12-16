@@ -511,6 +511,19 @@ A full wheel or zoom trace may include `wheelPath` triples of elapsed millisecon
 deltas in the original `deltaMode` units. `wheelTruncated` means intermediate events were combined
 or the path was omitted. The step totals remain available for replay.
 
+## Release direction
+
+Full episodes keep `diagnostics.releaseTurn` (version 1). Full and compact
+reads expose `releaseTurn`. Each sample compares projected camera movement
+before and after a drag begins coasting, or across the start of a wheel
+tail. A wheel tail cannot establish when the fingers lifted. `samples`
+counts measured transitions and `flagged` counts turns of at least 45°.
+The largest turn retains `source`, `at` (center or rim), `angleDeg`, and
+the two distances `beforePx` and `afterPx` in CSS pixels. Missing readings
+are unknown. A flagged sample with Pattern visible and frames drawn reaches
+Issues even with zero skips. It adds no event and cannot verify what the
+screen displayed.
+
 ## What a read costs
 
 D1 counts rows scanned, including rows a query filters out. The

@@ -20300,3 +20300,19 @@ The class is retiring a projection across all prints and every place that lists,
 - Principle 11. Inspected 80 Chromium stills across five screen profiles in both themes and checked both report layouts. No physical phones, iPads, Safari or full gate. The chart icon baseline can tighten on the next whole run.
 
 **Waiting for his look** · [Rosette Jets](https://yaroslavvb.github.io/orbiflow/#k=5.&print=jets) · [The State of Sharpness](https://spacesheep.dev/@yaroslavvb/the-state-of-sharpness)
+
+## Tue 15 Dec 2026 · Hub #179 · n-1215-141253 · Direction at release
+
+> Feedback for OrbiFlow: there's something weird about the inertia in Star 642 … When I let go, I expect things to go in the same direction. … it feels like the direction is changing. … So there's some incompatibility between how inertia works with two-finger scrolling and with a finger.
+
+**Telemetry.** At 14:12:53 Pacific the join over 96 visits selected [∗642 Jets in the disc](https://yaroslavvb.github.io/orbiflow/#k=*642&p=k0-k1-k2&c=&print=jets&tc=c2.0.0.1&v=0_-1.3822984712_0.3695404958_0.229456025), laptop Chrome, wheel, episode 21536, build `4862ffd`. Eight skips and one pop in 325 frames. Replay with `node tools/repro-episode.mjs 21536`. The old record cannot establish the angle or the iPad comparison.
+
+- Principle 0. Check touch, pen, mouse, pair and the application wheel filter tail on supported hyperbolic, flat and spherical pans. Omit ambiguous projections, stale or subpixel steps and hidden or mixed panes.
+- Principle 2. Input and inertia are unchanged. Browser wheel events can include OS inertia. Finger lift is unknown for wheels.
+- Principle 4. Compare tangents at the same material point at center and eight rim sites, with at least one CSS pixel of travel on each side. A synthetic disc pan carries on straight at center while turning over 100° near the rim.
+- Principle 7. Keep the worst complete transition in the episode. Old reports without an angle stay unknown. Preserve motion blur as a separate check.
+- Principle 8. The first wheel replay counted gaps between events. Use the existing 250 ms stream boundary. A guarded 21-event Chromium wheel replay then counted one tail. A mouse drag counted one release.
+- Principle 10. A 45° camera turn is a lead for inspection. The measurement does not identify pixel ghosting or prove the cause. Keep it in retries, history, compact and detailed records, the dashboard and daily comparisons.
+- Principle 11. The same report now asks separately for rim direction and ghosting. No matched hardware return yet. No iPad, Pixel, Safari, nightly job or full suite run. The daily runner needs fresh approval for its changed device code.
+
+**Waiting for his look** · [The private report](https://spacesheep.dev/@yaroslavvb/orbiflow-jerk-daily#report-n-1215-141253) · laptop and iPad

@@ -1265,7 +1265,7 @@
     }
 
     #inspector-voice-context, #inspector-gpu { overflow-wrap: anywhere; }
-    #inspector-load, #inspector-pan, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion, #inspector-generator-marks {
+    #inspector-load, #inspector-pan, #inspector-release, #inspector-cadence, #inspector-gpu-estimate, #inspector-jet-motion, #inspector-generator-marks {
       font-size: 12px;
       overflow-wrap: anywhere;
     }
@@ -2279,6 +2279,31 @@
       }. Geometry estimate only. Visible gaps unconfirmed.</p>`;
     }
 
+    // Standalone mirror of readReleaseTurn for the list and inspector.
+    function releaseReading(ep) {
+      const r = ep.diagnostics?.releaseTurn ?? ep.releaseTurn;
+      if (r?.v !== 1 || !['mouse', 'touch', 'pen', 'pair', 'wheel'].includes(r.source) ||
+          !['center', 'rim'].includes(r.at) || !Number.isFinite(r.angleDeg) || r.angleDeg < 0 || r.angleDeg > 180 ||
+          ![r.beforePx, r.afterPx].every(n => Number.isFinite(n) && n >= 1 && n <= 8192) ||
+          !Number.isSafeInteger(r.samples) || r.samples < 1 || r.samples > 1000000 ||
+          !Number.isSafeInteger(r.flagged) || r.flagged < 0 || r.flagged > r.samples ||
+          (r.flagged > 0) !== (r.angleDeg >= 45)) return null;
+      return r;
+    }
+
+    function renderRelease(ep) {
+      const r = releaseReading(ep);
+      if (!r) return '';
+      const source = r.source === 'wheel' ? 'wheel input to wheel tail'
+        : (r.source === 'pair' ? 'two-finger' : r.source) + ' drag to coast';
+      return `<section id="inspector-release" class="drawer-section">
+        <h4>Release direction</h4>
+        <strong>${r.angleDeg}°</strong> largest turn ${r.at === 'rim' ? 'near the rim' : 'at the center'} · ${source}
+        <div>${r.beforePx} CSS px before · ${r.afterPx} CSS px after · ${fmtNum(r.flagged)} of ${fmtNum(r.samples)} transitions at least 45°</div>
+        <div class="muted">Projected camera motion. Screen presentation is unconfirmed.${r.source === 'wheel' ? ' A wheel tail cannot establish when fingers lifted.' : ''}</div>
+      </section>`;
+    }
+
     // These per-window measurements can survive alert cooldown or a full
     // event history. Never add them to the event counts or detector filters.
     function sampleBadges(ep, includeBlank = true) {
@@ -2294,6 +2319,9 @@
       const pattern = ep.visiblePanes === undefined ? !ep.mode || ep.mode === 'pattern' : ['pattern', 'both'].includes(ep.visiblePanes);
       if (fold && pattern && ep.frames > 0 && fold.left + fold.right > 0)
         badges.push('Half-plane fold risk · ' + (fold.left + fold.right) + '/' + (2 * fold.n));
+      const turn = releaseReading(ep);
+      if (turn?.flagged && pattern && ep.frames > 0)
+        badges.push('Release turn · ' + turn.angleDeg + '°');
       const tabs = tcTabReading(ep);
       if (tabs?.jumps && !alerted('tc-tab-jump')) {
         badges.push(`Time + Color tab shifts · ${fmtNum(tabs.jumps)}/${fmtNum(tabs.checked)}`);
@@ -4971,6 +4999,7 @@
         ${renderLoad(ep)}
         ${renderJetMotion(ep)}
         ${renderPan(ep)}
+        ${renderRelease(ep)}
         <div id="inspector-voice-context" class="drawer-section">
           <h4>Exact Screen Context (Voice-Note Triage)</h4>
           <div class="metric-grid">

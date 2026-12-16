@@ -13,6 +13,7 @@ import { eventSpacing, measuredHold, measuredSpan, pairCounts, pairLatency, pair
 import { sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { regionReadings } from '../../src/region-ppt.js';
 import { readUhpFold } from '../../src/uhp-fold.js';
+import { readReleaseTurn } from '../../src/release-turn.js';
 export { GENERATOR_MARK_FIELDS, sanitizeGeneratorMarks } from '../../src/generator-marks.js';
 import { sanitizeLoadContext } from './load-context.js';
 import { sanitizeJetMotion } from './jet-motion.js';
@@ -1669,6 +1670,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     : null;
 
   const panDrift = sanitizePanDrift(diagRaw.panDrift);
+  const releaseTurn = readReleaseTurn(diagRaw.releaseTurn);
   const jetMotion = sanitizeJetMotion(diagRaw.jetMotion);
   const transportTrim = sanitizeTransportTrim(diagRaw.transportTrim);
   const loadContext = sanitizeLoadContext(diagRaw.loadContext);
@@ -1694,6 +1696,7 @@ function normalizeSingleEpisode(raw, ctx = {}) {
     ...(diagRaw.visiblePanes !== undefined && { visiblePanes: sanitizeVisiblePanes(diagRaw.visiblePanes) }),
     ...(transportTrim ? { transportTrim } : {}),
     ...(panDrift ? { panDrift } : {}),
+    ...(releaseTurn && { releaseTurn }),
     ...(jetMotion ? { jetMotion } : {}),
     ...(loadContext ? { loadContext } : {}),
     govMode: sanitizeStr(diagRaw.govMode || '', 24),

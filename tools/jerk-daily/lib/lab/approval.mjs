@@ -13,7 +13,7 @@ export const CODE_ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 
 /** The device code (DESIGN-v3 §8): the dashboard but its tests, fixtures and two documents (README, CONTRACT), the
  *  suite run on the phones, and the page's files a device run loads into its own process: lib/lab/cells.mjs imports
- *  src/signature.js and src/kinds.js (the page's signatures). The daily reader imports src/region-ppt.js and src/uhp-fold.js.
+ *  src/signature.js and src/kinds.js (the page's signatures). The daily reader also imports the shared measurement readers.
  *  Both lib/lab/cells.mjs and lib/lab/devices.mjs import
  *  tools/lib/devices.mjs (his screens: the size of the M5's window). test/night.test.mjs records every file a device
  *  run loads and fails when one is not in this list. The three files that run only on the mini (its script, its
@@ -26,7 +26,7 @@ export const DEVICE_PATHSPEC = Object.freeze([
   ':(exclude)tools/jerk-daily/CONTRACT.md',
   ':(exclude)tools/jerk-daily/lab/mini-lab.sh', ':(exclude)tools/jerk-daily/lab/mini-result.mjs', ':(exclude)tools/jerk-daily/lab/play4x.mjs',
   'tools/sync-android.mjs',
-  'tools/lib/devices.mjs', 'src/signature.js', 'src/kinds.js', 'src/region-ppt.js', 'src/uhp-fold.js',
+  'tools/lib/devices.mjs', 'src/signature.js', 'src/kinds.js', 'src/region-ppt.js', 'src/uhp-fold.js', 'src/release-turn.js',
 ]);
 export const SUITE = 'tools/sync-android.mjs';
 /** git's empty tree: what --approve-lab compares against before any commit was approved. */

@@ -17,6 +17,7 @@ import { isSphereDiscChart } from './sphere-chart.js';
 import { printEdges } from './ghost-model.js';
 import { usesScrollLayout } from './motifs.js';
 import { createPanDrift } from './pan-drift.js';
+import { createReleaseTurnMeter } from './release-turn-meter.js';
 import { createJetMotion } from './jet-motion.js';
 import { createTcDiscrepancy } from './tc-discrepancy.js';
 
@@ -245,6 +246,7 @@ export function createPageFidelity(deps) {
     recordFrame: meterRecordFrame, endStreak: meterEndStreak, setTopline, syncStats, setScreenWatch, initScreenWatch, paintAfterProbe,
   } = meter;
   const panDrift = createPanDrift({ emit: (kind, evidence) => fidelity.recordAnomaly(kind, evidence) });
+  const releaseTurn = createReleaseTurnMeter();
   const jetMotion = createJetMotion({ tc: createTcDiscrepancy({ onReading: meter.setTcDiscrepancy }),
     emit: (kind, evidence) => fidelity.recordAnomaly(kind, { ...evidence, cooldownMs: 0 }) });
   // Replays pause uploads. Keep measuring locally without mixing replay
@@ -693,6 +695,12 @@ export function createPageFidelity(deps) {
     const box = (isFluidNow || activeDraw) ? disc.rect() : null;
     const fidSnap = camAcc.fid;
     const slidingNow = !!(fstate.hadSlide || fstate.hadPhase || fidSnap.slideDelta > 0 || performance.now() < getSlideUntil() || getSlideSettleFrames() > 0);
+    if (skipLog && !skipLog.isPaused() && shown2Now && activeDraw && fstate.didMove &&
+        !fstate.zoomChanged && !slidingNow && !glide && !playCtrl.getPlay()) {
+      releaseTurn.frame(t, disc.panPhase?.(), m, disc, activeChart(), box, fidSnap);
+    } else {
+      releaseTurn.idle(t);
+    }
     let camMotion = null, exposurePx = 0;
     if (isFluidNow || activeDraw) {
       camMotion = computeCameraFidelityMotion({
@@ -1071,7 +1079,7 @@ export function createPageFidelity(deps) {
       }
     }
     skipLog = createSkipLogger({
-      panDrift, jetMotion,
+      panDrift, jetMotion, releaseTurn,
       getVisiblePanes: () => viewportWatch?.visiblePanes?.(isShown2(), isShown3()) ?? 'unknown',
       app, defaultEndpoint: DEFAULT_TELEMETRY_ENDPOINT, search, hash,
       getSync: () => syncStats(), getSyncCursor: () => syncMon.cursor(),

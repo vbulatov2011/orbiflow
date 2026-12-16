@@ -332,7 +332,8 @@ message says so.
   - The device code is `DEVICE_PATHSPEC` in `lib/lab/approval.mjs`: `tools/jerk-daily` apart from `test/`,
     `fixtures/`, this README, `CONTRACT.md` and the mini's own lab files (`lab/mini-lab.sh`, `lab/mini-result.mjs`,
     `lab/play4x.mjs`), plus `tools/sync-android.mjs` and the files it imports, and the page's files a device run loads
-    into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js`, `src/region-ppt.js` and `src/uhp-fold.js`. `test/night.test.mjs` fails
+    into its own process: `tools/lib/devices.mjs`, `src/signature.js`, `src/kinds.js`, `src/region-ppt.js`,
+    `src/uhp-fold.js` and `src/release-turn.js`. `test/night.test.mjs` fails
     when a device run loads a file outside that list.
   - Before any device run, the code checks that this code is the approved commit's. Otherwise every device is refused:
     "the device code differs from the approved commit".
@@ -428,6 +429,11 @@ The headline at the top is the day in one line, for example
   probe, a peak ghosting score of at least 0.4, a soft or blurry grade, missing generator
   marks, or a surface or cut warning. Uneven movement during a drag, wheel gesture,
   zoom or animation appears under detector alerts even when the draw clock is regular.
+  A turn of at least 45° as a drag starts coasting or a wheel filter enters its tail
+  also appears here. Read the projected camera direction and distance at the center
+  or near the rim. A wheel tail cannot tell when someone lifted their fingers.
+  Reports that also mention motion blur keep a separate ghosting check. The angle
+  can provide partial evidence even on a visit without skips or ghosts.
   For a moving gap at the disc rim, compare the gap in CSS pixels with the resting
   reference from that same warning. The percentage describes the sampled arcs near the
   top and bottom. The rest of the circumference and a jagged outline remain unchecked.

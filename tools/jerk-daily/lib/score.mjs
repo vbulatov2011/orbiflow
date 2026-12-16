@@ -1485,6 +1485,7 @@ function noteCandidate(n, summary, config, kind) {
   const at = noteClock(n, config);
   const tabs = n.symptoms?.includes('tc-tab-jump');
   const fringe = n.symptoms?.includes('jets-fringe');
+  const release = n.symptoms?.includes('release-turn');
   const discrepancy = n.symptoms?.includes('tc-discrepancy');
   const simulation = n.symptoms?.includes('simulation-speed');
   const what = simulation ? 'slow simulation' : n.category === 'jerk' ? 'jerk' : 'visual fault';
@@ -1492,7 +1493,7 @@ function noteCandidate(n, summary, config, kind) {
   const ev = [noteLine(n, summary, config), linked, noteWhyLine(n)].filter(Boolean);
   const episodes = n.evidenceEpisodes ?? n.episodes ?? [];
   if (episodes.length) ev.push(`Telemetry episodes around the note${n.browser ? ' in ' + n.browser : ''}: ${idList(episodes)}.`);
-  const vl = !tabs && !fringe && !surfaceGroup(n) && !tabletModel(n) && viewLine(summary, n.devKey, n.view, label);
+  const vl = !tabs && !fringe && !release && !surfaceGroup(n) && !tabletModel(n) && viewLine(summary, n.devKey, n.view, label);
   if (vl) ev.push(vl);
   const where = n.view ? ` in ${displayView(n.view)}` : '';
   return {
@@ -1500,6 +1501,7 @@ function noteCandidate(n, summary, config, kind) {
     ...(tabletModel(n) && { devModel: n.devModel }),
     url: noteUrl(n, summary),
     title: fringe ? `${short} · verify Jets fringing${where} (${at || 'time unknown'})`
+      : release ? `${short} · verify release direction${where} (${at || 'time unknown'})`
       : tabs ? `${short} · verify the Time + Color tab shift${where} (${at || 'time unknown'})`
       : discrepancy ? `${short} · verify Time + Color dye discrepancy${where} (${at || 'time unknown'})`
       : kind === 'timing' ? `${short} · check irregular frame timing${where} (${at || 'time unknown'})`
@@ -1764,6 +1766,8 @@ function promptFor(it, rank, summary, config) {
   const tabsOnly = tabNotes.length > 0 && tabNotes.length === notes.length;
   const fringeNotes = notes.filter(n => n.symptoms?.includes('jets-fringe'));
   const fringeOnly = fringeNotes.length > 0 && fringeNotes.length === notes.length;
+  const releaseNotes = notes.filter(n => n.symptoms?.includes('release-turn'));
+  const releaseOnly = releaseNotes.length > 0 && releaseNotes.length === notes.length;
   const dyeNotes = notes.filter(n => n.symptoms?.includes('tc-discrepancy'));
   const generatorNotes = notes.filter(n => n.symptoms?.includes('generator-visibility'));
   const discrepancy = dyeNotes.length > 0;
@@ -1773,7 +1777,7 @@ function promptFor(it, rank, summary, config) {
   const cut = notes.filter(n => n.symptoms?.includes('cut-band'));
   const clipped = notes.filter(n => n.symptoms?.includes('clipped'));
   const response = notes.filter(n => n.symptoms?.includes('slow') && n.symptoms.includes('pointer'));
-  const specific = new Set([...tabNotes, ...fringeNotes, ...simulationNotes, ...dyeNotes, ...generatorNotes, ...figures, ...cut, ...clipped, ...response]);
+  const specific = new Set([...tabNotes, ...fringeNotes, ...releaseNotes, ...simulationNotes, ...dyeNotes, ...generatorNotes, ...figures, ...cut, ...clipped, ...response]);
   const timing = notes.filter(n => (!tabNotes.includes(n) && n.symptoms?.includes('skips')) || (!specific.has(n) &&
     (n.category === 'jerk' || (n.hints?.act === 'play' && n.symptoms?.includes('jumps')))));
   const measured = simulation && simulationNotes.every(n => measuredMotion(n, summary));
@@ -1787,6 +1791,7 @@ function promptFor(it, rank, summary, config) {
   const linked = missed && primary && linkedChange(primary, summary);
   const source = primary?.source === 'typed' ? 'written report' : 'voice note';
   const what = fringeOnly ? `Verify the reported Jets fringing in ${view} on the ${label}. ${linked || ''}`.trim() :
+    releaseOnly ? `Verify the release direction in ${view} on the ${label}. ${linked || ''}`.trim() :
     tabsOnly ? `Verify the Time + Color tab shift in ${view} on the ${label}. ${linked || ''}`.trim() :
     discrepancy ? `Verify the Time + Color dye discrepancy in ${view} on the ${label}. ${linked || ''}`.trim() :
     simulation ? `${measured ? 'Compare' : 'Measure'} the motion of the fluid in ${view} on the ${label}. ${linked || ''}`.trim() :
@@ -1833,7 +1838,7 @@ function promptFor(it, rank, summary, config) {
   }
   if (!notes.length && !earlier.length) L.push(`- No note of his names this view: the complaint is this entry of "${TITLE}" (${when}, fix ${rank}), from the telemetry of his use.`);
   L.push('', 'Where');
-  L.push(`- Device: ${label}${dev && !tabsOnly && !fringeOnly ? ` (device key ${dev.key}; target: ${targetWords(t)}, red above ${t.redPer1k})` : ''}.`);
+  L.push(`- Device: ${label}${dev && !tabsOnly && !fringeOnly && !releaseOnly ? ` (device key ${dev.key}; target: ${targetWords(t)}, red above ${t.redPer1k})` : ''}.`);
   L.push(`- View: ${view}`);
   L.push(addr ? `- His view, which opens that exact view: ${addr}` : `- His view: none recorded; open ${app.pageUrl ?? 'the page'} and set the view by hand, or replay an episode (below).`);
   L.push(`- Code: ${codeAt} (built to ${app.builtPage ?? 'its docs page'}).`, '');
@@ -1842,7 +1847,7 @@ function promptFor(it, rank, summary, config) {
   for (const e of it.evidence) L.push(`- ${e}`);
   L.push('', 'What to do');
   const steps = [];
-  const offMain = !tabsOnly && !fringeOnly && d?.offMain;
+  const offMain = !tabsOnly && !fringeOnly && !releaseOnly && d?.offMain;
   const offWords = offMain ? ` Most of the ${label}'s skips today are on ${offMain.build}, a build that is not on main: first check that main has the problem.` : '';
   if (notes.length) {
     const n = notes[0];
@@ -1876,6 +1881,7 @@ function promptFor(it, rank, summary, config) {
   if (linked || notes.some(n => linkedChange(n, summary))) {
     steps.push('Inspect the linked commit and subsequent changes before editing. Compare the original recording with an attended run of the same gesture, browser, device and view on a build containing the change. A later visit alone cannot verify a detector. If it already covers the case, record the evidence and any remaining uncertainty.');
   }
+  if (releaseNotes.length) steps.push('Compare the last drag step and the first coast step on the same chart at the reported location. Check the projected angle and both CSS distances against a screen recording. A wheel filter tail cannot establish finger lift. Check motion blur separately. ' + matchingReplay(releaseNotes) + '.');
   if (fringeNotes.length) steps.push('Restore the recorded Jets view, zoom and color settings. Compare the same detail before bloom and on screen. Bright ridges and wider bands can both occur in ordinary flow. Isolate the cause before changing the solver. ' + matchingReplay(fringeNotes) + '.');
   if (tabNotes.length) steps.push('Open Time + Color at the recorded viewport. Switch both ways with and without the Any permutation row. Compare tab positions in CSS pixels before and after each switch. A missing position check leaves that switch unverified. ' + matchingReplay(tabNotes) + '.');
   if (figures.length) steps.push('Track individual figures across the gesture. Compare aligned copies and local figure checks with the same region in successive frames. Colour and sharpness changes alone cannot show a disappearing figure. ' + matchingReplay(figures) + '.');
@@ -1973,9 +1979,9 @@ export function fixQueue(summary, config) {
   const all = (summary.notes?.items ?? []).filter((n) => !(n.afterReach === true && !n.devKey));
   for (const n of all.filter(isDetectorNote).sort(byNote)) add(noteCandidate(n, summary, config, 'detector'));
   for (const n of all.filter((x) => isMissed(x) && !isDetectorNote(x)).sort(byNote)) add(noteCandidate(n, summary, config, 'missed-note'));
-  // The observed ridges are a lead for visual comparison, never a diagnosis.
+  // Measured ridges and camera turns still need visual comparison.
   for (const n of all.filter(x => x.category === 'visual' && x.caught === 'partly' &&
-      x.symptoms?.includes('jets-fringe') && !isDetectorNote(x)).sort(byNote))
+      (x.symptoms?.includes('jets-fringe') || x.symptoms?.includes('release-turn')) && !isDetectorNote(x)).sort(byNote))
     add(noteCandidate(n, summary, config, 'visual-check'));
   // A partial timing match still needs its own replay when another view
   // on this device is worse. Keep the queue's existing device/view merge.

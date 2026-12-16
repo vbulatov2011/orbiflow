@@ -8,6 +8,7 @@ import { surfaceAliasCounts } from './surface-alias.mjs';
 import { figureCounts } from './figure-checks.mjs';
 import { regionReadings } from '../../../src/region-ppt.js';
 import { readUhpFold } from '../../../src/uhp-fold.js';
+import { readReleaseTurn } from '../../../src/release-turn.js';
 import { imageAlertSamples } from './image-alerts.mjs';
 import { viewportClips } from './viewport-clips.mjs';
 import { skipMeterReading } from './skip-meter.mjs';
@@ -674,6 +675,7 @@ export function slim(raw, config) {
   const cameraResponse = readCameraResponse(r);
   const frameClock = frameClockOf(r);
   const jetMotion = slimJetMotion(diag.jetMotion) ?? slimJetMotion(r.jetMotion);
+  const releaseTurn = readReleaseTurn(diag.releaseTurn ?? r.releaseTurn);
   const zr = diag.zoomRange;
   const jetsZoomChanged = r.jetsZoomChanged === true ||
     (Number.isFinite(zr?.min) && Number.isFinite(zr?.max) && zr.min !== zr.max);
@@ -735,6 +737,7 @@ export function slim(raw, config) {
     ...(['jets', 'fluid'].includes(r.print) && jetsZoomChanged ? { jetsZoomChanged: true } : {}),
     ...(['glow', 'fill'].includes(r.jetsLook) ? { jetsLook: r.jetsLook } : {}),
     ...panFields(r),
+    ...(releaseTurn && { releaseTurn }),
     ...detectorFields(r, dur),
     ...inputLatency(r),
     ...dragEvidence(r),

@@ -43,6 +43,15 @@ function movedPoints(step, m, disc, from, to) {
 
 const round = x => Math.round(x * 100) / 100 || 0;
 
+// Both pan meters need one unambiguous camera motion. Exclude wrapped
+// tubes, translated maps of a sphere, and constrained flat cameras.
+export function panCameraKind(m, disc) {
+  if (m?.kind === 'H' && m.geo && !m.st.elementary) return 'H';
+  if (m?.kind === 'S' && disc.sphereChart !== 'peirce') return 'S';
+  if (m?.kind === 'E' && disc.euclidChart === 'plane' && !m.st.rosette && !m.st.frieze) return 'E';
+  return null;
+}
+
 export function createPanDrift({ emit, now = () => performance.now(),
   frame = () => globalThis.document?.timeline?.currentTime } = {}) {
   let stats, run, generation = 0;
@@ -55,16 +64,17 @@ export function createPanDrift({ emit, now = () => performance.now(),
   }
   function begin(m, disc, source) {
     const step = { generation, model: m, kind: m.kind, source };
-    if (m.kind === 'H' && m.geo && !m.st.elementary) {
+    const kind = panCameraKind(m, disc);
+    if (kind === 'H') {
       step.geo = m.geo;
       step.root = m.st.root;
       step.before = m.geo.M?.[step.root];
       step.epoch = m.geo.camEpoch || 0;
       step.chart = disc.chart;
-    } else if (m.kind === 'S' && disc.sphereChart !== 'peirce') {
+    } else if (kind === 'S') {
       step.chart = disc.sphereChart;
       step.before = m.st.view;
-    } else if (m.kind === 'E' && disc.euclidChart === 'plane' && !m.st.rosette && !m.st.frieze) {
+    } else if (kind === 'E') {
       step.before = m.st.view;
     } else step.excluded = true; // Includes tubes, where whole turns wrap to the same view.
     return step;
